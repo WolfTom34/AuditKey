@@ -563,7 +563,11 @@ impl MissionOrchestrator {
 
 /// Selects the remediation backend: laboratory double off-Windows, real lab on Windows.
 fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
-    if config.environment == EnvironmentMode::Test && !cfg!(windows) {
+    // `CollectorMode::Simulated` must also select the simulated EC backend on Windows; otherwise
+    // deterministic TEST workflows would execute real PowerShell remediation probes.
+    let simulated = config.environment == EnvironmentMode::Test
+        && (config.collector_mode == CollectorMode::Simulated || !cfg!(windows));
+    if simulated {
         Box::new(SimNetworkHostRemediationAdapter::new(
             config.environment,
             config.target_os,
