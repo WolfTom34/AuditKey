@@ -1,0 +1,248 @@
+//! `EC` proposal, single-use approval, execution, and rollback.
+
+use super::*;
+
+impl MissionOrchestrator {
+    pub(super) fn propose_ec(
+        &mut self,
+        remediation: u8,
+        profile: Option<&str>,
+        sid: Option<&str>,
+        rule_name: Option<&str>,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.host_slot.is_none() || self.records.len() < 26 {
+            return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
+        }
+        let remediation = aak_ports::EcRemediationId::try_from(remediation)
+            .map_err(|_| OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))?;
+        let target = match remediation {
+            aak_ports::EcRemediationId::Rem01EnableFirewall => {
+                let profile = match profile {
+                    Some("DOMAIN") => aak_ports::FirewallProfileId::Domain,
+                    Some("PUBLIC") => aak_ports::FirewallProfileId::Public,
+                    Some("PRIVATE") | None => aak_ports::FirewallProfileId::Private,
+                    Some(_) => return Err(OrchestratorError::Workflow("EC_INVALID_PROFILE")),
+                };
+                aak_ports::EcTargetParams::FirewallProfile { profile }
+            }
+            aak_ports::EcRemediationId::Rem02EnableRealtimeAv => {
+                aak_ports::EcTargetParams::DefenderRealtime
+            }
+            aak_ports::EcRemediationId::Rem04DisableGuestAccount => {
+                let sid = sid.ok_or(OrchestratorError::Workflow("EC_SID_REQUIRED"))?;
+                aak_ports::EcTargetParams::GuestAccount { sid: sid.into() }
+            }
+            aak_ports::EcRemediationId::Rem06RestrictInboundRule => {
+                let rule_name = rule_name.ok_or(OrchestratorError::Workflow("EC_RULE_REQUIRED"))?;
+                aak_ports::EcTargetParams::InboundRule {
+                    rule_name: rule_name.into(),
+                }
+            }
+            aak_ports::EcRemediationId::Rem03SessionLockTimeout
+            | aak_ports::EcRemediationId::Rem05DisableExposedService => {
+                return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+            }
+        };
+        if !target.is_valid() {
+            return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+        }
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let (before_digest, before_raw) =
+            self.ec_backend
+                .read_pre_state(remediation, &target, budget)?;
+        self.ec_proposal = Some(EcProposal {
+            remediation,
+            target,
+            before_digest,
+            before_raw,
+            approval_id: 0,
+            approved: false,
+            consumed: false,
+            applied: false,
+        });
+        self.notices
+            .push("Proposition EC enregistrée ; approbation explicite requise.".into());
+        Ok(self.projection())
+    }
+    pub(super) fn approve_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        let next_id = self.next_action_id;
+        let Some(proposal) = self.ec_proposal.as_mut() else {
+            return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
+        };
+        if proposal.approved {
+            return Err(OrchestratorError::Workflow("EC_ALREADY_APPROVED"));
+        }
+        proposal.approval_id = u64::from(next_id);
+        proposal.approved = true;
+        self.next_action_id = next_id.saturating_add(1);
+        self.notices
+            .push("Approbation EC à usage unique enregistrée.".into());
+        Ok(self.projection())
+    }
+    pub(super) fn execute_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        let Some(proposal) = self.ec_proposal.as_ref() else {
+            return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
+        };
+        if !proposal.approved {
+            return Err(OrchestratorError::Workflow("EC_NOT_APPROVED"));
+        }
+        if proposal.consumed {
+            return Err(OrchestratorError::Workflow("EC_APPROVAL_CONSUMED"));
+        }
+        let remediation = proposal.remediation;
+        let target = proposal.target.clone();
+        let before_digest = proposal.before_digest;
+        let approval_id = proposal.approval_id;
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let (fresh_digest, _) = self
+            .ec_backend
+            .read_pre_state(remediation, &target, budget)?;
+        let integrity_ok = self
+            .store
+            .poll_key_a_status()
+            .map(|status| status.integrity_verified)
+            .unwrap_or(false);
+        let guards = EcAdmissibilityGuards {
+            baseline_closed: self.records.len() >= 26 && self.host_slot.is_some(),
+            baseline_persisted: self.baseline_deliverable.is_some(),
+            // The verified baseline deliverable is the evidence package bound to this host.
+            required_evidence_present: self.baseline_deliverable.is_some(),
+            // `auditor()` at the top of execute_ec already authenticated the session.
+            auditor_session_valid: true,
+            asset_in_scope: self.host_slot.is_some(),
+            integrity_verified: integrity_ok,
+            // The lab profile is never qualified; ProductionQualified requires this to be true.
+            adapter_qualified: false,
+            // V1 executes only on the local host; no remote resource is manipulated.
+            local_resource_owned: true,
+            // V1 has no central MDM/GPO feed; the no-conflict precondition is a lab protocol.
+            no_central_policy_conflict: true,
+            approval_exact_match: approval_id > 0,
+            // `proposal.consumed` was checked before building this context.
+            approval_unconsumed: true,
+            before_state_unchanged: fresh_digest == before_digest,
+            // V1 EC execution is synchronous; no worker may be left running.
+            workers_quiescent: true,
+            no_unknown_write: self.store.pending_unknown_intent().is_none()
+                && !self.snapshot_pending_unknown,
+        };
+        let profile = if self.config.environment == EnvironmentMode::Test {
+            EcExecutionProfile::LabUnqualified
+        } else {
+            EcExecutionProfile::ProductionQualified
+        };
+        if !guards.is_ec_executable_with_profile(ActionMode::EcExecutable, profile) {
+            return Err(OrchestratorError::Workflow("EC_GUARD_REFUSED"));
+        }
+        let approval = SingleUseEcApproval {
+            approval_id,
+            audit_id: self.config.audit_id,
+            asset_id: self.config.asset_id,
+            remediation,
+            target_digest: target.digest(),
+            target_kind: target.kind(),
+            before_state_digest: before_digest,
+            consumed: false,
+        };
+        // Consume the single-use approval before any side effect: an executor or readback error
+        // must require a new proposal, never a silent retry with the same approval.
+        if let Some(proposal) = self.ec_proposal.as_mut() {
+            proposal.consumed = true;
+        }
+        let evidence = self.ec_backend.execute_ec_remediation(
+            &approval,
+            &target,
+            before_digest,
+            budget,
+            &CancelToken::default(),
+        )?;
+        if let Some(proposal) = self.ec_proposal.as_mut() {
+            proposal.applied = true;
+        }
+        // Trace the accepted write before independent verification: a readback error must not
+        // erase the fact that the executor accepted the side effect.
+        self.ec_outcomes.push(EcOutcome {
+            remediation,
+            status: RemediationLifecycleStatus::CommandSucceededAwaitingVerification,
+            verified: false,
+            rolled_back: false,
+            evidence_sha: evidence.sha256,
+        });
+        let verification = self
+            .ec_backend
+            .verify_remediation_independently(remediation, budget)?;
+        let verified = verification.observation_code == 1;
+        let status = classify_ec_verification(true, true, verified, false);
+        if let Some(outcome) = self.ec_outcomes.last_mut() {
+            outcome.status = status;
+            outcome.verified = verified;
+        }
+        if let Some(slot) = self.host_slot {
+            self.host_soa
+                .record_ec_verification_outcome(slot, remediation, status)
+                .map_err(OrchestratorError::Stage7)?;
+        }
+        self.notices.push(if verified {
+            "EC exécutée : relecture indépendante confirmée (SUCCESS_VERIFIED).".into()
+        } else {
+            "EC exécutée : relecture non concluante, aucun succès revendiqué.".into()
+        });
+        Ok(self.projection())
+    }
+    pub(super) fn rollback_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        let Some(proposal) = self.ec_proposal.as_ref() else {
+            return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
+        };
+        if !proposal.applied {
+            return Err(OrchestratorError::Workflow("EC_NOT_APPLIED"));
+        }
+        let remediation = proposal.remediation;
+        let target = proposal.target.clone();
+        let before_raw = proposal.before_raw.clone();
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let output = self.ec_backend.rollback_ec_remediation(
+            remediation,
+            &target,
+            &before_raw,
+            budget,
+            &CancelToken::default(),
+        )?;
+        let restored = output.observation_code == 1;
+        self.ec_proposal = None;
+        self.ec_outcomes.push(EcOutcome {
+            remediation,
+            status: RemediationLifecycleStatus::RolledBack,
+            verified: restored,
+            rolled_back: true,
+            evidence_sha: output.evidence_ref.sha256,
+        });
+        self.notices
+            .push("Retour arrière exécuté : ne compte pas comme correction réussie.".into());
+        Ok(self.projection())
+    }
+}

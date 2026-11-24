@@ -1,0 +1,13 @@
+[package]
+name = "aak-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure deterministic DOD state machines, guards, and coverage engine across Stages 3 to 8 for Alliance Audit Key."
+
+[dependencies]
+aak-ports = { path = "../aak-ports" }
+serde.workspace = true
+toml = "0.8"
+serde_json.workspace = true

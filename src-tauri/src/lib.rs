@@ -1,0 +1,69 @@
+//! `aak-tauri` — mission orchestrator, typed IPC surface, and Tauri 2 desktop shell.
+//!
+//! The orchestrator is transport-agnostic; the Tauri command layer in [`commands`] is a thin
+//! serde boundary. No raw code, PIN, or export secret is serialized in a projection; the only
+//! secret-bearing commands are the isolated `SECRET_UI` one-shot reads.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+pub mod commands;
+#[cfg(debug_assertions)]
+pub mod f1_replay;
+pub mod h26;
+pub mod ipc_dto;
+pub mod orchestrator;
+pub mod snapshot;
+
+use tauri::{Emitter, Manager};
+
+pub use orchestrator::{
+    CapabilityEntry, CapabilityManifest, MissionConfig, MissionOrchestrator, MissionPhase,
+    OrchestratorError, SecretPurpose, SupervisorSignal, UiEvent, UiProjection,
+};
+
+/// Runs the Tauri desktop shell.
+///
+/// # Errors
+/// Returns a [`tauri::Error`] if the webview or application loop cannot start.
+pub fn run() -> Result<(), tauri::Error> {
+    tauri::Builder::default()
+        .manage(commands::AppState::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let state = handle.state::<commands::AppState>();
+                let mut guard = match state.orchestrator.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => break,
+                };
+                let Some(orchestrator) = guard.as_mut() else {
+                    continue;
+                };
+                let signal = orchestrator.supervisor_tick_now();
+                if signal != orchestrator::SupervisorSignal::None {
+                    let projection = ipc_dto::UiProjectionDto::from(orchestrator.projection());
+                    let _ = handle.emit("projection-changed", projection);
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::create_mission,
+            commands::open_mission,
+            commands::get_projection,
+            commands::dispatch_ui_event,
+            commands::submit_secret_ui,
+            commands::read_handover_code,
+            commands::read_export_secret,
+            commands::ask_alfred,
+            commands::inject_lab_incident,
+            commands::get_capability_manifest,
+            commands::verify_export_axes,
+            commands::deliver_export_package,
+            #[cfg(debug_assertions)]
+            commands::run_f1_replay,
+        ])
+        .run(tauri::generate_context!())
+}

@@ -1,0 +1,102 @@
+# AAK — OD-4 : laboratoire isolé de qualification V1 complète
+# Référence : OD-4 / OD-15, 16 novembre 2026.
+# Aucun secret. Les credentials sont référencés par un coffre, jamais recopiés.
+
+[reference]
+lab_id = "AAK-LAB-ISOLATED-01"
+status = "PLANNED"                                                                 # passer à READY après installation et vérification physique
+isolated = true
+internet_access = false
+dhcp = "static"
+subnets = ["192.168.50.0/24"]
+gateway = "192.168.50.1"
+dns = "192.168.50.30"
+ntp = "192.168.50.30"
+credentials_ref = "vault://aak-lab/od4"
+elevation_model = "windows_local_admin_uac; macos_admin_sudo; synology_admin"
+snapshot_rollback = true
+rollback_method = "clonezilla_windows; time_machine_macos; synology_config_export"
+span_port = 7
+capture_interface = "usb-ethernet-2"
+evidence_path = "reports/v1/complete/g08"
+lab_authorization = "AAK-LAB-AUTH-2026-11-16"
+
+[network]
+switch_model = "TP-Link TL-SG108E"
+router_model = "TP-Link ER605"
+router_wan = "PHYSICALLY_DISCONNECTED"
+wifi = "DISABLED"
+dhcp_server = "DISABLED"
+span_ports = "1-6 -> 7"
+management_ip = "192.168.50.2"
+
+[[assets]]
+name = "mac15,6"
+role = "AUDIT_HOST_MACOS"
+ip = "192.168.50.10"
+os = "macOS 27.2 (26B123)"
+services = ["SSH_OPTIONAL"]
+
+[[assets]]
+name = "qct1250"
+role = "AUDIT_HOST_WINDOWS"
+ip = "192.168.50.20"
+os = "Windows 11 26H2 Pro x64 build 26300.9974"
+services = ["SMB_TEST", "RDP_TEST"]
+
+[[assets]]
+name = "synology-nas"
+role = "NAS"
+ip = "192.168.50.30"
+model = "TO_CONFIRM"
+services = ["SMB", "HTTP", "HTTPS", "SSH", "SNMP"]
+
+[[assets]]
+name = "printer-1"
+role = "NETWORK_PRINTER"
+ip = "192.168.50.51"
+model = "TO_CONFIRM"
+services = ["IPP", "RAW_9100", "SNMP"]
+
+[[assets]]
+name = "printer-2"
+role = "NETWORK_PRINTER"
+ip = "192.168.50.52"
+model = "TO_CONFIRM"
+services = ["IPP", "RAW_9100", "SNMP"]
+
+[[assets]]
+name = "printer-3"
+role = "NETWORK_PRINTER"
+ip = "192.168.50.53"
+model = "TO_CONFIRM"
+services = ["IPP", "RAW_9100", "SNMP"]
+
+[[assets]]
+name = "printer-4"
+role = "NETWORK_PRINTER"
+ip = "192.168.50.54"
+model = "TO_CONFIRM"
+services = ["IPP", "RAW_9100", "SNMP"]
+
+[services]
+smb = "synology_share_AAK-TEST"
+http = "synology_web_station"
+https = "synology_web_station"
+ssh = "synology_ssh"
+snmp = "synology_snmp_v2c_lab"
+dns = "synology_dns_server_local_only"
+ntp = "synology_ntp_local_only"
+
+[isolation_checks]
+internet_ping = "MUST_FAIL"
+external_dns = "MUST_FAIL"
+default_route = "ONLY_192.168.50.1"
+wan_link = "MUST_BE_DOWN"
+wifi = "MUST_BE_DISABLED"
+
+[rollback]
+windows_image = "clonezilla_before_26h2_and_before_ec"
+macos_image = "time_machine_and_apfs_snapshot"
+linux_image = "not_applicable_no_linux_host"
+synology_config = "export_before_campaign"

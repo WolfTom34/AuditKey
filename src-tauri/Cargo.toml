@@ -1,0 +1,32 @@
+[package]
+name = "aak-tauri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Mission orchestrator and typed IPC surface for the Alliance Audit Key cockpit (Stages 3 to 8)"
+build = "build.rs"
+
+[lib]
+name = "aak_tauri"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "aak-tauri"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aak-ports = { path = "../crates/aak-ports" }
+aak-core = { path = "../crates/aak-core" }
+aak-adapters-sim = { path = "../crates/aak-adapters-sim" }
+aak-collectors-real = { path = "../crates/aak-collectors-real" }
+aak-export = { path = "../crates/aak-export" }
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+aak-testkit = { path = "../crates/aak-testkit" }

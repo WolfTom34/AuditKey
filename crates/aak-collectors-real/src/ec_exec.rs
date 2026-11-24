@@ -1,0 +1,266 @@
+//! Bounded Windows `EC` execution primitives.
+//!
+//! This module owns the pure parts of `HST06`/`HST07`: the exact readback contract, the
+//! deterministic evidence digest, and the bounded elevation envelope. It never decides that a
+//! remediation succeeded — only the independent readback does.
+
+use aak_ports::{EcRemediationId, EcTargetParams};
+
+/// PowerShell executable used by the bounded envelope.
+pub const POWERSHELL: &str = "powershell";
+
+/// Argument prefix shared by every bounded PowerShell call (no profile, no interactive input).
+pub const POWERSHELL_ARGS: [&str; 5] = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-Command",
+];
+
+/// Expected post-condition for one `EC`.
+///
+/// Returns the projected PowerShell field and the required boolean value.
+#[must_use]
+pub const fn post_condition(remediation: EcRemediationId) -> Option<(&'static str, bool)> {
+    match remediation {
+        EcRemediationId::Rem01EnableFirewall => Some(("Enabled", true)),
+        EcRemediationId::Rem02EnableRealtimeAv => Some(("RealTimeProtectionEnabled", true)),
+        EcRemediationId::Rem04DisableGuestAccount => Some(("Enabled", false)),
+        EcRemediationId::Rem06RestrictInboundRule => Some(("Enabled", false)),
+        // REM03/REM05 have no named backend yet: no post-condition is declared.
+        EcRemediationId::Rem03SessionLockTimeout | EcRemediationId::Rem05DisableExposedService => {
+            None
+        }
+    }
+}
+
+/// Evaluates the independent readback against the declared post-condition.
+///
+/// Returns `None` when the payload is not a readable projected state, so an unparsable readback
+/// can never be mistaken for success.
+#[must_use]
+pub fn condition_verified(remediation: EcRemediationId, json: &str) -> Option<bool> {
+    let (_, expected) = post_condition(remediation)?;
+    let actual = projected_value(remediation, json)?;
+    Some(actual == expected)
+}
+
+/// Reads the projected boolean for `remediation` from a readback payload.
+#[must_use]
+pub fn projected_value(remediation: EcRemediationId, json: &str) -> Option<bool> {
+    let (field, _) = post_condition(remediation)?;
+    first_object(json)?.get(field)?.as_bool()
+}
+
+/// Evaluates a rollback: the readback must equal the value captured before the remediation.
+///
+/// An unparsable pre-state or readback returns `None`; no default value is ever substituted.
+#[must_use]
+pub fn rollback_verified(
+    remediation: EcRemediationId,
+    before_json: &str,
+    after_json: &str,
+) -> Option<bool> {
+    let before = projected_value(remediation, before_json)?;
+    let after = projected_value(remediation, after_json)?;
+    Some(before == after)
+}
+
+fn first_object(json: &str) -> Option<serde_json::Value> {
+    let value = serde_json::from_str::<serde_json::Value>(json).ok()?;
+    match value {
+        serde_json::Value::Array(entries) => entries.into_iter().next(),
+        other => Some(other),
+    }
+}
+
+/// Encodes `script` as the UTF-16LE base64 payload accepted by `-EncodedCommand`.
+#[must_use]
+pub fn encode_powershell(script: &str) -> String {
+    let mut bytes = Vec::with_capacity(script.len() * 2);
+    for unit in script.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    base64(&bytes)
+}
+
+/// Returns the exact readback script for one remediation and target.
+#[must_use]
+pub fn readback_script(remediation: EcRemediationId, target: &EcTargetParams) -> Option<String> {
+    let plan = crate::remediation_real::plan_for(remediation, target)?;
+    Some(plan.verify_command)
+}
+
+/// Whether a launch line proves the process already holds the administrator role.
+#[must_use]
+pub fn elevation_reported(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("True")
+}
+
+/// Bounded elevation launcher: one `Start-Process -Verb RunAs`, waited, exit code only.
+///
+/// The launcher never keeps a privileged process alive and never captures privileged stdout;
+/// the independent readback remains the only source of truth.
+#[must_use]
+pub fn elevation_launcher(script: &str) -> String {
+    let encoded = encode_powershell(script);
+    format!(
+        "$p = Start-Process -FilePath powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden \
+         -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',\
+         '-EncodedCommand','{encoded}'; $p.ExitCode"
+    )
+}
+
+fn base64(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).map_or(0, |byte| u32::from(*byte));
+        let b2 = chunk.get(2).map_or(0, |byte| u32::from(*byte));
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        output.push(char::from(ALPHABET[((triple >> 18) & 0x3F) as usize]));
+        output.push(char::from(ALPHABET[((triple >> 12) & 0x3F) as usize]));
+        output.push(if chunk.len() > 1 {
+            char::from(ALPHABET[((triple >> 6) & 0x3F) as usize])
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            char::from(ALPHABET[(triple & 0x3F) as usize])
+        } else {
+            '='
+        });
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aak_ports::FirewallProfileId;
+
+    #[test]
+    fn projected_states_are_read_or_refused_never_guessed() {
+        assert_eq!(
+            condition_verified(EcRemediationId::Rem01EnableFirewall, r#"{"Enabled":true}"#),
+            Some(true)
+        );
+        assert_eq!(
+            condition_verified(EcRemediationId::Rem01EnableFirewall, r#"{"Enabled":false}"#),
+            Some(false)
+        );
+        assert_eq!(
+            condition_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                r#"[{"Enabled":true}]"#
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            condition_verified(
+                EcRemediationId::Rem04DisableGuestAccount,
+                r#"{"Enabled":false}"#
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            condition_verified(
+                EcRemediationId::Rem02EnableRealtimeAv,
+                r#"{"Enabled":true}"#
+            ),
+            None
+        );
+        assert_eq!(
+            condition_verified(EcRemediationId::Rem01EnableFirewall, "Enabled : True"),
+            None
+        );
+        assert_eq!(
+            condition_verified(
+                EcRemediationId::Rem03SessionLockTimeout,
+                r#"{"Enabled":true}"#
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn powershell_encoding_matches_the_utf16le_contract() {
+        assert_eq!(encode_powershell("A"), "QQA=");
+        assert_eq!(encode_powershell("AB"), "QQBCAA==");
+        assert_eq!(encode_powershell(""), "");
+        assert!(elevation_reported("True\n"));
+        assert!(!elevation_reported("False"));
+    }
+
+    #[test]
+    fn readback_scripts_project_a_single_boolean() {
+        let script = readback_script(
+            EcRemediationId::Rem01EnableFirewall,
+            &EcTargetParams::FirewallProfile {
+                profile: FirewallProfileId::Public,
+            },
+        )
+        .expect("REM01");
+        assert!(script.contains("Get-NetFirewallProfile"));
+        assert!(script.contains("ConvertTo-Json"));
+        assert!(readback_script(
+            EcRemediationId::Rem03SessionLockTimeout,
+            &EcTargetParams::DefenderRealtime
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn elevation_launcher_is_bounded_and_never_persistent() {
+        let launcher = elevation_launcher("Get-Date");
+        assert!(launcher.contains("-Verb RunAs"));
+        assert!(launcher.contains("-Wait"));
+        assert!(launcher.contains("-EncodedCommand"));
+        assert!(launcher.contains("ExitCode"));
+        assert!(!launcher.contains("Start-Process powershell -NoExit"));
+    }
+
+    #[test]
+    fn rollback_compares_the_readback_to_the_captured_value() {
+        assert_eq!(
+            rollback_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                r#"{"Enabled":false}"#,
+                r#"{"Enabled":false}"#
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            rollback_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                r#"{"Enabled":false}"#,
+                r#"{"Enabled":true}"#
+            ),
+            Some(false)
+        );
+        assert_eq!(
+            rollback_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                "Enabled : False",
+                r#"{"Enabled":false}"#
+            ),
+            None
+        );
+        assert_eq!(
+            projected_value(
+                EcRemediationId::Rem02EnableRealtimeAv,
+                r#"{"RealTimeProtectionEnabled":false}"#
+            ),
+            Some(false)
+        );
+        assert_eq!(
+            projected_value(
+                EcRemediationId::Rem03SessionLockTimeout,
+                r#"{"Enabled":true}"#
+            ),
+            None
+        );
+    }
+}

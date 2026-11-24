@@ -1,0 +1,17 @@
+# AAK — OD-1 : profil de confiance de la Clé A
+# Décision OD-1 du 10 novembre 2026 : software d'abord, matériel spécifié.
+# Aucun secret, aucune clé privée, aucune attestation revendiquée.
+
+profile = "SOFTWARE_KEYSTORE_ONLY"
+hardware_ref = ""
+attestation_ref = ""
+non_exportability_proof = ""
+production_upgrade = "SECURE_ELEMENT_SPECIFIED_NOT_DELIVERED"
+status = "READY_FOR_V1"
+
+[limits]
+hardware = "SPECIFIED_NOT_DELIVERED"
+attestation = "NOT_CLAIMED"
+key_loss = "SAFE_STOP_NO_HOST_COPY"
+backup_b_restores_codes = false
+backup_b_restores_credentials = false

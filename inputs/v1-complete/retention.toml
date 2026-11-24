@@ -1,0 +1,14 @@
+# AAK — rétention et suppression V1
+# Règle : 12 mois calendaires à partir de la validation finale.
+# La suppression réelle reste hors V1 ; seul le mode SIMULATED est autorisé.
+
+months = 12
+start_event = "FINAL_VALIDATION"
+deletion_authorized_by = "PRODUCT_OWNER"
+deletion_mode = "SIMULATED"
+status = "READY_FOR_V1"
+
+[limits]
+absolute_erasure_claimed = false
+experimentation_data_retained_after_campaign = false
+acceptance_exception_scope = "UNVALIDATED_PRODUCT_DOSSIER_ONLY"

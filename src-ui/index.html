@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Alliance Audit Key — Cockpit</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<div class="scanline" aria-hidden="true"></div>
+<main class="main">
+  <aside class="panel audit">
+    <div class="brand">
+      <div class="mark">AK</div>
+      <div><h1>Alliance Audit Key</h1><p>Cockpit local · étapes 3 → 8</p></div>
+      <label class="lang"><span>Langue</span><select id="languageSelect" aria-label="Langue"><option value="fr">FR</option><option value="en">EN</option></select></label>
+    </div>
+    <section class="progress">
+      <span class="eyebrow">Parcours d’audit</span>
+      <strong id="phaseNo">— / 06</strong>
+      <p id="phaseText">Créez une mission pour ouvrir le cockpit.</p>
+      <div class="top-badges" style="margin-top:10px">
+        <span class="badge" id="originBadge">HORS MISSION</span>
+        <span class="badge" id="sessionBadge">SESSION</span>
+      </div>
+      <div class="notices" id="notices" aria-live="polite"></div>
+    </section>
+    <nav class="steps" id="steps" aria-label="Étapes du parcours"></nav>
+    <div class="local">Traitement local · Clé A / Clé B · aucun appel Internet</div>
+  </aside>
+
+  <section class="panel map">
+    <header class="head">
+      <div>
+        <span class="eyebrow">Cartographie contextuelle</span>
+        <h2 id="mapTitle">Toile de mission</h2>
+        <p id="mapText">Le cockpit affiche uniquement l’état réellement retourné par le noyau.</p>
+      </div>
+      <span class="status" id="mapStatus">En attente de mission</span>
+    </header>
+    <div class="map-toggle">
+      <p id="mapHint">Sélectionnez un nœud pour lire son état. La carte ne crée aucune preuve.</p>
+      <button id="toggleMap" type="button">Toile active</button>
+    </div>
+    <div class="stage v19" id="stage">
+      <div class="story-canvas" id="storyCanvas">
+        <div class="canvas-ring"></div>
+        <div class="canvas-halo h1"></div><div class="canvas-halo h2"></div><div class="canvas-halo h3"></div>
+        <i class="story-link" style="width:210px;left:22%;top:52%;transform:rotate(-6deg)"></i>
+        <i class="story-link" style="width:220px;left:47%;top:46%;transform:rotate(-28deg)"></i>
+        <i class="story-link" style="width:212px;left:48%;top:56%;transform:rotate(27deg)"></i>
+        <button class="story-node scope node active" data-node="scope" type="button"><b>Périmètre déclaré</b><small id="nodeScope">D03 en attente</small><span class="tag">Déclaratif</span></button>
+        <button class="story-node network node" data-node="network" type="button"><b>Réseau observé</b><small id="nodeNetwork">0 actif</small><span class="tag">Observation locale</span></button>
+        <button class="story-node host node" data-node="host" type="button"><b>Poste local</b><small id="nodeHost">Baseline en attente</small><span class="tag">Lecture seule</span></button>
+        <button class="story-node report node" data-node="report" type="button"><b>Couverture & rapport</b><small id="nodeReport">0 / 0</small><span class="tag">Seuil 70 %</span></button>
+        <button class="story-node closure node" data-node="closure" type="button"><b>Livrables & clôture</b><small id="nodeClosure">Non publié</small><span class="tag">V1</span></button>
+      </div>
+      <div class="detail" id="detail">
+        <h4 id="detailName">Périmètre déclaré</h4>
+        <p id="detailText">Le périmètre est déclaré en étape 5 avant toute observation.</p>
+        <div class="meta"><span id="detailOrigin">Origine · déclarative</span><span id="detailTrust">Confiance · à établir</span><span id="detailAction">Action · compléter D03</span></div>
+        <button id="sendContext" type="button">Envoyer le contexte à la TUI</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel alfred">
+    <section class="presence">
+      <div class="avatar" aria-label="Alfred, assistant local"><span class="ring one"></span><span class="ring two"></span><span class="spark a"></span><span class="spark b"></span><span class="alfred-core">ALFRED</span></div>
+      <div><h2>Alfred</h2><p>Explications locales approuvées. Aucun pouvoir d’action.</p></div>
+    </section>
+    <section class="helper">
+      <h3>Comprendre l’étape</h3>
+      <p id="alfredMessage">Alfred explique le cadre, les limites et les choix possibles.</p>
+      <small id="alfredNote">Le contenu reste statique, hors-ligne, sans accès aux secrets.</small>
+    </section>
+    <section class="mini"><h4>Ce que vous décidez</h4><p id="whatDecide">Chaque décision est un événement typé confirmé par l’acteur autorisé.</p></section>
+    <div class="actions">
+      <button class="btn primary" id="resumeBtn" type="button">Reprendre</button>
+      <button class="btn" id="explainBtn" type="button">Aide Alfred</button>
+      <button class="btn" id="capabilityBtn" type="button">Capacités</button>
+      <button class="btn" id="incidentBtn" type="button">Incidents</button>
+    </div>
+  </aside>
+
+  <section class="panel tui">
+    <header class="tui-head">
+      <div><span class="eyebrow">TUI / décisions</span><h2 id="tuiTitle">Nouvelle mission</h2><p id="tuiLead">Créez la mission, puis avancez une décision à la fois.</p></div>
+      <span class="origin" id="terminalState">Hors mission</span>
+    </header>
+    <div class="terminal">
+      <div class="terminal-bar" id="terminalLabel"><span>MISSION · Initialisation</span><span>En attente</span></div>
+      <div class="terminal-body">
+        <span class="kicker">QUESTION ACTIVE</span>
+        <div class="question" id="question" aria-live="polite">Créez une mission locale pour ouvrir le parcours.</div>
+        <div class="help" id="help" aria-live="polite">Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants.</div>
+        <div class="choices" id="choices"></div>
+        <div class="trace" id="trace">Aucune action technique engagée.</div>
+      </div>
+      <footer class="tui-foot"><a href="#" id="backLink">Voir les limites de l’étape</a><button class="save" id="saveBtn" type="button">Actualiser</button></footer>
+    </div>
+  </section>
+</main>
+
+<div id="secretModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="secretTitle" aria-describedby="secretHelp">
+  <div class="modal">
+    <h2 id="secretTitle">SECRET_UI</h2>
+    <p id="secretHelp">Saisie isolée. Les valeurs ne sont jamais conservées dans l’état applicatif, les logs ou Alfred.</p>
+    <div id="secretBody"></div>
+    <div class="form-actions"><button class="secondary" id="secretCancel" type="button">Fermer</button><button id="secretSubmit" type="button">Valider</button></div>
+  </div>
+</div>
+
+<div id="incidentDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="incidentTitle">
+  <button class="close" id="incidentClose" type="button">Fermer</button>
+  <h2 id="incidentTitle">Console d’incidents</h2>
+  <p>Disponible uniquement en mode <strong>TEST</strong>. Chaque incident est injecté par le superviseur de laboratoire.</p>
+  <div class="incident-grid" id="incidentGrid"></div>
+</div>
+
+<div id="capabilityDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="capabilityTitle">
+  <button class="close" id="capabilityClose" type="button">Fermer</button>
+  <h2 id="capabilityTitle">Manifeste de capacités</h2>
+  <p>État déclaré par OS. `AVAILABLE_VERIFIED` est une prétention de qualification, pas une conformité.</p>
+  <div id="capabilityBody"></div>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

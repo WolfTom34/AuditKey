@@ -1,0 +1,417 @@
+//! Secret-free `UiProjection`, capability manifest, and view builders.
+
+use super::*;
+
+/// Secret-free UI projection.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UiProjection {
+    /// Current phase.
+    pub phase: MissionPhase,
+    /// Global route stage number.
+    pub route_stage: u8,
+    /// Actor role label (`NONE`, `BOOTSTRAP`, `DIRECTOR`, `AUDITOR`).
+    pub actor: &'static str,
+    /// Confirmed accompaniment mode.
+    pub accompaniment_mode: AccompanimentMode,
+    /// Current Stage 4 section.
+    pub stage4_section: Stage4Section,
+    /// Confirmed Stage 4 mode.
+    pub stage4_confirmed_mode: AccompanimentMode,
+    /// Whether Stage 5 declarations are complete.
+    pub stage5_completed: bool,
+    /// `D01` recorded.
+    pub stage5_d01_done: bool,
+    /// `D02` recorded.
+    pub stage5_d02_done: bool,
+    /// `D03` recorded.
+    pub stage5_d03_done: bool,
+    /// `D04` Director code created.
+    pub stage5_d04_done: bool,
+    /// `D05` information confirmed.
+    pub stage5_d05_done: bool,
+    /// `D06` Auditor code issued.
+    pub stage5_d06_issued: bool,
+    /// `D06` handover declared.
+    pub stage5_d06_handed_over: bool,
+    /// `D07` Auditor entry confirmed.
+    pub stage5_d07_done: bool,
+    /// Whether a Director session is authenticated (independently of the displayed actor).
+    pub director_session_active: bool,
+    /// Whether an Auditor session is authenticated in the current 72-hour window.
+    pub auditor_session_active: bool,
+    /// Whether the stored Auditor code can still be used to resume a session.
+    pub auditor_resume_available: bool,
+    /// Whether the Auditor code/window is expired or inconsistent.
+    pub auditor_code_expired: bool,
+    /// Whether the Director must issue a new Auditor code (expired or lost before handover).
+    pub auditor_renewal_required: bool,
+    /// Whether an interrupted side-effecting dispatch must be reconciled before any new event.
+    pub recovery_required: bool,
+    /// Durable intent identifier awaiting reconciliation, if any.
+    pub recovery_intent_id: Option<u64>,
+    /// Frozen candidate digest.
+    pub candidate_digest: [u8; 32],
+    /// Number of network assets in the current scope.
+    pub network_assets: u16,
+    /// Number of explicitly declared or confirmed targets.
+    pub network_targets: u16,
+    /// `R19` comparison rows between declared and observed assets.
+    pub target_observations: Vec<TargetObservation>,
+    /// Network backend (`SIMULATED` or `REAL`).
+    pub network_mode: &'static str,
+    /// Network pass state (OD-26).
+    pub network_pass_state: &'static str,
+    /// Current or last pass index.
+    pub network_pass_index: u16,
+    /// Executed `(target, control)` pairs.
+    pub network_pairs_done: u16,
+    /// Total `(target, control)` pairs for the current target list.
+    pub network_pairs_total: u16,
+    /// Whether the degraded host-only path was taken.
+    pub host_only_path: bool,
+    /// Whether an `EC` proposal is pending.
+    pub ec_proposal_present: bool,
+    /// Whether the pending `EC` proposal was explicitly approved.
+    pub ec_proposal_approved: bool,
+    /// Whether the pending `EC` proposal was already executed (approval consumed).
+    pub ec_proposal_consumed: bool,
+    /// Whether the `EC` executor accepted and applied the write (rollback becomes available).
+    pub ec_proposal_applied: bool,
+    /// Number of `EC` remediations verified by independent readback.
+    pub ec_verified_count: u16,
+    /// Number of `EC` rollbacks executed.
+    pub ec_rolled_back_count: u16,
+    /// Canonical digest of the target list (`None` before import).
+    pub target_list_digest: Option<[u8; 32]>,
+    /// Number of included hosts.
+    pub host_included: u16,
+    /// Whether an attributed H26 declaration is recorded.
+    pub h26_declaration_present: bool,
+    /// Declared H26 restore-test date (UTC seconds).
+    pub h26_declaration_test_date_utc_s: Option<u64>,
+    /// H26 declaration record timestamp (UTC seconds).
+    pub h26_declaration_declared_at_utc_s: Option<u64>,
+    /// H26 declaration artifact digest.
+    pub h26_declaration_digest: Option<[u8; 32]>,
+    /// Current report findings.
+    pub findings: Vec<ReportFinding>,
+    /// Current action plan.
+    pub actions: Vec<ActionRecord>,
+    /// Global host coverage.
+    pub host_coverage: GlobalHostCoverage,
+    /// Report state.
+    pub report_state: ReportState,
+    /// Stage 8 workflow state.
+    pub step8_state: Step8State,
+    /// Deliverable export state.
+    pub export_state: ExportState,
+    /// `Backup B` state.
+    pub backup_b_state: BackupBState,
+    /// Whether an Auditor code awaits separate handover (no handle is exposed).
+    pub handover_pending: bool,
+    /// Active 60-second secret deadline (monotonic ms), if any.
+    pub secret_deadline_mono_ms: Option<u64>,
+    /// Remaining milliseconds in the active secret window.
+    pub secret_remaining_ms: Option<u64>,
+    /// Whether the export-secret session is still active.
+    pub secret_session_active: bool,
+    /// Remaining milliseconds before the export-secret session ends.
+    pub secret_session_remaining_ms: Option<u64>,
+    /// Whether the 10-minute inactivity lock is active.
+    pub session_locked: bool,
+    /// Human-readable notices (no secrets).
+    pub notices: Vec<String>,
+    /// Whether the run uses laboratory `TEST` doubles.
+    pub simulated: bool,
+    /// Whether at least one collected host record is `Real`.
+    pub real_evidence: bool,
+    /// Whether at least one collected host record is `Simulated`.
+    pub simulated_evidence: bool,
+    /// Whether the network plan was explicitly approved.
+    pub network_plan_approved: bool,
+    /// Whether an ephemeral export secret is available for one-shot `SECRET_UI` read.
+    pub export_secret_available: bool,
+    /// Whether the M01 update availability check was performed.
+    pub update_check_performed: bool,
+    /// Update check status label.
+    pub update_check_status: &'static str,
+    /// Number of proposed updates.
+    pub update_check_count: u16,
+    /// Update check source label.
+    pub update_check_source: &'static str,
+    /// H02 support status label.
+    pub support_status: &'static str,
+    /// Lifecycle finding label, if any.
+    pub lifecycle_finding: Option<&'static str>,
+    /// Configured closure profile.
+    pub closure_profile: ClosureProfile,
+    /// Current closure checklist (or the persisted record once closed).
+    pub closure_gates: Vec<ClosureGateResult>,
+    /// Explicit reserve codes for deferred or reserved gates.
+    pub closure_reserves: Vec<u16>,
+    /// Whether a persisted closure record exists.
+    pub closure_record_present: bool,
+    /// Closure timestamp (UTC seconds), if recorded.
+    pub closure_closed_at_utc_s: Option<u64>,
+    /// Retention expiry (UTC seconds), if supplied by policy.
+    pub closure_retention_expires_utc_s: Option<u64>,
+}
+
+/// One capability matrix row for `HostControlId`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CapabilityEntry {
+    /// Control identifier.
+    pub control: HostControlId,
+    /// macOS support status.
+    pub macos: CapabilitySupport,
+    /// Windows support status.
+    pub windows: CapabilitySupport,
+}
+
+/// Feasibility manifest exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CapabilityManifest {
+    /// One entry per `H01..H26`.
+    pub entries: Vec<CapabilityEntry>,
+    /// Whether the manifest contains simulated sources.
+    pub simulated: bool,
+}
+
+impl MissionOrchestrator {
+    /// Returns the current secret-free projection.
+    pub fn projection(&self) -> UiProjection {
+        let view = self.stage8.view();
+        let recovery_intent_id = match self.header.commit_gate() {
+            aak_ports::CommitGateState::BlockedUnknown { intent_id } => Some(intent_id),
+            _ => self.store.pending_unknown_intent(),
+        };
+        let recovery_required = self.snapshot_pending_unknown
+            || matches!(
+                self.header.commit_gate(),
+                aak_ports::CommitGateState::BlockedUnknown { .. }
+            );
+        let now_utc = self
+            .time
+            .observe_qualified_time()
+            .map(|timestamp| timestamp.utc_seconds)
+            .ok();
+        let auditor_entry = self.stage5.auditor_entry_bound.is_some();
+        let auditor_expired = auditor_entry
+            && self
+                .auditor_expires_utc_s
+                .is_none_or(|expires| now_utc.is_none_or(|now| now >= expires));
+        let auditor_resume_available = auditor_entry
+            && self
+                .auditor_expires_utc_s
+                .is_some_and(|expires| now_utc.is_some_and(|now| now < expires));
+        let auditor_code_lost = self.stage5.auditor_credential
+            == CredentialPresence::PresentVerified
+            && !auditor_entry
+            && self.stage5.handover == HandoverStatus::NotHandled
+            && self.auditor_display_handle.is_none();
+        let auditor_missing = !matches!(
+            self.phase,
+            MissionPhase::Activation | MissionPhase::Presentation | MissionPhase::Declarations
+        ) && self.stage5.auditor_credential
+            != CredentialPresence::PresentVerified;
+        let auditor_renewal_required = auditor_expired || auditor_code_lost || auditor_missing;
+        let mut latest_ec = std::collections::BTreeMap::new();
+        for outcome in &self.ec_outcomes {
+            latest_ec.insert(outcome.remediation, *outcome);
+        }
+        UiProjection {
+            phase: self.phase,
+            route_stage: self.header.route_stage,
+            actor: actor_label(self.actor),
+            accompaniment_mode: self.header.accompaniment_mode,
+            stage4_section: self.stage4.current_section,
+            stage4_confirmed_mode: self.stage4.confirmed_mode,
+            stage5_completed: self.stage5.declarations_completed,
+            stage5_d01_done: self.stage5.company_version > 0,
+            stage5_d02_done: self.stage5.designation_version > 0,
+            stage5_d03_done: self.stage5.scope_version.0 > 0,
+            stage5_d04_done: self.stage5.director_credential == CredentialPresence::PresentVerified,
+            stage5_d05_done: self.stage5.info_confirmed_scope == Some(self.stage5.scope_version),
+            stage5_d06_issued: self.stage5.auditor_credential
+                == CredentialPresence::PresentVerified,
+            stage5_d06_handed_over: self.stage5.handover != HandoverStatus::NotHandled,
+            stage5_d07_done: self.stage5.auditor_entry_bound.is_some(),
+            director_session_active: self.director_actor.is_some(),
+            auditor_session_active: matches!(self.actor, Some(AuthorityContext::Auditor { .. })),
+            auditor_resume_available,
+            auditor_code_expired: auditor_expired,
+            auditor_renewal_required,
+            recovery_required,
+            recovery_intent_id,
+            candidate_digest: view.candidate_digest,
+            network_assets: self.network_soa.count,
+            network_targets: u16::try_from(self.targets.len()).unwrap_or(u16::MAX),
+            target_observations: aak_core::classify_targets(
+                &self.targets,
+                &self.observed_peers,
+                &self.excluded_addresses,
+            ),
+            network_mode: if self.config.network_mode == NetworkMode::Real {
+                "REAL"
+            } else {
+                "SIMULATED"
+            },
+            host_only_path: self.host_only_path,
+            ec_proposal_present: self.ec_proposal.is_some(),
+            ec_proposal_approved: self
+                .ec_proposal
+                .as_ref()
+                .is_some_and(|proposal| proposal.approved),
+            ec_proposal_consumed: self
+                .ec_proposal
+                .as_ref()
+                .is_some_and(|proposal| proposal.consumed),
+            ec_proposal_applied: self
+                .ec_proposal
+                .as_ref()
+                .is_some_and(|proposal| proposal.applied),
+            ec_verified_count: u16::try_from(
+                latest_ec
+                    .values()
+                    .filter(|outcome| outcome.verified && !outcome.rolled_back)
+                    .count(),
+            )
+            .unwrap_or(u16::MAX),
+            ec_rolled_back_count: u16::try_from(
+                latest_ec
+                    .values()
+                    .filter(|outcome| outcome.rolled_back)
+                    .count(),
+            )
+            .unwrap_or(u16::MAX),
+            network_pass_state: self.network_pass.label(),
+            network_pass_index: self.network_pass_index,
+            network_pairs_done: u16::try_from(
+                self.network_done_masks
+                    .iter()
+                    .take(self.targets.len())
+                    .map(|mask| mask.count_ones())
+                    .sum::<u32>(),
+            )
+            .unwrap_or(u16::MAX),
+            network_pairs_total: u16::try_from(
+                self.targets
+                    .entries()
+                    .iter()
+                    .map(|entry| network_pairs(entry).len())
+                    .sum::<usize>(),
+            )
+            .unwrap_or(u16::MAX),
+            target_list_digest: (!self.targets.is_empty()).then(|| self.targets.digest()),
+            host_included: self.host_soa.included_count,
+            h26_declaration_present: self.h26_declaration.is_some(),
+            h26_declaration_test_date_utc_s: self
+                .h26_declaration
+                .as_ref()
+                .map(|(declaration, _)| declaration.test_date_utc_s),
+            h26_declaration_declared_at_utc_s: self
+                .h26_declaration
+                .as_ref()
+                .map(|(declaration, _)| declaration.declared_at_utc_s),
+            h26_declaration_digest: self
+                .h26_declaration
+                .as_ref()
+                .map(|(_, reference)| reference.sha256),
+            findings: self.current_findings(),
+            actions: self.actions.clone(),
+            host_coverage: compute_global_host_coverage(&self.host_soa),
+            report_state: view.report_state,
+            step8_state: view.step8_state,
+            export_state: view.export_state,
+            backup_b_state: view.backup_b_state,
+            handover_pending: self.auditor_display_handle.is_some(),
+            secret_deadline_mono_ms: self.secret_deadline_mono_ms,
+            secret_remaining_ms: self
+                .secret_deadline_mono_ms
+                .map(|deadline| deadline.saturating_sub(self.time.monotonic_ms())),
+            secret_session_active: view.secret_session_active,
+            secret_session_remaining_ms: self
+                .stage8
+                .secret_session_remaining_ms(self.time.monotonic_ms()),
+            session_locked: self.header.inactivity_locked != 0,
+            notices: self.notices.clone(),
+            simulated: self.config.environment == EnvironmentMode::Test,
+            real_evidence: self
+                .records
+                .iter()
+                .any(|record| matches!(record.origin, EvidenceOrigin::Real)),
+            simulated_evidence: self
+                .records
+                .iter()
+                .any(|record| matches!(record.origin, EvidenceOrigin::Simulated { .. })),
+            network_plan_approved: self.network_plan_approved,
+            export_secret_available: self.export_handle.is_some(),
+            closure_profile: self.config.closure_profile,
+            closure_gates: self
+                .closure_record
+                .as_ref()
+                .map(|record| record.gates.clone())
+                .unwrap_or_else(|| self.closure_checklist().gates),
+            closure_reserves: self
+                .closure_record
+                .as_ref()
+                .map(|record| record.reserves.clone())
+                .unwrap_or_else(|| self.closure_checklist().reserves),
+            closure_record_present: self.closure_record.is_some(),
+            closure_closed_at_utc_s: self
+                .closure_record
+                .as_ref()
+                .map(|record| record.closed_at_utc_s),
+            closure_retention_expires_utc_s: self
+                .closure_record
+                .as_ref()
+                .and_then(|record| record.retention_expires_utc_s),
+            update_check_performed: self.update_check.is_some(),
+            update_check_status: self
+                .update_check
+                .as_ref()
+                .map_or("NOT_CHECKED", |check| check.status.label()),
+            update_check_count: self
+                .update_check
+                .as_ref()
+                .map_or(0, |check| u16::try_from(check.count()).unwrap_or(u16::MAX)),
+            update_check_source: self
+                .update_check
+                .as_ref()
+                .map_or("NONE", |check| check.source),
+            support_status: self.support_status.label(),
+            lifecycle_finding: self.lifecycle_finding.map(LifecycleFinding::code),
+        }
+    }
+    /// Returns the Stage 8 read-only view.
+    #[must_use]
+    pub fn stage8_view(&self) -> Stage8View {
+        self.stage8.view()
+    }
+    /// Returns the current mission header.
+    #[must_use]
+    pub fn header(&self) -> MissionHeaderHot {
+        self.header
+    }
+    /// Returns the capability matrix for `H01..H26` on macOS and Windows.
+    #[must_use]
+    pub fn capability_manifest(&self) -> CapabilityManifest {
+        let mac = RealHostCollector::for_os(aak_ports::TargetOs::MacOs);
+        let win = RealHostCollector::for_os(aak_ports::TargetOs::Windows);
+        let mut entries = Vec::with_capacity(26);
+        for index in 0..26u8 {
+            let Some(control) = HostControlId::from_index(index) else {
+                continue;
+            };
+            entries.push(CapabilityEntry {
+                control,
+                macos: mac.capability_support(control, aak_ports::TargetOs::MacOs),
+                windows: win.capability_support(control, aak_ports::TargetOs::Windows),
+            });
+        }
+        CapabilityManifest {
+            entries,
+            simulated: self.config.environment == EnvironmentMode::Test,
+        }
+    }
+}

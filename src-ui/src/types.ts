@@ -1,0 +1,297 @@
+export type Phase =
+  | "ACTIVATION"
+  | "PRESENTATION"
+  | "DECLARATIONS"
+  | "NETWORK"
+  | "HOSTS"
+  | "REPORT"
+  | "CLOSED";
+
+export type Mode = "NONE" | "PAS_A_PAS" | "COMPRENDRE" | "DETAILS";
+export type Section = "S01" | "S02" | "S03" | "S04" | "S05" | "S06" | "S07";
+export type ReportState =
+  | "NOT_PREPARED"
+  | "REVIEW_REQUIRED"
+  | "DRAFT_READY"
+  | "AWAITING_DIRECTOR_VALIDATION"
+  | "VALIDATED";
+export type Step8State =
+  | "PREPARATION"
+  | "REPORT_REVIEW"
+  | "DIRECTOR_DECISION"
+  | "DELIVERABLES"
+  | "SECRET_REMITTANCE_PENDING"
+  | "BACKUP_PENDING"
+  | "CLOSURE_PENDING"
+  | "SUSPENDED"
+  | "CLOSED";
+export type ExportState =
+  | "NONE"
+  | "AWAITING_CONFIRMATION"
+  | "APPROVED"
+  | "PUBLISHED_VERIFIED"
+  | "FAILED_PARTIAL_OR_UNKNOWN"
+  | "INTERRUPTED_RECONCILIATION_REQUIRED";
+export type BackupState =
+  | "NOT_STARTED"
+  | "PENDING_CLIENT_KEY"
+  | "RUNNING"
+  | "VERIFIED"
+  | "SIMULATED"
+  | "FAILED"
+  | "UNKNOWN";
+
+export interface SecretHandleDto {
+  slot: number;
+  generation: number;
+  kind: number;
+  roleTag: number;
+}
+
+export interface MissionConfigDto {
+  auditId: string;
+  keyAId: string;
+  assetId: string;
+  keyADir: string;
+  keyBDir: string;
+  envelopeId: string;
+  environment: "TEST" | "PRODUCTION";
+  targetOs: "MACOS" | "WINDOWS" | "OTHER";
+  networkMode: "SIMULATED" | "REAL";
+  freeBytes: number;
+  backupBRealTest: boolean;
+}
+
+export interface CoverageDto {
+  numerator: number;
+  denominator: number;
+  scopeIntegrityValid: boolean;
+  thresholdMet: boolean;
+  provenUnfavorableCount: number;
+}
+
+export interface FindingDto {
+  ruleId: number;
+  controlCode: number;
+  priorityCode: number;
+  covered: boolean;
+  unfavorable: boolean;
+}
+
+export interface ActionDto {
+  actionId: number;
+  findingRuleIds: number[];
+  kindCode: number;
+  kind: string;
+  modeCode: number;
+  mode: string;
+  statusCode: number;
+  status: string;
+  proposalJustification: string | null;
+  decisionJustification: string | null;
+  confirmedBy: number | null;
+  confirmed: boolean;
+  createdAtUtcS: number;
+  updatedAtUtcS: number;
+}
+
+export interface UiProjectionDto {
+  phase: Phase;
+  routeStage: number;
+  actor: string;
+  accompanimentMode: Mode;
+  stage4Section: Section;
+  stage4ConfirmedMode: Mode;
+  stage5Completed: boolean;
+  stage5D01Done: boolean;
+  stage5D02Done: boolean;
+  stage5D03Done: boolean;
+  stage5D04Done: boolean;
+  stage5D05Done: boolean;
+  stage5D06Issued: boolean;
+  stage5D06HandedOver: boolean;
+  stage5D07Done: boolean;
+  directorSessionActive: boolean;
+  auditorSessionActive: boolean;
+  auditorResumeAvailable: boolean;
+  auditorCodeExpired: boolean;
+  auditorRenewalRequired: boolean;
+  recoveryRequired: boolean;
+  recoveryIntentId: number | null;
+  candidateDigest: string;
+  networkAssets: number;
+  networkTargets: number;
+  networkMode: "SIMULATED" | "REAL";
+  networkPassState: "IDLE" | "RUNNING" | "PAUSED_AWAITING_DECISION" | "COMPLETED";
+  networkPassIndex: number;
+  networkPairsDone: number;
+  networkPairsTotal: number;
+  hostOnlyPath: boolean;
+  ecProposalPresent: boolean;
+  ecProposalApproved: boolean;
+  ecProposalConsumed: boolean;
+  ecProposalApplied: boolean;
+  ecVerifiedCount: number;
+  ecRolledBackCount: number;
+  targetObservations: Array<{
+    ipv4: string;
+    mac: string | null;
+    status: "CONFIRMED" | "CONFLICT" | "TO_QUALIFY" | "OBSERVED_CONFIRMED" | "TO_IDENTIFY" | "EXCLUDED";
+  }>;
+  targetListDigest: string | null;
+  hostIncluded: number;
+  h26DeclarationPresent: boolean;
+  h26DeclarationTestDateUtcS: number | null;
+  h26DeclarationDeclaredAtUtcS: number | null;
+  h26DeclarationDigest: string | null;
+  findings: FindingDto[];
+  actions: ActionDto[];
+  hostCoverage: CoverageDto;
+  reportState: ReportState;
+  step8State: Step8State;
+  exportState: ExportState;
+  backupBState: BackupState;
+  secretDeadlineMonoMs: number | null;
+  secretRemainingMs: number | null;
+  secretSessionActive: boolean;
+  secretSessionRemainingMs: number | null;
+  sessionLocked: boolean;
+  notices: string[];
+  simulated: boolean;
+  realEvidence: boolean;
+  simulatedEvidence: boolean;
+  networkPlanApproved: boolean;
+  exportSecretAvailable: boolean;
+  handoverPending: boolean;
+  closureProfile?: "DEMO" | "COMPLETE";
+  closureGates?: ClosureGateDto[];
+  closureReserves?: number[];
+  closureRecordPresent?: boolean;
+  closureClosedAtUtcS?: number | null;
+  closureRetentionExpiresUtcS?: number | null;
+  updateCheckPerformed?: boolean;
+  updateCheckStatus?: "UPDATES_AVAILABLE" | "NO_UPDATES_FOUND" | "SOURCE_UNREACHABLE" | "ERROR" | "NOT_CHECKED";
+  updateCheckCount?: number;
+  updateCheckSource?: string;
+  supportStatus?: "SUPPORTED" | "SUPPORT_ENDED" | "ACTIVE_SECURITY_UPDATES" | "UNKNOWN";
+  lifecycleFinding?: "SUPPORT_ENDED_UPGRADE_AVAILABLE" | "SUPPORT_ENDED_NO_UPGRADE_PATH" | null;
+}
+
+export interface ClosureGateDto {
+  gate: string;
+  status: "PASSED" | "PASSED_WITH_RESERVE" | "DEFERRED" | "MISSING" | "FAILED" | "NOT_APPLICABLE";
+  detailCode: number;
+}
+
+export interface CapabilityEntryDto {
+  control: string;
+  macos: string;
+  macosReason: number | null;
+  windows: string;
+  windowsReason: number | null;
+}
+
+export interface CapabilityManifestDto {
+  entries: CapabilityEntryDto[];
+  simulated: boolean;
+}
+
+export interface ReaderAxesDto {
+  integrity: string;
+  identity: string;
+  trust: string;
+  time: string;
+  freshness: string;
+  disclosure: string;
+}
+
+export interface ExportDeliveryDto {
+  status: string;
+  copiedFiles: number;
+}
+
+export interface AlfredBlockDto {
+  contentId: string;
+  mode: string;
+  summaryFr: string;
+  summaryEn: string;
+  limitsReminderFr: string;
+  limitsReminderEn: string;
+}
+
+export type Stage4EventDto =
+  | { type: "next" }
+  | { type: "jumpToSection"; section: Section }
+  | { type: "reviewFromSynthesis"; section: Section }
+  | { type: "selectModeDraft"; mode: Exclude<Mode, "NONE"> }
+  | { type: "confirmMode" }
+  | { type: "pedagogicalInteractionOnly" }
+  | { type: "requestStage5Handoff" };
+
+export type UiEventDto =
+  | { type: "activate"; envelopeId: string }
+  | { type: "stage4"; event: Stage4EventDto }
+  | { type: "stage5D01"; risk: string }
+  | { type: "stage5D02"; designation: string }
+  | { type: "stage5D03"; hasContradiction: boolean; includeByod: boolean }
+  | { type: "stage5D04"; directorSecret: SecretHandleDto }
+  | { type: "stage5D05"; confirmed: boolean }
+  | { type: "stage5D06IssueAuditor" }
+  | { type: "stage5D06Handover"; handover: string }
+  | { type: "stage5D07AuditorEntry"; auditorSecret: SecretHandleDto }
+  | { type: "resumeDirector"; directorSecret: SecretHandleDto }
+  | { type: "resumeAuditor"; auditorSecret: SecretHandleDto }
+  | { type: "reconcileDispatch" }
+  | { type: "unlockSession"; directorSecret: SecretHandleDto }
+  | { type: "stage5RequestNetworkPreparation" }
+  | { type: "stage6ApproveNetworkPlan" }
+  | { type: "stage6ImportTargets"; path: string }
+  | { type: "stage6ObserveTargets" }
+  | { type: "stage6ConfirmTargets"; addresses: string[] }
+  | { type: "stage6RunNetwork" }
+  | { type: "stage6ExcludeTargets"; addresses: string[] }
+  | { type: "stage6ResolveMacConflict"; address: string; adoptObserved: boolean }
+  | { type: "stage6CloseNetworkPartial" }
+  | { type: "stage6DeclareHostOnly"; reasonCode: number }
+  | {
+      type: "stage7SubmitH26Declaration";
+      backupRef: string;
+      testDateUtcS: number;
+      evidenceRef?: string;
+      result: string;
+      scope: string;
+    }
+  | { type: "stage7CheckUpdates" }
+  | { type: "stage7RunBaseline" }
+  | {
+      type: "stage7ProposeEc";
+      remediation: number;
+      profile?: string | null;
+      sid?: string | null;
+      ruleName?: string | null;
+    }
+  | { type: "stage7ApproveEc" }
+  | { type: "stage7ExecuteEc" }
+  | { type: "stage7RollbackEc" }
+  | { type: "stage8PrepareReport" }
+  | {
+      type: "stage8RecordAction";
+      findingRuleIds: number[];
+      kind: string;
+      mode: string;
+      justification?: string;
+    }
+  | { type: "stage8ConfirmAction"; actionId: number }
+  | { type: "stage8DirectorConfirmAction"; actionId: number; directorSecret: SecretHandleDto }
+  | { type: "stage8RefuseAction"; actionId: number; justification: string }
+  | { type: "stage8DeferAction"; actionId: number; justification: string }
+  | { type: "stage8SubmitCandidate" }
+  | {
+      type: "stage8ValidateDirector";
+      presentedCandidateDigest: string;
+      directorSecret: SecretHandleDto;
+    }
+  | { type: "stage8PublishDeliverables" }
+  | { type: "stage8RevealExportSecret" }
+  | { type: "stage8CloseExportSecret" }
+  | { type: "stage8BackupAndClose" };

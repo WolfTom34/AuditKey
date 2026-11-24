@@ -1,0 +1,2673 @@
+use super::closure::closure_timestamp;
+use super::stage7::module_budget_exceeded;
+use super::*;
+use aak_core::{ActionBusinessState, AuditorDesignationKind, HandoverStatus, PerceivedRiskLevel};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn temp_dir(label: &str) -> PathBuf {
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "aak_tauri_test_{}_{}_{}",
+        std::process::id(),
+        id,
+        label
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("temp dir");
+    dir
+}
+
+fn has_activation_record(orchestrator: &MissionOrchestrator) -> bool {
+    fs::read_dir(&orchestrator.config.key_a_dir)
+        .expect("key A commits")
+        .flatten()
+        .any(|entry| {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                return false;
+            };
+            if !name.starts_with("commit_") || !name.ends_with(".rec") {
+                return false;
+            }
+            fs::read(entry.path())
+                .ok()
+                .and_then(|bytes| bytes.get(4).copied())
+                .is_some_and(|kind| kind == 6)
+        })
+}
+
+fn config() -> MissionConfig {
+    MissionConfig {
+        audit_id: AuditId([0x11; 16]),
+        key_a_id: OperationalKeyAId([0xA1; 16]),
+        asset_id: AssetId([0x42; 16]),
+        key_a_dir: temp_dir("key_a"),
+        key_b_dir: temp_dir("key_b"),
+        envelope_id_expected: "ENV-2026-001".into(),
+        environment: EnvironmentMode::Test,
+        target_os: aak_ports::TargetOs::MacOs,
+        network_mode: NetworkMode::Simulated,
+        collector_mode: CollectorMode::Simulated,
+        free_bytes_available: 10 * 1024 * 1024,
+        backup_b_real_test: false,
+        closure_profile: ClosureProfile::Demo,
+    }
+}
+
+#[test]
+fn real_network_mode_is_refused_outside_test() {
+    let mut config = config();
+    config.network_mode = NetworkMode::Real;
+    config.environment = EnvironmentMode::Production;
+    config.collector_mode = CollectorMode::Auto;
+    assert!(matches!(
+        MissionOrchestrator::new(config),
+        Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRES_TEST"))
+    ));
+}
+
+#[test]
+fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Network);
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            path: "/nonexistent/aak-targets.toml".into()
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"))
+    ));
+
+    orchestrator
+        .stage5
+        .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
+        .expect("declared scope");
+
+    let dir = temp_dir("targets");
+    let path = dir.join("targets.toml");
+    fs::write(
+        &path,
+        "version = 1\n\n[[asset]]\nlabel = \"NAS\"\nipv4 = \"192.168.50.30\"\nports = [445]\n",
+    )
+    .expect("write targets");
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6ImportTargets {
+            path: path.display().to_string(),
+        })
+        .expect("import");
+    assert_eq!(projection.network_targets, 1);
+    assert!(projection.target_list_digest.is_some());
+
+    fs::write(
+        &path,
+        "version = 1\n\n[[asset]]\nlabel = \"X\"\nipv4 = \"10.0.0.1\"\n",
+    )
+    .expect("write out of scope");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            path: path.display().to_string()
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_OUT_OF_SCOPE"))
+    ));
+    // A refused import never replaces the accepted list.
+    assert_eq!(orchestrator.projection().network_targets, 1);
+}
+
+#[test]
+fn observed_peers_are_only_included_after_explicit_confirmation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .stage5
+        .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
+        .expect("declared scope");
+    orchestrator.observed_peers = vec![
+        aak_core::ObservedPeer {
+            ipv4: [192, 168, 50, 20],
+            mac: [0, 1, 2, 3, 4, 5],
+            confirmed: false,
+        },
+        aak_core::ObservedPeer {
+            ipv4: [192, 168, 50, 21],
+            mac: [0, 1, 2, 3, 4, 6],
+            confirmed: false,
+        },
+    ];
+    let projection = orchestrator.projection();
+    assert_eq!(projection.network_targets, 0, "observation never includes");
+    assert!(projection
+        .target_observations
+        .iter()
+        .all(|row| row.status == aak_core::TargetObservationStatus::ToIdentify));
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ConfirmTargets {
+            addresses: vec!["192.168.50.99".into()]
+        }),
+        Err(OrchestratorError::Workflow("TARGET_NOT_OBSERVED"))
+    ));
+
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6ConfirmTargets {
+            addresses: vec!["192.168.50.20".into()],
+        })
+        .expect("confirm");
+    assert_eq!(projection.network_targets, 1);
+    let confirmed = projection
+        .target_observations
+        .iter()
+        .find(|row| row.ipv4 == [192, 168, 50, 20])
+        .expect("confirmed row");
+    assert_eq!(
+        confirmed.status,
+        aak_core::TargetObservationStatus::ObservedConfirmed
+    );
+    let untouched = projection
+        .target_observations
+        .iter()
+        .find(|row| row.ipv4 == [192, 168, 50, 21])
+        .expect("unconfirmed row");
+    assert_eq!(
+        untouched.status,
+        aak_core::TargetObservationStatus::ToIdentify
+    );
+}
+
+#[test]
+fn observation_requires_the_real_network_mode() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ObserveTargets),
+        Err(OrchestratorError::Workflow(
+            "TARGET_OBSERVATION_REQUIRES_REAL"
+        ))
+    ));
+}
+
+#[test]
+fn partial_network_close_advances_with_the_explicit_reserve() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("approve");
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6CloseNetworkPartial)
+        .expect("partial close");
+    assert_eq!(projection.phase, MissionPhase::Hosts);
+    assert!(projection
+        .notices
+        .iter()
+        .any(|notice| notice.contains("NETWORK_COVERAGE_PARTIAL")));
+}
+
+#[test]
+fn real_network_run_requires_a_declared_target() {
+    let mut real = config();
+    real.network_mode = NetworkMode::Real;
+    let mut orchestrator = MissionOrchestrator::new(real).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("approve");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6RunNetwork),
+        Err(OrchestratorError::Workflow("TARGET_LIST_EMPTY"))
+    ));
+}
+
+#[test]
+fn network_evidence_uses_its_own_artifact_namespace() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let control = NetControlId::new(1).expect("R01");
+    let first = orchestrator
+        .store
+        .persist_network_evidence(
+            orchestrator.config.audit_id,
+            orchestrator.config.asset_id,
+            control,
+            EvidenceOrigin::Real,
+            b"HTTP/1.1 200 OK\r\n",
+        )
+        .expect("persist");
+    let again = orchestrator
+        .store
+        .persist_network_evidence(
+            orchestrator.config.audit_id,
+            orchestrator.config.asset_id,
+            control,
+            EvidenceOrigin::Real,
+            b"HTTP/1.1 200 OK\r\n",
+        )
+        .expect("idempotent");
+    assert_eq!(first.sha256, again.sha256);
+    assert_eq!(first.len_kb, 1);
+    let names: Vec<String> = fs::read_dir(&orchestrator.config.key_a_dir)
+        .expect("key dir")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.starts_with("evidence_"))
+        .collect();
+    assert!(names.iter().any(|name| name.contains("_80_")));
+}
+
+#[test]
+fn network_pairs_follow_declared_services_or_the_catalogue() {
+    let mut entry = aak_core::TargetEntry {
+        label: "NAS".into(),
+        ipv4: [192, 168, 50, 30],
+        mac: None,
+        ports: Vec::new(),
+        services: Vec::new(),
+        expected_os: aak_core::ExpectedOs::Unknown,
+        source: aak_core::TargetSource::Declared,
+    };
+    assert_eq!(network_pairs(&entry).len(), REAL_NETWORK_CONTROLS.len());
+
+    entry.services = vec![aak_core::ServiceKind::Https];
+    assert_eq!(network_pairs(&entry), vec![(13, 443), (15, 443), (16, 443)]);
+    entry.ports = vec![8443];
+    assert_eq!(
+        network_pairs(&entry),
+        vec![(13, 8443), (15, 8443), (16, 8443)]
+    );
+    entry.services = vec![aak_core::ServiceKind::Smb, aak_core::ServiceKind::Https];
+    assert_eq!(
+        network_pairs(&entry),
+        vec![(1, 445), (13, 8443), (15, 8443), (16, 8443)]
+    );
+}
+
+#[test]
+fn exclusion_and_conflict_resolution_are_explicit() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .stage5
+        .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
+        .expect("declared scope");
+    orchestrator.targets = TargetList::from_entries(vec![aak_core::TargetEntry {
+        label: "NAS".into(),
+        ipv4: [192, 168, 50, 30],
+        mac: Some([1, 2, 3, 4, 5, 6]),
+        ports: Vec::new(),
+        services: Vec::new(),
+        expected_os: aak_core::ExpectedOs::Unknown,
+        source: aak_core::TargetSource::Declared,
+    }])
+    .expect("target list");
+    orchestrator.observed_peers = vec![aak_core::ObservedPeer {
+        ipv4: [192, 168, 50, 30],
+        mac: [1, 2, 3, 4, 5, 7],
+        confirmed: false,
+    }];
+    assert_eq!(
+        orchestrator.projection().target_observations[0].status,
+        aak_core::TargetObservationStatus::Conflict
+    );
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ExcludeTargets {
+            addresses: vec!["192.168.50.99".into()]
+        }),
+        Err(OrchestratorError::Workflow("TARGET_NOT_OBSERVED"))
+    ));
+
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6ExcludeTargets {
+            addresses: vec!["192.168.50.30".into()],
+        })
+        .expect("exclude");
+    assert_eq!(
+        projection.target_observations[0].status,
+        aak_core::TargetObservationStatus::Excluded
+    );
+
+    orchestrator.excluded_addresses.clear();
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6ResolveMacConflict {
+            address: "192.168.50.30".into(),
+            adopt_observed: true,
+        })
+        .expect("adopt observed MAC");
+    assert_eq!(
+        projection.target_observations[0].status,
+        aak_core::TargetObservationStatus::Confirmed
+    );
+    assert_eq!(
+        orchestrator
+            .targets
+            .get([192, 168, 50, 30])
+            .expect("target")
+            .mac,
+        Some([1, 2, 3, 4, 5, 7])
+    );
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ResolveMacConflict {
+            address: "192.168.50.30".into(),
+            adopt_observed: true,
+        }),
+        Err(OrchestratorError::Workflow("TARGET_NO_MAC_CONFLICT"))
+    ));
+}
+
+#[test]
+fn ec_proposal_runs_the_full_laboratory_cycle() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Report);
+
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect_err("no proposal yet");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    assert!(orchestrator.projection().ec_proposal_present);
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect_err("approval required");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute");
+    assert_eq!(orchestrator.projection().ec_verified_count, 1);
+    orchestrator
+        .dispatch(UiEvent::Stage7RollbackEc)
+        .expect("rollback");
+    assert_eq!(orchestrator.projection().ec_rolled_back_count, 1);
+    assert!(!orchestrator.projection().ec_proposal_present);
+}
+
+#[test]
+fn ec_refuses_rem03_rem05_and_unknown_codes() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    for code in [3_u8, 5, 9] {
+        assert!(matches!(
+            orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+                remediation: code,
+                profile: None,
+                sid: None,
+                rule_name: None,
+            }),
+            Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))
+        ));
+    }
+}
+
+#[test]
+fn ec_proposals_require_sid_and_rule_name_for_rem04_rem06() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 4,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        }),
+        Err(OrchestratorError::Workflow("EC_SID_REQUIRED"))
+    ));
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 4,
+            profile: None,
+            sid: Some("invite".into()),
+            rule_name: None,
+        }),
+        Err(OrchestratorError::Workflow("EC_INVALID_TARGET"))
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 4,
+            profile: None,
+            sid: Some("S-1-5-21-1-2-3-501".into()),
+            rule_name: None,
+        })
+        .expect("propose REM04");
+    assert!(orchestrator.projection().ec_proposal_present);
+    assert!(!orchestrator.projection().ec_proposal_consumed);
+    assert!(!orchestrator.projection().ec_proposal_applied);
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7RollbackEc),
+        Err(OrchestratorError::Workflow("EC_NOT_APPLIED"))
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM04");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute REM04");
+    assert!(orchestrator.projection().ec_proposal_consumed);
+    assert!(orchestrator.projection().ec_proposal_applied);
+    orchestrator
+        .dispatch(UiEvent::Stage7RollbackEc)
+        .expect("rollback REM04");
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 6,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        }),
+        Err(OrchestratorError::Workflow("EC_RULE_REQUIRED"))
+    ));
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 6,
+            profile: None,
+            sid: None,
+            rule_name: Some("bad'name".into()),
+        }),
+        Err(OrchestratorError::Workflow("EC_INVALID_TARGET"))
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 6,
+            profile: None,
+            sid: None,
+            rule_name: Some("Pare-feu invite".into()),
+        })
+        .expect("propose REM06");
+    assert!(orchestrator.projection().ec_proposal_present);
+}
+
+#[test]
+fn host_only_path_requires_policy_and_records_the_reserve() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6DeclareHostOnly { reason_code: 1 }),
+        Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"))
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("approve");
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage6DeclareHostOnly { reason_code: 1 })
+        .expect("host-only");
+    assert!(projection.host_only_path);
+    assert_eq!(projection.phase, MissionPhase::Hosts);
+    assert!(projection
+        .notices
+        .iter()
+        .any(|notice| notice.contains("réserve de couverture réseau")));
+}
+
+#[test]
+fn simulated_collectors_are_refused_in_production() {
+    let mut config = config();
+    config.environment = EnvironmentMode::Production;
+    config.collector_mode = CollectorMode::Simulated;
+    assert!(matches!(
+        MissionOrchestrator::new(config),
+        Err(OrchestratorError::Workflow(
+            "COLLECTORS_SIMULATED_IN_PRODUCTION"
+        ))
+    ));
+}
+
+fn run_to_declarations(orchestrator: &mut MissionOrchestrator) {
+    orchestrator
+        .dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        })
+        .expect("activation");
+    for event in [
+        Stage4Event::JumpToSection(Stage4Section::S06Accompaniment),
+        Stage4Event::SelectModeDraft(AccompanimentMode::Comprendre),
+        Stage4Event::ConfirmMode,
+        Stage4Event::RequestStage5Handoff,
+    ] {
+        orchestrator
+            .dispatch(UiEvent::Stage4(event))
+            .expect("stage4");
+    }
+}
+
+fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+    run_to_declarations(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("d01");
+    orchestrator
+        .dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        })
+        .expect("d02");
+    orchestrator
+        .dispatch(UiEvent::Stage5D03 {
+            has_contradiction: false,
+            include_byod: false,
+        })
+        .expect("d03");
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("stage director secret");
+    orchestrator
+        .dispatch(UiEvent::Stage5D04 {
+            director_secret: handle,
+        })
+        .expect("d04");
+    orchestrator
+        .dispatch(UiEvent::Stage5D05 { confirmed: true })
+        .expect("d05");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06IssueAuditor)
+        .expect("d06 issue");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06Handover {
+            handover: HandoverStatus::DeclaredDelivered,
+        })
+        .expect("d06 handover");
+    assert!(orchestrator.projection().handover_pending);
+    let raw = orchestrator
+        .read_handover_code_once()
+        .expect("director reads the code once");
+    assert!(!orchestrator.projection().handover_pending);
+    let auditor_handle = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, &raw)
+        .expect("auditor stages the received code");
+    orchestrator
+        .dispatch(UiEvent::Stage5D07AuditorEntry {
+            auditor_secret: auditor_handle,
+        })
+        .expect("d07");
+    raw
+}
+
+fn run_to_auditor_entry(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+    let raw = run_to_d07(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5RequestNetworkPreparation)
+        .expect("stage5 handoff");
+    raw
+}
+
+#[test]
+fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Network);
+
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Hosts);
+
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("host baseline");
+    let coverage = orchestrator.projection().host_coverage;
+    assert!(coverage.threshold_met, "coverage {coverage:?}");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Report);
+
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    let presented_candidate_digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest,
+            director_secret,
+        })
+        .expect("director validated");
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("finalized");
+
+    let projection = orchestrator.projection();
+    assert_eq!(projection.phase, MissionPhase::Closed);
+    assert_eq!(projection.report_state, ReportState::Validated);
+    assert_eq!(projection.step8_state, Step8State::Closed);
+    assert_eq!(projection.backup_b_state, BackupBState::Simulated);
+    assert!(!format!("{projection:?}").contains("Dir#2026"));
+    assert!(!format!("{projection:?}").contains("ENV-2026-001"));
+
+    let export_dir = orchestrator
+        .config
+        .key_a_dir
+        .join("export")
+        .join("export-test-1");
+    assert!(export_dir.join("ciphertext.bin").exists());
+    assert!(export_dir.join("manifest.sig.json").exists());
+    let descriptor =
+        fs::read_to_string(export_dir.join("descriptor.json")).expect("export descriptor");
+    assert!(descriptor.contains("PK-X25519-V1"));
+    assert!(descriptor.contains("ciphertext_sha256"));
+
+    let axes = orchestrator.verify_export_package().expect("T1.1 reader");
+    assert_eq!(axes.integrity, "VERIFIED");
+    assert_eq!(axes.identity, "TEST_SOFTWARE");
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 4);
+    assert!(orchestrator
+        .config
+        .key_a_dir
+        .join("export_delivery/export-test-1/ciphertext.bin")
+        .exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn delivery_refuses_a_symlinked_delivery_directory() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("host baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    let presented_candidate_digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest,
+            director_secret,
+        })
+        .expect("director validated");
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("finalized");
+
+    let outside = temp_dir("outside_delivery");
+    std::os::unix::fs::symlink(
+        &outside,
+        orchestrator.config.key_a_dir.join("export_delivery"),
+    )
+    .expect("symlink");
+    assert!(matches!(
+        orchestrator.deliver_export_package(),
+        Err(OrchestratorError::Workflow(
+            "EXPORT_DELIVERY_SYMLINK_REFUSED"
+        ))
+    ));
+}
+
+fn run_to_validated_report(orchestrator: &mut MissionOrchestrator) {
+    run_to_report(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    let presented_candidate_digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest,
+            director_secret,
+        })
+        .expect("director validated");
+}
+
+#[test]
+fn closure_checklist_is_explicit_and_demo_closure_persists_a_record() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+
+    let checklist = orchestrator.closure_checklist();
+    assert_eq!(checklist.profile, ClosureProfile::Demo);
+    assert!(checklist
+        .gates
+        .iter()
+        .any(|gate| gate.gate == ClosureGate::F1MacOsPassed
+            && gate.status == GateStatus::Deferred
+            && gate.detail_code == 801));
+    assert!(checklist
+        .gates
+        .iter()
+        .any(|gate| gate.gate == ClosureGate::QualificationComplete
+            && gate.status == GateStatus::Deferred
+            && gate.detail_code == 807));
+    assert!(checklist.reserves.contains(&802));
+
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("demo closure");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
+    let record = orchestrator.closure_record().expect("closure record");
+    assert_eq!(record.profile, ClosureProfile::Demo);
+    assert!(record.reserves.contains(&801));
+    assert!(orchestrator.projection().closure_record_present);
+    let path = orchestrator.config.key_a_dir.join(format!(
+        "closure_{}_{}.json",
+        hex_prefix(&orchestrator.config.audit_id.0),
+        hex_prefix(&orchestrator.config.asset_id.0)
+    ));
+    assert!(path.exists(), "closure record must be persisted on Clé A");
+}
+
+#[test]
+fn complete_closure_is_refused_before_backup_when_a_gate_is_deferred() {
+    let mut config = config();
+    config.closure_profile = ClosureProfile::Complete;
+    let mut orchestrator = MissionOrchestrator::new(config.clone()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8Finalize),
+        Err(OrchestratorError::Workflow("CLOSURE_GATE_NOT_PASSED"))
+    );
+    assert_ne!(orchestrator.projection().phase, MissionPhase::Closed);
+    assert!(orchestrator.closure_record().is_none());
+    assert!(!orchestrator
+        .config
+        .key_a_dir
+        .join(format!(
+            "closure_{}_{}.json",
+            hex_prefix(&config.audit_id.0),
+            hex_prefix(&config.asset_id.0)
+        ))
+        .exists());
+}
+
+#[test]
+fn reopened_closed_mission_requires_a_valid_closure_record() {
+    let config = config();
+    let mut orchestrator = MissionOrchestrator::new(config.clone()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("demo closure");
+    drop(orchestrator);
+    let reopened = MissionOrchestrator::open_existing(config.clone()).expect("reopen");
+    assert_eq!(reopened.projection().phase, MissionPhase::Closed);
+    assert!(reopened.closure_record().is_some());
+
+    let path = config.key_a_dir.join(format!(
+        "closure_{}_{}.json",
+        hex_prefix(&config.audit_id.0),
+        hex_prefix(&config.asset_id.0)
+    ));
+    fs::remove_file(&path).expect("remove closure record");
+    drop(reopened);
+    assert!(matches!(
+        MissionOrchestrator::open_existing(config),
+        Err(OrchestratorError::Workflow("CLOSURE_RECORD_MISSING"))
+    ));
+}
+
+#[test]
+fn tampered_closure_record_is_refused_on_reopen() {
+    let config = config();
+    let mut orchestrator = MissionOrchestrator::new(config.clone()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("demo closure");
+    drop(orchestrator);
+
+    let path = config.key_a_dir.join(format!(
+        "closure_{}_{}.json",
+        hex_prefix(&config.audit_id.0),
+        hex_prefix(&config.asset_id.0)
+    ));
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("closure file")).expect("closure json");
+    let closed_at = record["closedAtUtcS"].as_u64().expect("closedAtUtcS");
+    record["closedAtUtcS"] = serde_json::Value::from(closed_at.saturating_add(1));
+    fs::write(&path, serde_json::to_vec(&record).expect("tampered json"))
+        .expect("write tampered closure");
+
+    assert!(matches!(
+        MissionOrchestrator::open_existing(config),
+        Err(OrchestratorError::Workflow("CLOSURE_INTEGRITY_MISMATCH"))
+    ));
+}
+
+#[test]
+fn closure_timestamp_is_never_invented_in_production() {
+    assert_eq!(
+        closure_timestamp(EnvironmentMode::Production, None),
+        Err(OrchestratorError::Workflow("CLOSURE_TIME_UNAVAILABLE"))
+    );
+    assert_eq!(closure_timestamp(EnvironmentMode::Test, None), Ok(0));
+    assert_eq!(
+        closure_timestamp(EnvironmentMode::Production, Some(1_700_000_000)),
+        Ok(1_700_000_000)
+    );
+}
+
+#[test]
+fn projection_exposes_closure_reserves_before_closure() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+    let projection = orchestrator.projection();
+    assert!(projection.closure_reserves.contains(&801));
+    assert!(projection.closure_reserves.contains(&807));
+    assert!(!projection.closure_record_present);
+}
+
+#[test]
+fn delivery_refuses_an_unbound_recipient() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_validated_report(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("finalize");
+    assert!(orchestrator.verify_export_package().is_ok());
+    orchestrator.recipient_identity.channel = aak_export::BindingChannel::ImportedFile;
+    assert_eq!(
+        orchestrator.deliver_export_package(),
+        Err(OrchestratorError::Workflow("RECIPIENT_UNBOUND"))
+    );
+}
+
+#[test]
+fn run_id_is_persisted_in_records_snapshot_and_reopen() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    assert_eq!(orchestrator.run_id, 1);
+    assert!(orchestrator.records.iter().all(|record| record.run_id == 1));
+    assert_eq!(orchestrator.snapshot_dto().run_id, 1);
+    drop(orchestrator);
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(reopened.run_id, 1);
+    assert!(reopened.records.iter().all(|record| record.run_id == 1));
+}
+
+#[test]
+fn module_budget_uses_the_30s_and_1mib_bounds() {
+    assert!(!module_budget_exceeded(29_999, 1_048_575));
+    assert!(module_budget_exceeded(30_000, 0));
+    assert!(module_budget_exceeded(0, 1_048_576));
+    assert!(module_budget_exceeded(31_000, 2_000_000));
+}
+
+fn hex_prefix(bytes: &[u8; 16]) -> String {
+    aak_ports::hex_encode(&bytes[..4])
+}
+
+fn director_handle(orchestrator: &mut MissionOrchestrator) -> aak_ports::SecretHandle {
+    orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director handle")
+}
+
+fn run_to_hosts(orchestrator: &mut MissionOrchestrator) {
+    run_to_auditor_entry(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Hosts);
+}
+
+fn h26_input() -> crate::h26::H26DeclarationInput {
+    crate::h26::H26DeclarationInput {
+        backup_ref: "Backup TEST".into(),
+        test_date_utc_s: 1_700_000_000,
+        evidence_ref: Some("sha256:proof".into()),
+        result: "Succès déclaré".into(),
+        scope: "Jeu de données TEST".into(),
+    }
+}
+
+fn real_backup_config() -> MissionConfig {
+    let mut config = config();
+    config.backup_b_real_test = true;
+    config
+}
+
+fn run_to_report(orchestrator: &mut MissionOrchestrator) {
+    run_to_hosts(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Report);
+}
+
+fn first_finding_rule(orchestrator: &MissionOrchestrator) -> u16 {
+    orchestrator
+        .projection()
+        .findings
+        .first()
+        .expect("at least one finding")
+        .rule_id
+}
+
+#[test]
+fn actions_require_existing_findings_and_explicit_confirmation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        })
+        .expect("action recorded");
+    let action = orchestrator.projection().actions[0].clone();
+    assert_eq!(action.status, ActionBusinessState::Proposee);
+    assert!(!action.confirmed_by.is_some());
+
+    orchestrator
+        .dispatch(UiEvent::Stage8ConfirmAction {
+            action_id: action.action_id,
+        })
+        .expect("action confirmed");
+    let confirmed = orchestrator.projection().actions[0].clone();
+    assert_eq!(confirmed.status, ActionBusinessState::Approuvee);
+    assert_eq!(confirmed.confirmed_by, Some(1));
+
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8RefuseAction {
+            action_id: confirmed.action_id,
+            justification: "   ".into(),
+        }),
+        Err(OrchestratorError::Workflow("ACTION_INVALID_TRANSITION"))
+    );
+}
+
+#[test]
+fn action_plan_is_restored_from_the_snapshot() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: Some("mesure manuelle".into()),
+        })
+        .expect("action recorded");
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let actions = reopened.projection().actions;
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0].finding_rule_ids, vec![rule_id]);
+    assert_eq!(actions[0].status, ActionBusinessState::Proposee);
+}
+
+#[test]
+fn actions_refuse_ec_without_adapter_and_unknown_findings() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Ec,
+            justification: None,
+        }),
+        Err(OrchestratorError::Workflow("ACTION_EC_NOT_QUALIFIED"))
+    );
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![9999],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        }),
+        Err(OrchestratorError::Workflow("ACTION_FINDING_NOT_FOUND"))
+    );
+}
+
+#[test]
+fn risk_acceptance_is_reserved_to_the_director() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::AcceptationDeRisque,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        })
+        .expect("risk action recorded");
+    let action_id = orchestrator.projection().actions[0].action_id;
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8ConfirmAction { action_id }),
+        Err(OrchestratorError::Workflow(
+            "ACTION_RISK_ACCEPTANCE_DIRECTOR_ONLY"
+        ))
+    );
+    let director_secret = director_handle(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8DirectorConfirmAction {
+            action_id,
+            director_secret,
+        })
+        .expect("director confirms");
+    assert_eq!(
+        orchestrator.projection().actions[0].status,
+        ActionBusinessState::Approuvee
+    );
+}
+
+#[test]
+fn publication_refuses_a_report_changed_after_director_validation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        })
+        .expect("action recorded");
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("submitted");
+    let digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest: digest,
+            director_secret,
+        })
+        .expect("validated");
+
+    // Simulate a forged/restored state change after validation: the publication must refuse it.
+    orchestrator.actions[0].status = ActionBusinessState::Refusee;
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8PublishDeliverables),
+        Err(OrchestratorError::Workflow(
+            "REPORT_DIGEST_CHANGED_SINCE_VALIDATION"
+        ))
+    );
+}
+
+#[test]
+fn actions_change_the_candidate_digest_and_freeze_after_validation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    let prepared = orchestrator.stage8_view().candidate_digest;
+
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        })
+        .expect("action recorded after draft");
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report re-prepared");
+    assert_ne!(orchestrator.stage8_view().candidate_digest, prepared);
+
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    let digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest: digest,
+            director_secret,
+        })
+        .expect("validated");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: None,
+        }),
+        Err(OrchestratorError::Workflow("ACTIONS_FROZEN"))
+    );
+}
+
+#[test]
+fn h26_declaration_is_persisted_projected_and_restored() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage7SubmitH26Declaration {
+            declaration: h26_input(),
+        })
+        .expect("H26 declaration");
+    assert!(projection.h26_declaration_present);
+    assert_eq!(
+        projection.h26_declaration_test_date_utc_s,
+        Some(1_700_000_000)
+    );
+    assert_eq!(
+        projection.h26_declaration_digest.map(|digest| digest.len()),
+        Some(32)
+    );
+    assert!(projection
+        .notices
+        .iter()
+        .any(|notice| notice.contains("DECLARATIF_SANS_VERDICT")));
+    let declarations = fs::read_dir(&orchestrator.config.key_a_dir)
+        .expect("key A")
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("declaration_")
+        })
+        .count();
+    assert_eq!(declarations, 1);
+
+    let config = orchestrator.config.clone();
+    drop(orchestrator);
+    let reopened = MissionOrchestrator::open_existing(config).expect("reopen");
+    let projection = reopened.projection();
+    assert!(projection.h26_declaration_present);
+    assert_eq!(
+        projection.h26_declaration_test_date_utc_s,
+        Some(1_700_000_000)
+    );
+}
+
+#[test]
+fn h26_declaration_is_not_counted_in_the_test_baseline() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7SubmitH26Declaration {
+            declaration: h26_input(),
+        })
+        .expect("H26 declaration");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    let h26 = orchestrator
+        .records
+        .iter()
+        .find(|record| record.control == HostControlId::H26)
+        .expect("H26 record");
+    assert_eq!(h26.support, CapabilitySupport::SimulatedTestOnly);
+    assert!(matches!(h26.origin, EvidenceOrigin::Simulated { .. }));
+    assert!(orchestrator.projection().h26_declaration_present);
+}
+
+#[test]
+fn h26_declaration_is_refused_after_the_baseline() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    let error = orchestrator
+        .dispatch(UiEvent::Stage7SubmitH26Declaration {
+            declaration: h26_input(),
+        })
+        .expect_err("declaration after baseline must be refused");
+    assert_eq!(
+        error,
+        OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE")
+    );
+}
+
+#[test]
+fn h26_declaration_rejects_incomplete_fields() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    let mut input = h26_input();
+    input.backup_ref = "   ".into();
+    let error = orchestrator
+        .dispatch(UiEvent::Stage7SubmitH26Declaration { declaration: input })
+        .expect_err("empty backup ref must be refused");
+    assert_eq!(error, OrchestratorError::Workflow("H26_BACKUP_REF_INVALID"));
+}
+
+#[test]
+fn real_backup_b_test_writes_a_verified_package_and_closes() {
+    let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    orchestrator
+        .dispatch(UiEvent::Stage8CloseExportSecret)
+        .expect("secret closed");
+    orchestrator
+        .dispatch(UiEvent::Stage8BackupAndClose)
+        .expect("real backup and close");
+    let projection = orchestrator.projection();
+    assert_eq!(projection.backup_b_state, BackupBState::Verified);
+    assert_eq!(projection.phase, MissionPhase::Closed);
+    let packages = fs::read_dir(&orchestrator.config.key_b_dir)
+        .expect("key B")
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("backup_b_"))
+        .count();
+    assert_eq!(packages, 1);
+}
+
+#[test]
+fn runtime_capability_matrix_matches_the_p0_skeleton_for_host_controls() {
+    use aak_ports::{CapabilityFunction, FunctionCapabilityManifest, TargetOs};
+
+    let orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let runtime = orchestrator.capability_manifest();
+    let skeleton = FunctionCapabilityManifest::v1_skeleton();
+    assert_eq!(runtime.entries.len(), 26);
+    for entry in runtime.entries {
+        let function = CapabilityFunction::HostControl(entry.control);
+        for (os, actual) in [
+            (TargetOs::MacOs, entry.macos),
+            (TargetOs::Windows, entry.windows),
+        ] {
+            let expected = skeleton
+                .entries
+                .iter()
+                .find(|candidate| candidate.function == function && candidate.os == os)
+                .and_then(|candidate| candidate.status.to_support())
+                .expect("host capability must have an unambiguous support mapping");
+            assert_eq!(actual, expected, "{:?} on {:?}", entry.control, os);
+        }
+    }
+}
+
+#[test]
+fn capability_manifest_exposes_h02_and_macos_h03_without_secrets() {
+    let orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let manifest = orchestrator.capability_manifest();
+    assert_eq!(manifest.entries.len(), 26);
+    let h02 = manifest
+        .entries
+        .iter()
+        .find(|entry| entry.control == HostControlId::H02)
+        .expect("H02");
+    assert_eq!(h02.macos, CapabilitySupport::ImplementedUntested);
+    assert_eq!(h02.windows, CapabilitySupport::ImplementedUntested);
+    let h03 = manifest
+        .entries
+        .iter()
+        .find(|entry| entry.control == HostControlId::H03)
+        .expect("H03");
+    assert_eq!(
+        h03.macos,
+        CapabilitySupport::Unavailable { reason_code: 30 }
+    );
+    assert_eq!(h03.windows, CapabilitySupport::ImplementedUntested);
+}
+
+#[test]
+fn commit_unknown_forces_reconciliation_and_blocks_activation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::CommitUnknown)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        }),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+}
+
+#[test]
+fn inactivity_lock_blocks_mutations_until_the_director_unlocks() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("d01");
+    orchestrator
+        .dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        })
+        .expect("d02");
+    orchestrator
+        .dispatch(UiEvent::Stage5D03 {
+            has_contradiction: false,
+            include_byod: false,
+        })
+        .expect("d03");
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    orchestrator
+        .dispatch(UiEvent::Stage5D04 {
+            director_secret: handle,
+        })
+        .expect("d04");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D05 { confirmed: true }),
+        Err(OrchestratorError::Workflow("SESSION_LOCKED_INACTIVITY"))
+    );
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret again");
+    orchestrator
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: handle,
+        })
+        .expect("unlock");
+    orchestrator
+        .dispatch(UiEvent::Stage5D05 { confirmed: true })
+        .expect("d05 after unlock");
+}
+
+#[test]
+fn supervisor_detects_key_removal_and_auditor_expiry() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::KeyRemoved)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.supervisor_tick(1_000, 1_700_000_000),
+        SupervisorSignal::KeyARemoved
+    );
+    assert_eq!(orchestrator.projection().actor, "NONE");
+
+    let mut expired = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut expired);
+    assert_eq!(
+        expired.supervisor_tick(2_000, 1_700_000_000 + 72 * 3_600),
+        SupervisorSignal::AuditorExpired
+    );
+    assert_eq!(expired.projection().actor, "NONE");
+}
+
+/// Drives Stage 3 to the Stage 8 director validation, leaving the candidate frozen.
+fn run_to_director_validation(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+    let auditor_code = run_to_auditor_entry(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("host baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    let presented_candidate_digest = orchestrator.stage8_view().candidate_digest;
+    let director_secret = director_handle(orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest,
+            director_secret,
+        })
+        .expect("director validated");
+    auditor_code
+}
+
+// Test-only access to the intermediate state "publication verified, 60-second secret window
+// open": production `UiEvent::Stage8Finalize` closes and destroys the window in the same call,
+// so the supervisor masking path is otherwise unreachable from the typed event surface.
+impl MissionOrchestrator {
+    fn open_export_secret_window_for_test(&mut self) -> Result<u64, OrchestratorError> {
+        use aak_ports::TimePort;
+        let auditor = self.auditor()?;
+        let key_a_status = self.store.poll_key_a_status()?;
+        let now = self.now_utc()?;
+        let deliverable = write_and_verify_deliverable(
+            &self.config.key_a_dir,
+            key_a_status,
+            self.config.environment,
+            self.config.audit_id,
+            self.config.asset_id,
+            now,
+            &self.records,
+        )?;
+        let plan = self.digest_label("deliverable-plan");
+        let expected = deliverable.json_ref.sha256;
+        self.stage8
+            .prepare_and_confirm_deliverable_plan(auditor, plan, plan, expected, now)?;
+        self.stage8
+            .execute_and_verify_publication(auditor, plan, plan, Some(expected), true)?;
+        let now_mono_ms = self.time.monotonic_ms();
+        self.stage8.begin_export_secret_lifecycle(now_mono_ms)?;
+        let deadline = self.stage8.reveal_export_secret(now_mono_ms)?;
+        self.secret_deadline_mono_ms = Some(deadline);
+        Ok(deadline)
+    }
+}
+
+#[test]
+fn supervisor_masks_the_export_secret_when_the_60s_deadline_is_reached() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .submit_secret_ui(SecretPurpose::ExportSecret, b"EXP-SECRET-9f3c1a")
+        .expect("export secret staged");
+
+    let deadline = orchestrator
+        .open_export_secret_window_for_test()
+        .expect("secret revealed");
+    let opened_at = orchestrator.time.monotonic_ms();
+    assert_eq!(
+        deadline,
+        opened_at + 60_000,
+        "the remittance window must be exactly 60 seconds"
+    );
+    assert_eq!(
+        orchestrator.projection().secret_deadline_mono_ms,
+        Some(deadline)
+    );
+    assert_eq!(
+        orchestrator.stage8_view().step8_state,
+        Step8State::SecretRemittancePending
+    );
+
+    // One millisecond before the deadline: nothing happens, the window stays open.
+    assert_eq!(
+        orchestrator.supervisor_tick(deadline - 1, 1_700_000_000),
+        SupervisorSignal::None
+    );
+    assert!(orchestrator.stage8_view().secret_session_active);
+
+    // At the reveal deadline: the display is masked, but the 600 s session stays active.
+    assert_eq!(
+        orchestrator.supervisor_tick(deadline, 1_700_000_000),
+        SupervisorSignal::SecretMasked
+    );
+    let view = orchestrator.stage8_view();
+    assert!(view.secret_session_active);
+    assert!(!view.secret_buffer_destroyed);
+    assert_eq!(view.secret_deadline_mono_ms, None);
+    let projection = orchestrator.projection();
+    assert_eq!(projection.secret_deadline_mono_ms, None);
+    assert!(
+        projection
+            .notices
+            .iter()
+            .any(|notice| notice.contains("masqué")),
+        "notices must state the secret was masked: {:?}",
+        projection.notices
+    );
+    assert!(!format!("{projection:?}").contains("EXP-SECRET-9f3c1a"));
+
+    // The mask signal is idempotent for the same reveal.
+    assert_eq!(
+        orchestrator.supervisor_tick(deadline + 1, 1_700_000_000),
+        SupervisorSignal::None
+    );
+
+    // At the 600 s remittance bound the session ends and the buffer is destroyed.
+    let published = orchestrator
+        .stage8_view()
+        .secret_published_mono_ms
+        .expect("publication time");
+    assert_eq!(
+        orchestrator.supervisor_tick(
+            published + aak_core::EXPORT_SECRET_REMITTANCE_WINDOW_MS,
+            1_700_000_000
+        ),
+        SupervisorSignal::SecretMasked
+    );
+    assert!(!orchestrator.stage8_view().secret_session_active);
+    assert!(orchestrator.stage8_view().secret_buffer_destroyed);
+}
+
+#[test]
+fn auditor_code_never_unlocks_the_inactivity_lock() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let auditor_code = run_to_auditor_entry(&mut orchestrator);
+    let issuance_epoch = orchestrator.stage5.credential_epoch;
+    assert_eq!(
+        orchestrator.header().credential_epoch,
+        issuance_epoch,
+        "the header epoch must track the issued auditor delegation epoch"
+    );
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D05 { confirmed: true }),
+        Err(OrchestratorError::Workflow("SESSION_LOCKED_INACTIVITY"))
+    );
+
+    // Typing the Auditor code in the Director field must not unlock the session.
+    let forged = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, &auditor_code)
+        .expect("auditor code staged");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::UnlockSession {
+            director_secret: forged
+        }),
+        Err(OrchestratorError::Unauthorized)
+    );
+    assert_ne!(orchestrator.header().inactivity_locked, 0);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D05 { confirmed: true }),
+        Err(OrchestratorError::Workflow("SESSION_LOCKED_INACTIVITY"))
+    );
+
+    // The Director code remains the only way out.
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director code staged");
+    let projection = orchestrator
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: director,
+        })
+        .expect("director unlock");
+    assert_eq!(projection.actor, "AUDITOR");
+    assert_eq!(orchestrator.header().inactivity_locked, 0);
+}
+
+#[test]
+fn supervisor_tick_does_not_rearm_the_lock_right_after_a_director_unlock() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("incident");
+
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director code staged");
+    orchestrator
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: handle,
+        })
+        .expect("director unlock");
+    let unlocked_at = orchestrator.last_activity_mono_ms;
+
+    // 9 min 59,999 s of idleness after the unlock: still unlocked.
+    assert_eq!(
+        orchestrator.supervisor_tick(unlocked_at + 599_999, 1_700_000_000),
+        SupervisorSignal::None
+    );
+    assert_eq!(orchestrator.header().inactivity_locked, 0);
+    assert_eq!(orchestrator.projection().actor, "AUDITOR");
+
+    // A fresh full 10-minute window locks again (the lock is re-armed, not disabled).
+    assert_eq!(
+        orchestrator.supervisor_tick(unlocked_at + 600_000, 1_700_000_000),
+        SupervisorSignal::InactivityLocked
+    );
+    assert_ne!(orchestrator.header().inactivity_locked, 0);
+}
+
+#[test]
+fn network_refusal_fails_the_stage6_run_before_any_asset_is_included() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Network);
+
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::NetworkRefused)
+        .expect("incident");
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage6RunNetwork),
+        Err(OrchestratorError::Workflow("NETWORK_LAUNCH_GUARD_FAILED"))
+    );
+    let projection = orchestrator.projection();
+    assert_eq!(projection.phase, MissionPhase::Network);
+    assert_eq!(
+        projection.network_assets, 0,
+        "a refused scope must not leave a half-included asset"
+    );
+}
+
+#[test]
+fn backup_b_failure_is_proven_and_blocks_the_v1_closure() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::BackupBFailed)
+        .expect("incident");
+    let error = orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect_err("closure must be refused");
+    assert_eq!(
+        error,
+        OrchestratorError::Stage8(Stage8Error::InvalidWorkflowState(
+            "CLOSURE_PREREQUISITES_INCOMPLETE"
+        ))
+    );
+
+    let projection = orchestrator.projection();
+    assert_eq!(projection.backup_b_state, BackupBState::Failed);
+    assert_eq!(projection.step8_state, Step8State::BackupPending);
+    assert_eq!(
+        projection.phase,
+        MissionPhase::Report,
+        "a failed Backup B must never close the mission"
+    );
+    assert_eq!(
+        projection.export_state,
+        ExportState::PublishedVerified,
+        "a proven Backup B failure preserves verified exports"
+    );
+    assert!(orchestrator.stage8_view().backup_b_ref.is_none());
+}
+
+#[test]
+fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+
+    // Simulate an interruption during the side effect: the durable intent is written first,
+    // then the Backup B commit itself returns UNKNOWN.
+    orchestrator
+        .persist_dispatch_intent()
+        .expect("durable intent");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::CommitUnknown)
+        .expect("incident");
+    let error = orchestrator
+        .dispatch_inner(UiEvent::Stage8Finalize)
+        .expect_err("an UNKNOWN outcome must block the closure");
+    assert_eq!(
+        error,
+        OrchestratorError::Stage8(Stage8Error::ReconciliationRequired)
+    );
+    let projection = orchestrator.projection();
+    assert!(projection.recovery_required);
+    assert_eq!(projection.backup_b_state, BackupBState::Unknown);
+    assert_eq!(projection.step8_state, Step8State::BackupPending);
+    assert_eq!(projection.phase, MissionPhase::Report);
+
+    // Zero automatic replay: the same event is refused, the uncertainty stays pending.
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8Finalize),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+    assert_eq!(
+        orchestrator.projection().backup_b_state,
+        BackupBState::Unknown
+    );
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Report);
+}
+
+#[test]
+fn capability_manifest_covers_h01_to_h26_without_any_secret_field() {
+    let orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let manifest = orchestrator.capability_manifest();
+    let controls: Vec<HostControlId> = manifest.entries.iter().map(|entry| entry.control).collect();
+    let expected: Vec<HostControlId> = (0..26u8).filter_map(HostControlId::from_index).collect();
+    assert_eq!(controls, expected, "H01..H26, each exactly once, in order");
+    assert!(manifest.simulated);
+
+    let dump = format!("{manifest:?}").to_lowercase();
+    for forbidden in [
+        "secret",
+        "handle",
+        "verifier",
+        "password",
+        "token",
+        "env-2026-001",
+    ] {
+        assert!(
+            !dump.contains(forbidden),
+            "manifest must not expose `{forbidden}`: {dump}"
+        );
+    }
+}
+
+#[test]
+fn ui_projection_after_finalize_leaks_no_envelope_id_code_or_export_secret() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let auditor_code = run_to_director_validation(&mut orchestrator);
+    let auditor_code = std::str::from_utf8(&auditor_code).expect("ascii digits");
+    orchestrator
+        .submit_secret_ui(SecretPurpose::ExportSecret, b"EXP-SECRET-9f3c1a")
+        .expect("export secret staged");
+
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("finalized");
+    assert_eq!(projection.phase, MissionPhase::Closed);
+    assert_eq!(projection.step8_state, Step8State::Closed);
+    assert_eq!(projection.backup_b_state, BackupBState::Simulated);
+
+    let dump = format!("{projection:?}");
+    for forbidden in [
+        "ENV-2026-001",
+        "Dir#2026",
+        auditor_code,
+        "EXP-SECRET-9f3c1a",
+    ] {
+        assert!(
+            !dump.contains(forbidden),
+            "projection must not expose `{forbidden}`"
+        );
+    }
+    assert!(projection.secret_deadline_mono_ms.is_none());
+}
+
+#[test]
+fn submit_secret_ui_rejects_empty_and_oversized_secrets() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let invalid = Err(OrchestratorError::Port(PortError::InvalidSecretHandle));
+
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, b""),
+        invalid
+    );
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::AuditorCode, &[b'x'; 65]),
+        invalid
+    );
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::ExportSecret, &[b'x'; 65]),
+        invalid
+    );
+
+    // 64 bytes is the inclusive upper bound, and each purpose keeps its own slab slot.
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, &[b'd'; 64])
+        .expect("64-byte director code");
+    assert_eq!((director.slot, director.kind, director.role_tag), (0, 1, 1));
+    let auditor = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, b"Aud#2026")
+        .expect("auditor code");
+    assert_eq!((auditor.slot, auditor.kind, auditor.role_tag), (1, 2, 2));
+    let export = orchestrator
+        .submit_secret_ui(SecretPurpose::ExportSecret, b"Exp#2026")
+        .expect("export secret");
+    assert_eq!((export.slot, export.kind, export.role_tag), (3, 3, 2));
+}
+
+#[test]
+fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("d01");
+    orchestrator
+        .dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        })
+        .expect("d02");
+    orchestrator
+        .dispatch(UiEvent::Stage5D03 {
+            has_contradiction: false,
+            include_byod: false,
+        })
+        .expect("d03");
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director code staged");
+
+    // A pasted value that is too long is rejected without touching slot 0.
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, &[b'z'; 65]),
+        Err(OrchestratorError::Port(PortError::InvalidSecretHandle))
+    );
+    orchestrator
+        .dispatch(UiEvent::Stage5D04 {
+            director_secret: handle,
+        })
+        .expect("the original director code must still authenticate");
+    assert_eq!(orchestrator.projection().actor, "DIRECTOR");
+}
+
+#[test]
+fn granular_publish_reveal_and_supervisor_mask_are_reachable_from_typed_events() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    let opened = orchestrator.projection();
+    assert_eq!(opened.step8_state, Step8State::SecretRemittancePending);
+    assert!(opened.secret_deadline_mono_ms.is_none());
+    assert_eq!(
+        orchestrator.read_export_secret_ui(),
+        Err(OrchestratorError::Workflow("EXPORT_SECRET_NOT_REVEALED"))
+    );
+
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    let deadline = orchestrator
+        .projection()
+        .secret_deadline_mono_ms
+        .expect("deadline");
+    let secret = orchestrator
+        .read_export_secret_ui()
+        .expect("export secret read");
+    assert!(!secret.is_empty());
+    // E5 keeps the session and buffer alive; the same secret can be re-read during the session.
+    let again = orchestrator
+        .read_export_secret_ui()
+        .expect("re-read inside the active session");
+    assert_eq!(secret, again);
+    assert!(!orchestrator.stage8_view().secret_buffer_destroyed);
+    assert_eq!(
+        orchestrator.supervisor_tick(deadline, 1_700_000_000),
+        SupervisorSignal::SecretMasked
+    );
+    assert!(orchestrator.projection().secret_deadline_mono_ms.is_none());
+    assert!(orchestrator.stage8_view().secret_session_active);
+}
+
+#[test]
+fn elevation_refusal_blocks_the_host_baseline() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::ElevationRefused)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage7RunBaseline),
+        Err(OrchestratorError::Workflow("ELEVATION_REFUSED"))
+    );
+}
+
+#[test]
+fn inactivity_projection_exposes_the_lock_state() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("incident");
+    assert!(orchestrator.projection().session_locked);
+}
+
+#[test]
+fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("d01");
+    orchestrator
+        .dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        })
+        .expect("d02");
+    orchestrator
+        .dispatch(UiEvent::Stage5D03 {
+            has_contradiction: false,
+            include_byod: false,
+        })
+        .expect("d03");
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    orchestrator
+        .dispatch(UiEvent::Stage5D04 {
+            director_secret: handle,
+        })
+        .expect("d04");
+    orchestrator
+        .dispatch(UiEvent::Stage5D05 { confirmed: true })
+        .expect("d05");
+
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("lock");
+    let fresh = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("fresh director secret");
+    orchestrator
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: fresh,
+        })
+        .expect("unlock");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06IssueAuditor)
+        .expect("d06 issue after unlock");
+    let code = orchestrator
+        .read_handover_code_once()
+        .expect("handover code");
+    let auditor = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, &code)
+        .expect("auditor code staged");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06Handover {
+            handover: HandoverStatus::DeclaredDelivered,
+        })
+        .expect("handover");
+    orchestrator
+        .dispatch(UiEvent::Stage5D07AuditorEntry {
+            auditor_secret: auditor,
+        })
+        .expect("d07 after unlock");
+}
+
+#[test]
+fn inactivity_after_publication_destroys_the_secret_and_allows_backup() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    assert_eq!(
+        orchestrator.projection().step8_state,
+        Step8State::SecretRemittancePending
+    );
+
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("lock");
+    let locked = orchestrator.projection();
+    assert!(locked.session_locked);
+    assert_eq!(locked.step8_state, Step8State::BackupPending);
+    assert!(!locked.export_secret_available);
+    assert!(locked.secret_deadline_mono_ms.is_none());
+
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    orchestrator
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: director,
+        })
+        .expect("unlock");
+    orchestrator
+        .dispatch(UiEvent::Stage8BackupAndClose)
+        .expect("backup and close");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
+}
+
+#[test]
+fn stage8_prepare_refuses_to_write_reservations_after_validation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8PrepareReport),
+        Err(OrchestratorError::Workflow("REPORT_STATE_NOT_PREPARABLE"))
+    );
+}
+
+#[test]
+fn snapshot_reopens_the_same_mission_without_reprovisioning() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    let before = orchestrator.projection();
+    assert_eq!(before.phase, MissionPhase::Declarations);
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let after = reopened.projection();
+    assert_eq!(after.phase, MissionPhase::Declarations);
+    assert_eq!(after.stage4_section, before.stage4_section);
+    assert_eq!(after.stage4_confirmed_mode, before.stage4_confirmed_mode);
+    // No Director code exists yet: the pre-code bootstrap authority is restored explicitly
+    // and remains limited to D01-D04.
+    assert_eq!(after.actor, "BOOTSTRAP");
+    assert_eq!(after.stage5_completed, before.stage5_completed);
+}
+
+#[test]
+fn a_closed_mission_reopens_read_only_and_refuses_mutations() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8Finalize)
+        .expect("finalized");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen closed");
+    assert_eq!(reopened.projection().phase, MissionPhase::Closed);
+    assert_eq!(
+        reopened.dispatch(UiEvent::Stage5D05 { confirmed: true }),
+        Err(OrchestratorError::Stage8(
+            Stage8Error::MissionAlreadyClosedReadOnly
+        ))
+    );
+}
+
+#[test]
+fn open_existing_rejects_a_snapshot_from_another_environment() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut production = mission;
+    production.environment = EnvironmentMode::Production;
+    production.collector_mode = CollectorMode::Auto;
+    assert_eq!(
+        MissionOrchestrator::open_existing(production).err(),
+        Some(OrchestratorError::Workflow("SNAPSHOT_ENVIRONMENT_MISMATCH"))
+    );
+}
+
+#[test]
+fn a_failed_snapshot_blocks_further_mutations_until_reopen() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator.store.set_free_bytes_available(0);
+
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        }),
+        Err(OrchestratorError::Workflow("SNAPSHOT_NOT_RECORDED"))
+    );
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        }),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+}
+
+#[test]
+fn production_activation_is_blocked_without_authenticated_hardware_time() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.collector_mode = CollectorMode::Auto;
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        }),
+        Err(OrchestratorError::ActivationBlocked(
+            Stage3BlockReason::ActivationTimeProvenanceIncomplete
+        ))
+    ));
+    assert!(
+        !has_activation_record(&orchestrator),
+        "1A-07: a blocked activation must not write an activation record"
+    );
+}
+
+#[test]
+fn activation_guards_before_commit_refuse_any_write() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.collector_mode = CollectorMode::Auto;
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        }),
+        Err(OrchestratorError::ActivationBlocked(_))
+    ));
+    assert!(!has_activation_record(&orchestrator));
+}
+
+#[test]
+fn export_secret_staging_cannot_overwrite_the_core_generated_handle() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("publish");
+    assert!(
+        orchestrator.projection().export_secret_available,
+        "publish must open the core-generated export secret handle"
+    );
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::ExportSecret, b"attacker-secret"),
+        Err(OrchestratorError::Workflow(
+            "EXPORT_SECRET_HANDLE_ALREADY_ACTIVE"
+        ))
+    );
+    assert!(orchestrator.projection().export_secret_available);
+}
+
+#[test]
+fn mission_snapshot_never_contains_codes_or_export_secret() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let auditor_code = run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("publish");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("reveal");
+    let export_secret = orchestrator.read_export_secret_ui().expect("export secret");
+    let snapshot = orchestrator
+        .snapshot_dto()
+        .to_json()
+        .expect("snapshot json");
+    let contains = |needle: &[u8]| {
+        snapshot
+            .windows(needle.len())
+            .any(|window| window == needle)
+    };
+    assert!(!contains(b"Dir#2026"));
+    assert!(!contains(&auditor_code));
+    assert!(!contains(&export_secret));
+}
+
+#[test]
+fn a_failed_intent_snapshot_prevents_the_network_side_effect() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("approve network plan");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::CommitUnknown)
+        .expect("incident");
+
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage6RunNetwork),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+    assert_eq!(orchestrator.projection().network_assets, 0);
+    assert!(orchestrator.projection().recovery_required);
+
+    orchestrator
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("failed intent reconciles as no effect");
+    assert!(!orchestrator.projection().recovery_required);
+    assert_eq!(orchestrator.projection().network_assets, 0);
+}
+
+#[test]
+fn interrupted_dispatch_reopens_blocked_and_reconciles_without_replay() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    let intent_id = orchestrator
+        .persist_dispatch_intent()
+        .expect("durable intent");
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let blocked = reopened.projection();
+    assert!(blocked.recovery_required);
+    assert_eq!(blocked.recovery_intent_id, Some(intent_id));
+    assert_eq!(
+        reopened.dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        }),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+
+    reopened
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("reconcile");
+    let reconciled = reopened.projection();
+    assert!(!reconciled.recovery_required);
+    assert_eq!(reconciled.recovery_intent_id, None);
+
+    reopened
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("normal event after recovery");
+}
+
+#[test]
+fn open_existing_detects_a_store_intent_left_without_a_gate() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator.store.incidents.force_next_commit_unknown = true;
+    let outcome = orchestrator.store.commit_artifact(
+        orchestrator.config.audit_id,
+        orchestrator.store.current_revision(),
+        ArtifactKind::HostEvidence,
+        EvidenceOrigin::Real,
+        [0xA5; 32],
+        1,
+    );
+    assert!(matches!(outcome, CommitOutcome::Unknown { .. }));
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let blocked = reopened.projection();
+    assert!(blocked.recovery_required);
+    assert!(blocked.recovery_intent_id.is_some());
+    assert_eq!(
+        reopened.dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        }),
+        Err(OrchestratorError::ReconciliationRequired)
+    );
+    reopened
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("store intent reconciles as no effect");
+    assert!(!reopened.projection().recovery_required);
+}
+
+#[test]
+fn open_existing_restores_bootstrap_before_the_director_code_exists() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("lock");
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let projection = reopened.projection();
+    assert_eq!(projection.actor, "BOOTSTRAP");
+    assert!(!projection.session_locked);
+    reopened
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("D01 after bootstrap resume");
+}
+
+#[test]
+fn resume_director_after_reopen_requires_the_director_code() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let _auditor_code = run_to_auditor_entry(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(reopened.projection().actor, "NONE");
+    let wrong = reopened
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Wrong#2026")
+        .expect("wrong director secret");
+    assert_eq!(
+        reopened.dispatch(UiEvent::ResumeDirector {
+            director_secret: wrong,
+        }),
+        Err(OrchestratorError::Unauthorized)
+    );
+    let good = reopened
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    reopened
+        .dispatch(UiEvent::ResumeDirector {
+            director_secret: good,
+        })
+        .expect("director resume");
+    assert_eq!(reopened.projection().actor, "DIRECTOR");
+}
+
+#[test]
+fn resume_auditor_after_reopen_authenticates_within_the_72h_window() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_auditor_entry(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let handle = reopened
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    reopened
+        .dispatch(UiEvent::ResumeAuditor {
+            auditor_secret: handle,
+        })
+        .expect("auditor resume");
+    assert_eq!(reopened.projection().actor, "AUDITOR");
+    reopened
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("auditor authority is effective");
+}
+
+#[test]
+fn open_existing_accepts_a_normalized_envelope_id_input() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    orchestrator
+        .dispatch(UiEvent::Activate {
+            envelope_id: "  env-2026-001  ".into(),
+        })
+        .expect("normalized activation");
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(reopened.projection().phase, MissionPhase::Presentation);
+}
+
+#[test]
+fn expired_auditor_code_can_be_renewed_after_network() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_auditor_entry(&mut orchestrator);
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Network);
+
+    orchestrator.time.advance_ms(72 * 3_600 * 1_000);
+    assert_eq!(
+        orchestrator.supervisor_tick_now(),
+        SupervisorSignal::AuditorExpired
+    );
+    let expired = orchestrator.projection();
+    assert!(expired.auditor_code_expired);
+    assert!(!expired.auditor_resume_available);
+    assert!(expired.auditor_renewal_required);
+
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    orchestrator
+        .dispatch(UiEvent::ResumeDirector {
+            director_secret: director,
+        })
+        .expect("director resume");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06IssueAuditor)
+        .expect("renew auditor code in network phase");
+    let renewed = orchestrator.projection();
+    assert!(renewed.handover_pending);
+    assert!(!renewed.auditor_renewal_required);
+
+    let new_code = orchestrator
+        .read_handover_code_once()
+        .expect("read renewed code");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06Handover {
+            handover: HandoverStatus::DeclaredDelivered,
+        })
+        .expect("renewed handover");
+    let auditor = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, &new_code)
+        .expect("auditor secret");
+    orchestrator
+        .dispatch(UiEvent::Stage5D07AuditorEntry {
+            auditor_secret: auditor,
+        })
+        .expect("renewed D07");
+
+    let projection = orchestrator.projection();
+    assert_eq!(projection.phase, MissionPhase::Network);
+    assert_eq!(projection.actor, "AUDITOR");
+    assert!(projection.auditor_resume_available);
+    assert!(!projection.auditor_renewal_required);
+}
+
+#[test]
+fn d07_replay_does_not_extend_the_72h_window() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let auditor_code = run_to_d07(&mut orchestrator);
+    let first_expiry = orchestrator.auditor_expires_utc_s.expect("first expiry");
+    orchestrator.time.advance_ms(3_600_000);
+
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    orchestrator
+        .dispatch(UiEvent::Stage5D07AuditorEntry {
+            auditor_secret: handle,
+        })
+        .expect("D07 replay");
+
+    assert_eq!(orchestrator.auditor_expires_utc_s, Some(first_expiry));
+}
+
+#[test]
+fn report_reopens_and_both_roles_can_finish_publication() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_director_validation(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(reopened.projection().phase, MissionPhase::Report);
+    assert_eq!(reopened.projection().actor, "NONE");
+
+    let director = reopened
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    reopened
+        .dispatch(UiEvent::ResumeDirector {
+            director_secret: director,
+        })
+        .expect("director resume");
+    assert!(reopened.projection().director_session_active);
+
+    let auditor = reopened
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    reopened
+        .dispatch(UiEvent::ResumeAuditor {
+            auditor_secret: auditor,
+        })
+        .expect("auditor resume");
+    assert!(reopened.projection().auditor_session_active);
+
+    reopened
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("publish after dual resume");
+}
+
+#[test]
+fn open_existing_rejects_a_different_envelope_id() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut wrong = mission;
+    wrong.envelope_id_expected = "ENV-2026-999".into();
+    assert_eq!(
+        MissionOrchestrator::open_existing(wrong).err(),
+        Some(OrchestratorError::Workflow("ENVELOPE_ID_MISMATCH"))
+    );
+}
+
+#[test]
+fn open_existing_rejects_a_corrupt_snapshot() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut snapshots = Vec::new();
+    for entry in fs::read_dir(&mission.key_a_dir)
+        .expect("read key A")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(rev) = name
+            .strip_prefix("snapshot_")
+            .and_then(|value| value.strip_suffix(".bin"))
+            .and_then(|value| value.parse::<u64>().ok())
+        {
+            snapshots.push((rev, entry.path()));
+        }
+    }
+    snapshots.sort_unstable_by_key(|(rev, _)| *rev);
+    let path = snapshots.pop().expect("snapshot file").1;
+    let mut bytes = fs::read(&path).expect("read snapshot");
+    let last = bytes.last_mut().expect("snapshot body");
+    *last ^= 0xFF;
+    fs::write(&path, bytes).expect("corrupt snapshot");
+
+    assert_eq!(
+        MissionOrchestrator::open_existing(mission).err(),
+        Some(OrchestratorError::Port(
+            PortError::IntegrityOrStorageFailure
+        ))
+    );
+}
+
+#[test]
+fn open_existing_rejects_an_unknown_snapshot_schema() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    drop(orchestrator);
+
+    let mut store = MountedVolumeAdapter::new(
+        mission.key_a_dir.clone(),
+        Some(mission.key_b_dir.clone()),
+        mission.key_a_id,
+        mission.free_bytes_available,
+        EvidenceOrigin::Real,
+    )
+    .expect("store");
+    let (_, body) = store
+        .latest_snapshot()
+        .expect("latest snapshot")
+        .expect("snapshot");
+    let mut value: serde_json::Value = serde_json::from_slice(&body).expect("json snapshot");
+    value["schema"] = serde_json::Value::from(99);
+    let rewritten = serde_json::to_vec(&value).expect("rewrite");
+    let current = store.current_revision();
+    assert!(matches!(
+        store.write_snapshot(mission.audit_id, current, &rewritten),
+        CommitOutcome::Confirmed { .. }
+    ));
+    drop(store);
+
+    assert_eq!(
+        MissionOrchestrator::open_existing(mission).err(),
+        Some(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))
+    );
+}
+
+#[test]
+fn open_existing_refuses_a_volume_without_snapshot() {
+    let mission = config();
+    let error = match MissionOrchestrator::open_existing(mission) {
+        Ok(_) => panic!("a fresh volume must not open as an existing mission"),
+        Err(error) => error,
+    };
+    assert_eq!(error, OrchestratorError::Workflow("NO_MISSION_SNAPSHOT"));
+}
+
+#[test]
+fn a_second_mission_cannot_reprovision_the_same_key_a() {
+    let mission = config();
+    let first = MissionOrchestrator::new(mission.clone()).expect("first mission");
+    drop(first);
+    let error = match MissionOrchestrator::new(mission) {
+        Ok(_) => panic!("a second mission must not reprovision Clé A"),
+        Err(error) => error,
+    };
+    assert_eq!(
+        error,
+        OrchestratorError::Workflow("MISSION_ALREADY_PROVISIONED_ON_KEY_A")
+    );
+}
+
+#[test]
+fn key_removed_blocks_dispatch_and_secret_staging_until_explicit_recovery() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::KeyRemoved)
+        .expect("incident");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D05 { confirmed: true }),
+        Err(OrchestratorError::Workflow("OPERATIONS_HALTED_KEY_REMOVED"))
+    );
+    assert_eq!(
+        orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026"),
+        Err(OrchestratorError::Workflow("OPERATIONS_HALTED_KEY_REMOVED"))
+    );
+}
+
+#[test]
+fn d07_rejects_a_handle_that_was_not_staged_in_the_auditor_input_slot() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    let director_handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D07AuditorEntry {
+            auditor_secret: director_handle,
+        }),
+        Err(OrchestratorError::Unauthorized)
+    );
+}
+
+#[test]
+fn d06_renewal_outside_declarations_requires_an_authenticated_director() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator.director_actor = None;
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D06IssueAuditor),
+        Err(OrchestratorError::Unauthorized)
+    );
+
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .expect("director secret");
+    orchestrator
+        .dispatch(UiEvent::ResumeDirector {
+            director_secret: director,
+        })
+        .expect("director resume");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06IssueAuditor)
+        .expect("Director can renew the Auditor code after D07");
+    assert!(orchestrator.projection().handover_pending);
+}
+
+#[test]
+fn ask_alfred_is_static_offline_and_never_needs_a_secret() {
+    let orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let block = orchestrator
+        .ask_alfred("D04", AccompanimentMode::Comprendre)
+        .expect("alfred");
+    assert!(!block.summary_fr.is_empty());
+    assert!(!block.summary_en.is_empty());
+    assert!(block.limits_reminder_fr.contains("hors-ligne"));
+    assert!(block.limits_reminder_en.contains("offline"));
+}

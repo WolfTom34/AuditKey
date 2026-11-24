@@ -1,0 +1,1266 @@
+import type { CockpitBridge } from "./bridge";
+import type {
+  MissionConfigDto,
+  ReaderAxesDto,
+  Stage4EventDto,
+  UiEventDto,
+  UiProjectionDto
+} from "./types";
+import { SecretUi } from "./secret-ui";
+import { IncidentConsole } from "./incidents";
+import { getLanguage, t, translateDocument } from "./i18n";
+import {
+  STEPS,
+  NODE_DETAILS,
+  originLabel,
+  phaseIndex,
+  defaultNode,
+  alfredContent,
+  decisionText,
+  capabilityTable
+} from "./cockpit-data";
+import {
+  el,
+  escapeHtml,
+  value,
+  trimmedValue,
+  sectionValue,
+  modeValue,
+  checked,
+  setText
+} from "./dom";
+import {
+  isSafeEcToken,
+  ecProposalForm,
+  h26DeclarationForm,
+  newMissionForm
+} from "./cockpit-render";
+
+
+
+export class CockpitApp {
+  private readonly steps = el<HTMLElement>("steps");
+  private readonly phaseNo = el<HTMLElement>("phaseNo");
+  private readonly phaseText = el<HTMLElement>("phaseText");
+  private readonly originBadge = el<HTMLElement>("originBadge");
+  private readonly sessionBadge = el<HTMLElement>("sessionBadge");
+  private readonly notices = el<HTMLElement>("notices");
+  private readonly mapTitle = el<HTMLElement>("mapTitle");
+  private readonly mapText = el<HTMLElement>("mapText");
+  private readonly mapStatus = el<HTMLElement>("mapStatus");
+  private readonly mapHint = el<HTMLElement>("mapHint");
+  private readonly detailName = el<HTMLElement>("detailName");
+  private readonly detailText = el<HTMLElement>("detailText");
+  private readonly detailOrigin = el<HTMLElement>("detailOrigin");
+  private readonly detailTrust = el<HTMLElement>("detailTrust");
+  private readonly detailAction = el<HTMLElement>("detailAction");
+  private readonly alfredMessage = el<HTMLElement>("alfredMessage");
+  private readonly alfredNote = el<HTMLElement>("alfredNote");
+  private readonly whatDecide = el<HTMLElement>("whatDecide");
+  private readonly tuiTitle = el<HTMLElement>("tuiTitle");
+  private readonly tuiLead = el<HTMLElement>("tuiLead");
+  private readonly terminalLabel = el<HTMLElement>("terminalLabel");
+  private readonly terminalState = el<HTMLElement>("terminalState");
+  private readonly question = el<HTMLElement>("question");
+  private readonly help = el<HTMLElement>("help");
+  private readonly choices = el<HTMLElement>("choices");
+  private readonly trace = el<HTMLElement>("trace");
+  private readonly saveBtn = el<HTMLButtonElement>("saveBtn");
+  private readonly backLink = el<HTMLAnchorElement>("backLink");
+  private readonly secretUi: SecretUi;
+  private readonly incidents: IncidentConsole;
+  private projection: UiProjectionDto | null = null;
+  private busy = false;
+  private error: string | null = null;
+  private projectionRequest = 0;
+  private alfredToken = 0;
+  private selectedNode = "scope";
+  private lastPhase: string | null = null;
+
+  constructor(private readonly bridge: CockpitBridge) {
+    this.secretUi = new SecretUi(bridge);
+    this.incidents = new IncidentConsole(
+      bridge,
+      (projection) => this.apply(projection),
+      (message) => this.showError(message)
+    );
+
+    this.saveBtn.addEventListener("click", () => void this.refresh());
+    this.backLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      this.showLimits();
+    });
+    el<HTMLButtonElement>("resumeBtn").addEventListener("click", () => void this.refresh());
+    el<HTMLButtonElement>("explainBtn").addEventListener("click", () => void this.loadAlfred(true));
+    el<HTMLButtonElement>("capabilityBtn").addEventListener("click", () => void this.showCapabilities());
+    el<HTMLButtonElement>("incidentBtn").addEventListener("click", () => this.incidents.show());
+    el<HTMLButtonElement>("capabilityClose").addEventListener("click", () => {
+      el<HTMLDivElement>("capabilityDrawer").classList.add("hidden");
+    });
+    el<HTMLButtonElement>("toggleMap").addEventListener("click", () => {
+      el<HTMLDivElement>("stage").classList.toggle("map-paused");
+    });
+    el<HTMLButtonElement>("sendContext").addEventListener("click", () => {
+      const detail = NODE_DETAILS[this.selectedNode];
+      this.help.textContent = `${detail.name} — ${detail.text} ${detail.origin}.`;
+    });
+    document.querySelectorAll<HTMLButtonElement>(".story-node").forEach((node) => {
+      node.addEventListener("click", () => {
+        const name = node.dataset.node ?? "scope";
+        this.selectNode(name);
+      });
+    });
+  }
+
+  /** Re-renders the current state in the selected language. */
+  refreshLanguage(): void {
+    if (this.projection) {
+      this.render();
+    } else {
+      this.renderNewMission();
+    }
+  }
+
+  async start(): Promise<void> {
+    void this.bridge.onProjectionChanged((projection) => this.apply(projection));
+    try {
+      const projection = await this.bridge.getProjection();
+      if (projection) {
+        this.apply(projection);
+      } else {
+        this.renderNewMission();
+      }
+    } catch (error) {
+      this.showError(String(error));
+      this.renderNewMission();
+    }
+  }
+
+  private apply(projection: UiProjectionDto): void {
+    this.projectionRequest += 1;
+    this.projection = projection;
+    this.error = null;
+    this.busy = false;
+    this.render();
+    void this.loadAlfred(false);
+  }
+
+  private render(): void {
+    if (!this.projection) {
+      this.renderNewMission();
+      return;
+    }
+    const projection = this.projection;
+    const index = phaseIndex(projection);
+    this.phaseNo.textContent = `${STEPS[index]?.number ?? "06"} / 06`;
+    this.phaseText.textContent = STEPS[index]?.text ?? "Mission close.";
+    const origin = originLabel(projection);
+    this.originBadge.textContent = origin.label;
+    this.originBadge.className = `badge ${origin.simulated ? "sim" : "real"}`;
+    this.sessionBadge.textContent = projection.sessionLocked
+      ? "SESSION VERROUILLÉE"
+      : projection.actor;
+    this.sessionBadge.className = `badge ${projection.sessionLocked ? "lock" : ""}`;
+    this.renderSteps(index);
+    this.renderNotices();
+    this.renderMap(projection);
+    this.whatDecide.textContent = decisionText(projection);
+    this.renderTui(projection);
+    translateDocument();
+  }
+
+  private renderNewMission(): void {
+    this.projection = null;
+    this.phaseNo.textContent = t("— / 06");
+    this.phaseText.textContent = t("Créez une mission pour ouvrir le cockpit.");
+    this.originBadge.textContent = t("HORS MISSION");
+    this.originBadge.className = "badge";
+    this.sessionBadge.textContent = t("SESSION");
+    this.sessionBadge.className = "badge";
+    this.steps.innerHTML = STEPS.map(
+      (step) =>
+        `<button class="step" type="button" disabled><span class="num">${step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span></button>`
+    ).join("");
+    this.renderNotices();
+    this.mapStatus.textContent = t("En attente de mission");
+    this.mapTitle.textContent = t("Nouvelle mission");
+    this.mapText.textContent =
+      "Renseignez les volumes Clé A / Clé B et l’Envelope ID pour ouvrir le parcours local.";
+    this.tuiTitle.textContent = t("Nouvelle mission");
+    this.tuiLead.textContent = t("Créez la mission, puis avancez une décision à la fois.");
+    this.terminalLabel.innerHTML = `<span>${t("MISSION · Initialisation")}</span><span>${t("Hors mission")}</span>`;
+    this.terminalState.textContent = t("Hors mission");
+    this.question.textContent = t("Créez une mission locale pour ouvrir le parcours.");
+    this.help.textContent =
+      "Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants. Aucun secret n’est saisi ici.";
+    this.choices.innerHTML = newMissionForm();
+    translateDocument();
+    const create = el<HTMLButtonElement>("createMissionBtn");
+    create.addEventListener("click", () => void this.createMission());
+    const open = el<HTMLButtonElement>("openMissionBtn");
+    open.addEventListener("click", () => void this.openMission());
+    this.trace.textContent = t("Aucune action technique engagée.");
+    this.alfredMessage.textContent = t("Alfred présente le cadre avant l’activation.");
+    this.alfredNote.textContent = t("Contenu statique local, sans réseau ni secret.");
+    this.selectedNode = "scope";
+    this.lastPhase = null;
+  }
+
+  private missionConfigFromForm(): MissionConfigDto {
+    return {
+      auditId: value("fAuditId"),
+      keyAId: value("fKeyAId"),
+      assetId: value("fAssetId"),
+      keyADir: trimmedValue("fKeyADir"),
+      keyBDir: trimmedValue("fKeyBDir"),
+      envelopeId: value("fEnvelope"),
+      environment: value("fEnvironment") as MissionConfigDto["environment"],
+      targetOs: value("fTargetOs") as MissionConfigDto["targetOs"],
+      networkMode: value("fNetworkMode") as MissionConfigDto["networkMode"],
+      freeBytes: Number(value("fFreeBytes")),
+      backupBRealTest: checked("fBackupBRealTest")
+    };
+  }
+
+  private async createMission(): Promise<void> {
+    const config: MissionConfigDto = this.missionConfigFromForm();
+    try {
+      this.busy = true;
+      const projection = await this.bridge.createMission(config);
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async openMission(): Promise<void> {
+    const config: MissionConfigDto = this.missionConfigFromForm();
+    try {
+      this.busy = true;
+      const projection = await this.bridge.openMission(config);
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private renderSteps(active: number): void {
+    this.steps.innerHTML = "";
+    STEPS.forEach((step, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `step ${index < active ? "done" : index === active ? "active" : ""}`;
+      button.innerHTML = `<span class="num">${index < active ? "✓" : step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span>`;
+      button.addEventListener("click", () => this.showLimits());
+      this.steps.appendChild(button);
+    });
+  }
+
+  private renderNotices(): void {
+    const notices = [...(this.projection?.notices ?? [])];
+    if (this.error) {
+      notices.unshift(this.error);
+    }
+    this.notices.innerHTML = notices
+      .slice(0, 6)
+      .map(
+        (notice, index) =>
+          `<div class="notice ${index === 0 && this.error ? "error" : ""}">${escapeHtml(notice)}</div>`
+      )
+      .join("");
+  }
+
+  private renderMap(projection: UiProjectionDto): void {
+    const coverage = projection.hostCoverage;
+    setText("nodeScope", projection.stage5D03Done ? "D03 confirmé" : "D03 en attente");
+    setText("nodeNetwork", `${projection.networkAssets} actif(s)`);
+    setText("nodeHost", `${projection.hostIncluded} poste(s) inclus`);
+    setText(
+      "nodeReport",
+      `${coverage.numerator} / ${coverage.denominator} · ${coverage.thresholdMet ? "≥ 70 %" : "< 70 %"}`
+    );
+    const closureGates = projection.closureGates ?? [];
+    const closurePassed = closureGates.filter(
+      (gate) => gate.status === "PASSED" || gate.status === "PASSED_WITH_RESERVE"
+    ).length;
+    setText(
+      "nodeClosure",
+      projection.closureRecordPresent
+        ? `Clôturée · ${closurePassed}/${closureGates.length} gates`
+        : `${projection.exportState} / ${projection.backupBState} · ${closurePassed}/${closureGates.length} gates`
+    );
+    this.mapStatus.textContent = `Étape ${STEPS[phaseIndex(projection)]?.number ?? "06"} · ${projection.actor}`;
+    this.mapTitle.textContent =
+      projection.phase === "CLOSED" ? "Mission close — lecture seule" : "Toile de mission";
+    this.mapText.textContent =
+      projection.phase === "CLOSED"
+        ? "La mission est close. Aucune mutation n’est plus possible."
+        : "La carte reflète uniquement les états retournés par le noyau.";
+    this.mapHint.textContent =
+      "La carte est explicative. Les preuves restent les artefacts persistés sur Clé A.";
+    if (this.lastPhase !== projection.phase) {
+      this.selectedNode = defaultNode(projection);
+      this.lastPhase = projection.phase;
+    }
+    this.selectNode(this.selectedNode);
+  }
+
+  private selectNode(name: string): void {
+    this.selectedNode = name;
+    const detail = NODE_DETAILS[name] ?? NODE_DETAILS.scope;
+    this.detailName.textContent = detail.name;
+    this.detailText.textContent = detail.text;
+    this.detailOrigin.textContent = detail.origin;
+    this.detailTrust.textContent = detail.trust;
+    this.detailAction.textContent = detail.action;
+    document.querySelectorAll<HTMLButtonElement>(".story-node").forEach((node) => {
+      node.classList.toggle("active", node.dataset.node === name);
+    });
+  }
+
+  private async loadAlfred(force: boolean): Promise<void> {
+    if (!this.projection) {
+      return;
+    }
+    const token = ++this.alfredToken;
+    const contentId = alfredContent(this.projection);
+    const mode =
+      this.projection.accompanimentMode === "NONE" ? "COMPRENDRE" : this.projection.accompanimentMode;
+    try {
+      const block = await this.bridge.askAlfred(contentId, mode);
+      if (token !== this.alfredToken) {
+        return;
+      }
+      const english = getLanguage() === "en";
+      const summary = english ? block.summaryEn : block.summaryFr;
+      const limits = english ? block.limitsReminderEn : block.limitsReminderFr;
+      this.alfredMessage.textContent = summary;
+      this.alfredNote.textContent = limits;
+      if (force) {
+        this.help.textContent = `${summary} ${limits}`;
+      }
+    } catch (error) {
+      if (token === this.alfredToken) {
+        this.alfredMessage.textContent = t("Explication indisponible pour cette étape.");
+        this.alfredNote.textContent = String(error);
+      }
+    }
+  }
+
+  private renderTui(projection: UiProjectionDto): void {
+    this.choices.innerHTML = "";
+    const add = (label: string, handler: () => void, className = ""): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `choice ${className}`;
+      button.textContent = label;
+      button.disabled = this.busy;
+      button.addEventListener("click", handler);
+      this.choices.appendChild(button);
+      return button;
+    };
+    const addAction = (label: string, handler: () => void, secondary = true): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = secondary ? "secondary" : "";
+      button.textContent = label;
+      button.disabled = this.busy;
+      button.addEventListener("click", handler);
+      this.choices.appendChild(button);
+      return button;
+    };
+    const setHeader = (title: string, lead: string, label: string, state: string): void => {
+      this.tuiTitle.textContent = title;
+      this.tuiLead.textContent = lead;
+      this.terminalLabel.innerHTML = `<span>${escapeHtml(label)}</span><span>${escapeHtml(state)}</span>`;
+      this.terminalState.textContent = state;
+    };
+
+    if (projection.recoveryRequired) {
+      setHeader(
+        "Réconciliation requise",
+        "Une opération interrompue doit être réconciliée avant toute nouvelle action.",
+        "RÉCUPÉRATION",
+        "Bloquée"
+      );
+      this.question.textContent =
+        "Vérifiez Clé A, puis réconciliez l’interruption. L’événement interrompu ne sera pas rejoué.";
+      this.help.textContent =
+        "Un résultat incertain n’est ni un succès ni une absence d’effet ; aucun rejeu automatique n’est autorisé.";
+      add("Réconcilier l’interruption", () => void this.dispatch({ type: "reconcileDispatch" }), "selected");
+      this.trace.textContent = `Intention durable : ${projection.recoveryIntentId ?? "inconnue"}.`;
+      return;
+    }
+
+    if (projection.sessionLocked) {
+      setHeader("Session verrouillée", "Déverrouillage par le code dirigeant uniquement.", "SESSION · Verrou", "Verrouillée");
+      this.question.textContent = t("Saisissez le code dirigeant pour déverrouiller la session.");
+      this.help.textContent = t("Le code auditeur ne déverrouille jamais le verrou d’inactivité.");
+      add("Saisir le code dirigeant", () => void this.unlockSession(), "selected");
+      this.trace.textContent = t("Aucune mutation possible tant que la session est verrouillée.");
+      return;
+    }
+
+    const needsDirector =
+      projection.phase !== "CLOSED" &&
+      projection.stage5D04Done &&
+      !projection.directorSessionActive &&
+      (projection.phase === "DECLARATIONS" ||
+        projection.phase === "REPORT" ||
+        projection.auditorRenewalRequired);
+    const needsAuditor =
+      projection.phase !== "CLOSED" &&
+      projection.auditorResumeAvailable &&
+      !projection.auditorSessionActive &&
+      (projection.phase === "DECLARATIONS" ||
+        projection.phase === "NETWORK" ||
+        projection.phase === "HOSTS" ||
+        projection.phase === "REPORT");
+    if (needsDirector || needsAuditor) {
+      setHeader("Reprise de session", "Les secrets ne sont jamais restaurés par le snapshot.", "REPRISE", "Authentification requise");
+      this.question.textContent = t("Réauthentifiez chaque rôle requis pour reprendre la mission.");
+      this.help.textContent =
+        "Le code dirigeant reprend la session dirigeant ; le code auditeur reprend la session auditeur dans sa fenêtre de 72 h.";
+      if (needsDirector) {
+        add("Reprendre la session dirigeant", () => void this.resumeDirector(), needsAuditor ? "" : "selected");
+      }
+      if (needsAuditor) {
+        add("Reprendre la session auditeur", () => void this.resumeAuditor(), needsDirector ? "" : "selected");
+      }
+      this.trace.textContent = t("Aucun handle, code ou secret n’est restauré depuis Clé A.");
+      return;
+    }
+
+    const needsRenewalFlow =
+      projection.phase !== "CLOSED" &&
+      projection.phase !== "DECLARATIONS" &&
+      (projection.auditorRenewalRequired ||
+        projection.handoverPending ||
+        (projection.stage5D06Issued && !projection.stage5D07Done));
+    if (needsRenewalFlow) {
+      this.renderAuditorRenewal(setHeader, add, projection);
+      return;
+    }
+
+    switch (projection.phase) {
+      case "ACTIVATION":
+        setHeader("Activation", "Clé A présente et Envelope ID normalisé.", "ACTIVATION · 03", "En attente");
+        this.question.textContent = t("Confirmez l’Envelope ID contractuel pour activer la mission.");
+        this.help.textContent =
+          "La normalisation retire uniquement les espaces U+0020 extérieurs et ignore la casse ASCII.";
+        this.choices.innerHTML = `
+          <div class="field"><label for="activationEnvelope">Envelope ID</label>
+          <input id="activationEnvelope" placeholder="ENV-…" spellcheck="false" autocomplete="off"></div>`;
+        add("Activer la mission", () => void this.activate(), "selected");
+        this.trace.textContent = t("Aucun scan ni collecte ne démarre à l’activation.");
+        return;
+      case "PRESENTATION":
+        this.renderPresentation(setHeader, add, addAction, projection);
+        return;
+      case "DECLARATIONS":
+        this.renderDeclarations(setHeader, add, addAction, projection);
+        return;
+      case "NETWORK":
+        setHeader("Audit réseau", "Plan approuvé puis découverte et contrôles bornés.", "RÉSEAU · 06", "En attente");
+        this.question.textContent = t("Approuvez le plan réseau, puis lancez la phase de démonstration.");
+        this.help.textContent =
+          "Deux plans distincts sont requis : découverte NET02–NET08 puis contrôles R01–R24.";
+        add("Approuver le plan réseau", () => void this.approveNetwork(), projection.networkPlanApproved ? "" : "selected");
+        add("Lancer la phase réseau", () => void this.runNetwork(), projection.networkPlanApproved ? "selected" : "");
+        add("Importer la liste de cibles", () => this.showTargetImport(), "");
+        if (projection.networkPairsDone > 0) {
+          add("Clôturer avec couverture partielle", () => void this.closeNetworkPartial(), "");
+        }
+        if (!projection.networkPlanApproved || projection.networkAssets === 0) {
+          add("Poursuivre en poste seul (réserve)", () => void this.dispatch({
+            type: "stage6DeclareHostOnly",
+            reasonCode: 1
+          }), "");
+        }
+        add("Observer les voisins", () => void this.observeTargets(), "");
+        const unconfirmed = projection.targetObservations.filter((row) => row.status === "TO_IDENTIFY");
+        for (const row of unconfirmed.slice(0, 16)) {
+          add(`Confirmer ${row.ipv4}`, () => void this.confirmTargets([row.ipv4]), "");
+        }
+        const conflicts = projection.targetObservations.filter((row) => row.status === "CONFLICT");
+        for (const row of conflicts.slice(0, 8)) {
+          add(`Adopter la MAC observée de ${row.ipv4}`, () => void this.resolveConflict(row.ipv4, true), "");
+          add(`Exclure ${row.ipv4}`, () => void this.resolveConflict(row.ipv4, false), "");
+        }
+        const excludable = projection.targetObservations.filter(
+          (row) => row.status !== "EXCLUDED" && row.status !== "CONFLICT"
+        );
+        for (const row of excludable.slice(0, 8)) {
+          add(`Exclure ${row.ipv4}`, () => void this.excludeTargets([row.ipv4]), "");
+        }
+        this.trace.textContent = projection.networkPlanApproved
+          ? `Plan approuvé · ${projection.networkMode} · ${projection.networkTargets} cible(s) · ${projection.networkPairsDone}/${projection.networkPairsTotal} couple(s) · ${projection.networkPassState}`
+          : "Aucun paquet émis avant approbation.";
+        return;
+      case "HOSTS":
+        setHeader("Audit local du poste", "Déclaration H26 puis baseline M01–M08 / H01–H26.", "POSTES · 07", "En attente");
+        if (projection.h26DeclarationPresent) {
+          this.question.textContent = t("Déclaration H26 enregistrée. Lancez la collecte locale en lecture seule.");
+          this.help.textContent =
+            "H26 reste déclaratif : aucune restauration n’est lancée et aucun verdict de conformité n’est produit.";
+          this.trace.textContent = `Déclaration H26 · ${projection.h26DeclarationDigest?.slice(0, 16) ?? "digest absent"}… · DÉCLARATIF_SANS_VERDICT`;
+        } else {
+          this.question.textContent = t("Déclarez le test de restauration H26, puis lancez la baseline.");
+          this.help.textContent =
+            "H26 est déclaratif : aucune restauration n’est lancée. En TEST, la déclaration est enregistrée mais non comptée dans la couverture.";
+          this.choices.innerHTML = h26DeclarationForm();
+          const submit = el<HTMLButtonElement>("h26SubmitBtn");
+          submit.addEventListener("click", () => void this.submitH26Declaration());
+          this.trace.textContent = t("Déclaration H26 attendue avant la clôture de baseline en PRODUCTION.");
+        }
+        if (projection.updateCheckPerformed) {
+          this.trace.textContent += ` · Mises à jour : ${projection.updateCheckStatus} (${projection.updateCheckCount ?? 0}) · ${projection.updateCheckSource}`;
+        } else {
+          add("Vérifier les mises à jour", () => void this.checkUpdates(), "selected");
+        }
+        add("Lancer la baseline", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
+        if (projection.hostIncluded > 0) {
+          if (projection.ecProposalPresent) {
+            if (projection.ecProposalApplied) {
+              add("Retour arrière", () => void this.dispatch({ type: "stage7RollbackEc" }), "");
+            } else if (!projection.ecProposalApproved) {
+              add("Approuver l'EC", () => void this.dispatch({ type: "stage7ApproveEc" }), "");
+            } else if (!projection.ecProposalConsumed) {
+              add("Exécuter l'EC", () => void this.dispatch({ type: "stage7ExecuteEc" }), "");
+            } else {
+              this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
+              el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
+              this.trace.textContent += " · Exécution non appliquée : nouvelle proposition requise.";
+            }
+          } else {
+            this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
+            el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
+          }
+          if (projection.ecVerifiedCount > 0) {
+            this.trace.textContent = `EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
+          }
+        }
+        if (projection.supportStatus && projection.supportStatus !== "UNKNOWN") {
+          this.trace.textContent += ` · Support OS : ${projection.supportStatus}`;
+        }
+        if (projection.lifecycleFinding) {
+          this.trace.textContent += ` · ${projection.lifecycleFinding}`;
+        }
+        return;
+      case "REPORT":
+        this.renderReport(setHeader, add, addAction, projection);
+        return;
+      case "CLOSED":
+        setHeader("Mission close", "Lecture seule V1. Aucune mutation possible.", "CLÔTURE · V1", "Close");
+        this.question.textContent = t("La mission est close et conservée sur Clé A.");
+        this.help.textContent =
+          "Le suivi interactif post-audit (étape 9) est hors V1. Aucun rejeu automatique n’est possible.";
+        this.trace.textContent = `Backup B : ${projection.backupBState}. Rapport : ${projection.reportState}.`;
+        return;
+      default:
+        setHeader("Cockpit", "État inconnu.", "MISSION", "Indéterminé");
+        this.question.textContent = t("État non reconnu.");
+        this.help.textContent = t("Rechargez la projection.");
+        this.trace.textContent = t("—");
+    }
+  }
+
+  private renderPresentation(
+    setHeader: (title: string, lead: string, label: string, state: string) => void,
+    add: (label: string, handler: () => void, className?: string) => HTMLButtonElement,
+    _addAction: (label: string, handler: () => void, secondary?: boolean) => HTMLButtonElement,
+    projection: UiProjectionDto
+  ): void {
+    setHeader("Présentation", "Parcours pédagogique S01–S07, sans effet métier.", "PRÉSENTATION · 04", "En cours");
+    this.question.textContent = t("Parcourez la présentation et confirmez votre mode d’accompagnement.");
+    this.help.textContent = t("Un brouillon de mode ne remplace jamais le mode confirmé.");
+    this.choices.innerHTML = `
+      <div class="field-row">
+        <div class="field"><label for="stage4Section">Section</label>
+          <select id="stage4Section">${["S01", "S02", "S03", "S04", "S05", "S06", "S07"]
+            .map((section) => `<option value="${section}" ${projection.stage4Section === section ? "selected" : ""}>${section}</option>`)
+            .join("")}</select></div>
+        <div class="field"><label for="stage4Mode">Mode</label>
+          <select id="stage4Mode">
+            <option value="PAS_A_PAS">Pas à pas</option>
+            <option value="COMPRENDRE" ${projection.stage4ConfirmedMode === "COMPRENDRE" ? "selected" : ""}>Comprendre</option>
+            <option value="DETAILS">Détails</option>
+          </select></div>
+      </div>`;
+    add("Aller à la section", () => void this.stage4({ type: "jumpToSection", section: sectionValue() }));
+    add("Lire en revue", () => void this.stage4({ type: "reviewFromSynthesis", section: sectionValue() }));
+    add("Sélectionner le mode", () => void this.stage4({ type: "selectModeDraft", mode: modeValue() }));
+    add("Confirmer le mode", () => void this.stage4({ type: "confirmMode" }), "selected");
+    add("Passer aux déclarations", () => void this.stage4({ type: "requestStage5Handoff" }), "selected");
+    this.trace.textContent = `Section ${projection.stage4Section} · mode confirmé ${projection.stage4ConfirmedMode}.`;
+  }
+
+  private renderDeclarations(
+    setHeader: (title: string, lead: string, label: string, state: string) => void,
+    add: (label: string, handler: () => void, className?: string) => HTMLButtonElement,
+    _addAction: (label: string, handler: () => void, secondary?: boolean) => HTMLButtonElement,
+    projection: UiProjectionDto
+  ): void {
+    setHeader("Déclarations", "D01 → D07 dans l’ordre strict.", "DÉCLARATIONS · 05", "En cours");
+    const timeline = [
+      ["D01", projection.stage5D01Done],
+      ["D02", projection.stage5D02Done],
+      ["D03", projection.stage5D03Done],
+      ["D04", projection.stage5D04Done],
+      ["D05", projection.stage5D05Done],
+      ["D06a", projection.stage5D06Issued],
+      ["D06b", projection.stage5D06HandedOver],
+      ["D07", projection.stage5D07Done]
+    ] as const;
+    this.choices.innerHTML = `<div class="timeline">${timeline
+      .map(([label, done]) => `<span class="${done ? "ok" : "pending"}">${label} ${done ? "✓" : "…"}</span>`)
+      .join("")}</div>`;
+
+    if (!projection.stage5D01Done) {
+      this.question.textContent = t("D01 — Quel est le risque perçu avant toute restitution technique ?");
+      this.help.textContent = t("Le risque perçu est déclaratif et ne remplace pas les constats techniques.");
+      this.choices.innerHTML += `<div class="field"><label for="riskLevel">Risque perçu</label><select id="riskLevel">
+        <option value="FAIBLE">Faible</option><option value="MODERE" selected>Modéré</option>
+        <option value="ELEVE">Élevé</option><option value="TRES_ELEVE">Très élevé</option>
+        <option value="NE_SAIT_PAS">Je ne sais pas l’évaluer</option></select></div>`;
+      add("Enregistrer D01", () => void this.dispatch({ type: "stage5D01", risk: value("riskLevel") }), "selected");
+      return;
+    }
+    if (!projection.stage5D02Done) {
+      this.question.textContent = t("D02 — Qui réalise l’audit opérationnel ?");
+      this.help.textContent = t("Même en cumul SELF, le rôle DIRECTOR ne remplace jamais le rôle AUDITOR.");
+      this.choices.innerHTML += `<div class="field"><label for="designation">Désignation</label><select id="designation">
+        <option value="OTHER" selected>Autre personne</option><option value="SELF">Le dirigeant lui-même</option></select></div>`;
+      add("Enregistrer D02", () => void this.dispatch({ type: "stage5D02", designation: value("designation") }), "selected");
+      return;
+    }
+    if (!projection.stage5D03Done) {
+      this.question.textContent = t("D03 — Le périmètre est-il cohérent et le BYOD exclu par défaut ?");
+      this.help.textContent = t("Toute contradiction ou BYOD non autorisé bloque la déclaration.");
+      this.choices.innerHTML += `<label class="choice-line" for="scopeContradiction"><span>Contradiction de périmètre</span><input id="scopeContradiction" type="checkbox"></label>
+        <label class="choice-line" for="scopeByod"><span>Inclure des appareils personnels (BYOD)</span><input id="scopeByod" type="checkbox"></label>`;
+      add("Enregistrer D03", () => void this.dispatch({
+        type: "stage5D03",
+        hasContradiction: checked("scopeContradiction"),
+        includeByod: checked("scopeByod")
+      }), "selected");
+      return;
+    }
+    if (!projection.stage5D04Done) {
+      this.question.textContent = t("D04 — Créez le code dirigeant dans SECRET_UI.");
+      this.help.textContent = t("Le code n’est jamais affiché dans l’état applicatif, les logs ou Alfred.");
+      add("Saisir le code dirigeant", () => void this.createDirectorCode(), "selected");
+      return;
+    }
+    if (!projection.stage5D05Done) {
+      this.question.textContent = t("D05 — Confirmez-vous la information signée du personnel avec le code dirigeant ?");
+      this.help.textContent = t("Une réponse négative ou incertaine bloque la suite.");
+      this.choices.innerHTML += `<label class="choice-line" for="infoConfirmed"><span>Information confirmée</span><input id="infoConfirmed" type="checkbox"></label>`;
+      add("Enregistrer D05", () => void this.dispatch({ type: "stage5D05", confirmed: checked("infoConfirmed") }), "selected");
+      return;
+    }
+    if (!projection.stage5D06Issued) {
+      this.question.textContent = t("D06 — Générez le code auditeur 72 h.");
+      this.help.textContent = t("La durée est fixe et rattachée à l’époque de délégation.");
+      add("Générer le code auditeur", () => void this.dispatch({ type: "stage5D06IssueAuditor" }), "selected");
+      return;
+    }
+    if (!projection.stage5D06HandedOver) {
+      this.question.textContent = t("D06 — Déclarez la remise séparée du code auditeur.");
+      this.help.textContent = t("Le code est lu une seule fois par le dirigeant, puis remis hors canal.");
+      this.choices.innerHTML += `<div class="field"><label for="handoverMode">Remise</label><select id="handoverMode">
+        <option value="DECLARED_DELIVERED" selected>Remis à un autre auditeur</option>
+        <option value="SELF_ACCESS_PREPARED">Accès self préparé</option></select></div>`;
+      add("Déclarer la remise", () => void this.dispatch({ type: "stage5D06Handover", handover: value("handoverMode") }), "selected");
+      if (projection.handoverPending) {
+        add("Afficher le code auditeur", () => void this.secretUi.showHandoverCode());
+      } else {
+        add("Renouveler le code auditeur", () => void this.renewAuditorCode());
+      }
+      return;
+    }
+    if (!projection.stage5D07Done) {
+      this.question.textContent = t("D07 — L’auditeur saisit le code reçu et confirme son entrée.");
+      this.help.textContent = t("Le code auditeur ne déverrouille pas le verrou d’inactivité.");
+      add("Saisir le code auditeur", () => void this.auditorEntry(), "selected");
+      add("Renouveler le code auditeur", () => void this.renewAuditorCode());
+      return;
+    }
+    if (projection.auditorRenewalRequired) {
+      this.question.textContent = t("Le code auditeur a expiré. Renouvelez-le avant de poursuivre.");
+      this.help.textContent = t("Un nouvel epoch invalide l’ancien code et exige une nouvelle remise et un nouveau D07.");
+      add("Renouveler le code auditeur", () => void this.renewAuditorCode(), "selected");
+      return;
+    }
+    this.question.textContent = t("Les déclarations sont complètes. Préparez la phase réseau.");
+    this.help.textContent = t("Aucun scan n’a encore démarré (network_lock = NOT_PERFORMED).");
+    add("Préparer le réseau", () => void this.dispatch({ type: "stage5RequestNetworkPreparation" }), "selected");
+  }
+
+  private renderAuditorRenewal(
+    setHeader: (title: string, lead: string, label: string, state: string) => void,
+    add: (label: string, handler: () => void, className?: string) => HTMLButtonElement,
+    projection: UiProjectionDto
+  ): void {
+    setHeader(
+      "Renouvellement auditeur",
+      "L’ancien code est invalidé ; une nouvelle remise séparée est obligatoire.",
+      "AUDITEUR · RENOUVELLEMENT",
+      "En cours"
+    );
+    this.help.textContent =
+      "Aucun réaffichage : un code perdu ou expiré impose un nouvel epoch, une nouvelle remise et un nouveau D07.";
+    if (projection.handoverPending) {
+      this.question.textContent = t("Affichez le nouveau code une seule fois, puis déclarez sa remise.");
+      this.choices.innerHTML += `<div class="field"><label for="handoverMode">Remise</label><select id="handoverMode">
+        <option value="DECLARED_DELIVERED" selected>Remis à un autre auditeur</option>
+        <option value="SELF_ACCESS_PREPARED">Accès self préparé</option></select></div>`;
+      add("Afficher le code auditeur", () => void this.secretUi.showHandoverCode(), "selected");
+      add("Déclarer la remise", () => void this.dispatch({
+        type: "stage5D06Handover",
+        handover: value("handoverMode")
+      }), "selected");
+      return;
+    }
+    if (!projection.stage5D06HandedOver) {
+      this.question.textContent = t("Déclarez la remise, ou renouvelez le code s’il est perdu.");
+      this.choices.innerHTML += `<div class="field"><label for="handoverMode">Remise</label><select id="handoverMode">
+        <option value="DECLARED_DELIVERED" selected>Remis à un autre auditeur</option>
+        <option value="SELF_ACCESS_PREPARED">Accès self préparé</option></select></div>`;
+      add("Déclarer la remise", () => void this.dispatch({
+        type: "stage5D06Handover",
+        handover: value("handoverMode")
+      }), "selected");
+      add("Renouveler le code auditeur", () => void this.renewAuditorCode());
+      return;
+    }
+    if (!projection.stage5D07Done) {
+      this.question.textContent = t("L’auditeur saisit le nouveau code reçu et confirme son entrée.");
+      this.help.textContent = t("Le code auditeur ne déverrouille pas le verrou d’inactivité.");
+      add("Saisir le code auditeur", () => void this.auditorEntry(), "selected");
+      add("Renouveler le code auditeur", () => void this.renewAuditorCode());
+      return;
+    }
+    this.question.textContent = t("Le code auditeur est expiré. Générez un nouvel epoch.");
+    add("Renouveler le code auditeur", () => void this.renewAuditorCode(), "selected");
+  }
+
+  private renderActionPlan(projection: UiProjectionDto): void {
+    const findings = projection.findings;
+    const findingOptions = findings
+      .map(
+        (finding) =>
+          `<option value="${finding.ruleId}">H${String(finding.controlCode).padStart(2, "0")} · règle ${finding.ruleId}${finding.unfavorable ? " · défavorable" : ""}</option>`
+      )
+      .join("");
+    const actionOptions = projection.actions
+      .map(
+        (action) =>
+          `<option value="${action.actionId}">#${action.actionId} · ${escapeHtml(action.kind)} · ${escapeHtml(action.status)}</option>`
+      )
+      .join("");
+    const rows = projection.actions
+      .map(
+        (action) =>
+          `<span class="pending">#${action.actionId} ${escapeHtml(action.kind)} · ${escapeHtml(action.mode)} · ${escapeHtml(action.status)}${action.confirmed ? " ✓" : ""}</span>`
+      )
+      .join("");
+    const directorActions = projection.actions
+      .filter((action) => action.kindCode === 4 && !action.confirmed)
+      .map((action) => `<option value="${action.actionId}">#${action.actionId} · acceptation de risque</option>`)
+      .join("");
+    const decision = projection.actions.length
+      ? `<div class="field-row">
+          <div class="field"><label for="actionDecisionId">Action à décider</label><select id="actionDecisionId">${actionOptions}</select></div>
+          <div class="field"><label for="actionDecisionJustification">Justification de refus/report</label><input id="actionDecisionJustification" maxlength="512"></div>
+        </div>
+        <div class="form-actions">
+          <button id="actionConfirmBtn" type="button">Confirmer l'action</button>
+          <button id="actionRefuseBtn" class="secondary" type="button">Refuser l'action</button>
+          <button id="actionDeferBtn" class="secondary" type="button">Différer l'action</button>
+        </div>
+        ${directorActions ? `<div class="field"><label for="actionDirectorId">Décision dirigeant (acceptation de risque)</label><select id="actionDirectorId">${directorActions}</select></div>
+        <div class="form-actions"><button id="actionDirectorConfirmBtn" type="button">Confirmer en tant que dirigeant</button></div>` : ""}`
+      : "";
+    this.choices.innerHTML += `<div class="action-plan">
+      <div class="field-row">
+        <div class="field"><label for="actionFinding">Constat source</label><select id="actionFinding">${findingOptions || '<option value="">Aucun constat disponible</option>'}</select></div>
+        <div class="field"><label for="actionKind">Type d'action</label><select id="actionKind">
+          <option value="CORRECTION_TECHNIQUE">Correction technique</option>
+          <option value="MESURE_ORGANISATIONNELLE">Mesure organisationnelle</option>
+          <option value="CONTROLE_COMPLEMENTAIRE">Contrôle complémentaire</option>
+          <option value="ACCEPTATION_DE_RISQUE">Acceptation de risque</option>
+          <option value="REPORT">Report</option>
+          <option value="VERIFICATION_DE_SUIVI">Vérification de suivi</option>
+        </select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="actionMode">Mode</label><select id="actionMode">
+          <option value="AM">AM — manuel</option>
+          <option value="EC">EC — adaptateur qualifié requis</option>
+          <option value="HV1">HV1 — hors V1</option>
+        </select></div>
+        <div class="field"><label for="actionJustification">Justification (optionnelle)</label><input id="actionJustification" maxlength="512"></div>
+      </div>
+      <div class="form-actions"><button id="actionAddBtn" type="button">Ajouter l'action</button></div>
+      ${rows ? `<div class="timeline">${rows}</div>` : ""}
+      ${decision}
+      <p class="hint">EC est refusée sans adaptateur qualifié ; AM reste manuelle ; l'acceptation de risque est réservée au dirigeant.</p>
+    </div>`;
+    const addButton = el<HTMLButtonElement>("actionAddBtn");
+    addButton.disabled = findings.length === 0;
+    addButton.addEventListener("click", () => {
+      const finding = Number(value("actionFinding"));
+      if (!Number.isFinite(finding) || finding <= 0) {
+        this.showError("Sélectionnez un constat source.");
+        return;
+      }
+      void this.dispatch({
+        type: "stage8RecordAction",
+        findingRuleIds: [finding],
+        kind: value("actionKind"),
+        mode: value("actionMode"),
+        justification: trimmedValue("actionJustification") || undefined
+      });
+    });
+    const decisionId = document.getElementById("actionDecisionId") as HTMLSelectElement | null;
+    if (decisionId) {
+      el<HTMLButtonElement>("actionConfirmBtn").addEventListener("click", () => {
+        void this.dispatch({ type: "stage8ConfirmAction", actionId: Number(decisionId.value) });
+      });
+      el<HTMLButtonElement>("actionRefuseBtn").addEventListener("click", () => {
+        void this.dispatch({
+          type: "stage8RefuseAction",
+          actionId: Number(decisionId.value),
+          justification: trimmedValue("actionDecisionJustification")
+        });
+      });
+      el<HTMLButtonElement>("actionDeferBtn").addEventListener("click", () => {
+        void this.dispatch({
+          type: "stage8DeferAction",
+          actionId: Number(decisionId.value),
+          justification: trimmedValue("actionDecisionJustification")
+        });
+      });
+      const directorId = document.getElementById("actionDirectorId") as HTMLSelectElement | null;
+      if (directorId) {
+        el<HTMLButtonElement>("actionDirectorConfirmBtn").addEventListener("click", () => {
+          void this.confirmAsDirector(Number(directorId.value));
+        });
+      }
+    }
+  }
+
+  private renderReport(
+    setHeader: (title: string, lead: string, label: string, state: string) => void,
+    add: (label: string, handler: () => void, className?: string) => HTMLButtonElement,
+    _addAction: (label: string, handler: () => void, secondary?: boolean) => HTMLButtonElement,
+    projection: UiProjectionDto
+  ): void {
+    const coverage = projection.hostCoverage;
+    setHeader(
+      "Rapport & clôture",
+      `Couverture ${coverage.numerator}/${coverage.denominator} · seuil ${coverage.thresholdMet ? "atteint" : "non atteint"}.`,
+      "RAPPORT · 08",
+      projection.reportState
+    );
+    this.help.textContent =
+      "Le seuil 70 % porte sur les couples (poste inclus, contrôle applicable), sans compensation réseau.";
+    this.choices.innerHTML = `<div class="timeline">
+      <span class="${coverage.thresholdMet ? "ok" : "pending"}">${coverage.thresholdMet ? "≥ 70 %" : "< 70 %"}</span>
+      <span class="${projection.reportState === "VALIDATED" ? "ok" : "pending"}">Rapport ${projection.reportState}</span>
+      <span class="${projection.exportState === "PUBLISHED_VERIFIED" ? "ok" : "pending"}">${projection.exportState}</span>
+      <span class="${projection.backupBState === "VERIFIED" ? "ok" : "pending"}">Backup ${projection.backupBState}</span>
+    </div>`;
+
+    if (projection.step8State === "SECRET_REMITTANCE_PENDING") {
+      const sessionSeconds = projection.secretSessionRemainingMs === null
+        ? null
+        : Math.max(0, Math.ceil(projection.secretSessionRemainingMs / 1000));
+      if (projection.secretDeadlineMonoMs === null) {
+        this.question.textContent = t("Le secret d’export est masqué. Révélez-le pour 60 s maximum.");
+        this.help.textContent = sessionSeconds === null
+          ? "Le secret est masqué par défaut ; la session de remise reste bornée."
+          : `Session de remise active : ${sessionSeconds} s restantes.`;
+        add("Révéler le secret 60 s", () => void this.revealSecret(), "selected");
+      } else {
+        this.question.textContent = t("Fenêtre de secret ouverte pour 60 s. Masquage automatique à l’échéance.");
+        this.help.textContent = sessionSeconds === null
+          ? "Le masquage n’efface pas la session ; la fermeture explicite détruit le buffer."
+          : `Session de remise active : ${sessionSeconds} s restantes.`;
+        add("Afficher le secret", () => void this.secretUi.showExportSecret(projection.secretRemainingMs), "selected");
+      }
+      add("Fermer et détruire le secret", () => void this.dispatch({ type: "stage8CloseExportSecret" }));
+      add("Vérifier le paquet T1.1", () => void this.verifyExportAxes());
+      add("Remettre le paquet (TEST)", () => void this.deliverExportPackage());
+      return;
+    }
+    if (projection.step8State === "BACKUP_PENDING") {
+      this.question.textContent = t("Exécutez Backup B (réelle TEST si activée, sinon simulée), puis clôturez la mission.");
+      this.help.textContent = t("Un échec ou un résultat UNKNOWN bloque la clôture ; aucun rejeu automatique.");
+      add("Backup B + clôture", () => void this.dispatch({ type: "stage8BackupAndClose" }), "selected");
+      return;
+    }
+
+    switch (projection.reportState) {
+      case "NOT_PREPARED":
+      case "REVIEW_REQUIRED":
+        this.renderActionPlan(projection);
+        this.question.textContent = t("Préparez le rapport et vérifiez la couverture globale.");
+        add("Préparer le rapport", () => void this.dispatch({ type: "stage8PrepareReport" }), "selected");
+        return;
+      case "DRAFT_READY":
+        this.renderActionPlan(projection);
+        this.question.textContent = t("Le brouillon est prêt. Gelez le candidat et soumettez-le au dirigeant.");
+        this.help.textContent =
+          "Le plan d'action reste modifiable jusqu'à la soumission ; toute modification change le digest et impose de préparer à nouveau le rapport.";
+        add("Soumettre le candidat", () => void this.dispatch({ type: "stage8SubmitCandidate" }), "selected");
+        return;
+      case "AWAITING_DIRECTOR_VALIDATION":
+        this.question.textContent = t("Le dirigeant valide le candidat présenté.");
+        this.choices.innerHTML += `<div class="secret-value">${projection.candidateDigest.slice(0, 24)}…</div>`;
+        add("Valider le candidat", () => void this.validateCandidate(), "selected");
+        return;
+      case "VALIDATED":
+        this.question.textContent = t("Le rapport est validé. Publiez les livrables vérifiés.");
+        add("Publier les livrables", () => void this.dispatch({ type: "stage8PublishDeliverables" }), "selected");
+        return;
+      default:
+        break;
+    }
+    this.question.textContent = `État Stage 8 : ${projection.step8State}.`;
+    add("Actualiser", () => void this.refresh());
+  }
+
+  private async activate(): Promise<void> {
+    const envelope = value("activationEnvelope");
+    await this.dispatch({ type: "activate", envelopeId: envelope });
+  }
+
+  private async stage4(event: Stage4EventDto): Promise<void> {
+    await this.dispatch({ type: "stage4", event });
+  }
+
+  private async createDirectorCode(): Promise<void> {
+    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Créer le code dirigeant");
+    if (handle) {
+      await this.dispatch({ type: "stage5D04", directorSecret: handle });
+    }
+  }
+
+  private async auditorEntry(): Promise<void> {
+    const handle = await this.secretUi.promptCode("AUDITOR_CODE", "Saisir le code auditeur");
+    if (handle) {
+      await this.dispatch({ type: "stage5D07AuditorEntry", auditorSecret: handle });
+    }
+  }
+
+  private async renewAuditorCode(): Promise<void> {
+    await this.dispatch({ type: "stage5D06IssueAuditor" });
+  }
+
+  private async unlockSession(): Promise<void> {
+    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Déverrouiller la session");
+    if (handle) {
+      await this.dispatch({ type: "unlockSession", directorSecret: handle });
+    }
+  }
+
+  private async resumeDirector(): Promise<void> {
+    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Reprendre la session dirigeant");
+    if (handle) {
+      await this.dispatch({ type: "resumeDirector", directorSecret: handle });
+    }
+  }
+
+  private async resumeAuditor(): Promise<void> {
+    const handle = await this.secretUi.promptCode("AUDITOR_CODE", "Reprendre la session auditeur");
+    if (handle) {
+      await this.dispatch({ type: "resumeAuditor", auditorSecret: handle });
+    }
+  }
+
+  private showTargetImport(): void {
+    this.question.textContent = t("Chemin du fichier TOML de cibles déclarées.");
+    this.help.textContent =
+      "128 actifs maximum, 256 Kio, adresses dans le périmètre D03. Aucune correction automatique.";
+    this.choices.innerHTML = "";
+    const input = document.createElement("input");
+    input.id = "fTargetPath";
+    input.placeholder = "/Users/.../targets.toml";
+    this.choices.appendChild(input);
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.className = "selected";
+    confirm.textContent = t("Importer");
+    confirm.addEventListener("click", () => void this.importTargets(input.value));
+    this.choices.appendChild(confirm);
+  }
+
+  private async excludeTargets(addresses: string[]): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({ type: "stage6ExcludeTargets", addresses });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async resolveConflict(address: string, adoptObserved: boolean): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({
+        type: "stage6ResolveMacConflict",
+        address,
+        adoptObserved
+      });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async closeNetworkPartial(): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({ type: "stage6CloseNetworkPartial" });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async observeTargets(): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({ type: "stage6ObserveTargets" });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async confirmTargets(addresses: string[]): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({ type: "stage6ConfirmTargets", addresses });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async importTargets(path: string): Promise<void> {
+    try {
+      this.busy = true;
+      const projection = await this.bridge.dispatch({ type: "stage6ImportTargets", path });
+      this.apply(projection);
+    } catch (error) {
+      this.busy = false;
+      this.showError(String(error));
+    }
+  }
+
+  private async approveNetwork(): Promise<void> {
+    await this.dispatch({ type: "stage6ApproveNetworkPlan" });
+  }
+
+  private async runNetwork(): Promise<void> {
+    await this.dispatch({ type: "stage6RunNetwork" });
+  }
+
+  private async checkUpdates(): Promise<void> {
+    await this.dispatch({ type: "stage7CheckUpdates" });
+  }
+
+  private async runBaseline(): Promise<void> {
+    await this.dispatch({ type: "stage7RunBaseline" });
+  }
+
+  private async proposeEc(): Promise<void> {
+    const remediation = Number(value("ecRemediation"));
+    const profile = value("ecProfile");
+    const sid = trimmedValue("ecSid");
+    const ruleName = trimmedValue("ecRule");
+    if (remediation === 4) {
+      if (!isSafeEcToken(sid) || !/^S-1-[0-9-]+-501$/.test(sid)) {
+        this.showError("SID REM04 invalide : SID du compte invité (S-1-…-501) attendu, 128 caractères maximum.");
+        return;
+      }
+      await this.dispatch({ type: "stage7ProposeEc", remediation, sid });
+      return;
+    }
+    if (remediation === 6) {
+      if (!isSafeEcToken(ruleName)) {
+        this.showError(
+          "Nom de règle REM06 invalide : 128 caractères maximum, lettres/chiffres/espace/-_. autorisés."
+        );
+        return;
+      }
+      await this.dispatch({ type: "stage7ProposeEc", remediation, ruleName });
+      return;
+    }
+    if (remediation === 1) {
+      await this.dispatch({ type: "stage7ProposeEc", remediation, profile });
+      return;
+    }
+    await this.dispatch({ type: "stage7ProposeEc", remediation });
+  }
+
+  private async submitH26Declaration(): Promise<void> {
+    const backupRef = trimmedValue("h26BackupRef");
+    const testDate = value("h26TestDate");
+    const evidenceRef = trimmedValue("h26EvidenceRef");
+    const result = trimmedValue("h26Result");
+    const scope = trimmedValue("h26Scope");
+    if (!backupRef || !testDate || !result || !scope) {
+      this.showError("Déclaration H26 incomplète : référence, date, résultat et périmètre sont requis.");
+      return;
+    }
+    const testDateUtcS = Math.floor(new Date(`${testDate}T00:00:00Z`).getTime() / 1000);
+    if (!Number.isFinite(testDateUtcS) || testDateUtcS <= 0) {
+      this.showError("Date de test H26 invalide.");
+      return;
+    }
+    await this.dispatch({
+      type: "stage7SubmitH26Declaration",
+      backupRef,
+      testDateUtcS,
+      evidenceRef: evidenceRef || undefined,
+      result,
+      scope
+    });
+  }
+
+  private async validateCandidate(): Promise<void> {
+    const handle = await this.secretUi.promptCode(
+      "DIRECTOR_CODE",
+      "Valider le rapport en tant que dirigeant"
+    );
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({
+      type: "stage8ValidateDirector",
+      presentedCandidateDigest: this.projection?.candidateDigest ?? "",
+      directorSecret: handle
+    });
+  }
+
+  private async confirmAsDirector(actionId: number): Promise<void> {
+    const handle = await this.secretUi.promptCode(
+      "DIRECTOR_CODE",
+      "Confirmer l'acceptation de risque en tant que dirigeant"
+    );
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({
+      type: "stage8DirectorConfirmAction",
+      actionId,
+      directorSecret: handle
+    });
+  }
+
+  private async revealSecret(): Promise<void> {
+    await this.dispatch({ type: "stage8RevealExportSecret" });
+    await this.secretUi.showExportSecret(this.projection?.secretRemainingMs ?? null);
+  }
+
+  private async dispatch(event: UiEventDto): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = null;
+    const request = ++this.projectionRequest;
+    try {
+      const projection = await this.bridge.dispatch(event);
+      if (request === this.projectionRequest) {
+        this.apply(projection);
+      }
+    } catch (error) {
+      await this.refreshAfterError(error);
+    }
+  }
+
+  private async verifyExportAxes(): Promise<void> {
+    try {
+      const axes: ReaderAxesDto = await this.bridge.verifyExportAxes();
+      this.trace.textContent =
+        `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure}`;
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
+  private async deliverExportPackage(): Promise<void> {
+    try {
+      const delivery = await this.bridge.deliverExportPackage();
+      this.trace.textContent = `Remise TEST locale : ${delivery.status}, ${delivery.copiedFiles} fichier(s).`;
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
+  /** Refreshes the server projection before rendering an error/recovery banner (1A-05). */
+  private async refreshAfterError(error: unknown): Promise<void> {
+    const request = ++this.projectionRequest;
+    try {
+      const projection = await this.bridge.getProjection();
+      if (projection && request === this.projectionRequest) {
+        this.projection = projection;
+      }
+    } catch {
+      // Keep the last known projection; the original error remains the primary signal.
+    }
+    this.busy = false;
+    this.error = String(error);
+    this.render();
+  }
+
+  private async refresh(): Promise<void> {
+    try {
+      const projection = await this.bridge.getProjection();
+      if (projection) {
+        this.apply(projection);
+      } else {
+        this.renderNewMission();
+      }
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
+  private async showCapabilities(): Promise<void> {
+    try {
+      const manifest = await this.bridge.capabilityManifest();
+      el<HTMLDivElement>("capabilityBody").innerHTML = capabilityTable(manifest);
+      el<HTMLDivElement>("capabilityDrawer").classList.remove("hidden");
+      translateDocument();
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
+  private showLimits(): void {
+    this.help.textContent =
+      "Limite : démonstrateur V0 hors-ligne. Les doublures TEST sont identifiées. Aucun secret n’est affiché hors SECRET_UI. Aucun rejeu automatique après UNKNOWN.";
+  }
+
+  private showError(message: string): void {
+    this.error = message;
+    this.renderNotices();
+  }
+}
+
+
+

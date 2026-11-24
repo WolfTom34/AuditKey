@@ -1,0 +1,341 @@
+//! Closure gates, `Backup B` packaging, and final V1 closure.
+
+use super::*;
+
+impl MissionOrchestrator {
+    /// Returns the persisted closure record, if the mission is closed.
+    #[must_use]
+    pub fn closure_record(&self) -> Option<&ClosureRecord> {
+        self.closure_record.as_ref()
+    }
+    /// Builds the informational closure checklist without validating or persisting it.
+    ///
+    /// `Missing` means "not done yet"; validation only happens when the mission is closed.
+    #[must_use]
+    pub fn closure_checklist(&self) -> ClosureChecklist {
+        let (gates, reserves) = self.closure_gate_results(None);
+        ClosureChecklist {
+            profile: self.config.closure_profile,
+            gates,
+            reserves,
+        }
+    }
+    fn build_closure_record(
+        &self,
+        backup_override: Option<GateStatus>,
+    ) -> Result<ClosureRecord, OrchestratorError> {
+        let (gates, reserves) = self.closure_gate_results(backup_override);
+        let closed_at_utc_s = closure_timestamp(
+            self.config.environment,
+            self.time
+                .observe_qualified_time()
+                .map(|value| value.utc_seconds)
+                .ok(),
+        )?;
+        ClosureRecord::new(
+            self.config.audit_id.0,
+            closed_at_utc_s,
+            self.config.closure_profile,
+            gates,
+            reserves,
+            2,
+            self.stage8.view().retention_expires_utc_s,
+        )
+        .map_err(|error| OrchestratorError::Workflow(error.code()))
+    }
+    fn closure_gate_results(
+        &self,
+        backup_override: Option<GateStatus>,
+    ) -> (Vec<ClosureGateResult>, Vec<u16>) {
+        let view = self.stage8.view();
+        let mut gates = Vec::with_capacity(14);
+        let mut gate = |gate: ClosureGate, status: GateStatus, detail_code: u16| {
+            gates.push(ClosureGateResult {
+                gate,
+                status,
+                detail_code,
+            });
+        };
+        gate(
+            ClosureGate::ReportValidated,
+            if view.validated_report_digest.is_some() {
+                GateStatus::Passed
+            } else {
+                GateStatus::Missing
+            },
+            0,
+        );
+        gate(
+            ClosureGate::DeliverablesPublishedVerified,
+            if view.mandatory_deliverables_verified
+                && view.export_state == ExportState::PublishedVerified
+            {
+                GateStatus::Passed
+            } else {
+                GateStatus::Missing
+            },
+            0,
+        );
+        gate(
+            ClosureGate::SecretDestroyed,
+            if view.secret_buffer_destroyed {
+                GateStatus::Passed
+            } else {
+                GateStatus::Missing
+            },
+            0,
+        );
+        let backup_status = backup_override.unwrap_or(match view.backup_b_state {
+            BackupBState::Verified => GateStatus::Passed,
+            BackupBState::Simulated => GateStatus::PassedWithReserve,
+            BackupBState::Failed | BackupBState::Unknown => GateStatus::Failed,
+            _ => GateStatus::Deferred,
+        });
+        let backup_detail = match backup_status {
+            GateStatus::PassedWithReserve => 806,
+            GateStatus::Deferred => 808,
+            _ => 0,
+        };
+        gate(ClosureGate::BackupVerified, backup_status, backup_detail);
+        gate(
+            ClosureGate::NoPendingUncertainty,
+            if view.pending_uncertainty.is_none() && !self.snapshot_pending_unknown {
+                GateStatus::Passed
+            } else {
+                GateStatus::Failed
+            },
+            0,
+        );
+        gate(
+            ClosureGate::NoBlockingIncident,
+            if view.blocking_security_incident {
+                GateStatus::Failed
+            } else {
+                GateStatus::Passed
+            },
+            0,
+        );
+        gate(
+            ClosureGate::CapabilityManifestComplete,
+            if aak_ports::FunctionCapabilityManifest::v1_skeleton()
+                .validate()
+                .is_ok()
+            {
+                GateStatus::Passed
+            } else {
+                GateStatus::Failed
+            },
+            0,
+        );
+        // F1/F2/F3 and G-08 are never claimed as passed without executed campaigns.
+        gate(ClosureGate::F1MacOsPassed, GateStatus::Deferred, 801);
+        gate(ClosureGate::F1WindowsPassed, GateStatus::Deferred, 801);
+        gate(
+            ClosureGate::F2IncidentsCovered,
+            GateStatus::PassedWithReserve,
+            802,
+        );
+        gate(
+            ClosureGate::F3BilanSigned,
+            GateStatus::PassedWithReserve,
+            803,
+        );
+        gate(
+            ClosureGate::RetentionApplied,
+            if view.retention_expires_utc_s.is_some() {
+                GateStatus::Passed
+            } else {
+                GateStatus::Deferred
+            },
+            804,
+        );
+        gate(
+            ClosureGate::DeletionPlanRecorded,
+            GateStatus::PassedWithReserve,
+            805,
+        );
+        gate(
+            ClosureGate::QualificationComplete,
+            GateStatus::Deferred,
+            807,
+        );
+
+        let reserves = gates
+            .iter()
+            .filter(|gate| {
+                matches!(
+                    gate.status,
+                    GateStatus::Deferred | GateStatus::PassedWithReserve
+                )
+            })
+            .map(|gate| gate.detail_code)
+            .collect();
+        (gates, reserves)
+    }
+    fn build_backup_b_package(
+        &self,
+    ) -> Result<(Vec<u8>, aak_core::BackupManifest), OrchestratorError> {
+        let report = self.build_report_candidate()?;
+        let json_path = aak_collectors_real::deliverable_json_path(
+            &self.config.key_a_dir,
+            self.config.audit_id,
+            self.config.asset_id,
+        );
+        let json = fs::read(&json_path)
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let markdown = fs::read(json_path.with_extension("md"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let export_dir = self.config.key_a_dir.join("export").join("export-test-1");
+        let pdf = fs::read(export_dir.join("report.pdf"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let ciphertext = fs::read(export_dir.join("ciphertext.bin"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let signature = fs::read(export_dir.join("manifest.sig.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let descriptor = fs::read(export_dir.join("descriptor.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        // Backup B carries a snapshot without free-text action justifications; the report digest
+        // still binds the plan, and the full text remains on Clé A only.
+        let mut snapshot_dto = self.snapshot_dto();
+        for action in &mut snapshot_dto.actions {
+            action.proposal_justification = None;
+            action.decision_justification = None;
+        }
+        let snapshot = snapshot_dto
+            .to_json()
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_SNAPSHOT_INVALID"))?;
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("report.json", &json),
+            ("report.md", &markdown),
+            ("report.pdf", &pdf),
+            ("ciphertext.bin", &ciphertext),
+            ("manifest.sig.json", &signature),
+            ("descriptor.json", &descriptor),
+        ];
+        if !snapshot.is_empty() {
+            files.push(("mission-snapshot.json", &snapshot));
+        }
+        let created_at_utc_s = self.now_utc()?;
+        let manifest = aak_core::build_manifest(
+            self.config.audit_id.0,
+            created_at_utc_s,
+            report.ruleset_version,
+            report.ruleset_digest,
+            report.digest(),
+            &files,
+        )
+        .map_err(|_| OrchestratorError::Workflow("BACKUP_B_MANIFEST_INVALID"))?;
+        let package = aak_core::build_package(&manifest, &files)
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_PACKAGE_INVALID"))?;
+        Ok((package, manifest))
+    }
+    pub(super) fn stage8_backup_and_close(&mut self) -> Result<UiProjection, OrchestratorError> {
+        if self.phase != MissionPhase::Report {
+            return Err(OrchestratorError::Workflow("STAGE8_NOT_CURRENT_PHASE"));
+        }
+        let auditor = self.auditor()?;
+        let director = self.director_actor.ok_or(OrchestratorError::Unauthorized)?;
+        self.stage8.ensure_ready()?;
+        self.stage8.ensure_backup_b_ready()?;
+        let validated_report = self.build_report_candidate()?;
+        if self.stage8_view().validated_report_digest != Some(validated_report.digest()) {
+            return Err(OrchestratorError::Workflow(
+                "REPORT_DIGEST_CHANGED_SINCE_VALIDATION",
+            ));
+        }
+        if self.config.closure_profile == ClosureProfile::Complete {
+            // Fail before consuming the approval or touching `Clé B` when a complete closure is
+            // already impossible. The backup gate is provisionally passed because this command is
+            // the one that will execute it.
+            self.build_closure_record(Some(GateStatus::Passed))?;
+        }
+        self.ensure_key_a_space(4_096)?;
+        let key_b_present = self
+            .store
+            .poll_key_b_status()
+            .map(|status| status.present_and_writable)
+            .unwrap_or(false);
+        let revision = self.store.current_revision();
+        let backup_outcome = if !key_b_present {
+            BackupBOutcome::Failed { reason_code: 1 }
+        } else if self.config.backup_b_real_test {
+            if self.config.environment != EnvironmentMode::Test {
+                return Err(OrchestratorError::Workflow("BACKUP_B_REAL_TEST_ONLY"));
+            }
+            let (package, _manifest) = self.build_backup_b_package()?;
+            match self.store.execute_and_verify_backup_b_package(
+                self.config.audit_id,
+                revision,
+                &package,
+            ) {
+                CommitOutcome::Confirmed { value, .. }
+                | CommitOutcome::AlreadyConfirmed { value, .. } => BackupBOutcome::Verified(value),
+                CommitOutcome::Unknown { intent_id, .. } => BackupBOutcome::Unknown { intent_id },
+                CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
+                    BackupBOutcome::Failed { reason_code: 1 }
+                }
+            }
+        } else {
+            let backup_sha = self.digest_label("backup-b");
+            match self.store.execute_and_verify_backup_b(
+                self.config.audit_id,
+                revision,
+                backup_sha,
+                1,
+            ) {
+                CommitOutcome::Confirmed { value, .. }
+                | CommitOutcome::AlreadyConfirmed { value, .. } => {
+                    // V1 limitée keeps the explicit SIMULATED marker; E6 real B is opt-in.
+                    BackupBOutcome::Simulated(value)
+                }
+                CommitOutcome::Unknown { intent_id, .. } => BackupBOutcome::Unknown { intent_id },
+                CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
+                    BackupBOutcome::Failed { reason_code: 1 }
+                }
+            }
+        };
+        let backup_state =
+            self.stage8
+                .execute_backup_b(auditor, false, key_b_present, backup_outcome)?;
+        if backup_state == BackupBState::Simulated {
+            self.stage8.close_step8_allow_simulated_backup(director)?;
+        } else {
+            self.stage8.close_step8(director)?;
+        }
+        let closure = self.build_closure_record(None)?;
+        let closure_body = closure
+            .to_json()
+            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        self.store.persist_closure_record(
+            self.config.audit_id,
+            self.config.asset_id,
+            &closure_body,
+        )?;
+        self.closure_record = Some(closure);
+        self.advance_phase(MissionTransitionEvent::ReportClosed)?;
+        let notice = if backup_state == BackupBState::Simulated {
+            "Backup B SIMULÉE (V1 limitée) : clôture V1 avec réserve, aucune vérification réelle revendiquée."
+        } else {
+            "Backup B vérifiée et mission close en lecture seule V1."
+        };
+        self.notices.push(notice.into());
+        Ok(self.projection())
+    }
+    pub(super) fn stage8_finalize(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.stage8_publish()?;
+        self.stage8_reveal_secret()?;
+        self.stage8_close_secret()?;
+        self.stage8_backup_and_close()
+    }
+}
+
+pub(super) fn closure_timestamp(
+    environment: EnvironmentMode,
+    observed_utc_s: Option<u64>,
+) -> Result<u64, OrchestratorError> {
+    match observed_utc_s {
+        Some(value) => Ok(value),
+        None if environment == EnvironmentMode::Test => Ok(0),
+        None => Err(OrchestratorError::Workflow("CLOSURE_TIME_UNAVAILABLE")),
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "aak-collectors-real"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Read-only, bounded macOS/Windows host collectors (HST01, M01-M08 H01-H26) and verified JSON/Markdown deliverable for Alliance Audit Key"
+
+[dependencies]
+aak-ports = { path = "../aak-ports" }
+aak-core = { path = "../aak-core" }
+serde_json.workspace = true
+
+[dev-dependencies]
+aak-adapters-sim = { path = "../aak-adapters-sim" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"

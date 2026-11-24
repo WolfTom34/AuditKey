@@ -1,0 +1,71 @@
+export function isSafeEcToken(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 128 &&
+    value.trim() === value &&
+    /^[A-Za-z0-9 ._-]+$/.test(value)
+  );
+}
+
+export function ecProposalForm(): string {
+  return `
+    <div class="field-row">
+      <div class="field"><label for="ecRemediation">Remédiation EC</label>
+        <select id="ecRemediation">
+          <option value="1">REM01 — pare-feu local</option>
+          <option value="2">REM02 — Defender temps réel</option>
+          <option value="4">REM04 — compte invité</option>
+          <option value="6">REM06 — règle entrante</option>
+        </select></div>
+      <div class="field"><label for="ecProfile">Profil (REM01)</label>
+        <select id="ecProfile"><option value="PRIVATE">PRIVATE</option><option value="DOMAIN">DOMAIN</option><option value="PUBLIC">PUBLIC</option></select></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="ecSid">SID (REM04)</label><input id="ecSid" maxlength="128" placeholder="S-1-5-21-…" spellcheck="false"></div>
+      <div class="field"><label for="ecRule">Nom de règle (REM06)</label><input id="ecRule" maxlength="128" placeholder="Nom exact de la règle entrante" spellcheck="false"></div>
+    </div>
+    <p class="hint">Le pré-état est relu avant la proposition. L’approbation reste à usage unique et l’exécution exige une vérification indépendante. Le nom de règle doit être exact : si plusieurs règles Windows partagent ce nom, elles seront toutes désactivées.</p>
+    <div class="form-actions"><button id="ecProposeBtn" type="button">Proposer l’EC</button></div>
+  `;
+}
+
+export function h26DeclarationForm(): string {
+  return `
+    <div class="field-row">
+      <div class="field"><label for="h26BackupRef">Référence de sauvegarde</label><input id="h26BackupRef" maxlength="256" placeholder="Sauvegarde TEST / destination" spellcheck="false"></div>
+      <div class="field"><label for="h26TestDate">Date du test</label><input id="h26TestDate" type="date"></div>
+    </div>
+    <div class="field"><label for="h26EvidenceRef">Référence de preuve (optionnel)</label><input id="h26EvidenceRef" maxlength="256" placeholder="Fichier, hash ou référence locale" spellcheck="false"></div>
+    <div class="field"><label for="h26Result">Résultat déclaré</label><textarea id="h26Result" maxlength="256" rows="2"></textarea></div>
+    <div class="field"><label for="h26Scope">Périmètre du test</label><textarea id="h26Scope" maxlength="256" rows="2"></textarea></div>
+    <p class="hint">Déclaration attribuée à l’auditeur. Aucune restauration n’est lancée ; H26 reste DÉCLARATIF_SANS_VERDICT.</p>
+    <div class="form-actions"><button id="h26SubmitBtn" type="button">Enregistrer la déclaration H26</button></div>
+  `;
+}
+
+export function newMissionForm(): string {
+  return `
+    <div class="field-row">
+      <div class="field"><label for="fAuditId">Audit ID (hex 16)</label><input id="fAuditId" value="${"11".repeat(16)}"></div>
+      <div class="field"><label for="fEnvelope">Envelope ID</label><input id="fEnvelope" value="ENV-2026-001"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="fKeyAId">Clé A ID (hex 16)</label><input id="fKeyAId" value="${"a1".repeat(16)}"></div>
+      <div class="field"><label for="fAssetId">Asset ID (hex 16)</label><input id="fAssetId" value="${"42".repeat(16)}"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="fKeyADir">Dossier Clé A</label><input id="fKeyADir" placeholder="/Volumes/AAK-A" spellcheck="false"></div>
+      <div class="field"><label for="fKeyBDir">Dossier Clé B</label><input id="fKeyBDir" placeholder="/Volumes/AAK-B" spellcheck="false"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="fEnvironment">Environnement</label><select id="fEnvironment"><option value="TEST">TEST</option><option value="PRODUCTION">PRODUCTION</option></select></div>
+      <div class="field"><label for="fTargetOs">OS cible</label><select id="fTargetOs"><option value="MACOS">macOS</option><option value="WINDOWS">Windows</option><option value="OTHER">Autre</option></select></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="fNetworkMode">Réseau</label><select id="fNetworkMode"><option value="SIMULATED">Simulé (TEST)</option><option value="REAL">Réel borné (TEST uniquement)</option></select></div>
+    </div>
+    <div class="field"><label for="fFreeBytes">Espace libre simulé Clé A (octets)</label><input id="fFreeBytes" type="number" value="10485760"></div>
+    <label class="choice-line" for="fBackupBRealTest"><span>Backup B réelle limitée aux données TEST (OD-12)</span><input id="fBackupBRealTest" type="checkbox"></label>
+    <div class="form-actions"><button id="createMissionBtn" type="button">Créer la mission</button><button id="openMissionBtn" class="secondary" type="button">Ouvrir une mission existante</button></div>
+  `;
+}

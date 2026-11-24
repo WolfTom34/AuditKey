@@ -1,0 +1,635 @@
+//! Constructors, restoration, snapshot persistence, and time/backend setup.
+
+use super::*;
+
+impl MissionOrchestrator {
+    /// Creates a new orchestrator bound to mounted volumes `Clé A` and `Clé B`.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or `Clé A` binding fails.
+    pub fn new(config: MissionConfig) -> Result<Self, OrchestratorError> {
+        validate_network_mode(&config)?;
+        if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
+            return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
+        }
+        let origin = match config.environment {
+            EnvironmentMode::Production => EvidenceOrigin::Real,
+            EnvironmentMode::Test => EvidenceOrigin::Simulated {
+                hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
+            },
+        };
+        let store = MountedVolumeAdapter::new(
+            config.key_a_dir.clone(),
+            Some(config.key_b_dir.clone()),
+            config.key_a_id,
+            config.free_bytes_available,
+            origin,
+        )?;
+        let auth = VolumeAuthSecretAdapter::new(config.key_a_dir.clone());
+        let existing = auth.inspect_credentials(config.audit_id)?;
+        let fresh = existing.director == CredentialPresence::Unknown
+            && existing.auditor == CredentialPresence::Unknown;
+        if !fresh {
+            return Err(OrchestratorError::Workflow(
+                "MISSION_ALREADY_PROVISIONED_ON_KEY_A",
+            ));
+        }
+        if store.current_revision().0 > 0 {
+            // A volume carrying commits but no credential record is an integrity inconsistency,
+            // never a first use.
+            return Err(OrchestratorError::Port(
+                PortError::IntegrityOrStorageFailure,
+            ));
+        }
+        auth.provision_prepared_mission(config.audit_id)?;
+        let time = time_adapter(config.environment);
+        let setup_now = time
+            .observe_qualified_time()
+            .map(|value| value.utc_seconds)
+            .unwrap_or(1);
+        let (signing_authority, trust_store, recipient_identity) =
+            signing_setup(&config, setup_now)?;
+        let network =
+            SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
+        let remediation_backend = ec_backend(&config);
+        let real_host = RealHostCollector::detect();
+        let rules = DeterministicCatalogRulesAdapter::embedded_for_mission(
+            config.audit_id,
+            1,
+            config.asset_id,
+        )
+        .map_err(|_| OrchestratorError::Workflow("RULESET_INVALID"))?;
+        Ok(Self {
+            header: MissionHeaderHot::new(config.audit_id, config.key_a_id, config.environment),
+            config,
+            phase: MissionPhase::Activation,
+            store,
+            auth,
+            time,
+            network,
+            real_host,
+            rules,
+            alfred: StaticAlfredLocalAdapter,
+            stage4: Stage4State::new(),
+            stage5: Stage5State::new_initial(),
+            stage6_artifacts: Stage6ArtifactsState::default(),
+            network_soa: NetworkAssetSoA::new(),
+            targets: TargetList::default(),
+            target_file_digest: None,
+            observed_peers: Vec::new(),
+            real_network: RealNetworkAdapter::detect(),
+            network_pass: NetworkPassState::Idle,
+            network_pass_index: 0,
+            network_pass_started_mono_ms: 0,
+            network_done_masks: Vec::new(),
+            target_slots: Vec::new(),
+            excluded_addresses: Vec::new(),
+            ec_backend: remediation_backend,
+            host_only_path: false,
+            ec_proposal: None,
+            ec_outcomes: Vec::new(),
+            host_soa: HostCoverageSoA::new(),
+            stage8: Stage8Context::default(),
+            signing_authority,
+            trust_store,
+            recipient_identity,
+            actor: None,
+            director_actor: None,
+            director_handle: None,
+            auditor_display_handle: None,
+            export_handle: None,
+            auth_revision: Revision(2),
+            activation_ref: None,
+            host_slot: None,
+            h26_declaration: None,
+            update_check: None,
+            support_status: SupportStatus::Unknown,
+            lifecycle_finding: None,
+            closure_record: None,
+            run_id: 1,
+            records: Vec::new(),
+            actions: Vec::new(),
+            next_action_id: 1,
+            baseline_deliverable: None,
+            network_plan_approved: false,
+            key_removed_notified: false,
+            snapshot_pending_unknown: false,
+            interrupted_actor: None,
+            secret_deadline_mono_ms: None,
+            auditor_expires_utc_s: None,
+            last_activity_mono_ms: time.monotonic_ms(),
+            notices: vec![
+                "Intégrité locale (credentials/journal) : SHA-256 non clé, tamper-evident seulement ; authenticité production non revendiquée (OD-1).".into(),
+            ],
+        })
+    }
+    /// Opens an existing mission from its latest verified snapshot without provisioning `Clé A`.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError`] if a volume is missing, no snapshot exists, the snapshot is
+    /// corrupt/incompatible, or the credential record is missing.
+    pub fn open_existing(config: MissionConfig) -> Result<Self, OrchestratorError> {
+        validate_network_mode(&config)?;
+        if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
+            return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
+        }
+        let origin = match config.environment {
+            EnvironmentMode::Production => EvidenceOrigin::Real,
+            EnvironmentMode::Test => EvidenceOrigin::Simulated {
+                hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
+            },
+        };
+        let store = MountedVolumeAdapter::new(
+            config.key_a_dir.clone(),
+            Some(config.key_b_dir.clone()),
+            config.key_a_id,
+            config.free_bytes_available,
+            origin,
+        )?;
+        let Some((snapshot_revision, body)) = store.latest_snapshot()? else {
+            return Err(OrchestratorError::Workflow("NO_MISSION_SNAPSHOT"));
+        };
+        let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let auth = VolumeAuthSecretAdapter::new(config.key_a_dir.clone());
+        let credentials = auth.inspect_credentials(config.audit_id)?;
+        if credentials.director == CredentialPresence::Unknown
+            || credentials.auditor == CredentialPresence::Unknown
+        {
+            return Err(OrchestratorError::Workflow("MISSION_CREDENTIALS_MISSING"));
+        }
+        let time = time_adapter(config.environment);
+        let setup_now = time
+            .observe_qualified_time()
+            .map(|value| value.utc_seconds)
+            .unwrap_or(1);
+        let (signing_authority, trust_store, recipient_identity) =
+            signing_setup(&config, setup_now)?;
+        let network =
+            SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
+        let remediation_backend = ec_backend(&config);
+        let real_host = RealHostCollector::detect();
+        let phase = phase_from_code(dto.phase)
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let mut auditor_expires_utc_s = if credentials.auditor_expires_utc_s != 0 {
+            Some(credentials.auditor_expires_utc_s)
+        } else {
+            dto.auditor_expires_utc_s
+        };
+        let stage4 = dto
+            .stage4
+            .into_state()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let mut stage5 = dto
+            .stage5
+            .into_state()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let stage6_artifacts = dto.stage6.into();
+        let host_soa = dto
+            .host
+            .into_state()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let network_soa = dto
+            .network
+            .into_state()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let targets = if dto.target_list.entries.is_empty() {
+            TargetList::default()
+        } else {
+            dto.target_list
+                .into_state()
+                .map_err(|_| OrchestratorError::Workflow("INVALID_TARGET_LIST"))?
+        };
+        let mut stage8 = dto
+            .stage8
+            .into_context()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        if stage8.view().secret_session_active || stage8.view().secret_deadline_mono_ms.is_some() {
+            // Secret handles are never persisted; a reopened session must not pretend the buffer
+            // is still readable.
+            stage8.end_export_secret_session(aak_core::SecretEndReason::Restarted);
+        }
+        let secret_deadline_mono_ms = stage8.view().secret_deadline_mono_ms;
+        let mut records = Vec::with_capacity(dto.records.len());
+        for record in dto.records {
+            records.push(
+                record
+                    .into_record()
+                    .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            );
+        }
+        let baseline_deliverable = match dto.baseline_deliverable {
+            Some(deliverable) => Some(
+                deliverable
+                    .into_deliverable()
+                    .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            ),
+            None => None,
+        };
+        let h26_declaration = match (dto.h26_declaration, dto.h26_declaration_ref) {
+            (Some(declaration), Some(reference)) => Some((
+                declaration,
+                reference
+                    .into_artifact()
+                    .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            )),
+            (None, None) => None,
+            _ => return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT")),
+        };
+        let closure_record = if phase == MissionPhase::Closed {
+            let Some(body) = store.read_closure_record(config.audit_id, config.asset_id)? else {
+                return Err(OrchestratorError::Workflow("CLOSURE_RECORD_MISSING"));
+            };
+            let record: ClosureRecord = serde_json::from_slice(&body)
+                .map_err(|_| OrchestratorError::Workflow("INVALID_CLOSURE_RECORD"))?;
+            if record.audit_id != config.audit_id.0 || record.validate().is_err() {
+                return Err(OrchestratorError::Workflow("INVALID_CLOSURE_RECORD"));
+            }
+            if !store.closure_record_is_committed(config.audit_id, &body)? {
+                return Err(OrchestratorError::Workflow("CLOSURE_INTEGRITY_MISMATCH"));
+            }
+            Some(record)
+        } else {
+            None
+        };
+        let actions = dto.actions;
+        let run_id = dto.run_id;
+        let next_action_id = actions
+            .iter()
+            .map(|action| action.action_id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        let last_activity_mono_ms = time.monotonic_ms();
+        let mut header = dto
+            .header
+            .into_header()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        if header.env_mode != config.environment {
+            return Err(OrchestratorError::Workflow("SNAPSHOT_ENVIRONMENT_MISMATCH"));
+        }
+        if header.audit_id != config.audit_id || header.key_a_id != config.key_a_id {
+            return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
+        }
+        if header.route_stage != phase.stage_number() {
+            return Err(OrchestratorError::Workflow("SNAPSHOT_ROUTE_MISMATCH"));
+        }
+        // The credential record on `Clé A` is authoritative. A snapshot that claims a code is
+        // absent while the record still holds it must not grant the pre-code bootstrap path.
+        if stage5.director_credential != CredentialPresence::AbsentVerified
+            && credentials.director == CredentialPresence::AbsentVerified
+        {
+            return Err(OrchestratorError::Workflow("SNAPSHOT_CREDENTIAL_MISMATCH"));
+        }
+        if stage5.auditor_credential != CredentialPresence::AbsentVerified
+            && credentials.auditor == CredentialPresence::AbsentVerified
+        {
+            return Err(OrchestratorError::Workflow("SNAPSHOT_CREDENTIAL_MISMATCH"));
+        }
+        // A renewal may have committed the authoritative credential record before the snapshot.
+        // Reconcile to the record, invalidate the stale D07 binding, and require a fresh renewal
+        // instead of dead-ending on a stale epoch.
+        if credentials.credential_epoch.0 < stage5.credential_epoch.0
+            && stage5.credential_epoch.0 != 0
+        {
+            return Err(OrchestratorError::Workflow("SNAPSHOT_CREDENTIAL_MISMATCH"));
+        }
+        let epoch_changed = credentials.credential_epoch.0 > stage5.credential_epoch.0;
+        if epoch_changed {
+            stage5.credential_epoch = credentials.credential_epoch;
+            stage5.auditor_credential = credentials.auditor;
+            stage5.handover = HandoverStatus::NotHandled;
+            stage5.auditor_entry_bound = None;
+            stage5.declarations_completed = false;
+            auditor_expires_utc_s = None;
+        }
+        if stage5.director_credential == CredentialPresence::AbsentVerified
+            || matches!(
+                credentials.director,
+                CredentialPresence::BlockedThreeStrikes | CredentialPresence::ExpiredOrRevoked
+            )
+        {
+            stage5.director_credential = credentials.director;
+        }
+        if stage5.auditor_credential == CredentialPresence::AbsentVerified
+            || matches!(
+                credentials.auditor,
+                CredentialPresence::BlockedThreeStrikes | CredentialPresence::ExpiredOrRevoked
+            )
+        {
+            stage5.auditor_credential = credentials.auditor;
+        }
+        stage5.credential_epoch = credentials.credential_epoch;
+        header.director_failures = credentials.director_failures;
+        header.auditor_failures = credentials.auditor_failures;
+        header.credential_epoch = credentials.credential_epoch;
+        let activation_ref = match dto.activation_ref {
+            Some(reference) => Some(
+                reference
+                    .into_artifact()
+                    .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            ),
+            None => None,
+        };
+        match activation_ref {
+            Some(reference) => {
+                if sha256_digest(config.envelope_id_expected.as_bytes()) != reference.sha256 {
+                    return Err(OrchestratorError::Workflow("ENVELOPE_ID_MISMATCH"));
+                }
+            }
+            None if phase != MissionPhase::Activation => {
+                return Err(OrchestratorError::Workflow("MISSION_NOT_ACTIVATED"));
+            }
+            None => {}
+        }
+        let bootstrap_resume = matches!(
+            phase,
+            MissionPhase::Presentation | MissionPhase::Declarations
+        ) && stage5.director_credential
+            == CredentialPresence::AbsentVerified;
+        if bootstrap_resume {
+            // Pre-code resume has no code to type: possession of `Clé A` plus the contractual
+            // Envelope ID is the bootstrap factor. A stale session lock would be a dead end.
+            stage5.inactivity_locked = false;
+            header.inactivity_locked = 0;
+        }
+        let recovery_intent_id = match header.commit_gate() {
+            CommitGateState::BlockedUnknown { intent_id } => Some(intent_id),
+            _ => store.pending_unknown_intent().map(|_| snapshot_revision.0),
+        };
+        let recovery_required = recovery_intent_id.is_some();
+        if let Some(intent_id) = recovery_intent_id {
+            header.set_commit_gate(CommitGateState::BlockedUnknown { intent_id });
+        }
+        let rules = DeterministicCatalogRulesAdapter::embedded_for_mission(
+            config.audit_id,
+            1,
+            config.asset_id,
+        )
+        .map_err(|_| OrchestratorError::Workflow("RULESET_INVALID"))?;
+        let mut ec_outcomes = Vec::with_capacity(dto.ec_outcomes.len());
+        for outcome in dto.ec_outcomes {
+            let remediation = aak_ports::EcRemediationId::try_from(outcome.remediation)
+                .ok()
+                .filter(|remediation| {
+                    matches!(
+                        remediation,
+                        aak_ports::EcRemediationId::Rem01EnableFirewall
+                            | aak_ports::EcRemediationId::Rem02EnableRealtimeAv
+                            | aak_ports::EcRemediationId::Rem04DisableGuestAccount
+                            | aak_ports::EcRemediationId::Rem06RestrictInboundRule
+                    )
+                })
+                .ok_or(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            let status = aak_core::RemediationLifecycleStatus::try_from(outcome.status)
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            ec_outcomes.push(EcOutcome {
+                remediation,
+                status,
+                verified: outcome.verified,
+                rolled_back: outcome.rolled_back,
+                evidence_sha: outcome.evidence_sha,
+            });
+        }
+        let restored = Self {
+            config,
+            phase,
+            header,
+            store,
+            auth,
+            time,
+            network,
+            real_host,
+            rules,
+            alfred: StaticAlfredLocalAdapter,
+            stage4,
+            stage5,
+            stage6_artifacts,
+            network_soa,
+            targets,
+            target_file_digest: dto.target_file_digest,
+            observed_peers: dto.observed_peers.into_iter().map(Into::into).collect(),
+            real_network: RealNetworkAdapter::detect(),
+            network_pass: NetworkPassState::Idle,
+            network_pass_index: dto.network_pass_index,
+            network_pass_started_mono_ms: 0,
+            network_done_masks: dto.network_done_masks,
+            target_slots: Vec::new(),
+            excluded_addresses: dto.excluded_addresses,
+            ec_backend: remediation_backend,
+            host_only_path: dto.host_only_path,
+            ec_proposal: None,
+            ec_outcomes,
+            host_soa,
+            stage8,
+            signing_authority,
+            trust_store,
+            recipient_identity,
+            actor: if bootstrap_resume {
+                Some(AuthorityContext::BootstrapOnboardingOnly)
+            } else {
+                None
+            },
+            director_actor: None,
+            director_handle: None,
+            auditor_display_handle: None,
+            export_handle: None,
+            auth_revision: Revision(dto.auth_revision),
+            auditor_expires_utc_s,
+            last_activity_mono_ms,
+            activation_ref,
+            host_slot: dto.host_slot,
+            h26_declaration,
+            update_check: None,
+            support_status: SupportStatus::Unknown,
+            lifecycle_finding: None,
+            closure_record,
+            run_id,
+            records,
+            actions,
+            next_action_id,
+            baseline_deliverable,
+            network_plan_approved: dto.network_plan_approved,
+            key_removed_notified: false,
+            snapshot_pending_unknown: recovery_required,
+            interrupted_actor: None,
+            secret_deadline_mono_ms,
+            notices: vec![
+                "Mission ouverte depuis le dernier snapshot vérifié.".into(),
+                "Intégrité locale (credentials/journal) : SHA-256 non clé, tamper-evident seulement ; authenticité production non revendiquée (OD-1).".into(),
+            ],
+        };
+        restored.validate_restored_actions()?;
+        Ok(restored)
+    }
+    /// Re-validates the restored action plan before it enters a new report digest.
+    fn validate_restored_actions(&self) -> Result<(), OrchestratorError> {
+        let findings = self.current_findings();
+        let mut action_ids = std::collections::BTreeSet::new();
+        for action in &self.actions {
+            if action.audit_id != self.config.audit_id.0 || !action_ids.insert(action.action_id) {
+                return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
+            }
+            action
+                .validate()
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            if action
+                .finding_rule_ids
+                .iter()
+                .any(|rule_id| !findings.iter().any(|finding| finding.rule_id == *rule_id))
+            {
+                return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
+            }
+        }
+        Ok(())
+    }
+    /// Captures the current mission state as a secret-free snapshot DTO.
+    pub(super) fn snapshot_dto(&self) -> SnapshotDto {
+        SnapshotDto {
+            schema: crate::snapshot::SNAPSHOT_SCHEMA_VERSION,
+            audit_id: self.config.audit_id.0,
+            key_a_id: self.config.key_a_id.0,
+            asset_id: self.config.asset_id.0,
+            run_id: self.run_id,
+            header: self.header.into(),
+            phase: phase_code(self.phase),
+            activation_ref: self.activation_ref.map(Into::into),
+            stage4: self.stage4.into(),
+            stage5: self.stage5.into(),
+            stage6: self.stage6_artifacts.into(),
+            stage8: self.stage8.view().into(),
+            host: self.host_soa.into(),
+            network: self.network_soa.into(),
+            target_list: (&self.targets).into(),
+            target_file_digest: self.target_file_digest,
+            observed_peers: self
+                .observed_peers
+                .iter()
+                .map(|peer| (*peer).into())
+                .collect(),
+            network_done_masks: self.network_done_masks.clone(),
+            network_pass_index: self.network_pass_index,
+            excluded_addresses: self.excluded_addresses.clone(),
+            host_only_path: self.host_only_path,
+            ec_outcomes: self
+                .ec_outcomes
+                .iter()
+                .map(|outcome| crate::snapshot::EcOutcomeDto {
+                    remediation: u8::from(outcome.remediation),
+                    status: u8::from(outcome.status),
+                    verified: outcome.verified,
+                    rolled_back: outcome.rolled_back,
+                    evidence_sha: outcome.evidence_sha,
+                })
+                .collect(),
+            records: self.records.iter().map(|record| (*record).into()).collect(),
+            baseline_deliverable: self.baseline_deliverable.map(Into::into),
+            network_plan_approved: self.network_plan_approved,
+            auth_revision: self.auth_revision.0,
+            auditor_expires_utc_s: self.auditor_expires_utc_s,
+            host_slot: self.host_slot,
+            h26_declaration: self
+                .h26_declaration
+                .as_ref()
+                .map(|(declaration, _)| declaration.clone()),
+            h26_declaration_ref: self
+                .h26_declaration
+                .as_ref()
+                .map(|(_, reference)| (*reference).into()),
+            actions: self.actions.clone(),
+        }
+    }
+    /// Persists a verified snapshot after a successful transition.
+    pub(super) fn persist_snapshot(&mut self) -> Result<(), OrchestratorError> {
+        let dto = self.snapshot_dto();
+        let body = dto
+            .to_json()
+            .map_err(|_| OrchestratorError::Workflow("SNAPSHOT_SERIALIZATION_FAILED"))?;
+        let current = self.store.current_revision();
+        match self
+            .store
+            .write_snapshot(self.config.audit_id, current, &body)
+        {
+            CommitOutcome::Confirmed { .. } | CommitOutcome::AlreadyConfirmed { .. } => Ok(()),
+            CommitOutcome::Unknown { .. } | CommitOutcome::Conflict { .. } => {
+                Err(OrchestratorError::ReconciliationRequired)
+            }
+            CommitOutcome::NoEffect { .. } => {
+                Err(OrchestratorError::Workflow("SNAPSHOT_NOT_RECORDED"))
+            }
+        }
+    }
+}
+
+/// Selects the remediation backend: laboratory double off-Windows, real lab on Windows.
+fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
+    if config.environment == EnvironmentMode::Test && !cfg!(windows) {
+        Box::new(SimNetworkHostRemediationAdapter::new(
+            config.environment,
+            config.target_os,
+            0,
+        ))
+    } else {
+        Box::new(RealRemediationAdapter::lab_unqualified())
+    }
+}
+/// Rejects a real network backend outside `TEST` until the network campaigns are qualified.
+fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError> {
+    if config.network_mode == NetworkMode::Real && config.environment != EnvironmentMode::Test {
+        return Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRES_TEST"));
+    }
+    if config.collector_mode == CollectorMode::Simulated
+        && config.environment == EnvironmentMode::Production
+    {
+        return Err(OrchestratorError::Workflow(
+            "COLLECTORS_SIMULATED_IN_PRODUCTION",
+        ));
+    }
+    Ok(())
+}
+fn signing_setup(
+    config: &MissionConfig,
+    now_utc_s: u64,
+) -> Result<(Box<dyn SigningAuthority>, TrustStore, RecipientIdentity), OrchestratorError> {
+    if config.environment == EnvironmentMode::Test {
+        let seed = sha256_digest(&[config.audit_id.0.as_slice(), b"export-signing-test"].concat());
+        let authority = SoftwareTestSigningAuthority::new(&seed, now_utc_s.max(1), 1);
+        let identity = authority.identity().map_err(map_trust_error)?.clone();
+        let mut trust_store = TrustStore::new();
+        trust_store
+            .install_anchor(TrustAnchor::from_identity(&identity), now_utc_s.max(1))
+            .map_err(map_trust_error)?;
+        let recipient_fingerprint =
+            sha256_digest(&[config.audit_id.0.as_slice(), b"export-recipient-test"].concat());
+        let recipient = RecipientIdentity {
+            fingerprint: recipient_fingerprint,
+            role: RecipientRole::ExternalAuditor,
+            binding_proof_ref: "TEST-INDEPENDENT-CHANNEL".into(),
+            bound_at_utc_s: now_utc_s,
+            channel: BindingChannel::IndependentVerified,
+            status: RecipientStatus::Active,
+        };
+        Ok((Box::new(authority), trust_store, recipient))
+    } else {
+        let recipient = RecipientIdentity {
+            fingerprint: [0u8; 32],
+            role: RecipientRole::ExternalAuditor,
+            binding_proof_ref: String::new(),
+            bound_at_utc_s: 0,
+            channel: BindingChannel::ImportedFile,
+            status: RecipientStatus::Revoked,
+        };
+        Ok((
+            Box::new(UnavailableSigningAuthority),
+            TrustStore::new(),
+            recipient,
+        ))
+    }
+}
+fn time_adapter(environment: EnvironmentMode) -> SimTimePolicyAdapter {
+    if environment == EnvironmentMode::Production {
+        SimTimePolicyAdapter::new_host_clock(EnvironmentMode::Production, 1_700_000_000)
+    } else {
+        SimTimePolicyAdapter::new(EnvironmentMode::Test, 1_700_000_000)
+    }
+}

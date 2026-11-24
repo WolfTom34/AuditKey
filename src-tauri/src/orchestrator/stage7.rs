@@ -1,0 +1,313 @@
+//! Host baseline, `H26` declaration, `H04-A` update check, and helpers.
+
+use super::*;
+
+impl MissionOrchestrator {
+    /// Records the attributed H26 restore-test declaration before the baseline closes.
+    ///
+    /// The declaration is stored on `Clé A` with readback and remains declarative: it does not
+    /// launch a restore, does not produce a compliance verdict, and is not counted in `TEST`.
+    pub(super) fn submit_h26_declaration(
+        &mut self,
+        input: H26DeclarationInput,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if self.phase != MissionPhase::Hosts {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.host_slot.is_some() || !self.records.is_empty() {
+            return Err(OrchestratorError::Workflow(
+                "H26_DECLARATION_BASELINE_STARTED",
+            ));
+        }
+        if self.h26_declaration.is_some() {
+            return Err(OrchestratorError::Workflow(
+                "H26_DECLARATION_ALREADY_RECORDED",
+            ));
+        }
+        input.validate().map_err(OrchestratorError::Workflow)?;
+        let (declared_at_utc_s, time_confidence) = match self.time.observe_qualified_time() {
+            Ok(timestamp) => (
+                timestamp.utc_seconds,
+                match timestamp.confidence {
+                    aak_ports::TimeConfidence::AuthenticatedHardware => 1,
+                    aak_ports::TimeConfidence::LabSystemClock => 2,
+                    aak_ports::TimeConfidence::Uncertain => 3,
+                },
+            ),
+            Err(_) => (0, 3),
+        };
+        let declaration = H26Declaration::from_input(
+            &input,
+            self.config.asset_id.0,
+            self.stage5.credential_epoch.0,
+            self.auth_revision.0,
+            declared_at_utc_s,
+            time_confidence,
+        )
+        .map_err(OrchestratorError::Workflow)?;
+        let body = declaration
+            .to_canonical_json()
+            .map_err(OrchestratorError::Workflow)?;
+        let reference =
+            self.store
+                .persist_declaration(self.config.audit_id, self.config.asset_id, &body)?;
+        self.h26_declaration = Some((declaration, reference));
+        self.notices.push(
+            "Déclaration H26 enregistrée (DECLARATIF_SANS_VERDICT) ; aucune restauration lancée."
+                .into(),
+        );
+        Ok(self.projection())
+    }
+    fn refresh_lifecycle_finding(&mut self) {
+        self.lifecycle_finding = None;
+        if self.support_status != SupportStatus::SupportEnded {
+            return;
+        }
+        let Some(update) = self.update_check.as_ref() else {
+            return;
+        };
+        self.lifecycle_finding = match update.status {
+            aak_collectors_real::UpdateCheckStatus::UpdatesAvailable => {
+                Some(LifecycleFinding::SupportEndedUpgradeAvailable)
+            }
+            aak_collectors_real::UpdateCheckStatus::NoUpdatesFound => {
+                Some(LifecycleFinding::SupportEndedNoUpgradePath)
+            }
+            _ => None,
+        };
+    }
+    pub(super) fn stage7_check_updates(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if self.phase != MissionPhase::Hosts {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.update_check.is_some() {
+            return Err(OrchestratorError::Workflow(
+                "UPDATE_CHECK_ALREADY_PERFORMED",
+            ));
+        }
+        self.ensure_key_a_space(1_048_576)?;
+        let cancel = CancelToken::default();
+        let check = self
+            .real_host
+            .check_update_availability(UPDATE_CHECK_BUDGET, &cancel)?;
+        if !check.raw.is_empty() {
+            let _ = self.store.persist_evidence(
+                self.config.audit_id,
+                self.config.asset_id,
+                HostControlId::H04,
+                EvidenceOrigin::Real,
+                &check.raw,
+            )?;
+        }
+        self.notices.push(format!(
+            "M01 H04-A : {} · {} mise(s) à jour · source {}.",
+            check.status.label(),
+            check.count(),
+            check.source
+        ));
+        self.update_check = Some(check);
+        self.refresh_lifecycle_finding();
+        Ok(self.projection())
+    }
+    pub(super) fn run_host_baseline(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if self.phase != MissionPhase::Hosts {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.host_slot.is_some() || !self.records.is_empty() {
+            return Err(OrchestratorError::Workflow("BASELINE_ALREADY_STARTED"));
+        }
+        if self.network.elevation_refused {
+            return Err(OrchestratorError::Workflow("ELEVATION_REFUSED"));
+        }
+        let slot = self
+            .host_soa
+            .register_included_host(self.config.asset_id)
+            .ok_or(OrchestratorError::Workflow("HOST_CAPACITY"))?;
+        self.host_slot = Some(slot);
+        let use_real = match self.config.collector_mode {
+            CollectorMode::Simulated => false,
+            CollectorMode::Real => true,
+            CollectorMode::Auto => detect_target_os() == self.config.target_os,
+        };
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let cancel = CancelToken::default();
+        let mut module = HostModule::from_control(HostControlId::H01);
+        let mut module_started_ms = self.time.monotonic_ms();
+        let mut module_bytes = 0u64;
+        for index in 0..26u8 {
+            let control = HostControlId::from_index(index)
+                .ok_or(OrchestratorError::Workflow("INVALID_HOST_CONTROL"))?;
+            let control_module = HostModule::from_control(control);
+            if control_module != module {
+                module = control_module;
+                module_started_ms = self.time.monotonic_ms();
+                module_bytes = 0;
+            }
+            let module_budget_exceeded = module_budget_exceeded(
+                self.time.monotonic_ms().saturating_sub(module_started_ms),
+                module_bytes,
+            );
+            // V1 limitée: H01..H09 are real, H10..H26 keep the identified TEST double. V1
+            // complète (PRODUCTION): H10..H26 use the real collector or its declared status,
+            // never a simulated result.
+            let use_real_control =
+                use_real && (index < 9 || self.config.environment == EnvironmentMode::Production);
+            let output = if module_budget_exceeded {
+                unavailable_output(collector_reason_codes::PROBE_BUDGET_EXCEEDED)
+            } else if control == HostControlId::H26
+                && self.config.environment == EnvironmentMode::Production
+            {
+                declaration_output(self.h26_declaration.as_ref())
+            } else if use_real_control {
+                match self
+                    .real_host
+                    .collect_host_control_raw(control, false, budget, &cancel)
+                {
+                    Ok(raw) => {
+                        let evidence_ref = if raw.raw.is_empty() {
+                            unavailable_output(1).evidence_ref
+                        } else {
+                            self.store.persist_evidence(
+                                self.config.audit_id,
+                                self.config.asset_id,
+                                control,
+                                raw.origin,
+                                &raw.raw,
+                            )?
+                        };
+                        BoundedCollectorOutput {
+                            evidence_ref,
+                            support: raw.support,
+                            quality: raw.quality,
+                            origin: raw.origin,
+                            observation_code: raw.observation_code,
+                        }
+                    }
+                    Err(PortError::CapabilityUnavailable(reason_code)) => {
+                        unavailable_output(reason_code)
+                    }
+                    Err(PortError::BudgetExceeded) => {
+                        unavailable_output(collector_reason_codes::PROBE_BUDGET_EXCEEDED)
+                    }
+                    Err(error) => return Err(OrchestratorError::Port(error)),
+                }
+            } else {
+                self.network
+                    .collect_host_control(control, false, budget, &cancel)?
+            };
+            module_bytes = module_bytes
+                .saturating_add(u64::from(output.evidence_ref.len_kb).saturating_mul(1024));
+            let finding = self
+                .rules
+                .evaluate_host_control(control, self.config.target_os, &output);
+            self.host_soa.record_baseline_control(
+                slot,
+                control,
+                output.support,
+                output.quality,
+                output.origin,
+                finding,
+            )?;
+            self.records.push(ControlRecord {
+                asset_id: self.config.asset_id,
+                run_id: self.run_id,
+                control,
+                support: output.support,
+                quality: output.quality,
+                observation_code: output.observation_code,
+                evidence_ref: output.evidence_ref,
+                origin: output.origin,
+            });
+        }
+        self.support_status = self
+            .records
+            .iter()
+            .find(|record| record.control == HostControlId::H02)
+            .map_or(SupportStatus::Unknown, |record| {
+                SupportStatus::from_code(record.observation_code)
+            });
+        self.refresh_lifecycle_finding();
+        for module in 0..8u8 {
+            self.host_soa.mark_module_disposition(slot, module)?;
+        }
+        self.ensure_key_a_space(65_536)?;
+        let key_a_status = self.store.poll_key_a_status()?;
+        let now = self.now_utc()?;
+        let deliverable = write_and_verify_deliverable(
+            &self.config.key_a_dir,
+            key_a_status,
+            self.config.environment,
+            self.config.audit_id,
+            self.config.asset_id,
+            now,
+            &self.records,
+        )?;
+        self.baseline_deliverable = Some(deliverable);
+        self.host_soa.close_host_baseline(slot, 0, false, true)?;
+        let coverage = compute_global_host_coverage(&self.host_soa);
+        self.advance_phase(MissionTransitionEvent::HostsCompleted)?;
+        self.notices.push(if coverage.threshold_met {
+            format!(
+                "Baseline poste close : couverture {}/{} (seuil 70 % atteint).",
+                coverage.numerator, coverage.denominator
+            )
+        } else {
+            format!(
+                "Baseline poste close : couverture {}/{} sous le seuil 70 % — rapport en vue de progression uniquement.",
+                coverage.numerator, coverage.denominator
+            )
+        });
+        Ok(self.projection())
+    }
+}
+
+fn declaration_output(
+    declaration: Option<&(H26Declaration, ArtifactRef)>,
+) -> BoundedCollectorOutput {
+    match declaration {
+        Some((_, reference)) => BoundedCollectorOutput {
+            evidence_ref: *reference,
+            support: CapabilitySupport::Declared,
+            quality: DataQuality::Valid,
+            origin: EvidenceOrigin::Real,
+            observation_code: 1,
+        },
+        None => BoundedCollectorOutput {
+            evidence_ref: ArtifactRef {
+                sha256: [0u8; 32],
+                revision: 0,
+                len_kb: 0,
+                origin_tag: OriginTag::Real,
+                kind: ArtifactKind::Declaration,
+            },
+            support: CapabilitySupport::Declared,
+            quality: DataQuality::Unknown,
+            origin: EvidenceOrigin::Real,
+            observation_code: 0,
+        },
+    }
+}
+pub(super) fn module_budget_exceeded(elapsed_ms: u64, bytes: u64) -> bool {
+    elapsed_ms >= MODULE_BUDGET_MS || bytes >= MODULE_BUDGET_BYTES
+}
+fn unavailable_output(reason_code: u16) -> BoundedCollectorOutput {
+    BoundedCollectorOutput {
+        evidence_ref: ArtifactRef {
+            sha256: [0u8; 32],
+            revision: 0,
+            len_kb: 0,
+            origin_tag: OriginTag::Real,
+            kind: ArtifactKind::HostEvidence,
+        },
+        support: CapabilitySupport::Unavailable { reason_code },
+        quality: DataQuality::Unknown,
+        origin: EvidenceOrigin::Real,
+        observation_code: 0,
+    }
+}

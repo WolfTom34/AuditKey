@@ -1,0 +1,980 @@
+# AAK G-01 — registre des 50 contrôles (V1, 10 novembre 2026).
+# Priorités P1–P4 arbitrées (G01-ARB-2026-11-10); aucune formule numérique.
+ruleset_version = 1
+effective_date = "2026-11-10"
+source_refs = [
+  "docs/aak/corpus/AAK_Catalogue_Commandes_v2.md",
+  "docs/aak/corpus/AAK_Moteur_de_Regles.md",
+  "docs/aak/AAK_Decisions_2026-11-05.md",
+  "docs/aak/g01/AAK_G01_Registre_v1.md",
+]
+
+[engine_defaults]
+min_confidence = "MOYEN"
+expected_compliant_value = 1
+allows_obsolete_fact = false
+
+[[control]]
+id = "R-01"
+rule_id = 201
+rule_version = 1
+label = "Partages SMB accessibles sans mot de passe"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_445_reachable", "smb_negotiation", "null_session_access"]
+predicate = "session anonyme donnant accès à une ressource ou à une énumération non triviale"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "toute session anonyme avec ressource ou énumération -> NON_CONFORME"
+rationale = "Prédicat documenté; aucun seuil de « non trivial » ni priorité sourcé."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-01"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-02"
+rule_id = 202
+rule_version = 1
+label = "Identifiants par défaut sur interface d'administration"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["admin_interface_identified", "single_authorized_default_credential", "admin_access_obtained"]
+predicate = "accès d'administration réellement obtenu"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Le registre du couple par défaut explicitement autorisé est absent."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-02"
+blocked_by = "registre du couple par défaut autorisé absent"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-03"
+rule_id = 203
+rule_version = 1
+label = "Base de données exposée sans authentification"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["database_port_reachable", "protocol_handshake", "unauthenticated_health_or_metadata"]
+predicate = "information utile retournée sans authentification"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "toute métadonnée/version/santé sans authentification -> NON_CONFORME"
+rationale = "Prédicat documenté; la notion d'« information utile » n'est pas seuillée."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-03"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-04"
+rule_id = 204
+rule_version = 1
+label = "Bureau à distance RDP exposé"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_3389_reachable", "rdp_negotiation"]
+predicate = "service RDP accessible dans le périmètre"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Accessibilité observée, pas compromission; priorité non documentée."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-04"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-05"
+rule_id = 205
+rule_version = 1
+label = "Telnet actif"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_23_reachable", "telnet_banner_or_negotiation"]
+predicate = "bannière ou négociation Telnet confirmée"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Prédicat documenté; aucun compte testé."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-05"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-06"
+rule_id = 206
+rule_version = 1
+label = "FTP anonyme"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_21_reachable", "anonymous_user_accepted"]
+predicate = "acceptation de l'accès anonyme (USER anonymous seul; aucun PASS/listage)"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "La méthode ne peut pas prouver une session complète; sinon Incertain."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-06"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-07"
+rule_id = 207
+rule_version = 1
+label = "VNC non protégé"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_5900_reachable", "rfb_version", "rfb_security_type"]
+predicate = "méthode de sécurité RFB « aucune » annoncée"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Négociation RFB minimale; aucune session graphique."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-07"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-08"
+rule_id = 208
+rule_version = 1
+label = "SNMP avec communauté publique"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["udp_161_reachable", "snmp_public_community_response"]
+predicate = "réponse SNMP valide avec la communauté public"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Une requête bornée; aucun parcours MIB."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-08"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-09"
+rule_id = 209
+rule_version = 1
+label = "Flux RTSP accessible"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_554_reachable", "rtsp_options_response"]
+predicate = "réponse RTSP valide sans authentification"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "OPTIONS puis arrêt; aucune lecture de flux."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-09"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-10"
+rule_id = 210
+rule_version = 1
+label = "Imprimante réseau non sécurisée"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_9100_banner", "web_admin_access_without_auth"]
+predicate = "NONE_DOCUMENTED"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Le catalogue renvoie à une « règle associée » absente."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-10"
+blocked_by = "règle d'exposition imprimante absente"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-11"
+rule_id = 211
+rule_version = 1
+label = "Export NFS exposé"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["rpc_nfs_2049_reachable", "nfs_export_listed_or_accessible"]
+predicate = "export répertorié ou accessible sans authentification"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Interrogation RPC/NFS limitée; aucun montage/lecture."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-11"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-12"
+rule_id = 212
+rule_version = 1
+label = "SSH mal configuré"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tcp_22_banner_and_algorithms", "ssh_version", "auth_methods_advertised"]
+predicate = "NONE_DOCUMENTED"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "authentification par mot de passe annoncée -> NON_CONFORME ; version obsolète seulement contre liste locale (absente -> INCERTAIN)"
+rationale = "La règle applicable (version obsolète / mot de passe) et ses seuils sont absents."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-12"
+blocked_by = "règle SSH applicable absente"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-13"
+rule_id = 213
+rule_version = 1
+label = "TLS faible ou certificat expiré"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["tls_negotiation", "certificate_dates", "protocols_and_ciphers", "trusted_time"]
+predicate = "NONE_DOCUMENTED"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "TLS < 1.2 ou certificat expiré -> NON_CONFORME ; suites faibles sans politique -> INCERTAIN"
+rationale = "La règle cryptographique (versions, suites, seuils) n'est pas fournie."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-13"
+blocked_by = "règle cryptographique TLS absente"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-14"
+rule_id = 214
+rule_version = 1
+label = "UPnP actif"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["passive_ssdp_announcement"]
+predicate = "annonce de service UPnP par un équipement (absence = unknown)"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Écoute strictement passive; absence d'annonce ne vaut pas not_exposed."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-14"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-15"
+rule_id = 215
+rule_version = 1
+label = "En-têtes Web insuffisants"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["http_head_or_get_response", "security_headers_present"]
+predicate = "NONE_DOCUMENTED"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "La politique d'en-têtes attendus n'est pas fournie."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-15"
+blocked_by = "politique d'en-têtes Web absente"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-16"
+rule_id = 216
+rule_version = 1
+label = "Version de service détectée"
+domain = "Reseau"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["service_banner_or_protocol_response"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Contrôle d'inventaire; aucun constat défavorable autorisé."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-16"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-17"
+rule_id = 217
+rule_version = 1
+label = "Correspondance CVE — hors produit"
+domain = "Reseau"
+kind = "OUT_OF_SCOPE_PRODUCT"
+status = "OUT_OF_SCOPE_PRODUCT"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = []
+predicate = "NONE_DOCUMENTED"
+outcome = "OUT_OF_SCOPE_PRODUCT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "CVE non-goal permanent du produit (OD-17); aucune correspondance, aucune revendication."
+source_ref = "AAK_Decisions_2026-11-05.md OD-17"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-18"
+rule_id = 218
+rule_version = 1
+label = "Classification des appareils"
+domain = "Reseau"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["oui", "ports_services", "mdns_netbios_ssdp"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Type probable et confiance; aucun verdict de conformité."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-18"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-19"
+rule_id = 219
+rule_version = 1
+label = "Appareil inconnu ou inattendu"
+domain = "Reseau"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["observed_inventory", "declared_inventory", "physical_confirmation"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Classement à identifier/qualifier/confirmer/exclu; aucun verdict automatique."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-19"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-20"
+rule_id = 220
+rule_version = 1
+label = "Surface LLMNR, NBT-NS ou mDNS"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["bounded_llmnr_nbtns_mdns_query", "response_observed"]
+predicate = "surface d'usurpation observée"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Requête bornée avec approbation séparée; NET07 reste passif."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-20"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-21"
+rule_id = 221
+rule_version = 1
+label = "DHCP ou DNS rogue"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["dhcp_or_dns_response", "validated_server_reference"]
+predicate = "réponse hors référentiel validé"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Le référentiel validé des serveurs attendus est absent."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-21"
+blocked_by = "référentiel DHCP/DNS validé absent"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-22"
+rule_id = 222
+rule_version = 1
+label = "Segmentation invités ou IoT"
+domain = "Reseau"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["declared_source_target_pair", "segmentation_policy", "bounded_accessibility_test"]
+predicate = "accessibilité contraire à la politique de segmentation"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "La politique de segmentation et le couple source/cible autorisé sont absents."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-22"
+blocked_by = "politique de segmentation absente"
+negative_inference_forbidden = true
+
+[[control]]
+id = "R-23"
+rule_id = 223
+rule_version = 1
+label = "Signature SMB désactivée"
+domain = "Reseau"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["smb_negotiation", "signing_required_capability"]
+predicate = "signature SMB non requise"
+outcome = "NON_CONFORME_SI_EXPOSE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Négociation pré-auth; aucun relais d'authentification."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-23"
+negative_inference_forbidden = false
+
+[[control]]
+id = "R-24"
+rule_id = 224
+rule_version = 1
+label = "Sécurité Wi-Fi observée"
+domain = "Reseau"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["wifi_api_observation", "ssid_encryption_params", "wps_if_reliable"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Observation seulement; aucun seuil de chiffrement/WPS."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-24"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-01"
+rule_id = 101
+rule_version = 1
+label = "Version du système"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["os_version_exact"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Relevé; aucun verdict."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-01"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-02"
+rule_id = 102
+rule_version = 1
+label = "Fin de support du système"
+domain = "Poste"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["os_version_certain", "offline_support_table", "trusted_time"]
+predicate = "version observée hors période de support"
+outcome = "NON_CONFORME_SI_HORS_SUPPORT"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Table minimale Windows/macOS; macOS EOL inconnu = non couvert, non défavorable."
+source_ref = "AAK_Decisions_2026-11-05.md OD-17"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-03"
+rule_id = 103
+rule_version = 1
+label = "Redémarrage en attente"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["reboot_pending_indicator"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Indicateur seulement; macOS unknown par défaut."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-03"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-04"
+rule_id = 104
+rule_version = 1
+label = "État local des mises à jour"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_update_state_or_history"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Aucune revendication « à jour » sans preuve locale."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-04"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-05"
+rule_id = 105
+rule_version = 1
+label = "Pare-feu local"
+domain = "Poste"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["firewall_state_by_profile"]
+predicate = "pare-feu actif (attendu implicite, aucun profil imposé)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_INACTIF"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Attendu implicite REF; aucun seuil par profil."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-05"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-06"
+rule_id = 106
+rule_version = 1
+label = "Antivirus ou EDR présent et actif"
+domain = "Poste"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["security_product_recognized", "security_product_active"]
+predicate = "produit de protection présent et actif (attendu implicite)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_INACTIF"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Non-détection ≠ absence; produit « reconnu » non défini."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-06"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-07"
+rule_id = 107
+rule_version = 1
+label = "Protection temps réel et signatures"
+domain = "Poste"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["realtime_protection_enabled", "signature_version_or_age"]
+predicate = "temps réel activé et signatures à jour (seuil d'âge non documenté)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_INACTIF"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "temps réel désactivé -> NON_CONFORME ; signatures > 7 jours -> NON_CONFORME"
+rationale = "Aucun seuil d'âge de signature."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-07"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-08"
+rule_id = 108
+rule_version = 1
+label = "Chiffrement du disque système"
+domain = "Poste"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["system_volume_encryption_state"]
+predicate = "volume système chiffré (attendu implicite)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_INACTIF"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Pas de jugement sur la gestion des clés."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-08"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-09"
+rule_id = 109
+rule_version = 1
+label = "Démarrage sécurisé et puce matérielle"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["secure_boot_state", "tpm_or_secure_enclave_state"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Secure Boot selon compatibilité; puce séparée."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-09"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-10"
+rule_id = 110
+rule_version = 1
+label = "Administrateurs locaux"
+domain = "Identite"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_admin_group_members"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Inventaire; aucun verdict."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-10"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-11"
+rule_id = 111
+rule_version = 1
+label = "Comptes sans mot de passe"
+domain = "Identite"
+kind = "POLICY_UNRESOLVED"
+status = "POLICY_UNRESOLVED"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["passwordless_account_metadata_no_hash"]
+predicate = "aucun compte sans mot de passe (contradiction shadow/hash non résolue)"
+outcome = "POLICY_UNRESOLVED"
+priority_default = "P1"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Décision H11 : SpecifiedNotDelivered; aucune lecture de hash."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-11 ; décision H11"
+blocked_by = "contradiction catalogue/décision H11"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-12"
+rule_id = 112
+rule_version = 1
+label = "Mot de passe sans expiration"
+domain = "Identite"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_account_expiration_policy"]
+predicate = "expiration de mot de passe active (aucune durée imposée)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "mot de passe sans expiration -> NON_CONFORME"
+rationale = "Aucune durée de mot de passe imposée."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-12"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-13"
+rule_id = 113
+rule_version = 1
+label = "Compte invité actif"
+domain = "Identite"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["guest_account_state"]
+predicate = "compte invité inactif (attendu implicite)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Compte natif; pas de nom traduit arbitraire."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-13"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-14"
+rule_id = 114
+rule_version = 1
+label = "Verrouillage de session"
+domain = "Identite"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["session_lock_policy_and_timeout"]
+predicate = "verrouillage de session existant (délai non seuillé)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+threshold = "absence de verrouillage ou délai > 15 minutes -> NON_CONFORME"
+rationale = "Distinct du verrou applicatif 10 min; aucun seuil."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-14"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-15"
+rule_id = 115
+rule_version = 1
+label = "UAC Windows"
+domain = "Identite"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["windows"]
+na_on = ["macos"]
+facts_required = ["enable_lua"]
+predicate = "EnableLUA = 1"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Non applicable hors Windows."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-15"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-16"
+rule_id = 116
+rule_version = 1
+label = "Ports en écoute"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["listening_sockets_protocol_address_port_process"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Inventaire; aucun verdict."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-16"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-17"
+rule_id = 117
+rule_version = 1
+label = "Partages exposés par le poste"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_shares_exists_type"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Aucun contenu lu."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-17"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-18"
+rule_id = 118
+rule_version = 1
+label = "Connexions sortantes actives"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["outbound_connections_snapshot"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Instantané; aucun jugement légitime/suspect sans référentiel."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-18"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-19"
+rule_id = 119
+rule_version = 1
+label = "Historique de supports USB"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["windows"]
+na_on = []
+facts_required = ["usbstor_serial_dates"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Indices seulement; pas de preuve d'usage/copie."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-19"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-20"
+rule_id = 120
+rule_version = 1
+label = "Politique USB"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["usb_block_or_encryption_policy"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Aucun niveau requis documenté."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-20"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-21"
+rule_id = 121
+rule_version = 1
+label = "Traces d'accès depuis un support externe"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["windows"]
+na_on = []
+facts_required = ["jump_lists_or_recent_items_minimized"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Indices minimisés; pas une DLP."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-21"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-22"
+rule_id = 122
+rule_version = 1
+label = "Logiciels installés"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["installed_software_inventory"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Inventaire; aucun verdict."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-22"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-23"
+rule_id = 123
+rule_version = 1
+label = "Logiciels vulnérables — CVE hors produit"
+domain = "Poste"
+kind = "OUT_OF_SCOPE_PRODUCT"
+status = "OUT_OF_SCOPE_PRODUCT"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = []
+predicate = "NONE_DOCUMENTED"
+outcome = "OUT_OF_SCOPE_PRODUCT"
+priority_default = "P4"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "CVE non-goal permanent du produit (OD-17); aucune collecte, aucun matching, aucune revendication."
+source_ref = "AAK_Decisions_2026-11-05.md OD-17"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-24"
+rule_id = 124
+rule_version = 1
+label = "Navigateurs et extensions"
+domain = "Poste"
+kind = "INFORMATIVE"
+status = "INFORMATIVE"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["browser_extensions_id_version_enabled"]
+predicate = "NONE_DOCUMENTED"
+outcome = "INFORMATIF_UNIQUEMENT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Id/version/activation seulement; aucun contenu de profil."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-24"
+negative_inference_forbidden = true
+
+[[control]]
+id = "H-25"
+rule_id = 125
+rule_version = 1
+label = "Sauvegarde configurée"
+domain = "Sauvegarde"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_backup_configuration"]
+predicate = "sauvegarde locale configurée (config ≠ exécution)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
+priority_default = "P2"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Configuration seulement; pas de verdict d'exécution."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-25"
+negative_inference_forbidden = false
+
+[[control]]
+id = "H-26"
+rule_id = 126
+rule_version = 1
+label = "Test de restauration vérifié"
+domain = "Sauvegarde"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
+platforms = ["macos", "windows"]
+na_on = []
+facts_required = ["local_restore_proof_or_attributed_declaration"]
+predicate = "preuve ou déclaration attribuée présente"
+outcome = "DECLARATIF_SANS_VERDICT"
+priority_default = "P3"
+priority_derivation = "SOURCE:G01-ARB-2026-11-10"
+rationale = "Déclaratif; aucune restauration lancée."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-26"
+negative_inference_forbidden = true

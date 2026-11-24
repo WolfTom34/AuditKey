@@ -1,0 +1,471 @@
+//! Stage 6 network pass, host-only path, labels, and MAC text.
+
+use super::*;
+
+impl MissionOrchestrator {
+    /// Runs one bounded network pass over the confirmed targets (`OD-26`).
+    ///
+    /// Each dispatch processes at most [`NETWORK_BATCH_PAIRS`] pairs so the UI stays responsive;
+    /// the ten-minute pass deadline is enforced across dispatches. A pair already processed is
+    /// never replayed.
+    ///
+    /// # Errors
+    /// Returns an error outside the Network phase, without an approved plan, without targets, or
+    /// when the key/scope integrity is not established.
+    pub(super) fn run_network_real(&mut self) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        if self.phase != MissionPhase::Network {
+            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if !self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
+        }
+        if self.network_pass == NetworkPassState::Completed {
+            return Err(OrchestratorError::Workflow("NETWORK_PASS_COMPLETED"));
+        }
+        if self.targets.is_empty() {
+            return Err(OrchestratorError::Workflow("TARGET_LIST_EMPTY"));
+        }
+        let cidrs = self.stage5.declared_cidrs();
+        if cidrs.is_empty() {
+            return Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"));
+        }
+        let key_status = self.store.poll_key_a_status()?;
+        if !key_status.integrity_verified {
+            return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
+        }
+        if self.header.scope_version != self.stage5.scope_version {
+            return Err(OrchestratorError::Workflow("SCOPE_VERSION_STALE"));
+        }
+
+        let entries: Vec<aak_core::TargetEntry> = self.targets.entries().to_vec();
+        if self.network_done_masks.len() < entries.len() {
+            self.network_done_masks.resize(entries.len(), 0);
+        }
+        if self.target_slots.is_empty() {
+            let identity = self.real_network.read_local_network_context()?;
+            let Some(slot) = self.network_soa.push_asset(
+                self.config.asset_id,
+                identity.hostname_hash,
+                AssetLinkStatus::LinkedPhysical,
+            ) else {
+                return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
+            };
+            self.network_soa
+                .assign_nom_pc_v1(slot, "PC-01")
+                .map_err(OrchestratorError::Stage6)?;
+            for entry in &entries {
+                let mut bytes = [0u8; 16];
+                bytes[..4].copy_from_slice(&entry.ipv4);
+                if let Some(mac) = entry.mac {
+                    bytes[4..10].copy_from_slice(&mac);
+                }
+                let Some(slot) =
+                    self.network_soa
+                        .push_asset(AssetId(bytes), 0, AssetLinkStatus::ToIdentify)
+                else {
+                    return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
+                };
+                self.target_slots.push(slot);
+            }
+        }
+
+        if self.network_pass != NetworkPassState::Running {
+            self.network_pass_index = self.network_pass_index.saturating_add(1);
+            self.network_pass_started_mono_ms = self.time.monotonic_ms();
+        }
+        self.network_pass = NetworkPassState::Running;
+
+        let scope = NetworkScope {
+            interface: "declared-scope".into(),
+            authorized_cidrs: cidrs,
+            scope_version: self.stage5.scope_version,
+        };
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let cancel = CancelToken::default();
+        let mut processed = 0_u16;
+        let mut deadline_reached = false;
+
+        'outer: for (index, entry) in entries.iter().enumerate() {
+            if self.excluded_addresses.contains(&entry.ipv4) {
+                continue;
+            }
+            let mut bytes = [0u8; 16];
+            bytes[..4].copy_from_slice(&entry.ipv4);
+            if let Some(mac) = entry.mac {
+                bytes[4..10].copy_from_slice(&mac);
+            }
+            let asset_id = AssetId(bytes);
+            for (control_index, port) in network_pairs(entry) {
+                let bit = 1_u32 << (control_index - 1);
+                if self.network_done_masks[index] & bit != 0 {
+                    continue;
+                }
+                if processed >= NETWORK_BATCH_PAIRS {
+                    break 'outer;
+                }
+                if self
+                    .time
+                    .monotonic_ms()
+                    .saturating_sub(self.network_pass_started_mono_ms)
+                    >= NETWORK_PASS_DEADLINE_MS
+                {
+                    deadline_reached = true;
+                    break 'outer;
+                }
+                let control = NetControlId::new(control_index)
+                    .ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
+                let target = NetworkTarget {
+                    asset_id,
+                    ipv4: entry.ipv4,
+                    port: Some(port),
+                    protocol: aak_ports::ServiceProtocol::Tcp,
+                    hostname: None,
+                };
+                let evidence = self.real_network.execute_network_control_evidence_on(
+                    &scope, &target, control, None, budget, &cancel,
+                )?;
+                if !evidence.raw.is_empty() {
+                    self.store.persist_network_evidence(
+                        self.config.audit_id,
+                        asset_id,
+                        control,
+                        evidence.output.origin,
+                        &evidence.raw,
+                    )?;
+                }
+                self.network_done_masks[index] |= bit;
+                let slot = self.target_slots[index];
+                self.network_soa.r_applicable_mask[slot as usize] |= bit;
+                if matches!(
+                    evidence.output.quality,
+                    DataQuality::Valid | DataQuality::Partial
+                ) {
+                    self.network_soa.r_covered_mask[slot as usize] |= bit;
+                }
+                processed += 1;
+            }
+        }
+
+        let done: u16 = self
+            .network_done_masks
+            .iter()
+            .take(entries.len())
+            .map(|mask| u16::try_from(mask.count_ones()).unwrap_or(u16::MAX))
+            .sum();
+
+        if deadline_reached {
+            self.network_pass = NetworkPassState::PausedAwaitingDecision;
+            self.notices.push(format!(
+                "Passe réseau {} en pause après {} contrôle(s). Poursuivre ou clôturer avec couverture partielle.",
+                self.network_pass_index, done
+            ));
+            return Ok(self.projection());
+        }
+        if processed >= NETWORK_BATCH_PAIRS {
+            self.notices.push(format!(
+                "Passe réseau {} : {} contrôle(s) traité(s), poursuite disponible.",
+                self.network_pass_index, done
+            ));
+            return Ok(self.projection());
+        }
+        self.network_pass = NetworkPassState::Completed;
+        self.finish_network_real(actor, false)
+    }
+    /// Closes the network phase with an explicit partial-coverage reserve.
+    ///
+    /// # Errors
+    /// Returns an error outside the Network phase or when the closure guards fail.
+    /// Continues in host-only mode when the network phase is blocked (`HOST_ONLY`).
+    ///
+    /// The policy must explicitly authorize the degraded path; the reserve is recorded and the
+    /// network coverage is never claimed.
+    ///
+    /// # Errors
+    /// Returns an error outside the Network phase, without plan approval, or when the policy is
+    /// unresolved or refuses the path.
+    pub(super) fn declare_host_only(
+        &mut self,
+        reason_code: u16,
+    ) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        if self.phase != MissionPhase::Network {
+            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if !self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
+        }
+        let allowed = self.policy_u64(PolicyParamId::OpenHostOnlyFallbackPolicy)? != 0;
+        if !allowed {
+            return Err(OrchestratorError::Workflow("HOST_ONLY_POLICY_REFUSED"));
+        }
+        self.stage6_artifacts.phase_blocked = true;
+        self.stage6_artifacts
+            .authorize_degraded_host_only_path(actor, true)
+            .map_err(OrchestratorError::Stage6)?;
+        self.stage6_artifacts
+            .request_host_preparation(actor, 0)
+            .map_err(OrchestratorError::Stage6)?;
+        self.host_only_path = true;
+        self.notices.push(format!(
+            "Phase réseau bloquée (motif {reason_code}) : voie poste seul autorisée avec réserve de couverture réseau."
+        ));
+        self.advance_phase(MissionTransitionEvent::NetworkCompleted)?;
+        Ok(self.projection())
+    }
+    pub(super) fn close_network_partial(&mut self) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        if self.phase != MissionPhase::Network {
+            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if !self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
+        }
+        self.network_pass = NetworkPassState::Completed;
+        self.finish_network_real(actor, true)
+    }
+    fn finish_network_real(
+        &mut self,
+        actor: AuthorityContext,
+        partial: bool,
+    ) -> Result<UiProjection, OrchestratorError> {
+        let integrity_ok = self
+            .store
+            .poll_key_a_status()
+            .map(|status| status.integrity_verified)
+            .unwrap_or(false);
+        let version_current = self.header.scope_version == self.stage5.scope_version;
+        self.stage6_artifacts
+            .confirm_closure(actor, 0, 0, integrity_ok, version_current)?;
+        let profile_resolved = self
+            .policy_u64(PolicyParamId::OpenNetworkCoverageProfileO09)
+            .is_ok();
+        self.stage6_artifacts.compute_coverage(profile_resolved)?;
+        let entries = self.targets.len();
+        let done: u32 = self
+            .network_done_masks
+            .iter()
+            .take(entries)
+            .map(|mask| mask.count_ones())
+            .sum();
+        let total: u32 = self
+            .targets
+            .entries()
+            .iter()
+            .map(|entry| u32::try_from(network_pairs(entry).len()).unwrap_or(0))
+            .sum();
+        let rows = aak_core::classify_targets(
+            &self.targets,
+            &self.observed_peers,
+            &self.excluded_addresses,
+        );
+        let mut counts = [0_u32; 7];
+        for row in &rows {
+            let index = row.status as usize;
+            if index < counts.len() {
+                counts[index] += 1;
+            }
+        }
+        for entry in self.targets.entries() {
+            let Some(row) = rows.iter().find(|row| row.ipv4 == entry.ipv4) else {
+                continue;
+            };
+            let json = format!(
+                "{{\"schema\":\"AAK-R19-V1\",\"ipv4\":\"{}\",\"declared_mac\":\"{}\",\"observed_mac\":\"{}\",\"status\":\"{}\"}}\n",
+                std::net::Ipv4Addr::from(entry.ipv4),
+                entry.mac.map(aak_ports::format_mac_address).unwrap_or_default(),
+                row.mac.map(aak_ports::format_mac_address).unwrap_or_default(),
+                r19_label(row.status)
+            );
+            let mut bytes = [0u8; 16];
+            bytes[..4].copy_from_slice(&entry.ipv4);
+            if let Some(mac) = entry.mac {
+                bytes[4..10].copy_from_slice(&mac);
+            }
+            self.store.persist_network_evidence(
+                self.config.audit_id,
+                AssetId(bytes),
+                NetControlId::new(19).ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?,
+                EvidenceOrigin::Real,
+                json.as_bytes(),
+            )?;
+        }
+        if !self.target_slots.is_empty() {
+            let bit = 1_u32 << 18;
+            for slot in &self.target_slots {
+                self.network_soa.r_applicable_mask[*slot as usize] |= bit;
+                self.network_soa.r_covered_mask[*slot as usize] |= bit;
+            }
+        }
+        let cache_partial = !self.targets.is_empty() && self.observed_peers.is_empty();
+        let report = format!(
+            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"targets\":{},\"passes\":{},\"completed_pairs\":{},\"total_pairs\":{},\"partial\":{},\"reserve\":\"{}\",\"origin\":\"REAL\",\"r19\":{{\"confirmed\":{},\"conflict\":{},\"to_qualify\":{},\"observed_confirmed\":{},\"to_identify\":{},\"excluded\":{}}},\"r19_reserve\":\"{}\"}}\n",
+            self.network_soa.count,
+            entries,
+            self.network_pass_index,
+            done,
+            total,
+            partial,
+            if partial { "NETWORK_COVERAGE_PARTIAL" } else { "NONE" },
+            counts[1],
+            counts[2],
+            counts[3],
+            counts[4],
+            counts[5],
+            counts[6],
+            if cache_partial { "R19_CACHE_PARTIAL" } else { "NONE" }
+        );
+        self.write_verified_summary(&self.summary_name("network_report"), &report)?;
+        self.stage6_artifacts
+            .record_verified_intermediate_report()?;
+        self.stage6_artifacts.request_host_preparation(actor, 0)?;
+        self.advance_phase(MissionTransitionEvent::NetworkCompleted)?;
+        if partial {
+            self.notices.push(
+                "Phase réseau clôturée en couverture partielle : réserve NETWORK_COVERAGE_PARTIAL."
+                    .into(),
+            );
+        } else {
+            self.notices
+                .push("Phase réseau clôturée ; couverture réseau consignée séparément.".into());
+        }
+        Ok(self.projection())
+    }
+    pub(super) fn run_network(&mut self) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        if self.phase != MissionPhase::Network {
+            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if !self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
+        }
+        if self.network_soa.count > 0 {
+            return Err(OrchestratorError::Workflow("NETWORK_ALREADY_STARTED"));
+        }
+        let key_status = self.store.poll_key_a_status()?;
+        if self.network.network_refused {
+            return Err(OrchestratorError::Workflow("NETWORK_LAUNCH_GUARD_FAILED"));
+        }
+        let identity = self.network.read_local_network_context()?;
+        let scope_guard = ScopeGuard {
+            private_network: self.network.private_network,
+            authorized_org: self.network.authorized_org,
+            unambiguous_interface: self.network.unambiguous_network
+                && !self.network.network_refused,
+            scope_current: self.header.scope_version == self.stage5.scope_version
+                && self.header.scope_version.0 > 0,
+        };
+        scope_guard.authorize().map_err(OrchestratorError::Stage6)?;
+        let guards = NetworkLaunchGuards {
+            access_valid: true,
+            key_present: key_status.integrity_verified,
+            integrity_ok: key_status.integrity_verified,
+            private_network: self.network.private_network,
+            authorized_org: self.network.authorized_org,
+            unambiguous_not_shared: self.network.unambiguous_network
+                && !self.network.network_refused,
+            scope_current: self.header.scope_version == self.stage5.scope_version
+                && self.header.scope_version.0 > 0,
+            context_current: true,
+            journal_confirmed: self.store.pending_unknown_intent().is_none(),
+            approval_current: self.network_plan_approved,
+            budgets_defined: self
+                .policy_u64(PolicyParamId::CollectorExecutionBudgets)
+                .is_ok(),
+            capability_available: self.config.environment == EnvironmentMode::Test,
+            no_unknown_write: self.store.pending_unknown_intent().is_none()
+                && self.stage8.view().pending_uncertainty.is_none(),
+        };
+        if !guards.all_satisfied() {
+            return Err(OrchestratorError::Workflow("NETWORK_LAUNCH_GUARD_FAILED"));
+        }
+        let Some(slot) = self.network_soa.push_asset(
+            self.config.asset_id,
+            identity.hostname_hash,
+            aak_core::AssetLinkStatus::LinkedPhysical,
+        ) else {
+            return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
+        };
+        self.network_soa
+            .assign_nom_pc_v1(slot, "PC-01")
+            .map_err(OrchestratorError::Stage6)?;
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let cancel = CancelToken::default();
+        let discovery_ops = [
+            NetDiscoveryOp::Net02NeighborCache,
+            NetDiscoveryOp::Net03SubnetSweep,
+            NetDiscoveryOp::Net04LocalNameResolution,
+            NetDiscoveryOp::Net05MulticastNameQuery,
+            NetDiscoveryOp::Net06GatewayObservation,
+            NetDiscoveryOp::Net07PassiveBroadcastListen,
+            NetDiscoveryOp::Net08ServiceEnrichment,
+        ];
+        let discovery_plan = DiscoveryPlan {
+            ops: &discovery_ops,
+            approved: self.network_plan_approved,
+        };
+        discovery_plan
+            .validate()
+            .map_err(OrchestratorError::Stage6)?;
+        for op in discovery_ops {
+            self.network.execute_discovery_step(op, budget, &cancel)?;
+        }
+
+        let mut control_plan = NetworkControlPlan::new();
+        for index in 1..=24u8 {
+            if index == 20 {
+                // R20 requires its own approval; it is not bundled with discovery/controls.
+                continue;
+            }
+            let control = NetControlId::new(index)
+                .ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
+            control_plan.enable(control);
+        }
+        control_plan.validate().map_err(OrchestratorError::Stage6)?;
+        for (index, enabled) in control_plan.controls.iter().enumerate() {
+            if !enabled {
+                continue;
+            }
+            let control = NetControlId::new(u8::try_from(index + 1).unwrap_or(24))
+                .ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
+            self.network
+                .execute_network_control(control, budget, &cancel)?;
+        }
+        let integrity_ok = self
+            .store
+            .poll_key_a_status()
+            .map(|status| status.integrity_verified)
+            .unwrap_or(false);
+        let version_current = self.header.scope_version == self.stage5.scope_version;
+        self.stage6_artifacts
+            .confirm_closure(actor, 0, 0, integrity_ok, version_current)?;
+        let profile_resolved = self
+            .policy_u64(PolicyParamId::OpenNetworkCoverageProfileO09)
+            .is_ok();
+        self.stage6_artifacts.compute_coverage(profile_resolved)?;
+        let report = format!(
+            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"discovery_ops\":7,\"controls\":{},\"r20_skipped\":true,\"origin\":\"{}\"}}\n",
+            self.network_soa.count,
+            control_plan.count(),
+            if self.config.environment == EnvironmentMode::Test {
+                "SIMULATED"
+            } else {
+                "REAL"
+            }
+        );
+        self.write_verified_summary(&self.summary_name("network_report"), &report)?;
+        self.stage6_artifacts
+            .record_verified_intermediate_report()?;
+        self.stage6_artifacts.request_host_preparation(actor, 0)?;
+        self.advance_phase(MissionTransitionEvent::NetworkCompleted)?;
+        self.notices
+            .push("Phase réseau clôturée ; couverture réseau consignée séparément.".into());
+        Ok(self.projection())
+    }
+}

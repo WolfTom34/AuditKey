@@ -1,0 +1,6 @@
+AAK V1 limitée — baseline
+generated_at_utc=2026-11-23T22:47:30Z
+files=276
+scope=crates, src-tauri, src-ui/src, scripts, docs, rules, capabilities
+excluded=target, node_modules, dist, generated acceptance files
+reference=reports/v1/acceptance/baseline-v1-limitee.sha256

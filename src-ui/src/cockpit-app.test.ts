@@ -1,0 +1,1129 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CockpitApp } from "./cockpit-app";
+import { setLanguage } from "./i18n";
+import type { CockpitBridge } from "./bridge";
+import { MockBridge } from "./mock-bridge";
+import {
+  baseProjection,
+  demoConfig,
+  flush,
+  inputValues,
+  loadCockpitDocument,
+  makeBridge,
+  markup,
+  resetCockpitDocument,
+  setChecked,
+  setValue,
+  tapChoice,
+  tapId,
+  visibleText
+} from "./test-support/fixtures";
+import type { UiEventDto, UiProjectionDto } from "./types";
+
+const STEPS = [
+  { number: "01", title: "Activation" },
+  { number: "02", title: "Présentation" },
+  { number: "03", title: "Déclarations" },
+  { number: "04", title: "Réseau" },
+  { number: "05", title: "Postes" },
+  { number: "06", title: "Rapport & clôture" }
+];
+
+const SECRETS = ["ENV-2026-001", "Dir#2026", "12345678", "EXPORT-SECRET-DEMO"];
+
+function text(id: string): string {
+  return document.getElementById(id)?.textContent?.trim() ?? "";
+}
+
+function classes(id: string): string[] {
+  return Array.from(document.getElementById(id)?.classList ?? []);
+}
+
+function stepButtons(): HTMLButtonElement[] {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("#steps .step"));
+}
+
+function modalSubmit(): HTMLButtonElement {
+  return document.getElementById("secretSubmit") as HTMLButtonElement;
+}
+
+/** Fills the isolated modal with a code and validates it. */
+async function submitSecretCode(code: string): Promise<void> {
+  const field = document.getElementById("secretInput") as HTMLInputElement | null;
+  expect(field, "SECRET_UI input must be open").not.toBeNull();
+  field!.value = code;
+  modalSubmit().click();
+  await flush();
+}
+
+async function startCockpit(bridge: CockpitBridge): Promise<CockpitApp> {
+  const app = new CockpitApp(bridge);
+  await app.start();
+  await flush();
+  return app;
+}
+
+/** Opens a mission and walks from activation to the first declaration form. */
+async function driveToDeclarations(): Promise<void> {
+  await tapId("createMissionBtn");
+  await tapChoice("Activer la mission");
+  await tapChoice("Passer aux déclarations");
+}
+
+/** Walks the whole demo flow to a closed mission. */
+async function driveToClosure(): Promise<void> {
+  await driveToDeclarations();
+  await tapChoice("Enregistrer D01");
+  await tapChoice("Enregistrer D02");
+  await tapChoice("Enregistrer D03");
+  await tapChoice("Saisir le code dirigeant");
+  await submitSecretCode("Dir#2026");
+  setChecked("infoConfirmed", true);
+  await tapChoice("Enregistrer D05");
+  await tapChoice("Générer le code auditeur");
+  await tapChoice("Afficher le code auditeur");
+  expect(text("secretValue")).toBe("12345678");
+  modalSubmit().click();
+  await flush();
+  await tapChoice("Déclarer la remise");
+  await tapChoice("Saisir le code auditeur");
+  await submitSecretCode("12345678");
+  await tapChoice("Préparer le réseau");
+  await tapChoice("Approuver le plan réseau");
+  await tapChoice("Lancer la phase réseau");
+  await tapChoice("Lancer la baseline");
+  await tapChoice("Préparer le rapport");
+  await tapChoice("Soumettre le candidat");
+  await tapChoice("Valider le candidat");
+  await submitSecretCode("Dir#2026");
+  await tapChoice("Publier les livrables");
+  await tapChoice("Révéler le secret 60 s");
+  expect(text("secretValue")).toBe("EXPORT-SECRET-DEMO");
+  modalSubmit().click();
+  await flush();
+  await tapChoice("Fermer et détruire le secret");
+  await tapChoice("Backup B + clôture");
+}
+
+beforeEach(() => {
+  loadCockpitDocument();
+});
+
+afterEach(() => {
+  setLanguage("fr");
+  resetCockpitDocument();
+  vi.restoreAllMocks();
+});
+
+describe("CockpitApp — six-stage rail", () => {
+  it("renders the six AAK stages before any mission", async () => {
+    await startCockpit(makeBridge());
+
+    const steps = stepButtons();
+    expect(steps).toHaveLength(6);
+    expect(steps.map((step) => step.querySelector(".num")?.textContent)).toEqual(
+      STEPS.map((step) => step.number)
+    );
+    for (const step of STEPS) {
+      expect(steps.some((node) => node.textContent?.includes(step.title))).toBe(true);
+    }
+  });
+
+  it("disables rail navigation while no mission exists", async () => {
+    await startCockpit(makeBridge());
+
+    expect(stepButtons().every((step) => step.disabled)).toBe(true);
+    expect(text("phaseNo")).toBe("— / 06");
+    expect(text("originBadge")).toBe("HORS MISSION");
+    expect(document.getElementById("createMissionBtn")).not.toBeNull();
+  });
+
+  it("offers the new-mission form with no secret field", async () => {
+    await startCockpit(makeBridge());
+
+    expect((document.getElementById("fEnvelope") as HTMLInputElement).value).toBe("ENV-2026-001");
+    expect(document.querySelector<HTMLInputElement>("#choices input[type=password]")).toBeNull();
+    expect(text("help")).toContain("Aucun secret n’est saisi ici");
+  });
+});
+
+describe("CockpitApp — mission creation and activation", () => {
+  it("sends the typed configuration to the bridge with numeric free bytes", async () => {
+    const bridge = new MockBridge();
+    const createMission = vi.spyOn(bridge, "createMission");
+    await startCockpit(bridge);
+
+    setValue("fAuditId", demoConfig.auditId);
+    setValue("fKeyAId", demoConfig.keyAId);
+    setValue("fAssetId", demoConfig.assetId);
+    setValue("fKeyADir", "/Volumes/AAK-A");
+    setValue("fKeyBDir", "/Volumes/AAK-B");
+    setValue("fEnvelope", "  ENV-2026-001  ");
+    setValue("fEnvironment", "TEST");
+    setValue("fTargetOs", "MACOS");
+    setValue("fFreeBytes", "2048");
+    await tapId("createMissionBtn");
+
+    expect(createMission).toHaveBeenCalledTimes(1);
+    expect(createMission.mock.calls[0]?.[0]).toEqual({
+      auditId: demoConfig.auditId,
+      keyAId: demoConfig.keyAId,
+      assetId: demoConfig.assetId,
+      keyADir: "/Volumes/AAK-A",
+      keyBDir: "/Volumes/AAK-B",
+      envelopeId: "  ENV-2026-001  ",
+      environment: "TEST",
+      targetOs: "MACOS",
+      networkMode: "SIMULATED",
+      freeBytes: 2048,
+      backupBRealTest: false
+    });
+  });
+
+  it("renders the mission form in English", async () => {
+    setLanguage("en");
+    await startCockpit(new MockBridge());
+    expect(document.querySelector('label[for="fEnvironment"]')?.textContent).toBe("Environment");
+    expect(document.querySelector('label[for="fTargetOs"]')?.textContent).toBe("Target OS");
+    expect(document.querySelector('label[for="fNetworkMode"]')?.textContent).toBe("Network");
+    expect(document.querySelector('label[for="fKeyADir"]')?.textContent).toBe("Key A folder");
+    setLanguage("fr");
+  });
+
+  it("asks Alfred for the English block when the interface is in English", async () => {
+    setLanguage("en");
+    await startCockpit(new MockBridge());
+    await tapId("createMissionBtn");
+    await flush();
+    await flush();
+    expect(text("alfredMessage")).toContain("Local demonstration");
+    expect(text("alfredNote")).toContain("Important limit");
+    setLanguage("fr");
+  });
+
+  it("opens on stage 01 with the simulated badge once the mission exists", async () => {
+    await startCockpit(new MockBridge());
+
+    await tapId("createMissionBtn");
+
+    expect(text("phaseNo")).toBe("01 / 06");
+    expect(text("originBadge")).toBe("SIMULATED (TEST)");
+    expect(stepButtons()).toHaveLength(6);
+    expect(stepButtons().filter((step) => step.className.includes("active"))).toHaveLength(1);
+    expect(stepButtons()[0]?.className).toContain("active");
+    expect(document.getElementById("notices")?.textContent).toContain(
+      "Mission de démonstration créée."
+    );
+  });
+
+  it("activates with the raw Envelope ID and moves to stage 02", async () => {
+    const bridge = new MockBridge();
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+    await tapId("createMissionBtn");
+
+    setValue("activationEnvelope", "  ENV-2026-001  ");
+    await tapChoice("Activer la mission");
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "activate",
+      envelopeId: "  ENV-2026-001  "
+    });
+    expect(text("phaseNo")).toBe("02 / 06");
+    expect(text("sessionBadge")).toBe("BOOTSTRAP");
+    expect(document.getElementById("activationEnvelope")).toBeNull();
+    expect(stepButtons()[0]?.className).toContain("done");
+    expect(stepButtons()[1]?.className).toContain("active");
+  });
+
+  it("keeps the rail explanatory: clicking a stage never navigates or mutates", async () => {
+    await startCockpit(new MockBridge());
+    await tapId("createMissionBtn");
+
+    stepButtons()[5]?.click();
+    await flush();
+
+    expect(text("phaseNo")).toBe("01 / 06");
+    expect(text("help")).toContain("Limite : démonstrateur V0 hors-ligne");
+  });
+
+  it("renders a recoverable error when mission creation is refused", async () => {
+    const bridge = makeBridge({
+      createMission: vi.fn(async () => {
+        throw new Error("keyADir: volume not mounted");
+      })
+    });
+    await startCockpit(bridge);
+
+    await tapId("createMissionBtn");
+
+    expect(document.querySelector("#notices .notice.error")?.textContent).toContain(
+      "volume not mounted"
+    );
+    expect(document.getElementById("createMissionBtn")).not.toBeNull();
+    expect(stepButtons().every((step) => step.disabled)).toBe(true);
+  });
+
+  it("falls back to the new-mission form when the projection cannot be read", async () => {
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => {
+        throw new Error("orchestrator state is poisoned");
+      })
+    });
+
+    await startCockpit(bridge);
+
+    expect(document.querySelector("#notices .notice.error")?.textContent).toContain("poisoned");
+    expect(document.getElementById("createMissionBtn")).not.toBeNull();
+  });
+});
+
+describe("CockpitApp — declarations order and secret isolation", () => {
+  it("enforces the D01 → D07 order one decision at a time", async () => {
+    await startCockpit(new MockBridge());
+    await driveToDeclarations();
+
+    const firstLabels = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("#choices button")
+    ).map((button) => button.textContent);
+    expect(firstLabels).toContain("Enregistrer D01");
+    expect(firstLabels).not.toContain("Enregistrer D02");
+    expect(text("question")).toContain("D01");
+
+    await tapChoice("Enregistrer D01");
+
+    expect(text("question")).toContain("D02");
+    expect(text("question")).not.toContain("D03");
+    expect(document.querySelector("#choices .timeline .ok")?.textContent).toContain("D01");
+  });
+
+  it("stages the director code through SECRET_UI and keeps it out of the DOM", async () => {
+    await startCockpit(new MockBridge());
+    await driveToDeclarations();
+    await tapChoice("Enregistrer D01");
+    await tapChoice("Enregistrer D02");
+    await tapChoice("Enregistrer D03");
+
+    await tapChoice("Saisir le code dirigeant");
+    expect(classes("secretModal")).not.toContain("hidden");
+    await submitSecretCode("Dir#2026");
+
+    expect(text("sessionBadge")).toBe("DIRECTOR");
+    expect(classes("secretModal")).toContain("hidden");
+    expect(text("secretBody")).toBe("");
+    expect(markup()).not.toContain("Dir#2026");
+    expect(visibleText()).not.toContain("Dir#2026");
+    expect(inputValues().join("|")).not.toContain("Dir#2026");
+  });
+
+  it("never displays the auditor code outside SECRET_UI", async () => {
+    await startCockpit(new MockBridge());
+    await driveToDeclarations();
+    await tapChoice("Enregistrer D01");
+    await tapChoice("Enregistrer D02");
+    await tapChoice("Enregistrer D03");
+    await tapChoice("Saisir le code dirigeant");
+    await submitSecretCode("Dir#2026");
+    setChecked("infoConfirmed", true);
+    await tapChoice("Enregistrer D05");
+    await tapChoice("Générer le code auditeur");
+
+    expect(markup()).not.toContain("12345678");
+
+    await tapChoice("Afficher le code auditeur");
+    expect(text("secretValue")).toBe("12345678");
+    modalSubmit().click();
+    await flush();
+
+    expect(markup()).not.toContain("12345678");
+    expect(text("secretBody")).toBe("");
+  });
+});
+
+describe("CockpitApp — notice escaping", () => {
+  it("escapes bridge error text instead of injecting markup", async () => {
+    const bridge = makeBridge({
+      dispatch: vi.fn(async () => {
+        throw new Error('<img src=x onerror="alert(1)"> injection');
+      })
+    });
+    await startCockpit(bridge);
+    await tapId("createMissionBtn");
+
+    await tapChoice("Activer la mission");
+
+    expect(document.querySelector("#notices img")).toBeNull();
+    expect(document.querySelector("#notices .notice.error")?.textContent).toContain(
+      '<img src=x onerror="alert(1)"> injection'
+    );
+  });
+});
+
+describe("CockpitApp — locked session", () => {
+  it("offers only the director unlock and no business action", async () => {
+    const locked = baseProjection({
+      phase: "REPORT",
+      routeStage: 8,
+      actor: "AUDITOR",
+      sessionLocked: true,
+      stage5Completed: true,
+      reportState: "VALIDATED",
+      step8State: "DELIVERABLES"
+    });
+    await startCockpit(makeBridge({ getProjection: vi.fn(async () => locked) }));
+
+    expect(text("sessionBadge")).toBe("SESSION VERROUILLÉE");
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Saisir le code dirigeant"]);
+    expect(text("question")).toContain("code dirigeant");
+    expect(text("help")).toContain("Le code auditeur ne déverrouille jamais");
+  });
+});
+
+describe("CockpitApp — interrupted dispatch", () => {
+  it("blocks every action until the durable intent is reconciled", async () => {
+    let current = baseProjection({
+      phase: "DECLARATIONS",
+      routeStage: 5,
+      actor: "DIRECTOR",
+      stage5D04Done: true,
+      directorSessionActive: true,
+      recoveryRequired: true,
+      recoveryIntentId: 42
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "reconcileDispatch") {
+        current = { ...current, recoveryRequired: false, recoveryIntentId: null };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Réconcilier l’interruption"]);
+    expect(text("help")).toContain("aucun rejeu automatique");
+    expect(text("trace")).toContain("42");
+
+    await tapChoice("Réconcilier l’interruption");
+    expect(dispatch).toHaveBeenCalledWith({ type: "reconcileDispatch" });
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).not.toContain("Réconcilier l’interruption");
+  });
+});
+
+describe("CockpitApp — mission reopen", () => {
+  it("requires an explicit Director code when no secret was restored", async () => {
+    const reopened = baseProjection({
+      phase: "DECLARATIONS",
+      routeStage: 5,
+      actor: "NONE",
+      stage5D01Done: true,
+      stage5D02Done: true,
+      stage5D03Done: true,
+      stage5D04Done: true
+    });
+    const dispatch = vi.fn(async () => baseProjection({ ...reopened, actor: "DIRECTOR" }));
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => reopened), dispatch })
+    );
+
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Reprendre la session dirigeant"]);
+
+    await tapChoice("Reprendre la session dirigeant");
+    await submitSecretCode("Dir#2026");
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "resumeDirector",
+      directorSecret: expect.anything()
+    });
+  });
+
+  it("requires both roles before Stage 8 validation", async () => {
+    let current = baseProjection({
+      phase: "REPORT",
+      routeStage: 8,
+      actor: "NONE",
+      stage5Completed: true,
+      stage5D04Done: true,
+      stage5D07Done: true,
+      auditorResumeAvailable: true,
+      reportState: "AWAITING_DIRECTOR_VALIDATION",
+      step8State: "DIRECTOR_DECISION"
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "resumeDirector") {
+        current = { ...current, actor: "DIRECTOR", directorSessionActive: true };
+      }
+      if (event.type === "resumeAuditor") {
+        current = { ...current, actor: "AUDITOR", auditorSessionActive: true };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    const buttons = (): string[] =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent ?? ""
+      );
+    expect(buttons()).toEqual([
+      "Reprendre la session dirigeant",
+      "Reprendre la session auditeur"
+    ]);
+
+    await tapChoice("Reprendre la session dirigeant");
+    await submitSecretCode("Dir#2026");
+    expect(buttons()).toEqual(["Reprendre la session auditeur"]);
+
+    await tapChoice("Reprendre la session auditeur");
+    await submitSecretCode("12345678");
+    expect(buttons()).toContain("Valider le candidat");
+  });
+
+  it("offers a renewal when the Auditor code was lost before handover", async () => {
+    let current = baseProjection({
+      phase: "DECLARATIONS",
+      routeStage: 5,
+      actor: "DIRECTOR",
+      stage5D01Done: true,
+      stage5D02Done: true,
+      stage5D03Done: true,
+      stage5D04Done: true,
+      stage5D05Done: true,
+      stage5D06Issued: true,
+      stage5D06HandedOver: false,
+      stage5D07Done: false,
+      directorSessionActive: true,
+      handoverPending: false,
+      auditorRenewalRequired: true
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "stage5D06IssueAuditor") {
+        current = {
+          ...current,
+          handoverPending: true,
+          auditorRenewalRequired: false
+        };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Déclarer la remise", "Renouveler le code auditeur"]);
+
+    await tapChoice("Renouveler le code auditeur");
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Déclarer la remise", "Afficher le code auditeur"]);
+  });
+
+  it("renews an expired Auditor code after a Director re-authentication", async () => {
+    let current = baseProjection({
+      phase: "NETWORK",
+      routeStage: 6,
+      actor: "NONE",
+      stage5Completed: true,
+      stage5D04Done: true,
+      stage5D07Done: true,
+      directorSessionActive: false,
+      auditorSessionActive: false,
+      auditorResumeAvailable: false,
+      auditorCodeExpired: true,
+      auditorRenewalRequired: true
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "resumeDirector") {
+        current = { ...current, actor: "DIRECTOR", directorSessionActive: true };
+      }
+      if (event.type === "stage5D06IssueAuditor") {
+        current = {
+          ...current,
+          stage5D06Issued: true,
+          stage5D06HandedOver: false,
+          stage5D07Done: false,
+          handoverPending: true,
+          auditorCodeExpired: false,
+          auditorRenewalRequired: false
+        };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Reprendre la session dirigeant"]);
+
+    await tapChoice("Reprendre la session dirigeant");
+    await submitSecretCode("Dir#2026");
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toContain("Renouveler le code auditeur");
+
+    await tapChoice("Renouveler le code auditeur");
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Afficher le code auditeur", "Déclarer la remise"]);
+  });
+
+  it("offers the Auditor resume only after D07 was confirmed", async () => {
+    const reopened = baseProjection({
+      phase: "NETWORK",
+      routeStage: 6,
+      actor: "NONE",
+      stage5Completed: true,
+      stage5D04Done: true,
+      stage5D07Done: true,
+      auditorResumeAvailable: true
+    });
+    const dispatch = vi.fn(async () => baseProjection({ ...reopened, actor: "AUDITOR" }));
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => reopened), dispatch })
+    );
+
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent
+      )
+    ).toEqual(["Reprendre la session auditeur"]);
+
+    await tapChoice("Reprendre la session auditeur");
+    await submitSecretCode("12345678");
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "resumeAuditor",
+      auditorSecret: expect.anything()
+    });
+  });
+});
+
+describe("CockpitApp — capability manifest", () => {
+  it("opens the H01..H26 matrix from the bridge on demand", async () => {
+    await startCockpit(new MockBridge());
+
+    await tapId("capabilityBtn");
+
+    expect(classes("capabilityDrawer")).not.toContain("hidden");
+    const rows = document.querySelectorAll("#capabilityBody tbody tr");
+    expect(rows).toHaveLength(26);
+    expect(rows[0]?.textContent).toContain("H01");
+    expect(rows[1]?.textContent).toContain("SPECIFIED_NOT_DELIVERED");
+    expect(document.getElementById("capabilityBody")?.textContent).toContain(
+      "Manifeste en mode TEST."
+    );
+  });
+});
+
+describe("CockpitApp — report and closure", () => {
+  it("shows the persisted closure record and its gate progress", async () => {
+    const current = baseProjection({
+      phase: "CLOSED",
+      routeStage: 8,
+      step8State: "CLOSED",
+      closureProfile: "DEMO",
+      closureRecordPresent: true,
+      closureGates: [
+        { gate: "REPORT_VALIDATED", status: "PASSED", detailCode: 0 },
+        { gate: "F1_MAC_OS_PASSED", status: "DEFERRED", detailCode: 801 }
+      ],
+      closureReserves: [801]
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current) })
+    );
+
+    expect(text("nodeClosure")).toContain("Clôturée");
+    expect(text("nodeClosure")).toContain("1/2");
+  });
+
+  it("walks stages 03 → 06 and closes without leaking any identifier or code", async () => {
+    await startCockpit(new MockBridge());
+
+    await driveToClosure();
+
+    expect(text("phaseNo")).toBe("06 / 06");
+    expect(text("mapTitle")).toBe("Mission close — lecture seule");
+    expect(text("mapText")).toContain("Aucune mutation");
+    expect(text("terminalState")).toBe("Close");
+    expect(text("question")).toContain("close");
+    expect(text("help")).toContain("Le suivi interactif post-audit (étape 9) est hors V1.");
+    expect(text("nodeClosure")).toContain("SIMULATED");
+    expect(classes("secretModal")).toContain("hidden");
+    expect(text("secretBody")).toBe("");
+    expect(document.querySelectorAll("#choices button")).toHaveLength(0);
+
+    expect(stepButtons()).toHaveLength(6);
+    expect(stepButtons().filter((step) => step.className.includes("done"))).toHaveLength(5);
+    expect(stepButtons()[5]?.className).toContain("active");
+    expect(stepButtons()[5]?.textContent).toContain("Rapport & clôture");
+  });
+
+  it("leaves no mission identifier, code or export secret in the closed DOM", async () => {
+    await startCockpit(new MockBridge());
+
+    await driveToClosure();
+
+    const dom = `${markup()}\n${visibleText()}\n${inputValues().join("\n")}`;
+    for (const secret of SECRETS) {
+      expect(dom).not.toContain(secret);
+    }
+  });
+
+  it("degrades gracefully when the export secret was already consumed", async () => {
+    await startCockpit(new MockBridge());
+    await driveToDeclarations();
+    await tapChoice("Enregistrer D01");
+    await tapChoice("Enregistrer D02");
+    await tapChoice("Enregistrer D03");
+    await tapChoice("Saisir le code dirigeant");
+    await submitSecretCode("Dir#2026");
+    setChecked("infoConfirmed", true);
+    await tapChoice("Enregistrer D05");
+    await tapChoice("Générer le code auditeur");
+    await tapChoice("Déclarer la remise");
+    await tapChoice("Saisir le code auditeur");
+    await submitSecretCode("12345678");
+    await tapChoice("Préparer le réseau");
+    await tapChoice("Approuver le plan réseau");
+    await tapChoice("Lancer la phase réseau");
+    await tapChoice("Lancer la baseline");
+    await tapChoice("Préparer le rapport");
+    await tapChoice("Soumettre le candidat");
+    await tapChoice("Valider le candidat");
+    await submitSecretCode("Dir#2026");
+    await tapChoice("Publier les livrables");
+    await tapChoice("Révéler le secret 60 s");
+    modalSubmit().click();
+    await flush();
+
+    await tapChoice("Afficher le secret");
+    modalSubmit().click();
+    await flush();
+    await tapChoice("Afficher le secret");
+    await flush();
+    expect(text("secretValue")).toBe("EXPORT-SECRET-DEMO");
+    modalSubmit().click();
+    await flush();
+
+    await tapChoice("Fermer et détruire le secret");
+    await flush();
+    expect(classes("secretModal")).toContain("hidden");
+    expect(markup()).not.toContain("EXPORT-SECRET-DEMO");
+  });
+
+  it("requires and submits the attributed H26 declaration before the baseline", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => projection),
+        dispatch
+      })
+    );
+
+    expect(document.getElementById("h26BackupRef")).not.toBeNull();
+    setValue("h26BackupRef", "Backup TEST");
+    setValue("h26TestDate", "2026-11-10");
+    setValue("h26Result", "Succès déclaré");
+    setValue("h26Scope", "Jeu de données TEST");
+    await tapId("h26SubmitBtn");
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "stage7SubmitH26Declaration",
+        backupRef: "Backup TEST",
+        testDateUtcS: Math.floor(Date.UTC(2026, 10, 10) / 1000),
+        result: "Succès déclaré",
+        scope: "Jeu de données TEST"
+      })
+    );
+  });
+
+  it("offers the M01 update check before the baseline and shows its result", async () => {
+    let current = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      h26DeclarationTestDateUtcS: 1_700_000_000,
+      h26DeclarationDeclaredAtUtcS: 1_700_000_100,
+      h26DeclarationDigest: "ab".repeat(32),
+      updateCheckPerformed: false
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "stage7CheckUpdates") {
+        current = {
+          ...current,
+          updateCheckPerformed: true,
+          updateCheckStatus: "UPDATES_AVAILABLE",
+          updateCheckCount: 2,
+          updateCheckSource: "APPLE_SOFTWARE_UPDATE"
+        };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    const labels = (): string[] =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent ?? ""
+      );
+    expect(labels()).toContain("Vérifier les mises à jour");
+    await tapChoice("Vérifier les mises à jour");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage7CheckUpdates" });
+    expect(text("trace")).toContain("UPDATES_AVAILABLE");
+    expect(text("trace")).toContain("2");
+    expect(labels()).not.toContain("Vérifier les mises à jour");
+  });
+
+  it("does not re-open the H26 form once the declaration is recorded", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      h26DeclarationTestDateUtcS: 1_700_000_000,
+      h26DeclarationDeclaredAtUtcS: 1_700_000_100,
+      h26DeclarationDigest: "ab".repeat(32)
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection) })
+    );
+
+    expect(document.getElementById("h26BackupRef")).toBeNull();
+    expect(text("help")).toContain("aucune restauration");
+    expect(text("trace")).toContain("DÉCLARATIF_SANS_VERDICT");
+  });
+
+  it("proposes REM01, REM04 and REM06 with the expected targets", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    expect(document.getElementById("ecRemediation")).not.toBeNull();
+    setValue("ecRemediation", "4");
+    setValue("ecSid", "S-1-5-21-1-2-3-501");
+    await tapChoice("Proposer l’EC");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEc",
+      remediation: 4,
+      sid: "S-1-5-21-1-2-3-501"
+    });
+
+    setValue("ecRemediation", "6");
+    setValue("ecRule", "Pare-feu invite");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEc",
+      remediation: 6,
+      ruleName: "Pare-feu invite"
+    });
+
+    setValue("ecRemediation", "1");
+    setValue("ecProfile", "PUBLIC");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEc",
+      remediation: 1,
+      profile: "PUBLIC"
+    });
+  });
+
+  it("blocks REM04 without a valid SID and REM06 without a safe rule name", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    setValue("ecRemediation", "4");
+    setValue("ecSid", "invite");
+    await tapChoice("Proposer l’EC");
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(text("notices")).toContain("SID REM04 invalide");
+
+    setValue("ecRemediation", "6");
+    setValue("ecRule", "règle'; Remove-Item C:\\");
+    await tapChoice("Proposer l’EC");
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(text("notices")).toContain("Nom de règle REM06 invalide");
+  });
+
+  it("offers approve/execute before execution and rollback only after it", async () => {
+    let current = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1,
+      ecProposalPresent: true,
+      ecProposalApproved: false,
+      ecProposalConsumed: false,
+      ecProposalApplied: false
+    });
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "stage7ApproveEc") {
+        current = { ...current, ecProposalApproved: true };
+      }
+      if (event.type === "stage7ExecuteEc") {
+        current = {
+          ...current,
+          ecProposalConsumed: true,
+          ecProposalApplied: true
+        };
+      }
+      return current;
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => current), dispatch })
+    );
+
+    const labels = (): string[] =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
+        (button) => button.textContent ?? ""
+      );
+    expect(labels()).toContain("Approuver l'EC");
+    expect(labels()).not.toContain("Exécuter l'EC");
+    expect(labels()).not.toContain("Retour arrière");
+
+    await tapChoice("Approuver l'EC");
+    await flush();
+    expect(labels()).toContain("Exécuter l'EC");
+    expect(labels()).not.toContain("Approuver l'EC");
+
+    await tapChoice("Exécuter l'EC");
+    await flush();
+    expect(labels()).toContain("Retour arrière");
+    expect(labels()).not.toContain("Approuver l'EC");
+    expect(labels()).not.toContain("Exécuter l'EC");
+  });
+
+  it("records a proposed action from the report plan", async () => {
+    const projection = baseProjection({
+      phase: "REPORT",
+      routeStage: 8,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      findings: [
+        {
+          ruleId: 105,
+          controlCode: 5,
+          priorityCode: 1,
+          covered: true,
+          unfavorable: true
+        }
+      ],
+      actions: []
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => projection),
+        dispatch
+      })
+    );
+
+    expect(document.getElementById("actionFinding")).not.toBeNull();
+    setValue("actionFinding", "105");
+    setValue("actionKind", "CORRECTION_TECHNIQUE");
+    setValue("actionMode", "AM");
+    setValue("actionJustification", "Mesure manuelle");
+    await tapId("actionAddBtn");
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "stage8RecordAction",
+        findingRuleIds: [105],
+        kind: "CORRECTION_TECHNIQUE",
+        mode: "AM",
+        justification: "Mesure manuelle"
+      })
+    );
+  });
+
+  it("confirms or refuses an existing action with a justification", async () => {
+    const projection = baseProjection({
+      phase: "REPORT",
+      routeStage: 8,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      findings: [
+        {
+          ruleId: 105,
+          controlCode: 5,
+          priorityCode: 1,
+          covered: true,
+          unfavorable: true
+        }
+      ],
+      actions: [
+        {
+          actionId: 1,
+          findingRuleIds: [105],
+          kindCode: 1,
+          kind: "CorrectionTechnique",
+          modeCode: 1,
+          mode: "Am",
+          statusCode: 1,
+          status: "Proposee",
+          proposalJustification: null,
+          decisionJustification: null,
+          confirmedBy: null,
+          confirmed: false,
+          createdAtUtcS: 1_700_000_000,
+          updatedAtUtcS: 1_700_000_000
+        },
+        {
+          actionId: 2,
+          findingRuleIds: [105],
+          kindCode: 4,
+          kind: "AcceptationDeRisque",
+          modeCode: 1,
+          mode: "Am",
+          statusCode: 1,
+          status: "Proposee",
+          proposalJustification: null,
+          decisionJustification: null,
+          confirmedBy: null,
+          confirmed: false,
+          createdAtUtcS: 1_700_000_000,
+          updatedAtUtcS: 1_700_000_000
+        }
+      ]
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => projection),
+        dispatch
+      })
+    );
+
+    setValue("actionDecisionId", "1");
+    await tapId("actionConfirmBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage8ConfirmAction", actionId: 1 });
+
+    setValue("actionDecisionJustification", "Risque accepté par le dirigeant");
+    await tapId("actionRefuseBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage8RefuseAction",
+      actionId: 1,
+      justification: "Risque accepté par le dirigeant"
+    });
+
+    setValue("actionDirectorId", "2");
+    await tapId("actionDirectorConfirmBtn");
+    await submitSecretCode("Dir#2026");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "stage8DirectorConfirmAction",
+        actionId: 2
+      })
+    );
+  });
+
+  it("shows the 70 % verdict computed from the projection, not from the UI", async () => {
+    const belowThreshold: UiProjectionDto = baseProjection({
+      phase: "REPORT",
+      routeStage: 8,
+      actor: "DIRECTOR",
+      sessionLocked: false,
+      stage5Completed: true,
+      stage5D04Done: true,
+      directorSessionActive: true,
+      auditorSessionActive: true,
+      hostIncluded: 1,
+      networkAssets: 1,
+      hostCoverage: {
+        numerator: 10,
+        denominator: 20,
+        scopeIntegrityValid: true,
+        thresholdMet: false,
+        provenUnfavorableCount: 3
+      }
+    });
+    await startCockpit(makeBridge({ getProjection: vi.fn(async () => belowThreshold) }));
+
+    expect(text("nodeReport")).toBe("10 / 20 · < 70 %");
+    expect(document.getElementById("choices")?.textContent).toContain("< 70 %");
+    expect(text("tuiLead")).toContain("seuil non atteint");
+  });
+});

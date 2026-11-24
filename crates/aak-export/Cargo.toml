@@ -1,0 +1,17 @@
+[package]
+name = "aak-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "AAK E4 export manifest, TEST signature, encrypted delivery, static PDF checks, and T1.1 verifier-reader."
+
+[dependencies]
+aak-core = { path = "../aak-core" }
+aak-ports = { path = "../aak-ports" }
+age = "0.12"
+bech32 = "0.11"
+chacha20poly1305 = "0.10"
+ed25519-dalek = "2"
+serde.workspace = true
+serde_json.workspace = true

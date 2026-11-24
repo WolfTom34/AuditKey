@@ -1,0 +1,27 @@
+# Build artifacts
+/target
+/dist
+/src-ui/dist
+/src-ui/node_modules
+
+
+# OS and editor noise
+.DS_Store
+**/.DS_Store
+*.swp
+
+# Python caches (scripts/)
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# Local secrets never belong in the tree
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local workspace state
+.opencode/

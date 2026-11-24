@@ -1,0 +1,266 @@
+Reponse au questionnaire
+========================
+
+> **Note AAK (16 novembre 2026).** Ce document est le **catalogue commercial** des versions/modèles que la clé devra pouvoir auditer à terme. La référence de qualification V1 est **macOS 27.2 (26B123)** sur Mac15,6 et **Windows 11 26H2 Pro x64 build 26300.9974** sur Dell Pro Tower QCT1250 (OD-15/OD-3). Les autres versions restent au catalogue, non qualifiées.
+
+macOS version: Sequoia 15 ; Tahoe 26 ; Golden Gate 27. Versions exactes recensees en annexe A.
+macOS build: catalogue version/build en annexe A ; versions courantes recensees : 15.8.3 (24H241), 26.7.3 (25G342), 27.2.1 (26B131 / 26B7131 / 26B8132 selon le modele).
+macOS model: Mac Apple Silicon uniquement ; 65 identifiants techniques recenses en annexe B. La compatibilite de chaque ancien build avec chaque modele reste a verifier.
+macOS arch: aarch64 / ARM64, Apple Silicon uniquement ; Mac Intel exclus.
+macOS source: machines physiques uniquement ; reference d'inventaire stable a attribuer a chaque exemplaire. VM exclues.
+
+Windows version: Windows 11 Pro 25H2 et Windows 11 Pro 26H2, x64. Catalogue historique en annexe C.
+Windows build: 25H2 = famille 26200, dernier build recense 26200.9974 ; 26H2 = famille 26300, dernier build recense 26300.9974. Les 41 builds recenses figurent en annexe C.
+Windows model/VM: PC physiques uniquement ; selection de 114 entrees Dell documentees pour 25H2 en annexe D. Aucun modele VM. Liste PC non exhaustive ; compatibilite constructeur 26H2 non etablie dans la source consultee.
+Windows arch: x86_64 / AMD64, execution native ciblee ; configuration exacte a verifier par machine. Windows ARM64 exclu.
+Windows source: machines physiques uniquement ; reference d'inventaire stable a attribuer a chaque exemplaire. VM exclues.
+
+Dedicated: a confirmer pour chaque machine (oui/non) ; aucune decision enregistree.
+Locale: a confirmer pour chaque machine (FR/EN/autre) ; aucune locale imposee a ce stade.
+Lab authorization: a fournir par le proprietaire ou le responsable habilite ; aucune reference d'autorisation communiquee. Le present document ne vaut pas autorisation.
+
+
+Perimetre et reserves
+=====================
+
+Document de reponse au questionnaire - referentiel documentaire multi-configurations
+Version 0.1 - Etat des recherches du 16 novembre 2026
+
+Ce document exporte les informations deja recensees ; il ne constitue pas un inventaire de machines deja installees ni une nouvelle verification des sources.
+Les trois champs communs non decides restent explicitement ouverts.
+Aucune configuration n'est qualifiee par execution dans cette recherche (NOT_TESTED).
+Une branche suivie ne rend pas chacun de ses anciens builds a jour ou admissible sans reserve.
+Ne pas former toutes les combinaisons modele/version/build : leur compatibilite doit etre etablie.
+Le recensement macOS n'est pas certifie exhaustif pour toutes les variantes usine/reemissions ; les sources secondaires doivent etre recoupees avant gel.
+Windows : publications publiques generales uniquement, hors Insider et Hotpatch Enterprise.
+Les PC Dell constituent une selection, et non la totalite du marche Windows.
+Les sources des annexes sont documentaires ; privilegier les artefacts Apple/Microsoft signes pour installer.
+
+
+Annexe A - Versions et builds macOS
+===================================
+
+Sequoia :
+15.0 : 24A335
+15.0.1 : 24A348
+15.1 : 24B83, 24B2083
+15.1.1 : 24B91, 24B2091
+15.2 : 24C101
+15.3 : 24D60
+15.3.1 : 24D70
+15.3.2 : 24D81, 24D2082
+15.4 : 24E248
+15.4.1 : 24E263
+15.5 : 24F74
+15.6 : 24G84
+15.6.1 : 24G90
+15.7 : 24G222
+15.7.1 : 24G231
+15.7.2 : 24G325
+15.7.3 : 24G419
+15.7.4 : 24G517
+15.7.5 : 24G624
+15.7.7 : 24G720
+15.7.8 : 24G824
+15.7.9 : 24G830
+15.8 : 24H23
+15.8.1 : 24H32
+15.8.2 : 24H232
+15.8.3 : 24H241
+
+Tahoe :
+26.0 : 25A354, 25A8353
+26.0.1 : 25A362, 25A8364
+26.1 : 25B78
+26.2 : 25C56
+26.3 : 25D125
+26.3.1 : 25D2128
+26.3.1(a) : 25D771280a [amelioration de securite en arriere-plan]
+26.3.2 : 25D2140
+26.3.2(a) : 25D771400a [amelioration de securite en arriere-plan]
+26.4 : 25E246
+26.4.1 : 25E253
+26.5 : 25F71
+26.5.1 : 25F80
+26.5.2 : 25F84
+26.6 : 25G72
+26.6.1 : 25G76
+26.6.2 : 25G83
+26.7 : 25G229
+26.7.1 : 25G241
+26.7.2 : 25G332
+26.7.3 : 25G342
+
+Golden Gate :
+27.0 : 26A428
+27.0.1 : 26A434
+27.2 : 26B123, 26B7124, 26B8125
+27.2.1 : 26B131, 26B7131, 26B8132
+
+Annexe B - Modeles Mac Apple Silicon
+====================================
+
+MacBook Air :
+M1 2020 : MacBookAir10,1
+M2 2022 : Mac14,2
+15 pouces M2 2023 : Mac14,15
+13 pouces M3 2024 : Mac15,12
+15 pouces M3 2024 : Mac15,13
+13 pouces M4 2025 : Mac16,12
+15 pouces M4 2025 : Mac16,13
+13 pouces M5 2026 : Mac17,3
+15 pouces M5 2026 : Mac17,4
+
+MacBook Pro :
+13 pouces M1 2020 : MacBookPro17,1
+14 pouces M1 Pro/Max 2021 : MacBookPro18,3 ; MacBookPro18,4
+16 pouces M1 Pro/Max 2021 : MacBookPro18,1 ; MacBookPro18,2
+13 pouces M2 2022 : Mac14,7
+14 pouces 2023 : Mac14,5 ; Mac14,9
+16 pouces 2023 : Mac14,6 ; Mac14,10
+14 pouces M3 novembre 2023 : Mac15,3
+14 pouces M3 Pro/Max novembre 2023 : Mac15,6 ; Mac15,8 ; Mac15,10
+16 pouces M3 Pro/Max novembre 2023 : Mac15,7 ; Mac15,9 ; Mac15,11
+14 pouces M4 2024 : Mac16,1
+14 pouces M4 Pro/Max 2024 : Mac16,6 ; Mac16,8
+16 pouces M4 Pro/Max 2024 : Mac16,7 ; Mac16,5
+14 pouces M5 2025 : Mac17,2
+14 pouces M5 Pro/Max 2026 : Mac17,7 ; Mac17,9
+16 pouces M5 Pro/Max 2026 : Mac17,6 ; Mac17,8
+14 pouces M6 2026 : Mac18,1
+14 pouces PROLED XDR M5 Pro/Max : Mac17,11 ; Mac17,13
+16 pouces PROLED XDR M5 Pro/Max : Mac17,10 ; Mac17,12
+
+Mac mini :
+M1 2020 : Macmini9,1
+M2 2023 : Mac14,3
+M2 Pro 2023 : Mac14,12
+2024 : Mac16,10 ; Mac16,11
+M6 2026 : Mac18,5
+M5 Pro 2026 : Mac17,16
+
+Mac Studio :
+M1 Max 2022 : Mac13,1
+M1 Ultra 2022 : Mac13,2
+M2 Max 2023 : Mac14,13
+M2 Ultra 2023 : Mac14,14
+M4 Max 2025 : Mac16,9
+M3 Ultra 2025 : Mac15,14
+M5 Max 2026 : Mac17,14
+M5 Ultra 2026 : Mac17,15
+
+iMac :
+24 pouces M1 2021 quatre ports : iMac21,1
+24 pouces M1 2021 deux ports : iMac21,2
+24 pouces 2023 quatre ports : Mac15,5
+24 pouces 2023 deux ports : Mac15,4
+24 pouces 2024 quatre ports : Mac16,3
+24 pouces 2024 deux ports : Mac16,2
+24 pouces M6 2026 deux/quatre ports : Mac18,2
+
+Mac Pro tour/rack 2023 : Mac14,8
+MacBook Neo A18 Pro : Mac17,5 [source secondaire]
+
+Annexe C - Builds Windows 11 Pro
+================================
+
+25H2 :
+26200.9974 - KB5132061 - 2026-11-10
+26200.9818 - KB5127936 - 2026-10-28
+26200.9725 - KB5134133 - 2026-10-26
+26200.9711 - KB5127648 - 2026-10-13
+26200.9550 - KB5124010 - 2026-09-22
+26200.9457 - KB5129195 - 2026-09-14
+26200.9445 - KB5124008 - 2026-09-08
+26200.9278 - KB5120998 - 2026-08-27
+26200.9168 - KB5121003 - 2026-08-11
+26200.8973 - KB5101684 - 2026-07-28
+26200.8894 - KB5121767 - 2026-07-18
+26200.8875 - KB5101650 - 2026-07-14
+26200.8737 - KB5095093 - 2026-06-23
+26200.8655 - KB5094126 - 2026-06-09
+26200.8524 - KB5089573 - 2026-05-26
+26200.8457 - KB5089549 - 2026-05-12
+26200.8328 - KB5083631 - 2026-04-30
+26200.8246 - KB5083769 - 2026-04-14
+26200.8117 - KB5086672 - 2026-03-31
+26200.8116 - KB5079391 - 2026-03-26
+26200.8039 - KB5085516 - 2026-03-21
+26200.8037 - KB5079473 - 2026-03-10
+26200.7922 - KB5077241 - 2026-02-24
+26200.7840 - KB5077181 - 2026-02-10
+26200.7705 - KB5074105 - 2026-01-29
+26200.7628 - KB5078127 - 2026-01-24
+26200.7627 - KB5077744 - 2026-01-17
+26200.7623 - KB5074109 - 2026-01-13
+26200.7462 - KB5072033 - 2025-12-09
+26200.7309 - KB5070311 - 2025-12-01
+26200.7171 - KB5068861 - 2025-11-11
+26200.7019 - KB5067036 - 2025-10-28
+26200.6901 - KB5070773 - 2025-10-20
+26200.6899 - KB5066835 - 2025-10-14
+26200.6584 - publication initiale - 2025-09-30
+
+26H2 :
+26300.9974 - KB5132061 - 2026-11-10
+26300.9818 - KB5127936 - 2026-10-28
+26300.9725 - KB5134133 - 2026-10-26
+26300.9711 - KB5127648 - 2026-10-13
+26300.9550 - KB5124010 - 2026-09-29
+26300.9457 - publication initiale - 2026-09-29
+
+Annexe D - Selection PC physiques
+=================================
+
+Selection Dell uniquement, non exhaustive ; compatibilite 25H2 documentee.
+Compatibilite 26H2 : non etablie par la source constructeur consultee.
+Architecture x86_64 de la configuration exacte : a verifier.
+
+Latitude : 3420, 3430, 3440, 3450, 3520, 3530, 3540, 3550,
+5310, 5320, 5330, 5340, 5350, 5410, 5411, 5420, 5421,
+5430, 5431, 5440, 5450, 5511, 5520, 5521, 5530, 5531,
+5540, 5550, 7320, 7330, 7340, 7350, 7410, 7420, 7430,
+7440, 7450, 7520, 7530, 7640, 7650, 9330, 9410, 9420,
+9430, 9440.
+
+OptiPlex : 3000 MT/SFF/Micro, 3080 MT/SFF/Micro,
+3090 MT/SFF/Micro, 5000 MT/SFF/Micro, 5080 MT/SFF/Micro,
+5090 MT/SFF/Micro, 7000 MT/SFF/Micro, Micro 7010,
+Micro Plus 7010, Tower 7010, Tower Plus 7010, Micro 7020,
+Micro Plus 7020, Tower 7020, Tower Plus 7020.
+
+Precision : 3260 Compact, 3280 Compact, 3460 Small Form Factor,
+3660 Tower, 3680 Tower, 5860 Tower, 7865 Tower, 7875 Tower,
+7960 Tower, 3470, 3480, 3490, 3570, 3571, 3580, 3581,
+3590, 3591, 5470, 5480, 5490, 5570, 5680, 5690, 7670,
+7680, 7770, 7780.
+
+XPS : 8940, 8950, 8960, 13 9310, 13 9315, 13 Plus 9320,
+13 9340, 13 9350, 14 9440, 15 9510, 15 9520, 15 9530,
+16 9640, 17 9710, 17 9720, 17 9730.
+
+Dell Pro : Slim Plus QBS1250, Tower Plus QBT1250,
+Micro Plus QBM1250, Slim QCS1250, Tower QCT1250,
+Micro QCM1250, 14 Premium PA14250, 14 Plus PB14250,
+16 Plus PB16250.
+
+Sources
+=======
+
+Sources documentaires deja consultees :
+Apple - mises a jour de securite : https://support.apple.com/en-us/100100
+Apple Developer - publications : https://developer.apple.com/news/releases/
+Historique Sequoia : https://en.wikipedia.org/wiki/MacOS_Sequoia
+Historique Tahoe : https://en.wikipedia.org/wiki/MacOS_Tahoe
+Historique Golden Gate : https://en.wikipedia.org/wiki/MacOS_Golden_Gate
+Variantes 27.2 : https://osreleases.dev/macos/27.2
+Variantes 27.2.1 : https://mrmacintosh.com/macos-golden-gate-27-2-1-update-everything-you-need-to-know/
+Catalogue modeles/builds 27.2.1 (tiers) : https://ipswbeta.dev/macos/27.x/27.2.1
+Apple MacBook Pro : https://support.apple.com/en-us/108052
+Apple MacBook Air : https://support.apple.com/en-us/102869
+Apple Mac mini : https://support.apple.com/en-us/102852
+Apple Mac Studio : https://support.apple.com/en-us/102231
+Apple iMac : https://support.apple.com/en-us/108054
+Apple Mac Pro : https://support.apple.com/en-us/102887
+Microsoft - versions et builds : https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information
+Dell - compatibilite : https://www.dell.com/support/kbdoc/en-us/000054430/dell-windows-as-a-service-waas-supported-products

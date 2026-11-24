@@ -1,0 +1,94 @@
+# AAK G-08 — plan de qualification (préparé, non exécuté)
+version = 1
+status = "PREPARED_NOT_EXECUTED"
+
+[od3]
+macos_version = "27.2"
+macos_arch = "Apple Silicon"
+macos_build = "26B123"
+macos_hardware = "MacBook Pro 14 Mac15,6 / Apple M3 Pro / 18 GB"
+windows_version = "11 26H2"
+windows_edition = "Pro x64"
+windows_build = "26300.9974"
+windows_hardware = "Dell Pro Tower QCT1250 / Intel Core i5 / 32 GB DDR5 / 512 GB NVMe"
+status = "BLOCKED"
+
+[od4]
+environment = "ISOLATED_LAB"
+internet = "NONE"
+snapshots = true
+rollback = true
+signer = "PRODUCT_OWNER"
+proofs = "timestamped_and_sha256"
+status = "DECIDED"
+
+[[campaign]]
+id = "C-HOST-MACOS"
+domain = "host"
+description = "H-01..H-26 on macOS 27.2 (26B123) Apple Silicon"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-HOST-MACOS.json"
+
+[[campaign]]
+id = "C-HOST-WINDOWS"
+domain = "host"
+description = "H-01..H-26 on Windows 11 26H2 Pro x64 physical PC"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-HOST-WINDOWS.json"
+
+[[campaign]]
+id = "C-NETWORK"
+domain = "network"
+description = "NET00-NET08 and R-01..R-24 in isolated LAN; NET07 passive; R20 separate"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-NETWORK.json"
+
+[[campaign]]
+id = "C-EC"
+domain = "ec"
+description = "REM-01/02/04/06 qualified; REM-03/05 blocked until backends close"
+status = "PARTIAL"
+evidence = "reports/v1/acceptance/C-EC.json"
+blocked_by = "REM-03/REM-05 backends not closed"
+
+[[campaign]]
+id = "C-EXPORT"
+domain = "export"
+description = "T1-T7, TEST signature, encrypted external delivery, verified publication, reader T1.1"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-EXPORT.json"
+
+[[campaign]]
+id = "C-BACKUP"
+domain = "backup"
+description = "Real Backup B limited to TEST data, secrets excluded, readback/restore"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-BACKUP.json"
+
+[[campaign]]
+id = "C-CRYPTO"
+domain = "crypto"
+description = "OD-1 software profile, Argon2id, tamper evidence, no raw codes"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-CRYPTO.json"
+
+[[campaign]]
+id = "C-RETENTION"
+domain = "retention"
+description = "12 months/last activity, acceptance exception, simulated purge"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-RETENTION.json"
+
+[[campaign]]
+id = "C-OFFLINE"
+domain = "transverse"
+description = "No Internet, no telemetry, no remote CVE/update lookup"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-OFFLINE.json"
+
+[[campaign]]
+id = "C-AUDIT"
+domain = "transverse"
+description = "Journal, hashes, timestamps, proofs, readback, signature"
+status = "TO_RUN"
+evidence = "reports/v1/acceptance/C-AUDIT.json"

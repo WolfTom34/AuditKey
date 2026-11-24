@@ -1,0 +1,26 @@
+//! `aak-adapters-sim` — Lot B/C transactional volume store (`Clé A` / `Clé B`), opaque 4-slot
+//! generational secret slab, laboratory `TEST` doubles, static offline Alfred catalog, and
+//! incident injector for Alliance Audit Key.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+pub mod auth_and_secrets;
+pub mod sim_ports_and_alfred;
+pub mod volume_store_and_key;
+
+pub use aak_ports::sha256_digest;
+pub use auth_and_secrets::{
+    SecretSlab4, VolumeAuthSecretAdapter, AUDITOR_VALIDITY_72H_SECONDS,
+    CREDENTIAL_RECORD_INTEGRITY, EXPORT_SECRET_60S_MS, KEY_A_ATTESTATION_STATUS,
+    KEY_A_HARDWARE_STATUS, KEY_A_PROTECTION_PROFILE, SECRET_SLAB_SLOTS,
+};
+pub use sim_ports_and_alfred::{
+    DeterministicCatalogRulesAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
+    StaticAlfredLocalAdapter, HYP_LOT_B_SIM,
+};
+pub use volume_store_and_key::{IncidentControl, LabIncidentKind, MountedVolumeAdapter};
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;

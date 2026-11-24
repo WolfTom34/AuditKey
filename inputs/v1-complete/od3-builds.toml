@@ -1,0 +1,36 @@
+# AAK — OD-3 : configuration de qualification V1 complète
+# Référence : OD-15 / OD-3, 16 novembre 2026.
+# Aucun secret. Les numéros de série restent dans le registre d'inventaire, pas ici.
+
+[reference]
+dedicated = true
+lab_authorization = "AAK-LAB-AUTH-2026-11-16"
+status = "BLOCKED"                            # Windows 26H2 compatibility NOT_VERIFIED
+# macOS build: OD-18 (19 novembre 2026) — 27.2.1 / 26B131 replaces 27.2 / 26B123.
+
+[macos]
+version = "27.2.1"
+build = "26B131"
+model = "Mac15,6"
+chip = "Apple M3 Pro"
+memory = "18 GB"
+arch = "aarch64"
+locale = "fr_FR"
+source_ref = "AAK-LAB-MAC-001"
+qualification_status = "READY_FOR_CAMPAIGN"
+
+[windows]
+version = "11 26H2 Pro x64"
+build = "26300.9974"
+model = "Dell Pro Tower QCT1250"
+processor = "Intel Core i5 (modèle exact à confirmer)"
+memory = "32 GB DDR5"
+storage = "512 GB PCIe NVMe SSD"
+arch = "x86_64"
+locale = "fr_FR"
+factory_os = "Windows 11 Pro 25H2"
+factory_build = "TO_CAPTURE"
+source_ref = "AAK-LAB-WIN-001"
+compatibility_26h2 = "NOT_VERIFIED"
+compatibility_source = "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md ; Dell WaaS KB 000054430 v60 (2026-10-07) : 24H2/25H2 listés, 26H2 non listé"
+qualification_status = "BLOCKED"

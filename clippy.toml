@@ -1,0 +1,2 @@
+# Keep the threshold aligned with the existing guard-heavy APIs.
+too-many-arguments-threshold = 7

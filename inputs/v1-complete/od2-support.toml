@@ -1,0 +1,25 @@
+# AAK — OD-2/OD-17 : support OS minimal
+# Les CVE sont un non-goal permanent du produit. Aucune base NVD, aucun matching CVE.
+
+[policy]
+cve = "OUT_OF_SCOPE_PRODUCT"
+support_source = "BUILT_IN_MINIMAL_TABLE"
+lifecycle_finding = "SUPPORT_ENDED_NO_UPGRADE_PATH"
+lifecycle_priority = "P1"
+status = "READY"
+
+[windows]
+"11 26H2" = "2028-10-10T13:59:59Z"
+"11 25H2" = "2027-10-13T13:59:59Z"
+"11 24H2" = "2026-10-14T13:59:59Z"
+"11 23H2" = "2025-11-12T14:59:59Z"
+
+[macos]
+"27.2" = "ACTIVE_SECURITY_UPDATES"
+"26.7.3" = "ACTIVE_SECURITY_UPDATES"
+"15.8.3" = "ACTIVE_SECURITY_UPDATES"
+
+[limits]
+cve_claim = false
+eol_date_invented_for_macos = false
+automatic_install = false

@@ -1,0 +1,297 @@
+# AAK — Handoff de reprise
+
+Date : 23 novembre 2026
+Objet : permettre à une nouvelle session — ou à un associé — de reprendre le travail sans
+reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
+
+---
+
+## 1. Où en est le produit
+
+| Jalon | État |
+|---|---|
+| V1 limitée | **close** avec réserves ciblées (`DEMO`) |
+| V1 complète | **implémentée**, **non qualifiée** : campagnes G-08 non exécutées |
+| Réseau réel | implémenté, `TEST` uniquement, aucun test live |
+| EC `REM01/02` | interface complète ; `REM04/06` moteur seulement |
+| Windows 11 26H2 | référence figée, build `26300.9974` **non vérifiée** sur le matériel cible |
+| Labo OD-4 | `PLANNED`, non installé |
+| Clôture `COMPLETE` | impossible avant Phases 3 à 7 |
+
+Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
+`capabilities/v1/manifest.json` fait foi.
+
+## 2. État mesuré
+
+| Élément | Valeur |
+|---|---|
+| Tests Rust | **417** |
+| Tests Vitest | **107** |
+| Baseline | **276 fichiers** |
+| G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED` |
+| Export source | `~/aak-export` — 312 fichiers, 5,6 Mo |
+| Couverture | **78,69 % lignes** (`cargo llvm-cov`, 23 nov. 2026) |
+| Toolchain | Rust **1.100.0** (épinglée) |
+| `make check` | vert |
+
+## 3. Travaux récents (P49 → P52)
+
+### Lot 0 — capacités réelles et hygiène
+
+- `resolve_program` autorise enfin les binaires réellement utilisés : `arp`, `route`, `ping`,
+  `dscacheutil`, `networksetup`, `tcpdump`, `smbutil`, `showmount`, `openssl`.
+  Sans cela, les sondes réseau réelles retournaient `UNAVAILABLE(7)`.
+- Trois garde-fous : scan des littéraux `run_probe`, résolution des neuf binaires, exécution
+  réelle de `arp -an` sur macOS.
+- `is_safe_hostname` bloque l'interpolation PowerShell du hostname.
+- Artefacts purgés, journal de vérification assaini (`<repo>`), export sorti du dépôt.
+
+### Lot 1 — test intermittent
+
+- `CollectorMode { Auto, Simulated, Real }` dans `MissionConfig` et le DTO
+  (`collectorMode`, défaut `AUTO`).
+- `Simulated` est **refusé en `PRODUCTION`** (`COLLECTORS_SIMULATED_IN_PRODUCTION`).
+- Les tests d'orchestrateur et le harnais F1 passent en `Simulated` : plus de sous-processus
+  réels dans 51 tests, couverture déterministe.
+- Drainage des pipes : 250 ms → 2 s.
+
+### Lot 2 — code mort
+
+- Supprimés : `ipc_commands.rs` (97 lignes, jamais appelé), `catalogue_port`, `key_a_dir`.
+- Sept fonctions publiques sans usage supprimées : `is_success`,
+  `secret_reveal_remaining_ms`, `destroy_ephemeral_secret_now`, `render_static_pdf`, `key_id`,
+  `has_entry_for_version`, `for_target`.
+
+### Lot 3 — déduplication (5/5)
+
+- Parseur MAC unifié dans `aak-ports`.
+- Bloc préfixe-audit/actif extrait en `id_prefix` (4 copies supprimées).
+- Dépendance directe `scrypt` retirée de `aak-export`.
+- Hexadécimal centralisé dans `aak-ports` (`hex_encode`, `hex_decode`, `format_mac_address`) ; les copies de `format!("{byte:02x}")` et les décodeurs manuels ont disparu de `aak-core`, `aak-export`, `aak-collectors-real`, `aak-adapters-sim`, `ipc_dto` et de l'orchestrateur. `hex_decode` ne trim pas ; les messages de longueur de `ipc_dto` sont conservés.
+- Bijections enum↔code remplacées par `TryFrom<u8>` / `From<enum> for u8` : `EcRemediationId` dans `aak-ports` (codes persistés 1–6, distincts des index `repr(u8)`) et `RemediationLifecycleStatus` dans `aak-core` (1–10). La restauration de snapshot échoue désormais sur un code inconnu au lieu d'effacer silencieusement l'issue EC.
+
+### Lot A — blocages fonctionnels soldés (23 novembre 2026)
+
+- **F1** : commande `run_f1_replay` `#[cfg(debug_assertions)]`, utilisable uniquement sur une mission fraîche (`ACTIVATION`) en `TEST`. Elle rejoue le parcours 3 → 8, refuse `PRODUCTION`, produit la trace `AAK-F1-REPLAY-V1` et la persiste sur `Clé A` dans `f1_replay_<audit>.json` (écriture + relecture + SHA-256). Quatre tests dédiés couvrent le succès, le refus `PRODUCTION`, la fraîcheur et la cohérence du mode `REAL`.
+- **EC** : l'interface propose `REM04` (SID) et `REM06` (nom de règle) avec validation locale alignée sur `is_safe_ec_token`, ainsi que les quatre actions proposer / approuver / exécuter / retour arrière. Un test Vitest et un test moteur Rust couvrent les deux cibles.
+- Durcissement associé : le SID est validé côté backend (`-501`, compte invité uniquement) avant toute lecture de pré-état et par l'adaptateur réel ; le SID est mis entre quotes dans les commandes PowerShell ; l'approbation est consommée **avant** l'exécution (`consumed`) et l'écriture n'est marquée appliquée qu'après acceptation de l'exécuteur (`applied`) ; le retour arrière exige `applied` et conserve le pré-état si le backend échoue. Les événements `Stage7ExecuteEc` et `Stage7RollbackEc` passent par une intention durable.
+- F1 est compilé uniquement en `debug_assertions`, la commande IPC n'accepte que `SIMULATED` et exige alors un réseau et des collecteurs simulés (le mode `REAL` reste réservé aux campagnes en processus), la preuve existante n'est jamais écrasée, le buffer du code auditeur est remis à zéro après usage et la trace porte `environment: TEST` / `qualification: NONE`.
+- Aucune capacité n'est déclarée qualifiée : `capabilities/v1/manifest.json` reste inchangé.
+
+### Lot 4 — décomposition (en cours)
+
+- `closure.rs` extrait (7 méthodes + `closure_timestamp`), `comm -23` vide, `check-all` vert,
+  baseline régénérée. `mod.rs` passe de 5 262 à 4 961 lignes.
+- `export.rs` extrait (9 méthodes), `comm -23` vide, `check-all` vert. `mod.rs` passe à
+  4 450 lignes ; `closure.rs` appelle les trois étapes de publication via `pub(super)`.
+- `ec.rs` extrait (proposition, approbation, exécution, retour arrière), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 4 217 lignes.
+- `stage7.rs` extrait (H26, baseline, H04-A, helpers de budget), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 3 913 lignes ; `tests.rs` importe explicitement
+  `module_budget_exceeded`.
+- `targets.rs` extrait (import, exclusion, observation, confirmation, conflit MAC),
+  `comm -23` vide, `check-all` vert. `mod.rs` passe à 3 674 lignes.
+- `report.rs` extrait (candidat, plan d'actions, validation dirigeant), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 3 385 lignes.
+- `network.rs` extrait (passe réelle, HOST_ONLY, clôture partielle), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 2 920 lignes ; `r19_label` reste dans le noyau.
+- `stages.rs` extrait (activation, S04, D04/D06/D07, reprises), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 2 490 lignes.
+- `supervisor.rs` extrait (ticks, incidents, masquage), `comm -23` vide, `check-all` vert.
+  `mod.rs` passe à 2 343 lignes.
+- `dispatch.rs` extrait (routeur, intention durable, réconciliation), `comm -23` vide,
+  `check-all` vert. `mod.rs` passe à 1 967 lignes.
+- `projection.rs` extrait (`UiProjection`, `CapabilityEntry`, `CapabilityManifest`, vues),
+  `comm -23` vide, `check-all` vert. `mod.rs` passe à 1 578 lignes ; les trois types restent
+  réexportés à l'identique depuis `orchestrator`.
+- `lifecycle.rs` extrait (constructeurs, restauration, snapshot, backends), `comm -23` vide,
+  `check-all` vert. `mod.rs` termine à **943 lignes** ; la décomposition 12/12 est complète.
+
+### Lot 5 — décomposition des fichiers restants (23 novembre 2026)
+
+- `network_real.rs` (1 714 l.) → `network_real/{mod,ports,parsers,tests}.rs`
+  (835 / 225 / 267 / 399). Traceabilité G-07 mise à jour ; `check-all` vert.
+- `aak-ports/src/lib.rs` (1 715 l.) → `host_controls.rs`, `network.rs`, `ports.rs`,
+  `remediation.rs` + façade de 797 lignes. `comm -23` vide ; tous les noms publics restent
+  réexportés à l'identique.
+- `cockpit-app.ts` (1 529 l.) → `cockpit-data.ts`, `dom.ts`, `cockpit-render.ts` ;
+  la classe termine à **1 265 lignes**. `i18n.test.ts` scanne désormais les quatre fichiers ;
+  107 tests Vitest verts.
+
+### Lot 6 — tests hors fichiers de production (23 novembre 2026)
+
+- `stage8_report_and_closure.rs` : tests extraits vers
+  `stage8_report_and_closure_tests.rs` (879 l.), production ramenée à 1 219 l.
+- `aak-adapters-sim/src/lib.rs` : tests extraits vers `lib_tests.rs` (1 390 l.),
+  production ramenée à 26 l.
+- Les deux fichiers de tests restent des modules enfants (`#[path] mod tests;`), jamais
+  sous un dossier `/tests/`. `check-all` vert.
+
+### Lot 7 — dépendances (23 novembre 2026)
+
+- `argon2`, `fs2`, `getrandom`, `serde`, `serde_json` centralisés dans
+  `[workspace.dependencies]` et consommés via `.workspace = true`.
+- Les doublons `base64` (0.21/0.22/0.23), `getrandom` (0.2/0.3/0.4) et `syn` (2/3) sont
+  exclusivement transitifs ; aucune unification possible sans montée amont. Détail et
+  décision sur la feature `sim` : `docs/DEPENDENCIES.md`.
+
+### Lot 8 — couverture, CI et export (23 novembre 2026)
+
+- `scripts/coverage.sh` mesure la couverture workspace avec le toolchain rustup
+  (`llvm-tools-preview`) : **78,69 % lignes**, 79,89 % fonctions, 79,02 % régions.
+  Détail et zones faibles : `docs/COVERAGE.md`.
+- `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture
+  sur macOS. Aucun seuil de couverture n'est imposé.
+- Export source final : 312 fichiers, 5,6 Mo ; baseline 276 fichiers.
+
+---
+
+## 4. Décisions actives
+
+| Sujet | Décision |
+|---|---|
+| Services déclarés | **OD-27** : liste fermée (`smb`, `ssh`, `rdp`, `telnet`, `ftp`, `vnc`, `rtsp`, `nfs`, `printing`, `http`, `https`), un port par contrôle |
+| `R03` | **OD-28** : retiré de la passe réelle, `UNAVAILABLE` (`R03_DB_PROTOCOL_ABSENT`) |
+| `R02`, `R23`, `REM03`, `REM05` | indisponibles ou manuels par décision |
+| IA locale | hors V1 |
+| Harnais F1 | commande de diagnostic **debug uniquement**, `TEST`, mission fraîche, `SIMULATED` via IPC, preuve sur `Clé A` ; `REAL` réservé aux campagnes en processus |
+| Export | hors dépôt, `$AAK_EXPORT_DIR`, défaut `~/aak-export` |
+| Licence | propriétaire, voir `LICENSE` |
+
+## 5. Ce qui reste
+
+### Blocages fonctionnels
+
+Aucun. Les deux points du §12 sont soldés (commande F1 et interface `REM04`/`REM06`).
+
+### Lot 4 — décomposition de l'orchestrateur
+
+**Terminé** : 12/12 modules extraits (`closure`, `export`, `ec`, `stage7`, `targets`,
+`report`, `network`, `stages`, `supervisor`, `dispatch`, `projection`, `lifecycle`).
+`comm -23` vide à chaque étape, `check-all` vert, baseline régénérée. `mod.rs` passe de
+5 262 à 943 lignes ; les seuls éléments restants sont le noyau partagé, les types publics et
+les déclarations de modules.
+
+### Lots 5 à 8
+
+| Lot | Contenu |
+|---|---|
+| 5 | **terminé** : `network_real.rs`, `aak-ports`, `cockpit-app.ts` |
+| 6 | **terminé** : tests sortis de `stage8_report_and_closure.rs` et `aak-adapters-sim/src/lib.rs` |
+| 7 | **terminé** : dépendances directes centralisées ; doublons transitifs documentés |
+| 8 | **terminé** : couverture 78,69 %, CI macOS/Windows, export final |
+
+### Qualification (hors code)
+
+Phases 3 à 7 du plan : labo OD-4, Windows 26H2, D6, 10 campagnes G-08, F1/F2/F3, clôture.
+Tout est bloqué par le matériel, pas par le code. État détaillé et prérequis :
+`docs/QUALIFICATION-STATUS.md`. Aucune campagne n'est `PASS`/`QUALIFIED`.
+
+## 6. Blueprint de décomposition (résumé)
+
+> Appliqué le 23 novembre 2026. Les mesures ci-dessous décrivent l'état **de départ** ;
+> l'arbre cible est réalisé et `mod.rs` fait 943 lignes. Preuves mesurées par étape :
+> `docs/DECOMPOSITION-EVIDENCE.md`.
+
+- `orchestrator/mod.rs` = 5 297 lignes, un seul `impl` de 4 352 lignes, 91 méthodes.
+- Les modules **enfants** accèdent aux champs et méthodes privés du parent : pas de cascade de
+  visibilité. Environ **45 `pub(super)`** pour les appels parent → enfant et frère → frère.
+- `mod.rs` conserve le noyau partagé : `EcOutcome`, `EcProposal`, `network_pairs`,
+  `advance_phase`, `ensure_commit_gate`, `auditor`, `now_utc`, `policy_u64`, `projection`.
+- **Preuve de mouvement pur** après chaque extraction :
+
+```bash
+grep -v '^[[:space:]]*$' /tmp/before/mod.rs | sed 's/^[[:space:]]*//' | sort > /tmp/a
+cat src-tauri/src/orchestrator/*.rs | grep -v '^[[:space:]]*$' | sed 's/^[[:space:]]*//' | sort > /tmp/b
+comm -23 /tmp/a /tmp/b     # doit être VIDE
+```
+
+- Snapshot tar avant chaque étape (pas de git).
+- Ne jamais placer les tests sous un dossier `/tests/` : `check-rule-literals.sh` les ignorerait.
+- `orchestrator/tests.rs` (2 530 lignes) reste un module enfant ; ne pas le déplacer.
+
+## 7. Pièges connus
+
+| Piège | Conséquence |
+|---|---|
+| Éditer un corps pendant un déplacement | la preuve `comm` échoue, rollback obligatoire |
+| Élargir un champ en `pub(crate)` | le module est mal découpé ; remettre le type dans le parent |
+| `use stages::*` dans `mod.rs` | collisions de noms tardives et confuses |
+| Tests sous `src-tauri/tests/` | exclus silencieusement du scan des littéraux |
+| `cargo fmt` après déplacement | doit être idempotent ; sinon indentation modifiée |
+| `dist/` dans le dépôt | fausse toutes les mesures de taille |
+| `RUSTSEC-2026-0387` | risque accepté, documenté dans `SECURITY.md` ; réexaminer à la montée d'`age` |
+
+## 8. Commandes utiles
+
+```bash
+make check                     # porte complète
+./scripts/verify-v1-limitee.sh # vérification + journal assaini
+./scripts/make-baseline.sh     # baseline SHA-256
+./scripts/export-source.sh     # export hors dépôt
+cargo test -p aak-tauri --lib  # suite orchestrateur
+npm --prefix src-ui test       # Vitest
+```
+
+## 9. Reprise dans une nouvelle session
+
+Message d'ouverture recommandé :
+
+> Lis `docs/HANDOFF.md`, puis `docs/PLAN.md` sections P49 à P52 et `docs/CONTEXT.md`
+> sections 0.39 à 0.42. Termine le lot 3 (hexadécimal, bijections), puis exécute le lot 4
+> selon le blueprint du handoff, une extraction à la fois avec `make check` après chacune.
+
+## 10. Sources de vérité
+
+| Sujet | Fichier |
+|---|---|
+| Décisions | `docs/aak/AAK_Decisions_2026-11-05.md` (v2.8) |
+| Journal des phases | `docs/PLAN.md` |
+| État consolidé | `docs/CONTEXT.md` |
+| Architecture | `docs/DESIGN.md` |
+| Blueprint de décomposition | `docs/DECOMPOSITION.md` |
+| Preuves de décomposition | `docs/DECOMPOSITION-EVIDENCE.md` |
+| Dépendances | `docs/DEPENDENCIES.md` |
+| Statut de qualification | `docs/QUALIFICATION-STATUS.md` |
+| Couverture | `docs/COVERAGE.md` |
+| Sécurité | `SECURITY.md` |
+| Traçabilité | `docs/aak/g07/traceability.toml` |
+| Plan V1 complète | `docs/aak/AAK_Plan_V1_Complete.md` |
+| Plan d'exécution (hors dépôt) | `~/.opencode/plan/AAK_V1_Complete_Plan_Execution.md` |
+| Sept chantiers (hors dépôt) | `~/.opencode/plan/AAK_Chantiers_7_Plan_Implementation.md` |
+
+Archive de session recommandée avant de tourner la page :
+
+```bash
+opencode session export <id> > ~/aak-session-2026-11-23.json
+```
+
+Ne pas réimporter cette archive pour « repartir propre » : elle recrée 5 002 messages (~26 Mo)
+et sature immédiatement le contexte. Elle sert d'archive, pas de reprise.
+
+## 11. Audits non vérifiés
+
+Ces points n'ont pas été tranchés par `@Security` (budget d'étapes épuisé) et doivent être
+traités avant de qualifier quoi que ce soit :
+
+| Point | État |
+|---|---|
+| Confinement de `deliver_export_package` (répertoire de livraison) | non vérifié |
+| Rétention et suppression (`retention.rs`, `deletion.rs`, `closure.rs`) | non vérifié |
+| Sinks frontend (`bridge.ts`, `tauri-bridge.ts`, `secret-ui.ts`) | non vérifié |
+| Accessibilité réelle des avis RustSec ignorés | partiellement vérifiée (`p256` non exercé) |
+| Couverture de tests | mesurée : 78,69 % lignes (`docs/COVERAGE.md`) ; `commands.rs` non couvert |
+| Test intermittent | mécanisme supprimé, cause exacte non reproduite |
+
+## 12. Blocages fonctionnels avant clôture
+
+Les deux capacités ci-dessous, décidées mais non implémentées au 20 novembre, sont **soldées le
+23 novembre 2026** (voir §3, Lot A). Le tableau reste comme historique.
+
+| # | Capacité | État | Preuve | Critère de sortie |
+|---|---|---|---|---|
+| 1 | Commande de diagnostic F1 (`run_f1_replay`) | **[x] livrée** | commande `#[cfg(debug_assertions)]` dans `commands.rs` et `lib.rs` ; trace + preuve `f1_replay_<audit>.json` sur `Clé A` ; quatre tests dans `f1_replay.rs` | satisfait |
+| 2 | Interface EC `REM04`/`REM06` | **[x] livrée** | formulaire EC avec SID et nom de règle, validation, quatre actions ; test Vitest et test moteur Rust | satisfait |
+
+Ces deux points ne bloquent pas les campagnes existantes : `C-EC` peut rester `PARTIAL`.
+Ils bloquent la revendication « V1 complète implémentée ».

@@ -1,0 +1,28 @@
+import type {
+  AlfredBlockDto,
+  ExportDeliveryDto,
+  ReaderAxesDto,
+  CapabilityManifestDto,
+  MissionConfigDto,
+  SecretHandleDto,
+  UiEventDto,
+  UiProjectionDto
+} from "./types";
+
+export interface CockpitBridge {
+  createMission(config: MissionConfigDto): Promise<UiProjectionDto>;
+  openMission(config: MissionConfigDto): Promise<UiProjectionDto>;
+  getProjection(): Promise<UiProjectionDto | null>;
+  dispatch(event: UiEventDto): Promise<UiProjectionDto>;
+  submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;
+  readHandoverCode(): Promise<Uint8Array>;
+  readExportSecret(): Promise<Uint8Array>;
+  askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
+  injectIncident(kind: string): Promise<UiProjectionDto>;
+  capabilityManifest(): Promise<CapabilityManifestDto>;
+  verifyExportAxes(): Promise<ReaderAxesDto>;
+  deliverExportPackage(): Promise<ExportDeliveryDto>;
+  onProjectionChanged(handler: (projection: UiProjectionDto) => void): Promise<() => void>;
+}
+
+export const textEncoder = new TextEncoder();

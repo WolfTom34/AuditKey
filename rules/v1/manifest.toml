@@ -1,0 +1,10 @@
+# AAK ruleset manifest — G-01 V1
+ruleset_version = 1
+effective_date = "2026-11-10"
+source_refs = [
+  "docs/aak/corpus/AAK_Catalogue_Commandes_v2.md",
+  "docs/aak/corpus/AAK_Moteur_de_Regles.md",
+  "docs/aak/AAK_Decisions_2026-11-05.md",
+  "docs/aak/g01/AAK_G01_Registre_v1.md",
+]
+sha256 = "dee2fcf1fa86441a293038eea01d50440c1608adfd605754d882ef149a6698b3"

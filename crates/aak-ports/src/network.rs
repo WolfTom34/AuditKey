@@ -1,0 +1,281 @@
+//! Network scope, targets, discovery operations, evidence, and the bounded network port.
+
+use crate::*;
+
+/// Bounded Stage 6 network discovery operations (`NET02` to `NET08`, separate from `R01..R24`).
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum NetDiscoveryOp {
+    /// NET02: Local ARP / neighbor cache read.
+    Net02NeighborCache = 2,
+    /// NET03: Bounded ARP / ICMP discovery on authorized directly connected subnet.
+    Net03SubnetSweep = 3,
+    /// NET04: Reverse DNS / local name resolution.
+    Net04LocalNameResolution = 4,
+    /// NET05: NetBIOS / LLMNR / mDNS resolution.
+    Net05MulticastNameQuery = 5,
+    /// NET06: Gateway and DHCP lease observation.
+    Net06GatewayObservation = 6,
+    /// NET07: Strictly passive broadcast/multicast listen (emits zero network packets).
+    Net07PassiveBroadcastListen = 7,
+    /// NET08: Preliminary service claim / OUI enrichment (does not auto-confirm identity).
+    Net08ServiceEnrichment = 8,
+}
+
+impl NetDiscoveryOp {
+    /// Returns `true` if the discovery operation is strictly passive (`NET07` invariant I04).
+    #[must_use]
+    pub const fn is_passive(self) -> bool {
+        matches!(self, Self::Net07PassiveBroadcastListen)
+    }
+}
+
+/// Network control identifier (`R01` to `R24`, mapped to bit `0..=23` in `NetworkAssetSoA`).
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct NetControlId(u8);
+
+impl NetControlId {
+    /// Creates a validated `NetControlId` for `1..=24` (`R01..R24`).
+    #[must_use]
+    pub const fn new(one_based: u8) -> Option<Self> {
+        if one_based >= 1 && one_based <= 24 {
+            Some(Self(one_based - 1))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the 0-based index (`0..=23`).
+    #[must_use]
+    pub const fn index(self) -> u8 {
+        self.0
+    }
+
+    /// Returns the bitmask (`1u32 << idx`) for this control inside `NetworkAssetSoA`.
+    #[must_use]
+    pub const fn bit(self) -> u32 {
+        1u32 << self.0
+    }
+}
+
+/// IPv4 CIDR used to bound active network operations.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ipv4Cidr {
+    /// Network address bytes.
+    pub network: [u8; 4],
+    /// Prefix length (`0..=32`).
+    pub prefix_len: u8,
+}
+
+impl Ipv4Cidr {
+    /// Creates a validated CIDR.
+    #[must_use]
+    pub const fn new(network: [u8; 4], prefix_len: u8) -> Option<Self> {
+        if prefix_len <= 32 {
+            Some(Self {
+                network,
+                prefix_len,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Whether `address` belongs to this CIDR.
+    #[must_use]
+    pub const fn contains(self, address: [u8; 4]) -> bool {
+        let mask = if self.prefix_len == 0 {
+            0
+        } else {
+            u32::MAX << (32 - self.prefix_len)
+        };
+        let network = u32::from_be_bytes(self.network) & mask;
+        let candidate = u32::from_be_bytes(address) & mask;
+        network == candidate
+    }
+}
+
+/// Authorized network scope for active operations.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NetworkScope {
+    /// Interface identifier or name.
+    pub interface: String,
+    /// Authorized IPv4 CIDRs.
+    pub authorized_cidrs: Vec<Ipv4Cidr>,
+    /// Scope version.
+    pub scope_version: ScopeVersion,
+}
+
+impl NetworkScope {
+    /// Whether a target address is inside the authorized scope.
+    #[must_use]
+    pub fn contains(&self, address: [u8; 4]) -> bool {
+        self.authorized_cidrs
+            .iter()
+            .any(|cidr| cidr.contains(address))
+    }
+}
+
+/// A network control result plus the exact payload to persist as evidence.
+///
+/// The structured [`BoundedCollectorOutput`] drives the rules layer; `raw` is what must be
+/// written on `Clé A` so the observation can be re-read and audited later.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NetworkEvidence {
+    /// Structured output consumed by the rules layer.
+    pub output: BoundedCollectorOutput,
+    /// Raw payload captured by the probe (empty when it produced none).
+    pub raw: Vec<u8>,
+}
+
+/// Explicit operator approval for the active identity, resolver, and segmentation probes.
+///
+/// The plain [`NetworkPort::execute_network_control_on`] entry point never emits these probes;
+/// only [`NetworkPort::execute_network_control_approved_on`] does, and only for the flag
+/// matching the requested control. None of these probes poisons a responder or captures traffic.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NetworkProbeApproval {
+    /// Bound mission identifier.
+    pub audit_id: AuditId,
+    /// Scope version this approval applies to.
+    pub scope_version: ScopeVersion,
+    /// Allows random-name LLMNR/mDNS queries (`R20`).
+    pub allow_identity_probe: bool,
+    /// Allows one bounded DNS test query (`R21`).
+    pub allow_resolver_probe: bool,
+    /// Allows one bounded source-to-target reachability test (`R22`).
+    pub allow_segmentation_probe: bool,
+}
+
+/// Service protocol for a network target.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ServiceProtocol {
+    /// TCP.
+    Tcp = 1,
+    /// UDP.
+    Udp = 2,
+}
+
+/// One explicitly authorized network target.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NetworkTarget {
+    /// Host asset identifier.
+    pub asset_id: AssetId,
+    /// IPv4 address bytes.
+    pub ipv4: [u8; 4],
+    /// Optional service port.
+    pub port: Option<u16>,
+    /// Transport protocol.
+    pub protocol: ServiceProtocol,
+    /// Optional local hostname for name-resolution checks.
+    pub hostname: Option<String>,
+}
+
+/// 7. `LOCAL_CONTEXT` / `EXECUTOR` (Stage 6): Bounded local network context, discovery, and `R01..R24`.
+pub trait NetworkPort {
+    /// Reads active local network interface parameters (`NET00`/`NET01`) without emitting any packet.
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if no active interface exists or multiple ambiguous/VPN interfaces conflict.
+    fn read_local_network_context(&self) -> Result<LocalHostIdentity, PortError>;
+
+    /// Executes a bounded discovery step (`NET02..NET08`; `NET07` is strictly passive).
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if cancelled, budget exceeded, or capability unavailable.
+    fn execute_discovery_step(
+        &mut self,
+        op: NetDiscoveryOp,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError>;
+
+    /// Executes a bounded network control (`R01..R24`, separate from discovery).
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if cancelled, budget exceeded, or capability unavailable.
+    fn execute_network_control(
+        &mut self,
+        control: NetControlId,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError>;
+
+    /// Executes a discovery step against explicit, scope-checked targets.
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if the target is outside scope, cancelled, or unavailable.
+    fn execute_discovery_step_on(
+        &mut self,
+        _scope: &NetworkScope,
+        _targets: &[NetworkTarget],
+        op: NetDiscoveryOp,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.execute_discovery_step(op, budget, cancel)
+    }
+
+    /// Executes one network control against an explicit, scope-checked target.
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if the target is outside scope, cancelled, or unavailable.
+    fn execute_network_control_on(
+        &mut self,
+        _scope: &NetworkScope,
+        _target: &NetworkTarget,
+        control: NetControlId,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.execute_network_control(control, budget, cancel)
+    }
+
+    /// Executes one active identity/resolver/segmentation control under an explicit approval.
+    ///
+    /// Adapters that do not implement the approved probes keep the plain behaviour.
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if the target is outside scope, cancelled, or unavailable.
+    fn execute_network_control_approved_on(
+        &mut self,
+        scope: &NetworkScope,
+        target: &NetworkTarget,
+        control: NetControlId,
+        _approval: &NetworkProbeApproval,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.execute_network_control_on(scope, target, control, budget, cancel)
+    }
+
+    /// Executes one network control and returns the raw payload to persist on `Clé A`.
+    ///
+    /// `approval` gates the active identity, resolver, and segmentation probes exactly like
+    /// [`Self::execute_network_control_approved_on`].
+    ///
+    /// # Errors
+    /// Returns [`PortError`] if the target is outside scope, cancelled, or unavailable.
+    fn execute_network_control_evidence_on(
+        &mut self,
+        scope: &NetworkScope,
+        target: &NetworkTarget,
+        control: NetControlId,
+        approval: Option<&NetworkProbeApproval>,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<NetworkEvidence, PortError> {
+        let output = match approval {
+            Some(approval) => self.execute_network_control_approved_on(
+                scope, target, control, approval, budget, cancel,
+            )?,
+            None => self.execute_network_control_on(scope, target, control, budget, cancel)?,
+        };
+        Ok(NetworkEvidence {
+            output,
+            raw: Vec::new(),
+        })
+    }
+}

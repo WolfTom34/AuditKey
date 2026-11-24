@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audit Key — V22 · Parcours complet</title>
+<style>
+:root{
+  --bg:#060c13;--panel:#0c141e;--panel-2:#101a26;--raise:#132030;
+  --line:rgba(220,234,255,.08);--line-2:rgba(220,234,255,.15);
+  --text:#ecf3fb;--soft:#c4d2e0;--muted:#8a9db1;--faint:#5f7287;
+  --accent:#8fe3f5;--accent-bg:rgba(143,227,245,.09);--accent-line:rgba(143,227,245,.30);
+  --c-declared:#8fe3f5;--c-observed:#a9b4ff;--c-confirmed:#7fd8b4;--c-pending:#efc98b;--c-threat:#ff9b9b;
+  --r:18px;--r-sm:12px;--r-xs:8px;
+  --font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:var(--font);color:var(--text);padding:16px;overflow:hidden;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(900px 600px at 8% -10%,rgba(143,227,245,.07),transparent 60%),radial-gradient(800px 600px at 100% 0%,rgba(169,180,255,.06),transparent 55%),var(--bg)}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:disabled{cursor:not-allowed;opacity:.45}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,h4,p{margin:0}
+.eyebrow{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.muted{color:var(--muted)}.soft{color:var(--soft)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Layout */
+.main{height:calc(100vh - 32px);display:grid;gap:12px;grid-template-columns:268px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr) 180px;grid-template-areas:"rail stage alfred" "rail tui alfred"}
+.panel{min-width:0;min-height:0;overflow:hidden;position:relative;border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(180deg,var(--panel-2),var(--panel) 120px);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 48px -24px rgba(0,0,0,.5)}
+
+/* Rail */
+.rail{grid-area:rail;padding:16px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:12px}
+.brand{display:flex;gap:11px;align-items:center}
+.mark{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:13px;color:var(--bg);background:linear-gradient(135deg,var(--accent),#b8c2ff)}
+.brand h1{font-size:15px}.brand p{font-size:11px;color:var(--muted);margin-top:2px}
+.box{padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.02)}
+.box-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.host dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:10.5px}
+.host dt{color:var(--faint)}.host dd{margin:0;color:var(--soft);font-family:var(--mono);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.host .none{font-size:11px;color:var(--muted)}
+.role{font-size:10px;padding:3px 7px;border-radius:999px;border:1px solid var(--line-2);color:var(--soft)}
+.role.dir{color:var(--c-pending);border-color:rgba(239,201,139,.35)}
+.role.aud{color:var(--accent);border-color:var(--accent-line)}
+.lic{display:grid;gap:6px;font-size:11px}
+.lic-row{display:flex;align-items:center;gap:8px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.dot.ok{background:var(--c-confirmed);box-shadow:0 0 0 3px rgba(127,216,180,.12)}
+.dot.warn{background:var(--c-pending)}.dot.bad{background:var(--c-threat)}
+.lic strong{font-variant-numeric:tabular-nums}
+.steps{overflow:auto;display:grid;align-content:start;gap:2px;scrollbar-width:thin;padding-right:2px}
+.step{width:100%;display:grid;grid-template-columns:26px 1fr;gap:10px;text-align:left;padding:8px 8px 8px 4px;border-radius:11px;transition:background .15s}
+.step:hover:not(:disabled){background:rgba(255,255,255,.03)}
+.step.active{background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:650;color:var(--muted);border:1px solid var(--line-2);background:var(--panel)}
+.step.done .num{color:var(--c-confirmed);border-color:rgba(127,216,180,.4);background:#0e1d1c}
+.step.active .num{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.step h3{font-size:12px;font-weight:600}.step p{font-size:10.5px;color:var(--muted);margin-top:1px;line-height:1.35}
+.subs{display:grid;gap:1px;margin:2px 0 6px 36px;border-left:1px solid var(--line-2);padding-left:8px}
+.sub{text-align:left;font-size:10.5px;color:var(--muted);padding:4px 8px;border-radius:7px}
+.sub:hover{color:var(--soft);background:rgba(255,255,255,.03)}
+.sub.on{color:var(--accent);background:var(--accent-bg)}
+.rail-foot{font-size:10px;color:var(--faint);border-top:1px solid var(--line);padding-top:10px}
+
+/* Stage */
+.stage{grid-area:stage;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.stage-head{padding:16px 20px 12px;display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:1px solid var(--line)}
+.stage-head h2{font-size:20px;letter-spacing:-.015em;margin-top:4px}
+.dots{display:flex;gap:5px;align-items:center}
+.dots i{width:18px;height:4px;border-radius:4px;background:rgba(255,255,255,.08)}
+.dots i.on{background:var(--accent)}.dots i.done{background:rgba(143,227,245,.4)}
+.dots span{font-size:10.5px;color:var(--muted);margin-left:6px;font-variant-numeric:tabular-nums}
+.stage-body{overflow:auto;padding:18px 20px;scrollbar-width:thin}
+.stage-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-top:1px solid var(--line)}
+.stage-foot .hint{font-size:11px;color:var(--c-pending);text-align:right;flex:1}
+.lead{font-size:13px;line-height:1.55;color:var(--soft);max-width:72ch;margin-bottom:16px}
+
+/* Generic components */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid var(--line-2);background:rgba(255,255,255,.02);transition:background .15s,border-color .15s}
+.btn:hover:not(:disabled){background:rgba(255,255,255,.06)}
+.btn.primary{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.btn.primary:hover:not(:disabled){background:#b0edfa}
+.btn.ghost{border-color:transparent}
+.btn.sm{padding:6px 10px;font-size:11px}
+.btn.danger{color:var(--c-threat);border-color:rgba(255,155,155,.35)}
+.btn.warn{color:var(--c-pending);border-color:rgba(239,201,139,.35)}
+.card{padding:16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
+.card+.card{margin-top:12px}
+.card h3{font-size:13px;margin-bottom:10px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:600;white-space:nowrap;color:var(--k,var(--soft));background:color-mix(in srgb,var(--k,#fff) 12%,transparent)}
+.k-match{--k:var(--c-confirmed)}.k-undeclared{--k:var(--c-observed)}.k-verify{--k:var(--c-pending)}.k-threat{--k:var(--c-threat)}.k-declared{--k:var(--c-declared)}.k-muted{--k:var(--muted)}
+.g-Critique{--k:#ff7d7d}.g-Élevé{--k:#ffab7a}.g-Moyen{--k:var(--c-pending)}.g-Faible{--k:var(--c-confirmed)}
+label.field{display:grid;gap:6px;font-size:11px;color:var(--muted)}
+input[type=text],input[type=password],input[type=date],select,textarea{font:inherit;font-size:13px;color:var(--text);background:#08101a;border:1px solid var(--line-2);border-radius:10px;padding:9px 11px;width:100%}
+textarea{min-height:80px;resize:vertical}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+.code-input{font:600 18px var(--mono)!important;letter-spacing:.2em;text-align:center;max-width:320px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.5;cursor:pointer;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px}
+.check input{margin-top:3px;accent-color:var(--accent);width:16px;height:16px}
+.check.on{border-color:var(--accent-line);background:var(--accent-bg)}
+.table{width:100%;border-collapse:collapse;font-size:12px}
+.table th{text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:650;padding:8px 10px;border-bottom:1px solid var(--line-2)}
+.table td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.table tr:last-child td{border-bottom:0}
+.kv{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:8px 16px;font-size:12px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.notice{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:12px;font-size:12px;line-height:1.5;border:1px solid var(--line-2);background:rgba(255,255,255,.02)}
+.notice.warn{border-color:rgba(239,201,139,.35);background:rgba(239,201,139,.06);color:#f5dcb3}
+.notice.ok{border-color:rgba(127,216,180,.35);background:rgba(127,216,180,.06);color:#c9f0de}
+.notice.bad{border-color:rgba(255,155,155,.35);background:rgba(255,155,155,.06);color:#ffd0d0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.mt{margin-top:14px}.mt-s{margin-top:8px}
+
+/* Pastilles (aspect radio, comportement case à cocher) */
+.pastilles{display:grid;gap:8px;max-width:640px}
+.pastille{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;text-align:left;width:100%;font-size:13px}
+.pastille .pd{width:20px;height:20px;border-radius:50%;border:2px solid var(--line-2);display:grid;place-items:center;flex:none}
+.pastille.on .pd{border-color:var(--c-confirmed)}
+.pastille.on .pd:after{content:"";width:10px;height:10px;border-radius:50%;background:var(--c-confirmed)}
+.pastille.on{border-color:rgba(127,216,180,.35);background:rgba(127,216,180,.05)}
+.pastille small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+.pastille .lock{margin-left:auto;font-size:10px;color:var(--muted);display:flex;gap:5px;align-items:center}
+.pastille:disabled{opacity:1;cursor:default}
+
+/* Deck (cartes de présentation) */
+.deck{max-width:640px}
+.deck-card{padding:22px;border:1px solid var(--accent-line);border-radius:16px;background:linear-gradient(180deg,rgba(143,227,245,.06),rgba(255,255,255,.015));min-height:220px}
+.deck-card .n{font:600 11px var(--mono);color:var(--accent)}
+.deck-card h3{font-size:18px;margin:8px 0 10px;letter-spacing:-.01em}
+.deck-card p,.deck-card li{font-size:13px;line-height:1.6;color:var(--soft)}
+.deck-card ol{margin:0;padding-left:20px;display:grid;gap:4px}
+.deck-nav{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.deck-dots{display:flex;gap:6px}.deck-dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.12)}.deck-dots i.on{background:var(--accent)}
+
+/* Choix (cartes radio) */
+.choice-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;max-width:640px}
+.choice-card{text-align:left;padding:14px;border:1px solid var(--line-2);border-radius:13px;display:grid;gap:4px}
+.choice-card b{font-size:13px}.choice-card span{font-size:11px;color:var(--muted);line-height:1.45}
+.choice-card.on{border-color:var(--accent);background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-line)}
+
+/* Code affiché */
+.codebox{display:inline-flex;flex-direction:column;gap:6px;padding:18px 24px;border:1px dashed var(--accent-line);border-radius:14px;background:#08101a}
+.codebox strong{font:700 26px var(--mono);letter-spacing:.14em;color:var(--accent)}
+.codebox span{font-size:10.5px;color:var(--muted)}
+
+/* Pictogrammes de déclaration */
+.picto-group{margin-bottom:16px}
+.picto-group h4{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+.picto-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.picto{display:grid;gap:8px;padding:12px;border:1px solid var(--line-2);border-radius:13px;background:rgba(255,255,255,.015)}
+.picto .pi{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--accent);background:var(--accent-bg)}
+.picto .pi svg{width:20px;height:20px}
+.picto b{font-size:12px;font-weight:600;line-height:1.3}
+.picto select{padding:7px 28px 7px 10px;font-size:12px}
+
+/* Scan */
+.scanbar{height:8px;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden;margin:6px 0 14px}
+.scanbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--c-observed));transition:width .15s linear}
+.found{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.found div{display:flex;gap:9px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:12px;animation:pop .35s var(--ease)}
+.found small{display:block;color:var(--muted);font:10px var(--mono)}
+
+/* Topologie */
+.map-wrap{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:1700px){.map-wrap{grid-template-columns:minmax(0,1fr) 280px}.fiche{position:sticky;top:0}}
+.topo{position:relative;display:flex;gap:26px;justify-content:center;align-items:center;padding:16px;border:1px solid var(--line);border-radius:14px;overflow:auto;min-height:360px;
+  background:radial-gradient(rgba(220,234,255,.06) 1px,transparent 1.2px) 0 0/22px 22px,#08101a}
+.topo-links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.topo-links path{fill:none;stroke:rgba(143,227,245,.28);stroke-width:1.3}
+.topo-links path.on{stroke:var(--accent);stroke-width:1.8}
+.tcol{display:flex;flex-direction:column;gap:8px;position:relative;z-index:1}
+.dev{display:flex;gap:8px;align-items:center;width:142px;padding:7px 8px;text-align:left;border-radius:11px;border:1px solid var(--line-2);border-left:3px solid var(--k);background:linear-gradient(180deg,var(--raise),#0d1724);transition:box-shadow .2s,border-color .2s}
+.dev .di{color:var(--k)}
+.dev b{display:block;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px}
+.dev small{display:block;font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px}
+.dev.sel{box-shadow:0 0 0 3px color-mix(in srgb,var(--k) 22%,transparent);border-color:var(--k)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:10.5px;color:var(--muted);margin-bottom:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:8px;height:8px;border-radius:50%;background:var(--k)}
+.fiche{border:1px solid var(--line);border-radius:14px;padding:14px;background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px;align-self:start}
+.fiche h4{font-size:14px}
+.fiche .kv{grid-template-columns:auto 1fr;font-size:11px;gap:5px 12px}
+.fiche .kv dd{font-family:var(--mono);font-size:10.5px;word-break:break-all}
+.fiche hr{border:0;border-top:1px solid var(--line);margin:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{padding:8px;border:1px solid var(--line-2);border-radius:9px;font-size:11px}
+.seg button.on{border-color:var(--c-threat);color:var(--c-threat);background:rgba(255,155,155,.07)}
+
+/* Postes / modules */
+.counter{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+.counter div{padding:12px 14px;border:1px solid var(--line);border-radius:12px;min-width:150px}
+.counter strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.counter span{font-size:11px;color:var(--muted)}
+.module{border:1px solid var(--line);border-radius:13px;margin-bottom:8px;overflow:hidden}
+.module.current{border-color:var(--accent-line)}
+.module.locked{opacity:.5}
+.mod-head{display:flex;gap:12px;align-items:center;padding:12px 14px}
+.mod-head .mn{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:600 11px var(--mono);border:1px solid var(--line-2);color:var(--muted)}
+.module.current .mn{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.module.done .mn{color:var(--c-confirmed);border-color:rgba(127,216,180,.4)}
+.mod-head b{font-size:13px}.mod-head small{display:block;font-size:10.5px;color:var(--muted)}
+.mod-body{padding:4px 14px 14px;display:grid;gap:8px}
+.point{display:flex;gap:10px;align-items:center;font-size:12px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.02)}
+.point .r{margin-left:auto}
+.finding{border:1px solid rgba(239,201,139,.25);border-radius:12px;padding:12px;background:rgba(239,201,139,.03);display:grid;gap:10px}
+.finding .expl{font-size:12px;line-height:1.55;color:var(--soft);padding:10px 12px;border-left:2px solid var(--accent);background:rgba(143,227,245,.04);border-radius:0 8px 8px 0}
+.finding .expl b{color:var(--text)}
+.decide{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.decide .btn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.confirm-row{display:flex;gap:8px;align-items:center;font-size:12px;padding:8px 10px;border-radius:9px;background:var(--accent-bg);border:1px solid var(--accent-line)}
+
+/* Rapport */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.tabs button{padding:9px 12px;font-size:12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+.risk{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:560px}
+.risk div{padding:16px;border:1px solid var(--line);border-radius:13px}
+.risk strong{display:block;font-size:24px;margin-top:6px;color:var(--k)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+.tile{padding:14px;border:1px solid var(--line);border-radius:13px}
+.tile strong{display:block;font-size:20px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.tile span{font-size:11px;color:var(--muted)}
+
+/* Alfred */
+.alfred{grid-area:alfred;padding:16px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:12px}
+.presence{display:flex;gap:12px;align-items:center}
+.avatar{width:54px;height:54px;border-radius:50%;position:relative;flex:none}
+.avatar .core{position:absolute;inset:9px;border-radius:50%;background:radial-gradient(circle at 40% 32%,#fff 0 5%,rgba(143,227,245,.6) 24%,rgba(143,227,245,.12) 60%,transparent 74%);animation:breathe 4s ease-in-out infinite}
+.avatar .ring{position:absolute;inset:0;border-radius:50%;border:1px dashed rgba(143,227,245,.3);animation:spin 22s linear infinite}
+.avatar .ring.two{inset:4px 12px;border:1px solid rgba(169,180,255,.3);animation:tilt 10s linear infinite}
+.avatar.speaking .core{animation:speak .45s ease-in-out 3}
+.presence h2{font-size:16px}.presence p{font-size:10.5px;color:var(--muted);margin-top:2px}
+.explain{padding:13px;border:1px solid var(--accent-line);border-radius:13px;background:var(--accent-bg)}
+.explain h3{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:650;margin-bottom:6px}
+.explain p{font-size:12.5px;line-height:1.55}
+.thread{overflow:auto;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;padding-right:2px}
+.msg{font-size:11.5px;line-height:1.5;padding:9px 11px;border-radius:11px;max-width:92%}
+.msg.q{align-self:flex-end;background:rgba(255,255,255,.05);border:1px solid var(--line-2)}
+.msg.a{align-self:flex-start;background:rgba(143,227,245,.05);border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:10.5px;padding:5px 9px;border-radius:999px;border:1px solid var(--line-2);color:var(--soft)}
+.chip:hover{border-color:var(--accent-line);color:var(--accent)}
+.ask{display:grid;gap:8px}
+.ask form{display:flex;gap:6px}
+.ask input{font-size:12px;padding:9px 10px}
+
+/* TUI / journal */
+.tui{grid-area:tui;display:grid;grid-template-rows:auto minmax(0,1fr);background:#05090e}
+.tui-bar{display:flex;justify-content:space-between;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);font:10.5px var(--mono);color:var(--muted)}
+.tui-bar .enc{color:var(--c-confirmed)}
+.log{overflow:auto;padding:8px 14px;font:11px/1.6 var(--mono);scrollbar-width:thin}
+.log div{display:grid;grid-template-columns:62px 150px 1fr;gap:10px;color:var(--soft)}
+.log time{color:var(--faint)}.log .who{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log .cmd{color:var(--accent)}.log .cmd:before{content:"$ "}
+.log .out{color:#9fb3c6}.log .warn{color:var(--c-pending)}.log .bad{color:var(--c-threat)}.log .ok{color:var(--c-confirmed)}
+
+/* Modale */
+.modal{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:rgba(3,7,12,.7);backdrop-filter:blur(6px);padding:16px}
+.modal.open{display:grid}
+.modal-card{width:min(440px,100%);padding:20px;border:1px solid var(--line-2);border-radius:16px;background:var(--panel-2);display:grid;gap:14px;box-shadow:0 30px 60px rgba(0,0,0,.5)}
+.modal-card h3{font-size:16px}.modal-card p{font-size:12px;line-height:1.5;color:var(--soft)}
+
+/* Licence expirée */
+.expired{display:grid;place-items:center;text-align:center;min-height:100%;gap:14px}
+.expired .lockico{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(255,155,155,.35);color:var(--c-threat);background:rgba(255,155,155,.06)}
+.expired .lockico svg{width:28px;height:28px}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes tilt{from{transform:rotate(38deg)}to{transform:rotate(398deg)}}
+@keyframes breathe{50%{transform:scale(1.07);filter:brightness(1.18)}}
+@keyframes speak{50%{transform:scale(1.15);filter:brightness(1.35)}}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+@media(max-width:1320px){.main{grid-template-columns:240px minmax(0,1fr) 270px}}
+@media(max-width:1080px){
+  body{padding:10px;overflow:auto}
+  .main{height:auto;grid-template-columns:1fr;grid-template-rows:auto;grid-template-areas:"rail" "stage" "tui" "alfred"}
+  .rail{grid-template-rows:auto}.steps{max-height:320px}
+  .stage{min-height:620px}.tui{height:220px}.alfred{min-height:420px}
+}
+@media(max-width:640px){
+  .stage-head,.stage-foot{flex-direction:column;align-items:stretch}
+  .stage-foot .hint{text-align:left}
+  .log div{grid-template-columns:52px 1fr}.log .who{display:none}
+  .risk{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main class="main">
+  <aside class="panel rail" id="rail"></aside>
+  <section class="panel stage">
+    <header class="stage-head" id="stageHead"></header>
+    <div class="stage-body" id="stageBody"></div>
+    <footer class="stage-foot" id="stageFoot"></footer>
+  </section>
+  <aside class="panel alfred" id="alfred">
+    <section class="presence">
+      <div class="avatar" id="avatar" role="img" aria-label="Alfred, assistant animé"><span class="ring"></span><span class="ring two"></span><span class="core"></span></div>
+      <div><h2>Alfred</h2><p>Assistant en cyberdéfense</p></div>
+    </section>
+    <section class="explain" aria-live="polite"><h3 id="explainTitle">Action en cours</h3><p id="explainText"></p></section>
+    <section class="thread" id="thread"></section>
+    <section class="ask">
+      <div class="chips" id="chips"></div>
+      <form id="askForm"><input type="text" id="askInput" placeholder="Poser une question à Alfred…" aria-label="Question pour Alfred"><button class="btn primary sm" type="submit">Envoyer</button></form>
+    </section>
+  </aside>
+  <section class="panel tui">
+    <div class="tui-bar"><span>JOURNAL · LOGS DE SESSION</span><span class="enc" id="encState">Clé non activée</span></div>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-card" id="modalCard"></div></div>
+
+<script>
+/* ---------- Données ---------- */
+const ICONS={
+ box:'<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M7 15.5h.01M11 15.5h.01M8 9a6 6 0 0 1 8 0M5.5 6.5a10 10 0 0 1 13 0"/>',
+ router:'<rect x="3" y="13" width="18" height="6" rx="2"/><path d="M7 16h.01M17 13V7M12 13V9"/><circle cx="17" cy="5.5" r="1.5"/>',
+ firewall:'<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19"/>',
+ switch:'<rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01"/>',
+ ap:'<path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0M2 9.5a14 14 0 0 1 20 0"/><circle cx="12" cy="18.5" r="1"/>',
+ poste:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+ serveur:'<rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/><path d="M8 7h.01M8 17h.01"/>',
+ nas:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6"/><circle cx="12" cy="16.5" r="1.5"/>',
+ imprimante:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/>',
+ camera:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/>',
+ telephone:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+ iot:'<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
+};
+const icon=(k,cls='i')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]||''}</svg>`;
+
+const TYPES={
+ box:{label:'Box Internet',group:'Infrastructure',max:5},
+ router:{label:'Routeur',group:'Infrastructure',max:5},
+ firewall:{label:'Pare-feu (Firewall)',group:'Infrastructure',max:5},
+ switch:{label:'Commutateur (Switch)',group:'Infrastructure',choices:[['0','Aucun'],['1','Un'],['2','Plusieurs']]},
+ ap:{label:'Point d’accès Wi-Fi',group:'Infrastructure',max:10},
+ poste:{label:'Terminaux (fixes et portables)',group:'Postes et serveurs',max:50},
+ serveur:{label:'Serveur',group:'Postes et serveurs',max:10},
+ nas:{label:'NAS (stockage réseau)',group:'Postes et serveurs',max:10},
+ imprimante:{label:'Imprimante / copieur',group:'Périphériques',max:20},
+ camera:{label:'Caméra IP',group:'Périphériques',max:20},
+ telephone:{label:'Téléphone IP',group:'Périphériques',max:50},
+ iot:{label:'Objets connectés (TV, visio, alarme…)',group:'Périphériques',max:20}
+};
+
+const DEVICES=[
+ {id:'box',type:'box',name:'Livebox Pro V6',ip:'192.168.1.1',mac:'A4:3E:51:0C:22:01',os:'Firmware 3.4.2',parent:null},
+ {id:'rt',type:'router',name:'TP-Link ER605',ip:'192.168.1.2',mac:'50:91:E3:7A:10:2C',os:'Firmware 2.1.2',parent:'box'},
+ {id:'sw',type:'switch',name:'Netgear GS308',ip:'—',mac:'94:18:65:3B:0E:77',os:'Non administrable',parent:'rt'},
+ {id:'ap1',type:'ap',name:'Ubiquiti U6 Lite',ip:'192.168.1.10',mac:'74:83:C2:5D:91:0A',os:'UniFi 6.6',parent:'sw'},
+ {id:'ap2',type:'ap',name:'TP-Link EAP225',ip:'192.168.1.11',mac:'B0:A7:B9:11:6E:42',os:'Firmware 5.1',parent:'sw'},
+ {id:'srv',type:'serveur',name:'SRV-FICHIERS',ip:'192.168.1.20',mac:'00:15:5D:8A:01:14',os:'Windows Server 2019',parent:'sw'},
+ {id:'nas',type:'nas',name:'Synology DS220+',ip:'192.168.1.21',mac:'00:11:32:A9:4C:5E',os:'DSM 7.2',parent:'sw'},
+ {id:'p1',type:'poste',name:'DIR-PC01',ip:'192.168.1.31',mac:'3C:52:82:1A:7F:01',os:'Windows 11 Pro 23H2',user:'p.durand',parent:'sw'},
+ {id:'p2',type:'poste',name:'COMPTA-02',ip:'192.168.1.32',mac:'3C:52:82:1A:7F:02',os:'Windows 11 Pro 23H2',user:'m.leroy',parent:'sw'},
+ {id:'p3',type:'poste',name:'ACCUEIL-04',ip:'192.168.1.34',mac:'3C:52:82:1A:7F:09',os:'Windows 10 Pro 22H2',user:'accueil',parent:'sw'},
+ {id:'p4',type:'poste',name:'ATELIER-01',ip:'192.168.1.41',mac:'00:1E:4F:22:B3:90',os:'Windows 7 Pro SP1',user:'atelier',parent:'sw',obsolete:true},
+ {id:'imp',type:'imprimante',name:'Canon RE700',ip:'192.168.1.50',mac:'F4:81:39:0D:5A:21',os:'Firmware 11.03',parent:'sw'},
+ {id:'cam',type:'camera',name:'Hikvision DS-2CD1043',ip:'192.168.1.60',mac:'C0:56:E3:44:7B:18',os:'Firmware 5.5',parent:'sw'},
+ {id:'p5',type:'poste',name:'COMMERCIAL-03',ip:'192.168.1.72',mac:'A0:B3:39:6C:20:3D',os:'Windows 11 Pro 23H2',user:'j.martin',parent:'ap1',unreachable:true},
+ {id:'p6',type:'poste',name:'LAPTOP-MARTINE',ip:'192.168.1.73',mac:'A0:B3:39:6C:20:4F',os:'Windows 11 Famille',user:'martine',parent:'ap1'},
+ {id:'tv',type:'iot',name:'Samsung TV QE55',ip:'192.168.1.80',mac:'8C:79:F5:30:A1:66',os:'Tizen 7.0',parent:'ap2'}
+];
+
+const MODULES=[
+ {name:'Système et mises à jour',intro:'Je vérifie que le système reçoit bien ses correctifs de sécurité et qu’il est encore supporté par l’éditeur.',cmds:['ak sys updates --pending','ak sys os --support','ak sys reboot --pending'],points:[
+  ['Mises à jour de sécurité en attente','3 mises à jour de sécurité non installées','Installer les mises à jour en attente','Des correctifs publiés par l’éditeur ne sont pas installés. Ils comblent des failles connues, souvent exploitées par des attaques automatisées.','Élevé'],
+  ['Version de l’OS et fin de support','Version proche de la fin de support','Planifier la migration du système','Un système en fin de support ne reçoit plus de correctifs. Chaque nouvelle faille découverte restera ouverte.','Moyen'],
+  ['Redémarrage en attente','Redémarrage requis depuis 12 jours','Programmer un redémarrage','Certaines mises à jour ne prennent effet qu’après un redémarrage. Tant qu’il n’a pas lieu, le poste reste exposé.','Faible']]},
+ {name:'Protections de la machine',intro:'Je contrôle les protections actives du poste : pare-feu local et antivirus.',cmds:['ak protect firewall','ak protect av --status','ak protect av --signatures'],points:[
+  ['Pare-feu local actif','Pare-feu désactivé sur le profil « Privé »','Réactiver le pare-feu local','Le pare-feu local filtre les connexions entrantes. Désactivé, il laisse n’importe quel appareil du réseau joindre les services du poste.','Élevé'],
+  ['Antivirus / EDR présent et actif','Aucun antivirus actif détecté','Activer la protection antivirus','Sans antivirus actif, un fichier malveillant ouvert par erreur s’exécute sans obstacle.','Critique'],
+  ['Protection temps réel et signatures à jour','Signatures datant de 21 jours','Mettre à jour les signatures','Des signatures anciennes ne reconnaissent pas les menaces récentes.','Moyen']]},
+ {name:'Chiffrement et intégrité du démarrage',intro:'Je vérifie que les données du disque sont chiffrées et que le démarrage est protégé.',cmds:['ak crypto disk --system','ak boot secure'],points:[
+  ['Chiffrement du disque système','Disque système non chiffré','Activer le chiffrement du disque','En cas de vol ou de perte du poste, un disque non chiffré se lit directement depuis un autre ordinateur.','Élevé'],
+  ['Démarrage sécurisé / puce sécurisée','Démarrage sécurisé désactivé','Activer le démarrage sécurisé','Le démarrage sécurisé empêche un logiciel malveillant de se lancer avant le système.','Moyen']]},
+ {name:'Comptes et accès',intro:'J’examine les comptes du poste et les règles qui protègent l’accès à la session.',cmds:['ak accounts admins','ak accounts --no-password','ak accounts --never-expire','ak accounts guest','ak session lock','ak session uac'],points:[
+  ['Administrateurs locaux','4 comptes administrateurs locaux','Retirer les droits administrateur inutiles','Chaque compte administrateur peut tout modifier sur le poste. Moins il y en a, plus une compromission reste limitée.','Élevé'],
+  ['Comptes sans mot de passe','1 compte sans mot de passe','Définir un mot de passe ou désactiver le compte','Un compte sans mot de passe s’ouvre sans aucun obstacle.','Critique'],
+  ['Mots de passe sans expiration','2 comptes sans expiration','Appliquer une politique d’expiration','Un mot de passe jamais renouvelé reste valable même s’il a fuité.','Faible'],
+  ['Compte invité','Compte invité activé','Désactiver le compte invité','Le compte invité offre un accès anonyme au poste.','Moyen'],
+  ['Verrouillage de session','Pas de verrouillage automatique','Activer le verrouillage après 5 minutes','Un poste laissé ouvert est accessible à toute personne de passage.','Moyen'],
+  ['Contrôle de compte (UAC)','UAC au niveau minimal','Rétablir le niveau UAC par défaut','L’UAC demande une confirmation avant toute action sensible et bloque des installations silencieuses.','Moyen']]},
+ {name:'Exposition locale du poste',intro:'Je regarde ce que le poste expose aux autres appareils du réseau.',cmds:['ak expose ports --listen','ak expose shares','ak expose outbound'],points:[
+  ['Ports en écoute','Bureau à distance (3389) ouvert','Fermer le port ou restreindre l’accès','Un bureau à distance ouvert est une cible privilégiée des attaques par force brute.','Élevé'],
+  ['Partages exposés','Partage « Documents » accessible à tous','Restreindre les droits du partage','Un partage ouvert à tous permet à n’importe quel poste de lire ou modifier ces fichiers.','Élevé'],
+  ['Connexions sortantes actives','Connexion sortante vers un service inconnu','Analyser la connexion avec le référent','Une connexion sortante inattendue peut signaler un logiciel indésirable qui communique vers l’extérieur.','Moyen']]},
+ {name:'Supports externes et fuites',intro:'Je vérifie l’usage des clés USB et autres supports amovibles.',cmds:['ak usb history','ak usb policy','ak usb file-access'],points:[
+  ['Historique USB','7 supports différents utilisés','Vérifier les supports autorisés','Des supports inconnus branchés sur le poste sont une voie classique d’infection ou de fuite.','Faible'],
+  ['Politique de blocage / chiffrement USB','Aucune restriction USB','Restreindre les supports amovibles','Sans politique, n’importe quel support peut être lu ou écrit.','Moyen'],
+  ['Accès fichiers depuis supports externes','Copie de fichiers vers un support externe détectée','Vérifier la nature des fichiers copiés','Des copies vers des supports externes peuvent révéler une fuite de données.','Moyen']]},
+ {name:'Logiciels',intro:'J’examine les logiciels installés, leurs versions et les navigateurs.',cmds:['ak soft inventory','ak soft vulnerable','ak soft browsers'],points:[
+  ['Historique des logiciels installés','Logiciel d’accès à distance installé','Vérifier l’usage du logiciel','Un logiciel d’accès à distance oublié peut servir de porte d’entrée.','Moyen'],
+  ['Logiciels obsolètes ou vulnérables','2 logiciels avec vulnérabilité connue','Mettre à jour ou désinstaller','Des logiciels vulnérables peuvent être exploités même si le système est à jour.','Élevé'],
+  ['Navigateurs et extensions','Extension non vérifiée dans le navigateur','Supprimer l’extension','Certaines extensions lisent les pages visitées et les mots de passe saisis.','Moyen']]},
+ {name:'Sauvegarde',intro:'Je vérifie qu’une sauvegarde existe et qu’elle a déjà été restaurée avec succès.',cmds:['ak backup config','ak backup restore-test'],points:[
+  ['Solution de sauvegarde configurée','Aucune sauvegarde configurée','Mettre en place une sauvegarde','Sans sauvegarde, un rançongiciel ou une panne de disque entraîne une perte définitive des données.','Critique'],
+  ['Sauvegarde testée (restauration vérifiée)','Aucune restauration testée','Planifier un test de restauration','Une sauvegarde jamais restaurée peut se révéler inutilisable le jour où on en a besoin.','Moyen']]}
+];
+const DECISIONS={appliquer:'Appliquer',reporter:'Reporter',refuser:'Ne pas appliquer'};
+
+const STEPS=[
+ {id:'01',name:'Commande',sub:'En ligne · hors clé',screens:['commande']},
+ {id:'02',name:'Activation',sub:'Poste du dirigeant',screens:['consent','code','presentation','entreprise','designation','codeAuditeur']},
+ {id:'03',name:'Auditeur',sub:'Connexion et déclaration du parc',screens:['login','briefing','declaration','pretScan']},
+ {id:'04',name:'Réseau',sub:'Scan, carte et exclusions',screens:['scan','carte','comparaison','aAuditer']},
+ {id:'05',name:'Postes',sub:'Audit module par module',screens:['postes','connexionPoste','modules','posteFin']},
+ {id:'06',name:'Rapport',sub:'Complétude et restitution',screens:['completude','declarationComplete','rapport','pdf']},
+ {id:'07',name:'Suivi',sub:'Audits de l’année',screens:['suivi','reportees','nouvelAudit','revalidation']}
+];
+const SCREENS={
+ commande:{t:'Votre commande',a:'Cette étape a eu lieu en ligne, sur le site Alliance. Je vous en présente le récapitulatif : rien n’est à saisir ici.'},
+ consent:{t:'Rappel et consentement',a:'Avant d’activer la clé, confirmez que le personnel a été informé et que son consentement a été recueilli. Ces deux confirmations sont obligatoires et horodatées.'},
+ code:{t:'Code dirigeant',a:'Saisissez le code imprimé sur la carte livrée avec la clé. Il active la clé, démarre la licence de 365 jours et active le chiffrement.'},
+ presentation:{t:'Présentation de l’audit',a:'Je vous présente l’audit en quatre cartes. Vous pouvez me poser vos questions ci-dessous à tout moment.'},
+ entreprise:{t:'Votre entreprise',a:'Ces informations proviennent de votre commande. Vérifiez-les. En cas d’erreur, signalez-la à Alliance : cela ne bloque pas la suite.'},
+ designation:{t:'Désigner l’auditeur',a:'Choisissez qui mènera l’audit : vous-même ou un membre du personnel. Son nom figurera dans les logs et dans le rapport.'},
+ codeAuditeur:{t:'Code auditeur',a:'Le code auditeur est généré à partir du vôtre. Remettez-le avec la clé à l’auditeur : il le saisira à chaque reprise de session.'},
+ login:{t:'Connexion de l’auditeur',a:'Bienvenue. Saisissez votre code auditeur pour ouvrir la session sur ce poste. Ses informations sont enregistrées dans les logs.'},
+ briefing:{t:'Votre mission',a:'Avant de commencer, je vous explique votre rôle, le déroulement de l’audit et la manière dont je vous accompagne.'},
+ declaration:{t:'Déclaration du parc',a:'Indiquez ce que vous savez du parc. Le scan comparera ensuite ces déclarations à ce qui est réellement présent sur le réseau.'},
+ pretScan:{t:'Prêt pour le scan',a:'Le scan va parcourir le réseau local pour découvrir les appareils connectés. Il ne modifie rien.'},
+ scan:{t:'Scan réseau',a:'Je parcours le réseau local pour repérer les appareils connectés. Aucune modification n’est faite.'},
+ carte:{t:'Carte du réseau',a:'Voici le parc découvert et ses liaisons. Cliquez sur un appareil pour ouvrir sa fiche, lui donner un nom d’usage ou l’exclure de l’audit. Toute exclusion sera mentionnée au rapport.'},
+ comparaison:{t:'Déclaré / découvert',a:'Je compare vos déclarations au résultat du scan. Un écart n’est pas forcément un problème, mais il mérite d’être compris.'},
+ aAuditer:{t:'Postes à auditer',a:'Voici la liste de référence pour l’audit des postes. Les postes obsolètes ou exclus sont classés en menaces potentielles et figureront au rapport.'},
+ postes:{t:'Audit des postes',a:'Choisissez un poste, dans l’ordre que vous souhaitez. Chaque poste est audité en 8 modules successifs.'},
+ connexionPoste:{t:'Connexion au poste',a:'Branchez la clé sur le poste à auditer. Ses informations seront enregistrées dans les logs et affichées dans la colonne de gauche.'},
+ modules:{t:'Contrôles du poste',a:'Lancez les modules un par un. Avant chaque module, je vous explique ce qui va être vérifié.'},
+ posteFin:{t:'Poste terminé',a:'Ce poste est audité. Vos décisions sont enregistrées et figureront au rapport.'},
+ completude:{t:'Complétude de l’audit',a:'Un audit est complet quand chaque poste est audité ou classé en menace potentielle. Voici ce qui reste.'},
+ declarationComplete:{t:'Déclarer l’audit complet',a:'Déclarez l’audit complet, puis planifiez le prochain audit : trois mois au maximum entre deux audits.'},
+ rapport:{t:'Rapport',a:'Naviguez dans les résultats. L’indicateur de risque est comparé au ressenti déclaré par le dirigeant lors de la commande.'},
+ pdf:{t:'Rapport PDF',a:'Le PDF reprend chaque audit avec ses logs déchiffrés. Son téléchargement est réservé au dirigeant.'},
+ suivi:{t:'Tableau de suivi',a:'Retrouvez ici les audits de l’année, l’état de la licence et la date du prochain audit.'},
+ reportees:{t:'Actions reportées',a:'Ces corrections ont été reportées. Reprenez-les lors du prochain audit.'},
+ nouvelAudit:{t:'Nouvel audit',a:'Un nouvel audit repart du scan réseau et se compare à l’état précédent.'},
+ revalidation:{t:'Exclusions à revalider',a:'Aucune exclusion n’est reconduite d’office. Maintenez-la ou levez-la : un poste remplacé peut désormais nécessiter un audit.'},
+ expiree:{t:'Licence expirée',a:'La licence de 365 jours est terminée. Seul le téléchargement de l’audit complet reste possible, avec le code dirigeant.'}
+};
+const ENTREPRISE={
+ legal:[['Raison sociale','Menuiserie Durand SAS'],['SIRET','812 345 678 00021'],['Secteur','Menuiserie, agencement intérieur']],
+ dirigeant:[['Nom','Paul Durand'],['Fonction','Gérant'],['E-mail','contact@menuiserie-durand.example'],['Téléphone','04 72 00 00 00']],
+ orga:[['Effectif','18 salariés'],['Sites','2 · Siège (Lyon 7e), Atelier (Vénissieux)']],
+ info:[['Postes (estimation)','Environ 12'],['Gestion informatique','Prestataire externe']],
+ activite:'Fabrication et pose de menuiseries sur mesure pour particuliers et professionnels. Bureau d’études, atelier de fabrication et équipes de pose. Les plans clients et devis sont stockés sur un serveur de fichiers partagé.',
+ ressenti:'Faible'
+};
+
+/* ---------- État ---------- */
+const S={
+ step:0,screen:0,expired:false,
+ consent:{info:false,cons:false,at:null},
+ activated:null,codeErr:'',
+ pres:0,presRead:false,
+ ent:{validated:false,reports:{}},
+ auditor:{mode:null,name:''},
+ audCode:null,audGen:0,
+ logged:false,brief:0,briefRead:false,
+ declared:{box:'1',router:'1',firewall:'1',switch:'1',ap:'1',poste:'5',serveur:'1',nas:'0',imprimante:'1',camera:'1',telephone:'0',iot:'nsp'},
+ scan:{p:0,done:false,running:false},
+ dev:Object.fromEntries(DEVICES.map(d=>[d.id,{alias:'',excl:null}])),
+ sel:'p3',exclDraft:{by:'auditeur',comment:''},
+ refValidated:false,
+ audit:{},current:null,connected:false,running:false,pending:null,
+ declaredAt:null,declCheck:false,nextDate:'',
+ rtab:'synthese',pdfReady:false,
+ audits:[],late:false,
+ rescan:{state:'idle',p:0},reval:{},
+ chat:[],alfredMsg:null,
+ logs:[],hostAt:null
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const fmtTime=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const fmtDate=d=>d.toLocaleDateString('fr-FR');
+const fmtDT=d=>`${fmtDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addMonths=(d,m)=>{const x=new Date(d);x.setMonth(x.getMonth()+m);return x};
+const devById=id=>DEVICES.find(d=>d.id===id);
+const devName=d=>S.dev[d.id].alias||d.name;
+const key=()=>S.expired?'expiree':STEPS[S.step].screens[S.screen];
+
+function log(who,msg,kind=''){S.logs.push({t:new Date(),who,msg,kind});if(S.logs.length>300)S.logs.shift()}
+const auditorLabel=()=>`Auditeur · ${S.auditor.name||'—'}`;
+
+/* ---------- Règles métier simulées ---------- */
+function declCount(t){const v=S.declared[t];return v==='nsp'?null:Number(v)}
+function devState(d){
+  if(d.obsolete||S.dev[d.id].excl)return 'threat';
+  const n=declCount(d.type);
+  if(n===null)return 'verify';
+  const sameType=DEVICES.filter(x=>x.type===d.type);
+  const idx=sameType.indexOf(d);
+  if(d.type==='switch'&&S.declared.switch==='2')return 'match';
+  return idx<n?'match':'undeclared';
+}
+const STATE_LABEL={match:'Rapproché',undeclared:'Non déclaré',verify:'À vérifier',threat:'Menace potentielle'};
+function threatReason(d){
+  if(d.obsolete)return `OS obsolète : ${d.os}`;
+  const e=S.dev[d.id].excl;
+  return e?(e.by==='dirigeant'?'Exclu par le dirigeant':'Exclu par l’auditeur'):'';
+}
+const isAuditableType=d=>d.type==='poste'||d.type==='serveur';
+const auditable=()=>DEVICES.filter(d=>isAuditableType(d)&&!d.obsolete&&!S.dev[d.id].excl);
+const threats=()=>DEVICES.filter(d=>isAuditableType(d)&&(d.obsolete||S.dev[d.id].excl));
+function A(id){return S.audit[id]||(S.audit[id]={status:'todo',mod:0,ran:{},dec:{}})}
+function hasFinding(id,m,i){const c=id.split('').reduce((a,ch)=>a+ch.charCodeAt(0),0);return (c+m*3+i*5)%4===0||(id==='p3'&&m===0&&i===1)}
+function findings(id,m){return MODULES[m].points.map((p,i)=>({i,p,f:hasFinding(id,m,i)}))}
+function moduleDone(id,m){const a=A(id);return !!a.ran[m]&&findings(id,m).every(x=>!x.f||a.dec[`${m}.${x.i}`])}
+function allFindings(){
+  const out=[];
+  DEVICES.forEach(d=>{const a=S.audit[d.id];if(!a)return;MODULES.forEach((M,m)=>{if(!a.ran[m])return;findings(d.id,m).forEach(x=>{if(x.f)out.push({d,m,i:x.i,p:x.p,dec:a.dec[`${m}.${x.i}`]})})})});
+  return out;
+}
+function riskLevel(){
+  const f=allFindings(),open=f.filter(x=>x.dec!=='appliquer');
+  if(open.some(x=>x.p[4]==='Critique')||threats().length>=2)return 'Élevé';
+  if(open.some(x=>x.p[4]==='Élevé'))return 'Moyen';
+  return 'Faible';
+}
+const auditDone=()=>auditable().length>0&&auditable().every(d=>A(d.id).status==='done');
+
+/* ---------- Navigation ---------- */
+function go(step,screen=0){S.step=step;S.screen=screen;S.alfredMsg=null;S.pending=null;onEnter();render(true)}
+function next(){const st=STEPS[S.step];if(S.screen<st.screens.length-1)go(S.step,S.screen+1);else if(S.step<STEPS.length-1)go(S.step+1,0)}
+function prev(){if(S.screen>0)go(S.step,S.screen-1);else if(S.step>0)go(S.step-1,STEPS[S.step-1].screens.length-1)}
+function onEnter(){
+  const k=key();
+  if(k==='scan'&&!S.scan.done&&!S.scan.running)startScan();
+}
+
+/* ---------- Poste courant ---------- */
+function currentHost(){
+  if(S.step===0&&!S.expired)return null;
+  if(S.step>=4&&S.connected&&S.current)return devById(S.current);
+  if(S.logged)return devById(S.auditor.mode==='self'?'p1':'p2');
+  return devById('p1');
+}
+
+/* ---------- Rendu ---------- */
+function render(resetScroll){
+  const body=$('stageBody'),top=resetScroll?0:body.scrollTop;
+  renderRail();renderStage();renderAlfred();renderLog();
+  body.scrollTop=top;
+  requestAnimationFrame(drawTopo);
+}
+
+function renderRail(){
+  const h=currentHost(),role=S.step<=1?'dir':'aud';
+  const lic=S.expired?`<div class="lic-row"><span class="dot bad"></span><span>Licence expirée</span></div>`
+    :S.activated?`<div class="lic-row"><span class="dot ok"></span><span>Licence active · <strong>365</strong> jours restants</span></div><div class="lic-row"><span class="dot ok"></span><span>Chiffrement de la clef actif</span></div><div class="lic-row muted" style="font-size:10px;padding-left:15px">Activée le ${fmtDT(S.activated)}</div>`
+    :`<div class="lic-row"><span class="dot warn"></span><span>Clé non activée</span></div>`;
+  $('rail').innerHTML=`
+   <div class="brand"><div class="mark">AK</div><div><h1>Audit Key</h1><p>Clé V1 · audit interne</p></div></div>
+   <section class="box host"><div class="box-head"><span class="eyebrow">Poste courant</span>${h?`<span class="role ${role}">${role==='dir'?'Dirigeant':esc(auditorLabel())}</span>`:''}</div>
+    ${h?`<dl><dt>Nom d’hôte</dt><dd>${esc(h.name)}</dd><dt>MAC</dt><dd>${h.mac}</dd><dt>IP</dt><dd>${h.ip}</dd><dt>Système</dt><dd>${esc(h.os)}</dd><dt>Utilisateur</dt><dd>${esc(h.user||'—')}</dd><dt>Connexion</dt><dd>${fmtDT(S.hostAt||new Date())}</dd></dl>`
+      :`<p class="none">Clé non connectée : l’étape 01 se déroule en ligne.</p>`}
+   </section>
+   <section class="box lic">${lic}</section>
+   <nav class="steps" aria-label="Étapes du parcours">${STEPS.map((st,i)=>`
+     <button class="step${i<S.step?' done':''}${i===S.step&&!S.expired?' active':''}" data-go="${i}" ${S.expired?'disabled':''} ${i===S.step?'aria-current="step"':''}>
+       <span class="num">${i<S.step?'✓':st.id}</span><span><h3>${st.name}</h3><p>${st.sub}</p></span></button>
+     ${i===S.step&&!S.expired&&st.screens.length>1?`<div class="subs">${st.screens.map((k,j)=>`<button class="sub${j===S.screen?' on':''}" data-go="${i}" data-sc="${j}">${SCREENS[k].t}</button>`).join('')}</div>`:''}`).join('')}
+   </nav>
+   <div class="rail-foot">Maquette front-end · données simulées</div>`;
+}
+
+function renderStage(){
+  const k=key(),st=STEPS[S.step],sc=SCREENS[k];
+  const n=st.screens.length;
+  $('stageHead').innerHTML=`<div><span class="eyebrow">${S.expired?'Clé verrouillée':`Étape ${st.id} · ${st.name}`}</span><h2>${sc.t}</h2></div>
+    ${S.expired||n<2?'':`<div class="dots">${st.screens.map((_,j)=>`<i class="${j===S.screen?'on':j<S.screen?'done':''}"></i>`).join('')}<span>${S.screen+1} / ${n}</span></div>`}`;
+  $('stageBody').innerHTML=(VIEWS[k]||(()=>''))();
+  const f=FOOT[k]?FOOT[k]():{label:'Continuer'};
+  if(S.expired||f.hide){$('stageFoot').innerHTML='';$('stageFoot').style.display='none';return}
+  $('stageFoot').style.display='';
+  const can=f.can?f.can():true;
+  $('stageFoot').innerHTML=`<button class="btn ghost" data-act="prev" ${S.step===0&&S.screen===0?'disabled':''}>← Précédent</button>
+    <span class="hint">${can===true?'':esc(can)}</span>
+    <button class="btn primary" data-act="primary" ${can===true?'':'disabled'}>${f.label}</button>`;
+}
+
+const kv=rows=>`<dl class="kv">${rows.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+const pastille=(on,title,sub,act,locked)=>`<button class="pastille${on?' on':''}" ${locked?'disabled':`data-act="${act}" aria-pressed="${on}"`}><span class="pd"></span><span>${title}<small>${sub}</small></span>${locked?`<span class="lock">${icon('lock')}Validé en ligne</span>`:''}</button>`;
+
+/* ---------- Écrans ---------- */
+const DIR_CARDS=[
+ ['Qu’est-ce que l’audit de sécurité ?','<p>Un examen guidé de votre réseau et de vos postes pour repérer les failles qui exposent l’entreprise : mises à jour manquantes, accès trop ouverts, appareils inconnus, sauvegardes absentes. Tout se fait en local, depuis la clé.</p>'],
+ ['Comment il se déroule','<ol><li>Déclaration du parc informatique connu</li><li>Scan du réseau et carte des appareils</li><li>Audit de chaque poste, module par module</li><li>Rapport et indicateur de risque</li><li>Nouvel audit dans les 3 mois au plus</li></ol>'],
+ ['Qui le mène','<p>Vous pouvez mener l’audit vous-même ou désigner un membre du personnel. L’auditeur reçoit un code personnel généré à partir du vôtre. Il a toute latitude pendant l’audit, et chacune de ses décisions figure au rapport. Le téléchargement du rapport reste réservé à votre code dirigeant.</p>'],
+ ['Alfred, votre assistant en cyberdéfense','<p>Alfred accompagne chaque étape : il explique l’action en cours, détaille chaque correction proposée et répond à vos questions dans le panneau de droite.</p>']
+];
+const AUD_CARDS=[
+ ['Votre mission','<p>Vous avez été désigné(e) par le dirigeant pour mener l’audit de sécurité. Pendant l’audit, vous avez toute latitude : chaque décision est enregistrée dans les logs chiffrés et reprise au rapport.</p>'],
+ ['Le déroulement','<ol><li>Déclarer le parc connu</li><li>Lancer le scan réseau et vérifier la carte</li><li>Exclure si besoin un poste, avec un motif et un commentaire</li><li>Auditer chaque poste en 8 modules</li><li>Déclarer l’audit complet</li></ol>'],
+ ['Avant chaque correction','<p>Pour chaque faille trouvée, un texte explique le risque et l’action proposée. Vous pouvez me demander des précisions, puis choisir : <b>Appliquer</b>, <b>Reporter</b> ou <b>Ne pas appliquer</b>. Chaque choix est confirmé explicitement.</p>'],
+ ['Alfred à vos côtés','<p>Je reste disponible dans le panneau de droite pendant tout l’audit. Interrogez-moi sur une action, un résultat ou un terme technique.</p>']
+];
+function deck(cards,idx,read,prefix){
+  const last=idx===cards.length-1,[t,html]=cards[idx];
+  return `<div class="deck"><div class="deck-card"><span class="n">${idx+1} / ${cards.length}</span><h3>${t}</h3>${html}</div>
+    <div class="deck-nav"><button class="btn sm" data-act="${prefix}Prev" ${idx===0?'disabled':''}>Précédent</button>
+      <div class="deck-dots">${cards.map((_,j)=>`<i class="${j===idx?'on':''}"></i>`).join('')}</div>
+      <button class="btn sm" data-act="${prefix}Next" ${last?'disabled':''}>Suivant</button></div>
+    ${last?`<label class="check mt ${read?'on':''}"><input type="checkbox" data-act="${prefix}Read" ${read?'checked':''}> J’ai lu et compris cette présentation.</label>`:''}</div>`;
+}
+
+const VIEWS={
+ commande:()=>`<p class="lead">La commande a été passée en ligne entre Alliance et votre entreprise. Ce récapitulatif est affiché pour information.</p>
+   <div class="pastilles">
+    ${pastille(true,'Contrat commercial signé','Signé en ligne le 21/10/2026','',true)}
+    ${pastille(true,'CGU / CGV acceptées','Acceptées en ligne le 21/10/2026','',true)}
+    ${pastille(S.consent.info,'Information des salariés faite','À confirmer par le dirigeant lors de l’activation','',false).replace('data-act=""','disabled')}
+    ${pastille(S.consent.cons,'Consentement des salariés recueilli','À confirmer par le dirigeant lors de l’activation','',false).replace('data-act=""','disabled')}
+   </div>
+   <div class="card mt" style="max-width:640px"><h3>Livraison</h3>${kv([['Documents salariés','Téléchargés le 22/10/2026'],['Expédition','Clé d’audit et carte code dirigeant, envoyées le 24/10/2026'],['Offre','Clé V1 · audit interne · licence 365 jours']])}</div>`,
+
+ consent:()=>`<p class="lead">Avant l’activation, confirmez que les démarches auprès du personnel ont été faites à partir des documents fournis avec la commande. Ces confirmations protègent l’entreprise et l’éditeur.</p>
+   <div class="pastilles">
+    ${pastille(true,'Contrat commercial signé','Signé en ligne le 21/10/2026','',true)}
+    ${pastille(true,'CGU / CGV acceptées','Acceptées en ligne le 21/10/2026','',true)}
+    ${pastille(S.consent.info,'Je confirme avoir informé le personnel','Information des salariés faite','consInfo',false)}
+    ${pastille(S.consent.cons,'Je confirme avoir recueilli le consentement du personnel','Consentement des salariés recueilli','consCons',false)}
+   </div>
+   ${S.consent.info&&S.consent.cons?`<div class="notice ok mt" style="max-width:640px">${icon('check')}Confirmations horodatées le ${fmtDT(S.consent.at)}.</div>`:''}`,
+
+ code:()=>S.activated?`<div class="notice ok" style="max-width:560px">${icon('check')}<div><b>Clé activée le ${fmtDT(S.activated)}.</b><br>La licence de 365 jours a démarré et le chiffrement de la clef est actif.</div></div>`
+   :`<p class="lead">Saisissez le code dirigeant imprimé sur la carte plastique livrée avec la clé.</p>
+   <div class="card" style="max-width:420px"><label class="field">Code dirigeant<input type="password" class="code-input" id="codeDir" autocomplete="off" placeholder="••••••••"></label>
+   ${S.codeErr?`<p class="mt-s" style="color:var(--c-threat);font-size:11px">${S.codeErr}</p>`:''}
+   <div class="row mt"><button class="btn primary" data-act="activate">Activer la clé</button><span class="muted" style="font-size:10.5px">Démo : tout code de 4 caractères ou plus est accepté.</span></div></div>`,
+
+ presentation:()=>deck(DIR_CARDS,S.pres,S.presRead,'pres'),
+
+ entreprise:()=>{
+   const block=(id,t,rows)=>`<div class="card"><h3>${t}${S.ent.reports[id]?`<span class="badge k-verify">Erreur signalée · correction en attente</span>`:`<button class="btn sm ghost" data-act="report" data-b="${id}">Signaler une erreur</button>`}</h3>${kv(rows)}</div>`;
+   return `<p class="lead">Ces informations proviennent du formulaire de commande. Elles ne sont pas modifiables ici.</p>
+   <div class="grid2">${block('legal','Identité',ENTREPRISE.legal)}${block('dirigeant','Dirigeant',ENTREPRISE.dirigeant)}${block('orga','Organisation',ENTREPRISE.orga)}${block('info','Informatique',ENTREPRISE.info)}</div>
+   <div class="card mt"><h3>Description de l’activité${S.ent.reports.activite?`<span class="badge k-verify">Erreur signalée</span>`:`<button class="btn sm ghost" data-act="report" data-b="activite">Signaler une erreur</button>`}</h3><p class="soft" style="font-size:12.5px;line-height:1.6">${esc(ENTREPRISE.activite)}</p></div>
+   <div class="card mt"><h3>Ressenti face au risque de cyberattaque</h3><div class="row" role="radiogroup" aria-readonly="true">${['Faible','Moyen','Élevé'].map(v=>`<label class="check ${v===ENTREPRISE.ressenti?'on':''}" style="cursor:default"><input type="radio" disabled ${v===ENTREPRISE.ressenti?'checked':''}> ${v}</label>`).join('')}</div></div>
+   ${S.ent.validated?`<div class="notice ok mt">${icon('check')}Informations validées.</div>`:''}`;
+ },
+
+ designation:()=>`<p class="lead">Qui mènera l’audit sur le terrain ?</p>
+   <div class="choice-cards" role="radiogroup">
+    <button class="choice-card${S.auditor.mode==='self'?' on':''}" data-act="audMode" data-v="self" role="radio" aria-checked="${S.auditor.mode==='self'}"><b>Moi-même</b><span>Vous cumulez les deux rôles : code auditeur pour l’audit, code dirigeant pour les actions réservées.</span></button>
+    <button class="choice-card${S.auditor.mode==='staff'?' on':''}" data-act="audMode" data-v="staff" role="radio" aria-checked="${S.auditor.mode==='staff'}"><b>Un membre du personnel</b><span>Il mènera l’audit depuis son propre poste, scan réseau compris.</span></button>
+   </div>
+   ${S.auditor.mode?`<div class="card mt" style="max-width:640px"><label class="field">Nom de l’auditeur<input type="text" id="audName" value="${esc(S.auditor.name)}" ${S.auditor.mode==='self'?'readonly':''} placeholder="Prénom Nom"></label><p class="muted mt-s" style="font-size:10.5px">Ce nom figurera dans les logs et dans le rapport.</p></div>`:''}`,
+
+ codeAuditeur:()=>S.audCode?`<p class="lead">Code généré pour <b>${esc(S.auditor.name)}</b>.</p>
+   <div class="codebox"><strong>${S.audCode}</strong><span>Génération n°${S.audGen} · ${S.audGen>1?'les codes précédents sont révoqués':'code actif'}</span></div>
+   <div class="notice warn mt" style="max-width:600px">${S.auditor.mode==='self'?'Notez ce code : vous l’utiliserez pour mener l’audit. Votre code dirigeant reste réservé aux actions sensibles.':'Remettez la clé et ce code à l’auditeur. L’audit commencera sur son poste.'}</div>
+   <div class="row mt"><button class="btn sm" data-act="regen">Régénérer le code auditeur</button><span class="muted" style="font-size:10.5px">Nécessite le code dirigeant.</span></div>`
+   :`<p class="lead">Générez le code personnel de l’auditeur désigné : <b>${esc(S.auditor.name||'—')}</b>.</p><button class="btn primary" data-act="genCode">Générer le code auditeur</button>`,
+
+ login:()=>S.logged?`<div class="notice ok" style="max-width:560px">${icon('check')}<div><b>Session ouverte : ${esc(S.auditor.name)}.</b><br>Les informations de ce poste ont été enregistrées dans les logs.</div></div>`
+   :`<p class="lead">La clé est branchée sur le poste de l’auditeur. Saisissez votre code auditeur.</p>
+   <div class="card" style="max-width:420px"><label class="field">Code auditeur<input type="password" class="code-input" id="codeAud" autocomplete="off" placeholder="AUD-····-····"></label>
+   <div class="row mt"><button class="btn primary" data-act="login">Se connecter</button><span class="muted" style="font-size:10.5px">Démo : tout code de 4 caractères ou plus est accepté.</span></div></div>`,
+
+ briefing:()=>deck(AUD_CARDS,S.brief,S.briefRead,'brief'),
+
+ declaration:()=>{
+   const groups=[...new Set(Object.values(TYPES).map(t=>t.group))];
+   const opts=(k,t)=>{const o=t.choices?t.choices:Array.from({length:t.max+1},(_,n)=>[String(n),String(n)]);return [...o,['nsp','Je ne sais pas']].map(([v,l])=>`<option value="${v}" ${S.declared[k]===v?'selected':''}>${l}</option>`).join('')};
+   return `<p class="lead">Pour chaque type d’appareil, indiquez combien il y en a dans le parc. Tout ce qui peut constituer une faille doit être déclaré ; le scan comparera ensuite le déclaré et l’existant.</p>
+   ${groups.map(g=>`<div class="picto-group"><h4>${g}</h4><div class="picto-grid">${Object.entries(TYPES).filter(([,t])=>t.group===g).map(([k,t])=>`
+     <label class="picto"><span class="pi">${icon(k)}</span><b>${t.label}</b><select data-decl="${k}" aria-label="${t.label}">${opts(k,t)}</select></label>`).join('')}</div></div>`).join('')}`;
+ },
+
+ pretScan:()=>{
+   const rows=Object.entries(TYPES).map(([k,t])=>[t.label,S.declared[k]==='nsp'?'Je ne sais pas':(k==='switch'?['Aucun','Un','Plusieurs'][S.declared[k]]:S.declared[k])]);
+   return `<p class="lead">Récapitulatif de votre déclaration. Le scan va découvrir les appareils réellement connectés au réseau local.</p>
+   <div class="card" style="max-width:640px"><h3>Parc déclaré</h3>${kv(rows)}</div>
+   <div class="notice mt" style="max-width:640px">Aucune exclusion n’est possible avant le premier scan. Vous pourrez exclure un poste depuis la carte, avec un motif et un commentaire.</div>`;
+ },
+
+ scan:()=>{
+   const n=Math.floor(S.scan.p/100*DEVICES.length);
+   return `<div class="row"><b style="font-size:13px">${S.scan.done?'Scan terminé':'Découverte du réseau en cours…'}</b><span class="spacer"></span><span class="muted" style="font-variant-numeric:tabular-nums">${Math.round(S.scan.p)} % · ${n} appareils</span></div>
+   <div class="scanbar"><i style="width:${S.scan.p}%"></i></div>
+   <div class="found">${DEVICES.slice(0,n).map(d=>`<div>${icon(d.type)}<span>${esc(d.name)}<small>${d.ip}</small></span></div>`).join('')}</div>
+   ${S.scan.done?'':`<p class="muted mt" style="font-size:11px">Le scan ne modifie aucun appareil.</p>`}`;
+ },
+
+ carte:()=>{
+   if(!S.scan.done)return needScan();
+   const depth=d=>d.parent?1+depth(devById(d.parent)):0;
+   const cols=[];DEVICES.forEach(d=>{(cols[depth(d)]=cols[depth(d)]||[]).push(d)});
+   return `<div class="legend">${Object.entries(STATE_LABEL).map(([k,l])=>`<span class="k-${k}"><i></i>${l}</span>`).join('')}</div>
+   <div class="map-wrap"><div class="topo" id="topo"><svg class="topo-links" id="topoLinks"></svg>
+     ${cols.map(c=>`<div class="tcol">${c.map(d=>{const s=devState(d),al=S.dev[d.id].alias;return `<button class="dev k-${s}${S.sel===d.id?' sel':''}" data-dev="${d.id}" id="dev-${d.id}"><span class="di">${icon(d.type)}</span><span><b>${esc(devName(d))}</b><small>${al?esc(d.name):d.ip}${d.unreachable?' · injoignable':''}</small></span></button>`}).join('')}</div>`).join('')}
+   </div>${fiche()}</div>`;
+ },
+
+ comparaison:()=>{
+   if(!S.scan.done)return needScan();
+   const rows=Object.entries(TYPES).map(([k,t])=>{
+     const found=DEVICES.filter(d=>d.type===k).length,dv=S.declared[k];
+     let decl=dv==='nsp'?'Je ne sais pas':(k==='switch'?['Aucun','Un','Plusieurs'][dv]:dv),b;
+     if(dv==='nsp')b=`<span class="badge k-verify">À vérifier</span>`;
+     else{const n=Number(dv);if(k==='switch'&&n===2&&found>=2||found===n)b=`<span class="badge k-match">Conforme</span>`;else if(found>n)b=`<span class="badge k-undeclared">+${found-n} non déclaré${found-n>1?'s':''}</span>`;else b=`<span class="badge k-declared">${n-found} non trouvé${n-found>1?'s':''}</span>`}
+     return `<tr><td><span class="row" style="gap:8px">${icon(k)}${t.label}</span></td><td>${decl}</td><td>${found}</td><td>${b}</td></tr>`;
+   }).join('');
+   return `<p class="lead">Comparaison entre votre déclaration et le scan. Un appareil déclaré mais non trouvé peut être éteint, débranché ou mal identifié.</p>
+   <div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Type</th><th>Déclaré</th><th>Découvert</th><th>Écart</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+ },
+
+ aAuditer:()=>{
+   if(!S.scan.done)return needScan();
+   const au=auditable(),th=threats();
+   return `<div class="counter"><div><strong>${au.length}</strong><span>postes à auditer</span></div><div><strong style="color:var(--c-threat)">${th.length}</strong><span>menaces potentielles</span></div></div>
+   <div class="grid2"><div class="card"><h3>À auditer</h3>${au.map(d=>`<div class="point">${icon(d.type)}<span>${esc(devName(d))}<small class="muted" style="display:block;font-size:10px">${esc(d.os)}</small></span><span class="r">${d.unreachable?'<span class="badge k-verify">Injoignable au scan</span>':''}</span></div>`).join('')}</div>
+   <div class="card"><h3>Menaces potentielles</h3>${th.length?th.map(d=>`<div class="point">${icon(d.type)}<span>${esc(devName(d))}<small class="muted" style="display:block;font-size:10px">${esc(threatReason(d))}${S.dev[d.id].excl?.comment?` · « ${esc(S.dev[d.id].excl.comment)} »`:''}</small></span><span class="r"><span class="badge k-threat">Non audité</span></span></div>`).join(''):'<p class="muted" style="font-size:12px">Aucune.</p>'}</div></div>
+   <div class="notice mt">Un poste injoignable reste à auditer, sauf si vous l’excluez depuis la carte.</div>`;
+ },
+
+ postes:()=>{
+   if(!S.scan.done)return needScan();
+   const au=auditable(),done=au.filter(d=>A(d.id).status==='done').length;
+   const stl={todo:['À auditer','k-muted'],progress:['En cours','k-verify'],done:['Audité','k-match']};
+   return `<div class="counter"><div><strong>${done} / ${au.length}</strong><span>postes audités</span></div><div><strong style="color:var(--c-threat)">${threats().length}</strong><span>menaces potentielles</span></div></div>
+   <div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Poste</th><th>Système</th><th>Statut</th><th></th></tr></thead><tbody>
+   ${au.map(d=>{const a=A(d.id),[l,c]=stl[a.status];return `<tr><td><span class="row" style="gap:8px">${icon(d.type)}<span>${esc(devName(d))}${d.unreachable?' <span class="badge k-verify">Injoignable au scan</span>':''}</span></span></td><td class="soft">${esc(d.os)}</td><td><span class="badge ${c}">${l}${a.status==='progress'?` · module ${a.mod+1}/8`:''}</span></td><td style="text-align:right"><button class="btn sm${a.status==='done'?'':' primary'}" data-act="pickPoste" data-id="${d.id}">${a.status==='done'?'Revoir':a.status==='progress'?'Reprendre':'Auditer ce poste'}</button></td></tr>`}).join('')}
+   </tbody></table></div>`;
+ },
+
+ connexionPoste:()=>{
+   if(!S.current)return needPoste();
+   const d=devById(S.current);
+   return S.connected?`<div class="notice ok" style="max-width:600px">${icon('check')}<div><b>Clé connectée sur ${esc(devName(d))}.</b><br>Nom d’hôte, adresse MAC, IP et système ont été enregistrés dans les logs.</div></div>`
+   :`<p class="lead">Branchez la clé sur le poste <b>${esc(devName(d))}</b> (${d.ip}), puis confirmez la connexion.</p>
+   <button class="btn primary" data-act="connect">${icon('check')}La clé est branchée sur ce poste</button>`;
+ },
+
+ modules:()=>{
+   if(!S.current)return needPoste();
+   const id=S.current,a=A(id);
+   return `<p class="lead">Poste <b>${esc(devName(devById(id)))}</b> · les modules se lancent dans l’ordre, un par un.</p>
+   ${MODULES.map((M,m)=>{
+     const done=moduleDone(id,m),unlocked=m===0||moduleDone(id,m-1),cur=unlocked&&!done,ran=a.ran[m],fs=findings(id,m);
+     const nf=fs.filter(x=>x.f).length;
+     return `<div class="module${done?' done':''}${cur?' current':''}${unlocked?'':' locked'}">
+      <div class="mod-head"><span class="mn">${done?'✓':m+1}</span><span><b>${M.name}</b><small>${M.points.length} points vérifiés${ran?` · ${nf} constat${nf>1?'s':''}`:''}</small></span><span class="spacer"></span>
+       ${!unlocked?`<span class="muted row" style="font-size:10.5px;gap:5px">${icon('lock')}Verrouillé</span>`:!ran?`<button class="btn sm primary" data-act="runMod" data-m="${m}" ${S.running?'disabled':''}>${S.running===m+1?'En cours…':'Lancer le module'}</button>`:done?`<span class="badge k-match">Terminé</span>`:`<span class="badge k-verify">Décisions à prendre</span>`}
+      </div>
+      ${ran&&(cur||S.openMod===m)?`<div class="mod-body">${fs.map(x=>x.f?findingBlock(id,m,x):`<div class="point">${icon('check')}<span>${x.p[0]}</span><span class="r"><span class="badge k-match">OK</span></span></div>`).join('')}</div>`:''}
+      ${done&&S.openMod!==m?`<div style="padding:0 14px 10px"><button class="btn sm ghost" data-act="openMod" data-m="${m}">Revoir les résultats</button></div>`:''}
+     </div>`}).join('')}`;
+ },
+
+ posteFin:()=>{
+   if(!S.current)return needPoste();
+   const id=S.current,a=A(id),f=allFindings().filter(x=>x.d.id===id);
+   const c=v=>f.filter(x=>x.dec===v).length;
+   return `<div class="notice ok" style="max-width:600px">${icon('check')}<b>${esc(devName(devById(id)))} : audit terminé.</b></div>
+   <div class="counter mt"><div><strong>${f.length}</strong><span>constats</span></div><div><strong>${c('appliquer')}</strong><span>corrections appliquées</span></div><div><strong>${c('reporter')}</strong><span>reportées</span></div><div><strong>${c('refuser')}</strong><span>non appliquées</span></div></div>`;
+ },
+
+ completude:()=>{
+   const au=auditable(),left=au.filter(d=>A(d.id).status!=='done');
+   return `<div class="counter"><div><strong>${au.length-left.length} / ${au.length}</strong><span>postes audités</span></div><div><strong style="color:var(--c-threat)">${threats().length}</strong><span>menaces potentielles</span></div></div>
+   ${left.length?`<div class="notice warn">${left.length} poste${left.length>1?'s restent':' reste'} à auditer : ${left.map(d=>esc(devName(d))).join(', ')}. Auditez-les, ou excluez-les depuis la carte du réseau.</div>
+     <div class="row mt"><button class="btn sm" data-act="gotoPostes">Aller à la liste des postes</button><button class="btn sm ghost" data-act="simulate">Simuler l’audit des postes restants (démo)</button></div>`
+   :`<div class="notice ok">${icon('check')}Chaque poste est audité ou classé en menace potentielle. L’audit peut être déclaré complet.</div>`}`;
+ },
+
+ declarationComplete:()=>{
+   const min=iso(new Date(Date.now()+864e5)),max=iso(addMonths(new Date(),3));
+   return `${S.declaredAt?`<div class="notice ok" style="max-width:600px">${icon('check')}Audit déclaré complet le ${fmtDT(S.declaredAt)} par ${esc(S.auditor.name)}.</div>`
+     :`<label class="check ${S.declCheck?'on':''}" style="max-width:600px"><input type="checkbox" data-act="declCheck" ${S.declCheck?'checked':''} ${auditDone()?'':'disabled'}> Je déclare l’audit complet : chaque poste trouvé est audité ou classé en menace potentielle.</label>
+       <button class="btn primary mt" data-act="declare" ${S.declCheck?'':'disabled'}>Déclarer l’audit complet</button>`}
+   ${S.declaredAt?`<div class="card mt" style="max-width:600px"><h3>Planifier le prochain audit</h3><p class="soft" style="font-size:12px;margin-bottom:10px">Trois mois au maximum entre deux audits complets.</p>
+     <label class="field">Date du prochain audit<input type="date" id="nextDate" min="${min}" max="${max}" value="${S.nextDate}"></label></div>`:''}`;
+ },
+
+ rapport:()=>{
+   const tabs=[['synthese','Synthèse'],['reseau','Réseau'],['postes','Postes'],['actions','Constats et actions'],['menaces','Menaces potentielles']];
+   const r=riskLevel(),f=allFindings();
+   let body='';
+   if(S.rtab==='synthese')body=`<div class="risk"><div class="g-${ENTREPRISE.ressenti}"><span class="eyebrow">Ressenti du dirigeant</span><strong>${ENTREPRISE.ressenti}</strong></div><div class="g-${r}"><span class="eyebrow">Résultat de l’audit</span><strong>${r}</strong></div></div>
+     ${r!==ENTREPRISE.ressenti?`<div class="notice warn mt" style="max-width:560px">Votre estimation du risque était « ${ENTREPRISE.ressenti} » ; l’audit l’évalue « ${r} ».</div>`:''}
+     <div class="tiles mt"><div class="tile"><span>Appareils découverts</span><strong>${DEVICES.length}</strong></div><div class="tile"><span>Postes audités</span><strong>${auditable().filter(d=>A(d.id).status==='done').length}</strong></div><div class="tile"><span>Constats</span><strong>${f.length}</strong></div><div class="tile"><span>Menaces potentielles</span><strong>${threats().length}</strong></div></div>`;
+   if(S.rtab==='reseau')body=`<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Appareil</th><th>Type</th><th>IP</th><th>État</th></tr></thead><tbody>${DEVICES.map(d=>{const s=devState(d);return `<tr><td>${esc(devName(d))}${S.dev[d.id].alias?`<small class="muted" style="display:block">${esc(d.name)}</small>`:''}</td><td class="soft">${TYPES[d.type].label}</td><td class="soft" style="font-family:var(--mono);font-size:11px">${d.ip}</td><td><span class="badge k-${s}">${STATE_LABEL[s]}</span></td></tr>`}).join('')}</tbody></table></div>`;
+   if(S.rtab==='postes')body=`<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Poste</th><th>Statut</th><th>Constats</th></tr></thead><tbody>${auditable().map(d=>`<tr><td>${esc(devName(d))}</td><td><span class="badge ${A(d.id).status==='done'?'k-match':'k-muted'}">${A(d.id).status==='done'?'Audité':'Non terminé'}</span></td><td>${f.filter(x=>x.d.id===d.id).length}</td></tr>`).join('')}</tbody></table></div>`;
+   if(S.rtab==='actions')body=f.length?`<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Poste</th><th>Constat</th><th>Gravité</th><th>Décision</th></tr></thead><tbody>${f.map(x=>`<tr><td>${esc(devName(x.d))}</td><td>${x.p[1]}<small class="muted" style="display:block">${MODULES[x.m].name}</small></td><td><span class="badge g-${x.p[4]}">${x.p[4]}</span></td><td>${x.dec?DECISIONS[x.dec]:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucun constat pour l’instant.</p>';
+   if(S.rtab==='menaces')body=`<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Appareil</th><th>Motif</th><th>Commentaire</th></tr></thead><tbody>${threats().map(d=>`<tr><td>${esc(devName(d))}</td><td><span class="badge k-threat">${esc(threatReason(d))}</span></td><td class="soft">${esc(S.dev[d.id].excl?.comment||'—')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">Aucune.</td></tr>'}</tbody></table></div>
+     ${S.lifted?.length?`<div class="notice mt">Exclusions levées pendant l’audit : ${S.lifted.map(esc).join(', ')}.</div>`:''}`;
+   const list=[...S.audits,{label:`Audit du ${fmtDate(S.declaredAt||new Date())}`}];
+   return `<div class="row" style="margin-bottom:12px"><label class="field" style="min-width:240px">Audit affiché<select>${list.map((a,i)=>`<option ${i===list.length-1?'selected':''}>${a.label}</option>`).join('')}</select></label></div>
+   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" class="${S.rtab===k?'on':''}" aria-selected="${S.rtab===k}" data-act="rtab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
+ },
+
+ pdf:()=>`<div class="card" style="max-width:600px"><h3>Rapport complet (PDF)</h3><p class="soft" style="font-size:12.5px;line-height:1.6">Le PDF reprend chaque audit de l’année avec ses logs déchiffrés : carte du réseau, postes, constats, décisions et menaces potentielles.</p>
+   ${S.pdfReady?`<div class="notice ok mt">${icon('check')}audit-key-rapport-${iso(new Date())}.pdf prêt (simulation).</div>`
+   :`<div class="row mt"><button class="btn primary" data-act="pdf">${icon('download')}Télécharger le PDF</button><span class="badge k-verify">${icon('lock')}Réservé au dirigeant</span></div>`}</div>`,
+
+ suivi:()=>{
+   const nd=S.nextDate?new Date(S.nextDate):null;
+   let days=nd?Math.ceil((nd-new Date())/864e5):null;if(S.late)days=-12;
+   return `<div class="tiles">
+     <div class="tile"><span>Licence</span><strong>${S.activated?'365 j':'—'}</strong><span>${S.activated?'restants':'non activée'}</span></div>
+     <div class="tile"><span>Prochain audit</span><strong style="${days!==null&&days<0?'color:var(--c-pending)':''}">${days===null?'Non planifié':days<0?`En retard`:`Dans ${days} j`}</strong><span>${nd?fmtDate(nd):'—'}</span></div>
+     <div class="tile"><span>Audits réalisés</span><strong>${S.audits.length+(S.declaredAt?1:0)}</strong><span>sur la licence en cours</span></div>
+     <div class="tile"><span>Indicateur actuel</span><strong class="g-${riskLevel()}" style="color:var(--k)">${riskLevel()}</strong><span>ressenti : ${ENTREPRISE.ressenti}</span></div></div>
+   ${days!==null&&days<0?`<div class="notice warn">Audit en retard de ${-days} jours. Lancez un nouvel audit dès que possible.</div>`:''}
+   <div class="card mt" style="padding:6px 8px"><table class="table"><thead><tr><th>Audit</th><th>Indicateur</th><th>État</th></tr></thead><tbody>
+    ${S.audits.map(a=>`<tr><td>${a.label}</td><td><span class="badge g-${a.risk}">${a.risk}</span></td><td><span class="badge k-match">Complet</span></td></tr>`).join('')}
+    <tr><td>Audit du ${fmtDate(S.declaredAt||new Date())}</td><td><span class="badge g-${riskLevel()}">${riskLevel()}</span></td><td><span class="badge ${S.declaredAt?'k-match':'k-verify'}">${S.declaredAt?'Complet':'En cours'}</span></td></tr>
+   </tbody></table></div>
+   <div class="row mt"><button class="btn sm" data-act="regen">Régénérer le code auditeur</button><span class="spacer"></span><button class="btn sm ghost" data-act="late">${S.late?'Annuler le retard (démo)':'Simuler un retard (démo)'}</button><button class="btn sm ghost warn" data-act="expire">Simuler l’expiration (démo)</button></div>`;
+ },
+
+ reportees:()=>{
+   const r=allFindings().filter(x=>x.dec==='reporter');
+   return r.length?`<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th>Poste</th><th>Action reportée</th><th>Gravité</th></tr></thead><tbody>${r.map(x=>`<tr><td>${esc(devName(x.d))}</td><td>${x.p[2]}<small class="muted" style="display:block">${x.p[1]}</small></td><td><span class="badge g-${x.p[4]}">${x.p[4]}</span></td></tr>`).join('')}</tbody></table></div>`
+     :`<p class="muted">Aucune action reportée.</p>`;
+ },
+
+ nouvelAudit:()=>{
+   const r=S.rescan;
+   if(r.state==='idle')return `<p class="lead">Le nouvel audit repart du scan réseau. Le résultat sera comparé à l’audit précédent, puis les exclusions devront être revalidées.</p><button class="btn primary" data-act="rescan">Lancer le nouveau scan</button>`;
+   if(r.state==='running')return `<b style="font-size:13px">Nouveau scan en cours…</b><div class="scanbar"><i style="width:${r.p}%"></i></div>`;
+   return `<div class="grid2">
+     <div class="card"><h3>Nouveaux appareils <span class="badge k-undeclared">1</span></h3><div class="point">${icon('poste')}<span>STAGIAIRE-PC<small class="muted" style="display:block;font-size:10px">Windows 11 Pro · 192.168.1.75</small></span></div></div>
+     <div class="card"><h3>Appareils disparus <span class="badge k-declared">1</span></h3><div class="point">${icon('camera')}<span>Hikvision DS-2CD1043<small class="muted" style="display:block;font-size:10px">Non vu lors de ce scan</small></span></div></div>
+     <div class="card"><h3>Appareils modifiés <span class="badge k-verify">1</span></h3><div class="point">${icon('poste')}<span>ATELIER-01<small class="muted" style="display:block;font-size:10px">Windows 7 Pro SP1 → Windows 11 Pro</small></span><span class="r"><span class="badge k-match">Poste mis à jour</span></span></div></div>
+     <div class="card"><h3>Indicateur de risque</h3><p style="font-size:13px">Audit précédent : <span class="badge g-${riskLevel()}">${riskLevel()}</span></p></div></div>`;
+ },
+
+ revalidation:()=>{
+   const list=DEVICES.filter(d=>isAuditableType(d)&&(d.obsolete||S.dev[d.id].excl));
+   if(!list.length)return `<p class="muted">Aucune exclusion à revalider.</p>`;
+   return `<p class="lead">Chaque exclusion de l’audit précédent doit être maintenue ou levée. Une levée sera mentionnée au rapport.</p>
+   ${list.map(d=>{const v=S.reval[d.id];return `<div class="card"><h3><span class="row" style="gap:8px">${icon(d.type)}${esc(devName(d))}</span><span class="badge k-threat">${esc(threatReason(d))}</span></h3>
+     ${d.obsolete&&S.rescan.state==='done'?`<div class="notice ok" style="margin-bottom:10px">Poste mis à jour depuis le dernier audit : à auditer.</div>`:''}
+     ${S.dev[d.id].excl?.comment?`<p class="soft" style="font-size:12px;margin-bottom:10px">« ${esc(S.dev[d.id].excl.comment)} »</p>`:''}
+     <div class="decide"><button class="btn sm${v==='keep'?' on':''}" data-act="reval" data-id="${d.id}" data-v="keep">Maintenir l’exclusion</button><button class="btn sm${v==='lift'?' on':''}" data-act="reval" data-id="${d.id}" data-v="lift">Lever l’exclusion</button></div></div>`}).join('')}`;
+ },
+
+ expiree:()=>`<div class="expired"><div><div class="lockico" style="margin:0 auto 14px">${icon('lock')}</div><h3 style="font-size:20px">Licence expirée</h3>
+   <p class="soft" style="font-size:13px;max-width:46ch;margin:8px auto 18px;line-height:1.55">Les 365 jours de licence sont écoulés. Le parcours est verrouillé ; seul le téléchargement de l’audit complet reste possible, avec le code dirigeant.</p>
+   ${S.pdfReady?`<div class="notice ok" style="justify-content:center">${icon('check')}audit-key-audit-complet.pdf prêt (simulation).</div>`:`<button class="btn primary" data-act="pdf">${icon('download')}Télécharger l’audit complet</button>`}
+   <p class="mt"><button class="btn sm ghost" data-act="unexpire">Quitter la simulation</button></p></div></div>`
+};
+function needScan(){return `<div class="notice warn">Le réseau n’a pas encore été scanné.</div><button class="btn primary mt" data-act="toScan">Aller au scan</button>`}
+function needPoste(){return `<div class="notice warn">Aucun poste sélectionné.</div><button class="btn primary mt" data-act="gotoPostes">Choisir un poste</button>`}
+
+function fiche(){
+  const d=devById(S.sel);if(!d)return `<aside class="fiche"><p class="muted" style="font-size:12px">Sélectionnez un appareil.</p></aside>`;
+  const s=devState(d),e=S.dev[d.id].excl,canExcl=isAuditableType(d)&&!d.obsolete;
+  return `<aside class="fiche" aria-live="polite">
+   <div class="row" style="gap:10px"><span class="k-${s}" style="color:var(--k)">${icon(d.type)}</span><div><h4>${esc(devName(d))}</h4>${S.dev[d.id].alias?`<small class="muted">${esc(d.name)}</small>`:''}</div></div>
+   <span class="badge k-${s}" style="justify-self:start">${STATE_LABEL[s]}${s==='threat'?` · ${esc(threatReason(d))}`:''}</span>
+   <dl class="kv"><dt>Type</dt><dd>${TYPES[d.type].label}</dd><dt>Nom détecté</dt><dd>${esc(d.name)}</dd><dt>IP</dt><dd>${d.ip}</dd><dt>MAC</dt><dd>${d.mac}</dd><dt>Système</dt><dd>${esc(d.os)}</dd>${d.unreachable?'<dt>Scan</dt><dd>Injoignable</dd>':''}</dl>
+   <hr><label class="field">Nom d’usage<input type="text" id="aliasInput" value="${esc(S.dev[d.id].alias)}" placeholder="ex. Imprimante PC Martine"></label>
+   <button class="btn sm" data-act="saveAlias">Enregistrer le nom d’usage</button>
+   ${canExcl?`<hr>${e?`<div class="notice bad" style="font-size:11.5px">Exclu de l’audit · ${e.by==='dirigeant'?'Exclusion du dirigeant':'Exclusion de l’auditeur'}${e.comment?`<br>« ${esc(e.comment)} »`:''}</div><button class="btn sm" data-act="lift">Lever l’exclusion</button><small class="muted" style="font-size:10px">La levée sera mentionnée au rapport.</small>`
+     :`<span class="eyebrow">Exclure de l’audit</span><div class="seg"><button class="${S.exclDraft.by==='dirigeant'?'on':''}" data-act="exclBy" data-v="dirigeant">Exclusion du dirigeant</button><button class="${S.exclDraft.by==='auditeur'?'on':''}" data-act="exclBy" data-v="auditeur">Exclusion de l’auditeur</button></div>
+       <label class="field">Raison (reprise au rapport)<textarea id="exclComment" placeholder="ex. Poste personnel du dirigeant">${esc(S.exclDraft.comment)}</textarea></label>
+       <button class="btn sm danger" data-act="exclude">Exclure ce poste</button><small class="muted" style="font-size:10px">Le poste restera visible et sera classé en menace potentielle.</small>`}`:''}
+  </aside>`;
+}
+
+function findingBlock(id,m,x){
+  const k=`${m}.${x.i}`,dec=A(id).dec[k],pend=S.pending&&S.pending.k===k?S.pending.v:null;
+  return `<div class="finding"><div class="row"><span class="badge g-${x.p[4]}">${x.p[4]}</span><b style="font-size:12.5px">${x.p[1]}</b><span class="spacer"></span><span class="muted" style="font-size:10.5px">${x.p[0]}</span></div>
+   <div class="expl"><b>Action proposée : ${x.p[2]}.</b><br>${x.p[3]}</div>
+   ${dec?`<div class="row"><span class="badge k-match">${icon('check')}${DECISIONS[dec]}</span><span class="muted" style="font-size:10.5px">Décision enregistrée</span></div>`
+   :pend?`<div class="confirm-row">Confirmer : <b>${DECISIONS[pend]}</b> — ${x.p[2].toLowerCase()} ?<span class="spacer"></span><button class="btn sm primary" data-act="confirmDec">Confirmer</button><button class="btn sm ghost" data-act="cancelDec">Annuler</button></div>`
+   :`<div class="decide"><button class="btn sm" data-act="askAlfred" data-m="${m}" data-i="${x.i}">Demander à Alfred</button><span class="spacer"></span>${Object.entries(DECISIONS).map(([v,l])=>`<button class="btn sm" data-act="dec" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}
+  </div>`;
+}
+
+/* ---------- Pieds d'écran (action principale et blocages) ---------- */
+const FOOT={
+ commande:()=>({label:'Passer à l’activation'}),
+ consent:()=>({label:'Continuer',can:()=>S.consent.info&&S.consent.cons||'Les deux confirmations sont obligatoires pour continuer.'}),
+ code:()=>({label:'Continuer',can:()=>!!S.activated||'Activez la clé avec le code dirigeant.'}),
+ presentation:()=>({label:'Continuer',can:()=>S.presRead||'Parcourez les 4 cartes et cochez « J’ai lu et compris ».'}),
+ entreprise:()=>({label:S.ent.validated?'Continuer':'Valider ces informations',go:()=>{if(!S.ent.validated){S.ent.validated=true;log('Dirigeant','Informations entreprise validées','ok')}next()}}),
+ designation:()=>({label:'Continuer',can:()=>!S.auditor.mode?'Choisissez qui mènera l’audit.':!S.auditor.name.trim()?'Saisissez le nom de l’auditeur.':true,go:()=>{log('Dirigeant',`Auditeur désigné : ${S.auditor.name}`,'ok');next()}}),
+ codeAuditeur:()=>({label:'Terminer l’activation',can:()=>!!S.audCode||'Générez le code auditeur.'}),
+ login:()=>({label:'Continuer',can:()=>S.logged||'Connectez-vous avec le code auditeur.'}),
+ briefing:()=>({label:'Continuer',can:()=>S.briefRead||'Parcourez les 4 cartes et cochez « J’ai lu et compris ».'}),
+ declaration:()=>({label:'Continuer',go:()=>{log(auditorLabel(),'Déclaration du parc enregistrée','ok');next()}}),
+ pretScan:()=>({label:'Lancer le scan réseau'}),
+ scan:()=>({label:'Voir la carte',can:()=>S.scan.done||'Scan en cours…'}),
+ carte:()=>({label:'Comparer déclaré / découvert',can:()=>S.scan.done||'Lancez d’abord le scan.'}),
+ comparaison:()=>({label:'Postes à auditer',can:()=>S.scan.done||'Lancez d’abord le scan.'}),
+ aAuditer:()=>({label:'Valider et passer aux postes',can:()=>S.scan.done||'Lancez d’abord le scan.',go:()=>{S.refValidated=true;log(auditorLabel(),`Liste de référence validée : ${auditable().length} postes à auditer, ${threats().length} menaces potentielles`,'ok');next()}}),
+ postes:()=>({label:'Vers la complétude',go:()=>go(5,0)}),
+ connexionPoste:()=>({label:'Commencer les modules',can:()=>S.connected||'Confirmez la connexion de la clé sur le poste.'}),
+ modules:()=>({label:'Terminer le poste',can:()=>!S.current?'Aucun poste sélectionné.':MODULES.every((_,m)=>moduleDone(S.current,m))||'Terminez les 8 modules, décisions comprises.',go:()=>{A(S.current).status='done';log(auditorLabel(),`Poste ${devName(devById(S.current))} : audit terminé`,'ok');next()}}),
+ posteFin:()=>({label:'Retour à la liste des postes',go:()=>{S.current=null;S.connected=false;go(4,0)}}),
+ completude:()=>({label:'Passer à la déclaration',can:()=>auditDone()||'Des postes restent à auditer.'}),
+ declarationComplete:()=>({label:'Voir le rapport',can:()=>!S.declaredAt?'Déclarez l’audit complet.':!S.nextDate?'La date du prochain audit est obligatoire.':true,go:()=>{log(auditorLabel(),`Prochain audit planifié le ${fmtDate(new Date(S.nextDate))}`,'ok');next()}}),
+ rapport:()=>({label:'Rapport PDF'}),
+ pdf:()=>({label:'Aller au suivi'}),
+ suivi:()=>({label:'Actions reportées'}),
+ reportees:()=>({label:'Préparer un nouvel audit'}),
+ nouvelAudit:()=>({label:'Revalider les exclusions',can:()=>S.rescan.state==='done'||'Lancez le nouveau scan.'}),
+ revalidation:()=>({label:'Démarrer l’audit des postes',can:()=>{const l=DEVICES.filter(d=>isAuditableType(d)&&(d.obsolete||S.dev[d.id].excl));return l.every(d=>S.reval[d.id])||'Maintenez ou levez chaque exclusion.'},go:()=>{newAuditCycle();go(4,0)}})
+};
+
+/* ---------- Actions ---------- */
+function speak(msg){S.alfredMsg=msg}
+function startScan(){
+  S.scan.running=true;log(auditorLabel(),'Scan réseau lancé','cmd');
+  let shown=0;
+  const t=setInterval(()=>{
+    S.scan.p=Math.min(100,S.scan.p+2.5);
+    const n=Math.floor(S.scan.p/100*DEVICES.length);
+    while(shown<n){const d=DEVICES[shown++];log('Système',`Découvert : ${d.name} (${d.ip})`,'out')}
+    if(S.scan.p>=100){clearInterval(t);S.scan.running=false;S.scan.done=true;log('Système',`Scan terminé : ${DEVICES.length} appareils`,'ok');speak('Le scan est terminé. Passez à la carte pour vérifier le parc découvert.')}
+    if(key()==='scan')render();else renderLog();
+  },90);
+}
+function runModule(m){
+  const id=S.current,M=MODULES[m],lines=[];
+  M.cmds.forEach((c,i)=>{lines.push([`ak --host ${devById(id).name} ${c.slice(3)}`,'cmd']);const f=hasFinding(id,m,i)&&M.points[i];lines.push([f?`! ${M.points[i][1]}`:`ok  ${M.points[i]?M.points[i][0]:'contrôle'}`,f?'warn':'ok'])});
+  S.running=m+1;A(id).status='progress';A(id).mod=m;speak(M.intro);render();
+  let i=0;
+  const t=setInterval(()=>{
+    const [l,k]=lines[i++];log(auditorLabel(),l,k);renderLog();
+    if(i>=lines.length){clearInterval(t);A(id).ran[m]=true;S.running=false;
+      const nf=findings(id,m).filter(x=>x.f).length;
+      speak(nf?`Le module « ${M.name} » a relevé ${nf} constat${nf>1?'s':''}. Lisez l’explication de chaque action, puis décidez.`:`Rien à signaler pour « ${M.name} ». Vous pouvez lancer le module suivant.`);
+      render()}
+  },260);
+}
+function genCode(){
+  const r=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+  S.audGen++;S.audCode=`AUD-${r()}-${r()}`;
+  log('Dirigeant',S.audGen>1?`Code auditeur régénéré (génération n°${S.audGen}), ancien code révoqué`:'Code auditeur généré','ok');
+}
+function askCode(title,text,onOk){
+  $('modalCard').innerHTML=`<h3>${title}</h3><p>${text}</p><input type="password" class="code-input" id="modalCode" placeholder="Code dirigeant" autocomplete="off"><p class="muted" style="font-size:10.5px">Démo : tout code de 4 caractères ou plus est accepté.</p><div class="row"><span class="spacer"></span><button class="btn ghost" data-m="cancel">Annuler</button><button class="btn primary" data-m="ok">Valider</button></div>`;
+  openModal(()=>{const v=$('modalCode').value.trim();if(v.length<4){$('modalCode').style.borderColor='var(--c-threat)';return false}onOk();return true});
+  setTimeout(()=>$('modalCode').focus(),30);
+}
+function askReport(block){
+  $('modalCard').innerHTML=`<h3>Signaler une erreur à Alliance</h3><p>Décrivez l’erreur constatée. Alliance la corrigera ; vous pouvez continuer l’activation en attendant.</p><textarea id="modalText" placeholder="ex. Le nombre de salariés est de 22, et non 18."></textarea><div class="row"><span class="spacer"></span><button class="btn ghost" data-m="cancel">Annuler</button><button class="btn primary" data-m="ok">Envoyer le signalement</button></div>`;
+  openModal(()=>{const v=$('modalText').value.trim();if(!v)return false;S.ent.reports[block]=v;log('Dirigeant','Erreur signalée à Alliance sur les informations entreprise','warn');speak('Votre signalement est transmis à Alliance. Vous pouvez valider et continuer.');render();return true});
+  setTimeout(()=>$('modalText').focus(),30);
+}
+let modalOk=null,lastFocus=null;
+function openModal(ok){modalOk=ok;lastFocus=document.activeElement;$('modal').classList.add('open')}
+function closeModal(){$('modal').classList.remove('open');modalOk=null;lastFocus?.focus?.()}
+$('modal').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(e.target===$('modal')||b?.dataset.m==='cancel')return closeModal();if(b?.dataset.m==='ok'&&modalOk&&modalOk())closeModal()});
+document.addEventListener('keydown',e=>{if(!$('modal').classList.contains('open'))return;if(e.key==='Escape')closeModal();if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if(modalOk&&modalOk())closeModal()}});
+
+function newAuditCycle(){
+  S.audits.push({label:`Audit du ${fmtDate(S.declaredAt||new Date())}`,risk:riskLevel()});
+  DEVICES.forEach(d=>{if(S.reval[d.id]==='lift'){S.dev[d.id].excl=null;if(d.obsolete){d.obsolete=false;d.os='Windows 11 Pro 23H2'}}});
+  S.audit={};S.declaredAt=null;S.declCheck=false;S.nextDate='';S.reval={};S.rescan={state:'idle',p:0};S.current=null;S.connected=false;S.late=false;
+  log(auditorLabel(),'Nouvel audit démarré','ok');
+}
+
+const ACT={
+ prev:()=>prev(),
+ primary:()=>{const f=FOOT[key()]?.();if(f?.go)f.go();else{if(key()==='pretScan'){go(3,0);return}if(key()==='codeAuditeur'){log('Dirigeant','Activation terminée, clé remise à l’auditeur','ok')}next()}},
+ consInfo:()=>{S.consent.info=!S.consent.info;stampConsent()},
+ consCons:()=>{S.consent.cons=!S.consent.cons;stampConsent()},
+ activate:()=>{const v=$('codeDir').value.trim();if(v.length<4){S.codeErr='Code invalide : vérifiez la carte livrée avec la clé.';render();return}
+   S.codeErr='';S.activated=new Date();S.hostAt=new Date();log('Dirigeant','Clé activée, licence 365 jours démarrée','ok');log('Système','Chiffrement de la clef actif','ok');speak('La clé est activée. Je vais maintenant vous présenter l’audit.');render()},
+ presPrev:()=>{S.pres--;render()},presNext:()=>{S.pres++;render()},presRead:el=>{S.presRead=el.checked;if(S.presRead)log('Dirigeant','Présentation de l’audit lue et comprise','ok');render()},
+ briefPrev:()=>{S.brief--;render()},briefNext:()=>{S.brief++;render()},briefRead:el=>{S.briefRead=el.checked;if(S.briefRead)log(auditorLabel(),'Présentation de la mission lue et comprise','ok');render()},
+ report:el=>askReport(el.dataset.b),
+ audMode:el=>{S.auditor.mode=el.dataset.v;S.auditor.name=el.dataset.v==='self'?'Paul Durand':'';render()},
+ genCode:()=>{genCode();render()},
+ regen:()=>askCode('Régénérer le code auditeur','Saisissez le code dirigeant. L’ancien code auditeur sera révoqué.',()=>{genCode();speak(`Nouveau code auditeur : ${S.audCode}. L’ancien code ne fonctionne plus.`);render()}),
+ login:()=>{const v=$('codeAud').value.trim();if(v.length<4){$('codeAud').style.borderColor='var(--c-threat)';return}S.logged=true;S.hostAt=new Date();const h=currentHost();log(auditorLabel(),`Session ouverte sur ${h.name} (${h.mac}, ${h.ip})`,'ok');speak(`Bienvenue ${S.auditor.name}. Commençons par votre mission.`);render()},
+ toScan:()=>go(3,0),
+ exclBy:el=>{S.exclDraft.by=el.dataset.v;render()},
+ exclude:()=>{const d=devById(S.sel);S.dev[d.id].excl={by:S.exclDraft.by,comment:S.exclDraft.comment.trim()};log(auditorLabel(),`${devName(d)} exclu de l’audit (${S.exclDraft.by==='dirigeant'?'exclusion du dirigeant':'exclusion de l’auditeur'})`,'warn');S.exclDraft={by:'auditeur',comment:''};speak('Le poste est exclu. Il reste visible sur la carte et sera classé en menace potentielle dans le rapport.');render()},
+ lift:()=>{const d=devById(S.sel);S.dev[d.id].excl=null;(S.lifted=S.lifted||[]).push(devName(d));log(auditorLabel(),`Exclusion levée : ${devName(d)} (mentionné au rapport)`,'warn');render()},
+ saveAlias:()=>{const d=devById(S.sel),v=$('aliasInput').value.trim();S.dev[d.id].alias=v;log(auditorLabel(),v?`Nom d’usage de ${d.name} : « ${v} »`:`Nom d’usage de ${d.name} supprimé`,'out');render()},
+ pickPoste:el=>{S.current=el.dataset.id;S.connected=A(S.current).status!=='todo';S.openMod=null;go(4,A(S.current).status==='todo'?1:2)},
+ connect:()=>{S.connected=true;S.hostAt=new Date();const d=devById(S.current);log(auditorLabel(),`Clé connectée sur ${d.name} · MAC ${d.mac} · IP ${d.ip} · ${d.os}`,'ok');render()},
+ runMod:el=>runModule(Number(el.dataset.m)),
+ openMod:el=>{S.openMod=Number(el.dataset.m);render()},
+ dec:el=>{S.pending={k:el.dataset.k,v:el.dataset.v};render()},
+ cancelDec:()=>{S.pending=null;render()},
+ confirmDec:()=>{const {k,v}=S.pending,[m,i]=k.split('.').map(Number);A(S.current).dec[k]=v;S.pending=null;log(auditorLabel(),`${MODULES[m].points[i][2]} : ${DECISIONS[v]}`,v==='appliquer'?'ok':'warn');
+   if(moduleDone(S.current,m))speak(m<7?`Module « ${MODULES[m].name} » terminé. Le module suivant est déverrouillé.`:'Les 8 modules sont terminés. Vous pouvez terminer le poste.');render()},
+ askAlfred:el=>{const p=MODULES[el.dataset.m].points[el.dataset.i];ask(`Peux-tu détailler : ${p[2].toLowerCase()} ?`,`${p[3]} Concrètement, « ${p[2].toLowerCase()} » réduit ce risque. Rien n’est appliqué tant que vous n’avez pas confirmé votre choix.`)},
+ gotoPostes:()=>go(4,0),
+ simulate:()=>{auditable().forEach(d=>{const a=A(d.id);MODULES.forEach((_,m)=>{a.ran[m]=true;findings(d.id,m).forEach(x=>{if(x.f&&!a.dec[`${m}.${x.i}`])a.dec[`${m}.${x.i}`]=['appliquer','reporter','appliquer','refuser'][(m+x.i)%4]})});a.status='done'});log('Système','Démo : audit des postes restants simulé','out');render()},
+ declCheck:el=>{S.declCheck=el.checked;render()},
+ declare:()=>{S.declaredAt=new Date();S.nextDate=iso(addMonths(new Date(),3));log(auditorLabel(),'Audit déclaré complet','ok');speak('L’audit est déclaré complet. Planifiez maintenant le prochain : la date proposée est à trois mois, le maximum autorisé.');render()},
+ rtab:el=>{S.rtab=el.dataset.t;render()},
+ pdf:()=>askCode('Télécharger le rapport','Ce téléchargement est réservé au dirigeant. Saisissez le code dirigeant.',()=>{S.pdfReady=true;log('Dirigeant','Rapport PDF téléchargé (logs déchiffrés)','ok');render()}),
+ late:()=>{S.late=!S.late;render()},
+ expire:()=>{S.expired=true;S.pdfReady=false;log('Système','Licence expirée : parcours verrouillé','bad');render(true)},
+ unexpire:()=>{S.expired=false;render(true)},
+ rescan:()=>{S.rescan.state='running';log(auditorLabel(),'Nouveau scan réseau lancé','cmd');render();const t=setInterval(()=>{S.rescan.p+=5;if(S.rescan.p>=100){clearInterval(t);S.rescan.state='done';log('Système','Nouveau scan terminé : 1 nouveau, 1 disparu, 1 modifié','ok');speak('Le nouveau scan est terminé. Un poste a été remplacé : ATELIER-01 n’est plus obsolète et devra être audité si vous levez son exclusion.')}render()},80)},
+ reval:el=>{S.reval[el.dataset.id]=el.dataset.v;render()}
+};
+function stampConsent(){if(S.consent.info&&S.consent.cons){S.consent.at=new Date();log('Dirigeant','Information et consentement du personnel confirmés','ok')}render()}
+
+document.addEventListener('click',e=>{
+  if(e.target.closest('#modal'))return;
+  const g=e.target.closest('[data-go]');
+  if(g&&!g.disabled){go(Number(g.dataset.go),Number(g.dataset.sc||0));return}
+  const dv=e.target.closest('[data-dev]');
+  if(dv){S.sel=dv.dataset.dev;render();document.querySelector('.fiche')?.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  const a=e.target.closest('[data-act]');
+  if(a&&!a.disabled&&a.tagName!=='INPUT'&&ACT[a.dataset.act])ACT[a.dataset.act](a,e);
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.act&&ACT[t.dataset.act]){ACT[t.dataset.act](t);return}
+  if(t.dataset.decl){S.declared[t.dataset.decl]=t.value;return}
+  if(t.id==='nextDate'){const max=iso(addMonths(new Date(),3));if(t.value>max){t.value=max;speak('La date ne peut pas dépasser trois mois après la fin de l’audit.')}S.nextDate=t.value;render()}
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='audName'){S.auditor.name=e.target.value;renderFootOnly()}
+  if(e.target.id==='exclComment')S.exclDraft.comment=e.target.value;
+});
+function renderFootOnly(){const body=$('stageBody'),top=body.scrollTop,foc=document.activeElement?.id,pos=document.activeElement?.selectionStart;renderStage();body.scrollTop=top;if(foc){const el=$(foc);el?.focus();if(el&&pos!=null)el.setSelectionRange(pos,pos)}}
+
+/* ---------- Topologie : liens ---------- */
+function drawTopo(){
+  const topo=$('topo'),svg=$('topoLinks');if(!topo||!svg)return;
+  svg.setAttribute('width',topo.scrollWidth);svg.setAttribute('height',topo.scrollHeight);
+  const base=topo.getBoundingClientRect();
+  const pt=(el,side)=>{const r=el.getBoundingClientRect();return {x:(side==='r'?r.right:r.left)-base.left+topo.scrollLeft,y:r.top+r.height/2-base.top+topo.scrollTop}};
+  svg.innerHTML=DEVICES.filter(d=>d.parent).map(d=>{
+    const p=$('dev-'+d.parent),c=$('dev-'+d.id);if(!p||!c)return '';
+    const a=pt(p,'r'),b=pt(c,'l'),mx=(a.x+b.x)/2,on=S.sel===d.id||S.sel===d.parent?' class="on"':'';
+    return `<path${on} d="M${a.x} ${a.y} C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}"/>`;
+  }).join('');
+}
+window.addEventListener('resize',drawTopo);
+
+/* ---------- Alfred ---------- */
+function renderAlfred(){
+  const k=key();
+  $('explainTitle').textContent=SCREENS[k].t;
+  const txt=S.alfredMsg||(k==='modules'&&S.current?moduleIntro():SCREENS[k].a);
+  if($('explainText').textContent!==txt){$('explainText').textContent=txt;const a=$('avatar');a.classList.remove('speaking');void a.offsetWidth;a.classList.add('speaking')}
+  $('thread').innerHTML=S.chat.slice(-6).map(m=>`<div class="msg ${m.r}">${esc(m.t)}</div>`).join('');
+  $('thread').scrollTop=1e6;
+  $('chips').innerHTML=['Que dois-je faire ici ?','Est-ce que cela modifie quelque chose ?'].map(q=>`<button class="chip" data-q="${q}">${q}</button>`).join('');
+}
+function moduleIntro(){const id=S.current,m=MODULES.findIndex((_,i)=>!moduleDone(id,i));return m<0?'Les 8 modules sont terminés pour ce poste.':`Module ${m+1} · ${MODULES[m].name}. ${MODULES[m].intro}`}
+function ask(q,a){S.chat.push({r:'q',t:q},{r:'a',t:a});log(S.step<=1?'Dirigeant':auditorLabel(),`Question à Alfred : ${q}`,'out');renderAlfred();renderLog()}
+function answerFor(q){
+  const k=key();
+  if(/fai|faire/i.test(q))return SCREENS[k].a;
+  if(/modifi/i.test(q))return ['scan','carte','comparaison','modules'].includes(k)?'Les contrôles sont en lecture seule. Seules les corrections que vous confirmez explicitement modifient le poste.':'Non. Cet écran enregistre seulement vos validations dans les logs chiffrés.';
+  return `Bonne question. Dans la version finale, je répondrai ici en m’appuyant sur le contexte de l’écran « ${SCREENS[k].t} ».`;
+}
+$('chips').addEventListener('click',e=>{const c=e.target.closest('[data-q]');if(c)ask(c.dataset.q,answerFor(c.dataset.q))});
+$('askForm').addEventListener('submit',e=>{e.preventDefault();const v=$('askInput').value.trim();if(!v)return;$('askInput').value='';ask(v,answerFor(v))});
+
+/* ---------- Journal ---------- */
+function renderLog(){
+  $('encState').textContent=S.expired?'Licence expirée':S.activated?'Chiffrement de la clef actif':'Clé non activée';
+  const el=$('log');
+  el.innerHTML=S.logs.slice(-120).map(l=>`<div><time>${fmtTime(l.t)}</time><span class="who">${esc(l.who)}</span><span class="${l.kind}">${esc(l.msg)}</span></div>`).join('');
+  el.scrollTop=el.scrollHeight;
+}
+
+/* ---------- Démarrage ---------- */
+log('Site Alliance','Contrat commercial signé · CGU / CGV acceptées','ok');
+log('Site Alliance','Documents salariés téléchargés','out');
+log('Site Alliance','Clé d’audit et carte code dirigeant expédiées','out');
+render(true);
+</script>
+</body>
+</html>

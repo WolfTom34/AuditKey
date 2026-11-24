@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Alliance Audit Key",
+  "version": "0.1.0",
+  "identifier": "com.alliance.auditkey",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../src-ui run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm --prefix ../src-ui run build",
+    "frontendDist": "../src-ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Alliance Audit Key — Cockpit",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 720
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Business",
+    "shortDescription": "Cockpit local d'audit Alliance Audit Key",
+    "longDescription": "Cockpit local hors-ligne couvrant les etapes 3 a 8 de l'audit Alliance Audit Key.",
+    "copyright": "Alliance Audit Key"
+  }
+}

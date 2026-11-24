@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/aak-ports",
+  "crates/aak-core",
+  "crates/aak-adapters-sim",
+  "crates/aak-collectors-real",
+  "crates/aak-export",
+  "crates/aak-testkit",
+  "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "LicenseRef-AllianceAuditKey-Proprietary"
+authors = ["Alliance Audit Key Engineering"]
+
+[workspace.dependencies]
+argon2 = "0.5"
+fs2 = "0.4"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
