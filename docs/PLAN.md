@@ -627,7 +627,7 @@ Statut: `[x]` réalisé.
 
 **Lot 7 — dépendances.** `argon2`, `fs2`, `getrandom`, `serde`, `serde_json` sont centralisés dans `[workspace.dependencies]`. Les doublons `base64` (0.21/0.22/0.23), `getrandom` (0.2/0.3/0.4) et `syn` (2/3) restent exclusivement transitifs (Tauri, age, plist, proc-macros) et sont documentés dans `docs/DEPENDENCIES.md` ; aucune feature `sim` n'est introduite, les doublures restant nécessaires au mode `TEST`.
 
-**Lot 8 — couverture et CI.** `scripts/coverage.sh` mesure la couverture workspace : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions (`docs/COVERAGE.md`). `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture sur macOS. Export source final : 313 fichiers, 5,6 Mo.
+**Lot 8 — couverture et CI.** `scripts/coverage.sh` mesure la couverture workspace : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions (`docs/COVERAGE.md`). `.github/workflows/ci-macos.yml` et `.github/workflows/ci-windows.yml` exécutent `check-all` sur les deux OS ; le workflow macOS exécute aussi la couverture. Export source final : 313 fichiers, 5,6 Mo.
 
 **Qualification.** Le plan G-08 reste `PREPARED_NOT_EXECUTED` ; Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. `docs/QUALIFICATION-STATUS.md` consigne les 10 campagnes `TO_RUN`/`PARTIAL` et les prérequis. Aucune campagne n'est déclarée `PASS` ou `QUALIFIED`.
 

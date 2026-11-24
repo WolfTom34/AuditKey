@@ -140,8 +140,9 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 - `scripts/coverage.sh` mesure la couverture workspace avec le toolchain rustup
   (`llvm-tools-preview`) : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions.
   Détail et zones faibles : `docs/COVERAGE.md`.
-- `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture
-  sur macOS. Aucun seuil de couverture n'est imposé.
+- `.github/workflows/ci-macos.yml` et `.github/workflows/ci-windows.yml` exécutent
+  `check-all` sur les deux OS ; le workflow macOS exécute aussi la couverture. Aucun seuil
+  de couverture n'est imposé.
 - Export source final : 313 fichiers, 5,6 Mo ; baseline 277 fichiers.
 
 ### Audits §11 et résidus (24 novembre 2026)
@@ -171,6 +172,19 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   `b764379` (Vite/Vitest/jsdom), `3532ec6` (baseline), remote
   `git@github.com:WolfTom34/AuditKey.git` et push de `main`. **CI macOS et Windows verte**
   sur `d5acaca` (runs `45442104529` et `45442104317`).
+
+### Nettoyage du dépôt (24 novembre 2026, non commité)
+
+- `src-tauri/gen/schemas/*` retiré du suivi Git ; `src-tauri/gen/` ignoré ; `gen` exclu de
+  `make-baseline.sh`. Les schémas sont régénérés par Tauri. La baseline existante reste la
+  preuve historique et contient encore les cinq entrées `gen/schemas` ; elle n'a pas été
+  rescellée (voir `reports/README.md`).
+- Index ajoutés : `docs/aak/README.md`, `scripts/README.md`, `reports/README.md`,
+  `docs/ui/README.md` ; carte de l'arborescence dans `docs/README.md`.
+- Versions AGENTS corrigées (décisions v2.8, note v1.6, plan v1.6) et références CI
+  obsolètes remplacées par `ci-macos.yml` / `ci-windows.yml`.
+- Aucun déplacement de `docs/`, `scripts/`, `docs/aak`, `reports/` ou `docs/ui` : chemins
+  contractuels G-07, `include_str!`, baseline et protocole Rust. Aucun commit effectué.
 
 ---
 

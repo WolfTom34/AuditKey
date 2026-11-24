@@ -3,6 +3,8 @@
 /dist
 /src-ui/dist
 /src-ui/node_modules
+/src-tauri/gen
+/reports/generated/
 
 
 # OS and editor noise

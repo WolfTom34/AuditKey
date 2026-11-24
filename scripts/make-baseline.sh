@@ -27,6 +27,7 @@ roots = [
     "capabilities",
 ]
 excluded_dirs = {"target", "node_modules", "dist", ".git"}
+excluded_paths = ("src-tauri/gen/",)
 excluded_names = {".DS_Store"}
 excluded_prefixes = (
     "reports/v1/acceptance/baseline-",
@@ -43,10 +44,12 @@ for root in roots:
     for candidate in path.rglob("*"):
         if not candidate.is_file():
             continue
+        text = candidate.as_posix()
+        if text.startswith(excluded_paths):
+            continue
         parts = set(candidate.parts)
         if parts & excluded_dirs or candidate.name in excluded_names:
             continue
-        text = candidate.as_posix()
         if text.startswith(excluded_prefixes):
             continue
         files.append(candidate)
@@ -74,7 +77,7 @@ header = [
             f"generated_at_utc={now}",
             f"files={len(digest_lines)}",
             "scope=crates, src-tauri, src-ui/src, scripts, docs, rules, capabilities",
-            "excluded=target, node_modules, dist, generated acceptance files",
+            "excluded=target, node_modules, dist, src-tauri/gen, generated acceptance files",
             "reference=reports/v1/acceptance/baseline-v1-limitee.sha256",
         ]
     )

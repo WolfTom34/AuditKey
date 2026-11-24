@@ -1,11 +1,74 @@
 # Documentation AAK — index
 
+## Carte de l'arborescence
+
+```text
+AuditKey/
+├── Cargo.toml / Cargo.lock / rust-toolchain.toml / rustfmt.toml / clippy.toml
+├── Makefile / README.md / AGENTS.md / LICENSE / SECURITY.md
+├── .cargo/audit.toml                 exceptions RustSec documentées
+├── .github/workflows/               ci-macos.yml, ci-windows.yml
+├── crates/
+│   ├── aak-ports/                   contrats, identifiants, ports bornés
+│   ├── aak-core/                    moteur déterministe étapes 3 → 8
+│   ├── aak-adapters-sim/            doublures TEST, stockage, secrets
+│   ├── aak-collectors-real/         collecteurs réels, réseau, remédiations
+│   ├── aak-export/                  export, signature, chiffrement, PDF
+│   └── aak-testkit/                 builders, golden, faults pour tests
+├── src-tauri/                       shell Tauri et orchestrateur
+│   ├── src/commands.rs              pont IPC Tauri
+│   ├── src/orchestrator/            noyau + 12 modules extraits
+│   ├── src/f1_replay.rs             harnais F1 debug-only
+│   ├── capabilities/                source de vérité ACL Tauri
+│   ├── icons/
+│   ├── build.rs                     build Tauri
+│   ├── tests/                       tests d'intégration
+│   └── gen/                         généré après build, ignoré Git
+├── src-ui/                          cockpit TypeScript/Vite
+│   ├── src/cockpit-app.ts           classe principale
+│   ├── src/cockpit-data.ts / dom.ts / cockpit-render.ts
+│   └── src/test-support/
+├── rules/v1/                        règles versionnées G-01
+├── capabilities/v1/                 manifeste de capacités
+├── inputs/v1-complete/              inputs OD-1..OD-4 et rétention
+├── reports/
+│   ├── v1/acceptance/               preuves signées + baseline/vérification
+│   └── v1/complete/g08/             gabarits de campagne C-*
+├── scripts/                         index dans scripts/README.md
+└── docs/
+    ├── README.md                    cet index
+    ├── HANDOFF.md                   reprise et état
+    ├── CONTEXT.md                   état consolidé
+    ├── PLAN.md                      journal des phases
+    ├── DESIGN.md                    architecture
+    ├── DECOMPOSITION.md             blueprint de découpage
+    ├── DECOMPOSITION-EVIDENCE.md    preuves des 12 extractions
+    ├── COVERAGE.md                  couverture mesurée
+    ├── DEPENDENCIES.md              dépendances et doublons
+    ├── CI.md                        workflows et remote
+    ├── QUALIFICATION-STATUS.md      état G-08
+    ├── aak/                         décisions, cadrage, pseudocodes, jalons
+    │   ├── corpus/                  IMMUABLE (index SHA-256)
+    │   ├── archive/                 versions historiques
+    │   └── g07/traceability.toml    généré par generate-g07.py
+    └── ui/                          maquettes v20/v22
+```
+
+**Chemins contractuels à ne pas déplacer** : `docs/HANDOFF.md`, `CONTEXT.md`, `PLAN.md`,
+`DESIGN.md` (protocole `/r-ctx`/`/r-design`/`/r-plan`), `docs/aak/corpus/` et les pseudocodes
+`AAK_Etape_3..8_*` (immuables), `reports/v1/acceptance/qualification-plan.toml`
+(`include_str!`), `rules/v1/*` et `capabilities/v1/manifest.json` (`include_str!`).
+Les scripts restent à plat : leurs chemins sont vérifiés par G-07 et la baseline.
+
 ## Reprise et transmission
 
 | Document | Contenu |
 |---|---|
 | `HANDOFF.md` | état, décisions, reste à faire, audits non vérifiés |
 | `DECOMPOSITION.md` | blueprint détaillé de découpage des gros fichiers |
+| `DECOMPOSITION-EVIDENCE.md` | preuves mesurées des 12 extractions |
+| `QUALIFICATION-STATUS.md` | état G-08, prérequis et blocages |
+| `aak/README.md` | index du corpus, des décisions et des jalons |
 
 ## Décisions et pilotage
 
@@ -14,9 +77,12 @@
 | `aak/AAK_Decisions_2026-11-05.md` | registre unique des décisions (v2.8) |
 | `aak/AAK_Plan_V1_Complete.md` | plan de la V1 complète |
 | `aak/AAK_Note_Cadrage_Orchestration_Demonstrateur.md` | cadrage et gouvernance |
-| `PLAN.md` | journal des phases P0 → P47 |
-| `CONTEXT.md` | état consolidé, sections 0.1 → 0.37 |
+| `PLAN.md` | journal des phases P0 → P55 |
+| `CONTEXT.md` | état consolidé, sections 0.1 → 0.45 |
 | `DESIGN.md` | architecture et décisions techniques |
+| `COVERAGE.md` | couverture mesurée (`cargo llvm-cov`) |
+| `DEPENDENCIES.md` | dépendances directes et doublons transitifs |
+| `CI.md` | workflows macOS/Windows et remote |
 
 ## Contrôles et qualification
 
@@ -28,6 +94,8 @@
 | `aak/g08/AAK_G08_Qualification_v1.md` | plan de qualification |
 | `aak/g08/AAK_G08_Campagne_v1.md` | déroulé des campagnes |
 | `../reports/v1/complete/g08/` | gabarits `C-*` |
+| `../reports/README.md` | preuves d'acceptance vs sorties générées |
+| `../scripts/README.md` | index des scripts CI, vérification, release |
 
 ## Adaptateurs et contrats
 
