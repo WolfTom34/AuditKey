@@ -1,0 +1,25 @@
+name: ci-windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check-windows:
+    name: check (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt, clippy
+      - uses: taiki-e/install-action@cargo-audit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src-ui/package-lock.json
+      - run: npm --prefix src-ui ci
+      - run: ./scripts/check-all.sh
+        shell: bash

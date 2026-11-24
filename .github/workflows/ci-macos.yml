@@ -1,17 +1,14 @@
-name: ci
+name: ci-macos
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  check:
-    name: check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  check-macos:
+    name: check (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
@@ -26,10 +23,6 @@ jobs:
       - run: npm --prefix src-ui ci
       - run: ./scripts/check-all.sh
         shell: bash
-      - name: Coverage (macOS)
-        if: runner.os == 'macOS'
-        uses: taiki-e/install-action@cargo-llvm-cov
-      - name: Coverage summary (macOS)
-        if: runner.os == 'macOS'
-        run: ./scripts/coverage.sh
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: ./scripts/coverage.sh
         shell: bash

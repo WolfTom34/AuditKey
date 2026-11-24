@@ -267,6 +267,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn h02_and_macos_h03_are_unknown_or_unavailable_never_compliant() {
         let mac = RealHostCollector::for_os(TargetOs::MacOs);

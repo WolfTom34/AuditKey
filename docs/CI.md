@@ -1,18 +1,22 @@
 # AAK — CI et dépôt distant
 
-## Workflow
+## Workflows
 
-`.github/workflows/ci.yml` s'exécute sur `push` et `pull_request` :
+Deux workflows indépendants s'exécutent sur `push`, `pull_request` et `workflow_dispatch` :
 
-- `macos-latest` et `windows-latest` ;
-- Rust 1.100.0 avec `rustfmt`, `clippy` et `llvm-tools-preview` ;
-- `cargo-audit` installé par `taiki-e/install-action` ;
-- Node 22 + `npm ci` dans `src-ui` ;
-- `./scripts/check-all.sh` (format, clippy, tests Rust, typecheck et tests UI, paquet,
-  manifeste de capacités, littéraux de règles, scan de secrets, `cargo audit`) ;
-- couverture `cargo llvm-cov` sur macOS via `./scripts/coverage.sh`.
+| Workflow | Runner | Contenu |
+|---|---|---|
+| `ci-macos.yml` | `macos-latest` | `check-all` + couverture `cargo llvm-cov` |
+| `ci-windows.yml` | `windows-latest` | `check-all` |
 
-Le workflow ne publie aucun binaire et ne déclare aucune qualification.
+Chaque workflow installe Rust 1.100.0 (`rustfmt`, `clippy`), `cargo-audit` et Node 22,
+puis exécute `npm ci` et `./scripts/check-all.sh` (format, clippy, tests Rust, typecheck et
+tests UI, audit npm production, paquet, manifeste de capacités, littéraux de règles, scan de
+secrets, `cargo audit`). Le workflow macOS installe aussi `llvm-tools-preview` et
+`cargo-llvm-cov` pour `./scripts/coverage.sh`.
+
+La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
+Aucun workflow ne publie de binaire ni ne déclare de qualification.
 
 ## Dépôt local
 
@@ -35,10 +39,10 @@ La branche `main` a été poussée le 24 novembre 2026 (commits `d7716b5`, `007c
 nécessite une authentification GitHub (`gh` ou jeton API). L'upgrade Vite 8.3.8 /
 Vitest 5.1.1 / jsdom 31.0.1 est inclus ; `npm audit` est à 0.
 
-La première exécution du workflow se déclenche au push. Vérifier dans l'onglet **Actions** :
+La première exécution des workflows se déclenche au push. Vérifier dans l'onglet **Actions** :
 
-- les deux jobs `check (macos-latest)` et `check (windows-latest)` ;
-- l'étape `Coverage summary (macOS)` ;
+- `ci-macos` / `check (macos-latest)` et son étape de couverture ;
+- `ci-windows` / `check (windows-latest)` ;
 - l'absence de secret dans les logs.
 
 ## Prérequis runners
