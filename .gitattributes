@@ -1,0 +1,14 @@
+# Reproducible checkout: text files use LF on every OS.
+# The embedded G-01 ruleset is hashed from raw bytes; CRLF would change the digest.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.zip binary
