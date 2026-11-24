@@ -220,6 +220,8 @@ fn hostname_interpolation_is_restricted() {
     assert!(!RealNetworkAdapter::is_safe_hostname("a; Remove-Item C:\\"));
     assert!(!RealNetworkAdapter::is_safe_hostname("pc$(whoami)"));
     assert!(!RealNetworkAdapter::is_safe_hostname(""));
+    assert!(!RealNetworkAdapter::is_safe_hostname("-ResolveDnsName"));
+    assert!(!RealNetworkAdapter::is_safe_hostname("pc\r\nHost: evil"));
 }
 
 #[cfg(target_os = "macos")]

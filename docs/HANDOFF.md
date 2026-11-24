@@ -182,6 +182,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 - Intégrité : preuve de réconciliation portée par un `ArtifactRef`, deletion confirmée avec vérification exacte, Backup B revérifiée, `SystemRoot` figé, approbation EC consommée dans l'adaptateur.
 - Export `TEST` : limites documentées dans `SECURITY.md`, axe T1.1 `CLEAR_REPORT` (pas de confidentialité/authenticité revendiquée).
 - Superviseur : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte ; le thread superviseur utilise `try_lock` au lieu de bloquer. L'annulation en vol d'une sonde reste bornée par son budget (refactor complet différé).
+- P3 : indexation des masques réseau bornée, R19 non compté couvert sans observation, hostname HTTP/RTSP/NET05 validé (pas de `-` initial ni CR/LF), chemins de programmes arbitraires refusés, `NotApplicable` demo réservé, espace libre réel en production. Résidus : R18/R19 informatifs, réconciliation non câblée au store, annulation en vol, parsers DNS/LLMNR, racines navigateurs, Windows runtime non vérifié.
 
 ### Nettoyage du dépôt (24 novembre 2026, non commité)
 

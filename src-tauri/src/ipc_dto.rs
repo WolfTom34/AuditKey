@@ -96,12 +96,20 @@ impl MissionConfigDto {
     /// # Errors
     /// Returns a human-readable message for an invalid hex identifier or unknown environment/OS.
     pub fn into_config(self) -> Result<MissionConfig, String> {
+        let key_a_dir = std::path::PathBuf::from(&self.key_a_dir);
+        let key_b_dir = std::path::PathBuf::from(&self.key_b_dir);
+        if !key_a_dir.is_absolute() || !key_b_dir.is_absolute() {
+            return Err("keyA and keyB directories must be absolute".to_owned());
+        }
+        if key_a_dir == key_b_dir {
+            return Err("keyA and keyB directories must differ".to_owned());
+        }
         Ok(MissionConfig {
             audit_id: parse_hex16(&self.audit_id).map_err(|error| format!("auditId: {error}"))?,
             key_a_id: parse_key16(&self.key_a_id).map_err(|error| format!("keyAId: {error}"))?,
             asset_id: parse_asset16(&self.asset_id).map_err(|error| format!("assetId: {error}"))?,
-            key_a_dir: self.key_a_dir.into(),
-            key_b_dir: self.key_b_dir.into(),
+            key_a_dir,
+            key_b_dir,
             envelope_id_expected: self.envelope_id,
             environment: parse_environment(&self.environment)?,
             target_os: parse_target_os(&self.target_os)?,

@@ -653,6 +653,8 @@ Corrections : gates de clôture exhaustifs (14), autorisation de livraison, vér
 
 P2 : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte ; superviseur en `try_lock`. L'annulation en vol reste bornée par le budget de sonde, refactor complet différé.
 
+P3 : indexation réseau bornée, R19 non couvert sans observation, hostname validé, chemins de programmes arbitraires refusés, `NotApplicable` réservé, espace libre réel en production. Résidus : R18/R19 informatifs, réconciliation non câblée au store, annulation en vol, parsers DNS/LLMNR, racines navigateurs, Windows runtime non vérifié.
+
 Vérification : `check-all=OK`, tests ciblés gates/livraison/réseau/EC/deletion, `check-tauri-permissions.sh` OK. Résidus : SEC-05/07/08/09/10/11/12/15, P3 audit de complétion.
 
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)

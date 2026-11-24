@@ -69,7 +69,10 @@ fn windows_powershell() -> String {
 /// Resolves catalogued tools to absolute paths so `PATH`/current-directory hijacking cannot occur.
 fn resolve_program(program: &str) -> Option<String> {
     if program.contains('/') || program.contains('\\') {
-        return Some(program.to_owned());
+        return match program {
+            "/usr/libexec/ApplicationFirewall/socketfilterfw" => Some(program.to_owned()),
+            _ => None,
+        };
     }
     match program {
         "hostname" => Some(if cfg!(windows) {

@@ -235,6 +235,9 @@ impl RealNetworkAdapter {
             .hostname
             .clone()
             .unwrap_or_else(|| Ipv4Addr::from(target.ipv4).to_string());
+        if !Self::is_safe_hostname(&host) {
+            return Some((2, Vec::new()));
+        }
         let request = format!("HEAD / HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
         if stream.write_all(request.as_bytes()).is_err() {
             return Some((2, Vec::new()));
@@ -278,6 +281,11 @@ impl RealNetworkAdapter {
     fn is_safe_hostname(value: &str) -> bool {
         !value.is_empty()
             && value.len() <= 253
+            && value
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            && !value.contains(['\r', '\n'])
             && value.chars().all(|character| {
                 character.is_ascii_alphanumeric() || matches!(character, '-' | '.')
             })
@@ -426,6 +434,9 @@ impl RealNetworkAdapter {
             .hostname
             .clone()
             .unwrap_or_else(|| Ipv4Addr::from(target.ipv4).to_string());
+        if !Self::is_safe_hostname(&host) {
+            return Ok(Self::unavailable(13));
+        }
         let request = format!("OPTIONS rtsp://{host}/ RTSP/1.0\r\nCSeq: 1\r\n\r\n");
         if stream.write_all(request.as_bytes()).is_err() {
             return Ok(Self::unavailable(13));

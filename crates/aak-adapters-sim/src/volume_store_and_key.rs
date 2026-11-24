@@ -211,6 +211,7 @@ pub struct MountedVolumeAdapter {
     current_revision: Revision,
     pending_unknown_intent: Option<u64>,
     free_bytes_available: u64,
+    capacity_simulated: bool,
     origin: EvidenceOrigin,
     /// Exclusive advisory lock held for the lifetime of this adapter.
     _lock_file: File,
@@ -302,6 +303,7 @@ impl MountedVolumeAdapter {
             current_revision: Revision(max_rev),
             pending_unknown_intent: pending_intent,
             free_bytes_available,
+            capacity_simulated: matches!(origin, EvidenceOrigin::Simulated { .. }),
             origin,
             _lock_file: lock_file,
             incidents: IncidentControl::default(),
@@ -323,6 +325,7 @@ impl MountedVolumeAdapter {
     /// Sets the simulated available free space on `Clé A` in bytes.
     pub fn set_free_bytes_available(&mut self, bytes: u64) {
         self.free_bytes_available = bytes;
+        self.capacity_simulated = true;
     }
 
     /// Persists a bounded raw host evidence payload on `Clé A` and returns its real `ArtifactRef`.
@@ -780,11 +783,17 @@ impl KeyPort for MountedVolumeAdapter {
 
     fn check_key_a_free_bytes(&self, required_bytes: u64) -> Result<CapacityCheck, PortError> {
         self.check_key_a_online()?;
-        if self.free_bytes_available >= required_bytes {
+        let available = if self.capacity_simulated {
+            self.free_bytes_available
+        } else {
+            fs2::available_space(&self.key_a_dir)
+                .map_err(|_| PortError::IntegrityOrStorageFailure)?
+        };
+        if available >= required_bytes {
             Ok(CapacityCheck::Sufficient)
         } else {
             Ok(CapacityCheck::Insufficient {
-                available: self.free_bytes_available,
+                available,
                 required: required_bytes,
             })
         }

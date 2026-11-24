@@ -156,12 +156,19 @@ impl MissionOrchestrator {
                     .target_slots
                     .get(index)
                     .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_MISSING"))?;
-                self.network_soa.r_applicable_mask[slot as usize] |= bit;
+                let slot_index = usize::from(slot);
+                *self
+                    .network_soa
+                    .r_applicable_mask
+                    .get_mut(slot_index)
+                    .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_INVALID"))? |= bit;
                 if matches!(
                     evidence.output.quality,
                     DataQuality::Valid | DataQuality::Partial
                 ) {
-                    self.network_soa.r_covered_mask[slot as usize] |= bit;
+                    if let Some(mask) = self.network_soa.r_covered_mask.get_mut(slot_index) {
+                        *mask |= bit;
+                    }
                 }
                 processed += 1;
             }
@@ -309,8 +316,14 @@ impl MissionOrchestrator {
         if !self.target_slots.is_empty() {
             let bit = 1_u32 << 18;
             for slot in &self.target_slots {
-                self.network_soa.r_applicable_mask[*slot as usize] |= bit;
-                self.network_soa.r_covered_mask[*slot as usize] |= bit;
+                let index = usize::from(*slot);
+                *self
+                    .network_soa
+                    .r_applicable_mask
+                    .get_mut(index)
+                    .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_INVALID"))? |= bit;
+                // R19 is an informational local classification; it is applicable but is not
+                // counted as covered without an independent observation.
             }
         }
         let cache_partial = !self.targets.is_empty() && self.observed_peers.is_empty();

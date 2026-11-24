@@ -237,7 +237,9 @@ impl ClosureRecord {
                 }
                 if matches!(
                     gate.status,
-                    GateStatus::Deferred | GateStatus::PassedWithReserve
+                    GateStatus::Deferred
+                        | GateStatus::PassedWithReserve
+                        | GateStatus::NotApplicable
                 ) && !self.reserves.contains(&gate.detail_code)
                 {
                     return Err(ClosureError::MissingReserve(gate.gate));

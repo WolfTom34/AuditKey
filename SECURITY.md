@@ -61,6 +61,18 @@ externe et le chiffrement de tous les livrables.
 | SEC-17 superviseur | **partiellement corrigé** : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte, superviseur en `try_lock` ; l'annulation en vol d'une sonde reste bornée par son budget |
 | SEC-05/07/08/09/10/11/12/15 | résiduels documentés (code frais, copies IPC, symlinks volume, rollback après crash, espace simulé, longueur de code, filtre heuristique, secret export relisible) |
 
+## Corrections P3 (25 novembre 2026)
+
+| Constat | État |
+|---|---|
+| Indexation des masques réseau | **corrigé** : `r_applicable_mask`/`r_covered_mask` accédés via `get_mut`, slot invalide refusé |
+| R19 compté couvert sans observation | **corrigé** : R19 reste applicable mais n'est plus marqué couvert sans preuve indépendante |
+| Injection d'en-tête HTTP/RTSP par hostname | **corrigé** : `is_safe_hostname` refuse `-` initial et CR/LF ; HTTP/RTSP/NET05 valident avant interpolation |
+| `resolve_program` acceptait un chemin arbitraire | **corrigé** : seuls les programmes catalogués sont résolus |
+| `NotApplicable` en profil Demo sans réserve | **corrigé** : réserve obligatoire comme `Deferred`/`PassedWithReserve` |
+| Espace libre simulé en production | **corrigé** : `fs2::available_space` utilisé pour l'origine réelle |
+| R18/R19, réconciliation non câblée au store, annulation en vol, parsing DNS/LLMNR, racines navigateurs | résiduels documentés ; Windows runtime non vérifié |
+
 ## Analyse de `RUSTSEC-2026-0387`
 
 - Chaîne : `aak-export` → `age` → `p256` → `elliptic-curve` → `crypto-bigint 0.5.5`.
