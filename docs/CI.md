@@ -22,17 +22,19 @@ Le dépôt est initialisé sur `main` avec un commit initial :
 git log --oneline -1
 ```
 
-## Remote à connecter
+## Remote connecté
 
-Aucun remote GitHub n'est configuré et `gh` n'est pas installé sur cette machine.
-Pour activer la première CI, fournir l'URL du dépôt (privé de préférence) puis :
+Le dépôt distant est configuré :
 
-```bash
-git remote add origin <URL>
-git push -u origin main
+```text
+origin  git@github.com:WolfTom34/AuditKey.git
 ```
 
-La première exécution du workflow se déclenche au push. Vérifier ensuite :
+La branche `main` a été poussée le 24 novembre 2026 (commits `d7716b5`, `007c2de`,
+`935434f`). Le dépôt est privé ; l'accès aux Actions nécessite une authentification GitHub
+(`gh` ou jeton API).
+
+La première exécution du workflow se déclenche au push. Vérifier dans l'onglet **Actions** :
 
 - les deux jobs `check (macos-latest)` et `check (windows-latest)` ;
 - l'étape `Coverage summary (macOS)` ;

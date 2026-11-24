@@ -163,6 +163,9 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   poussée avant vérification indépendante ; `Stage8ValidateDirector` en intention durable ;
   `ecProposalApproved` exposé ; compteurs EC dédupliqués ; token EC sans espace de bord ;
   avertissement sur les règles Windows homonymes.
+- **Dépôt** : `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, remote
+  `git@github.com:WolfTom34/AuditKey.git` et push de `main`. CI déclenchée ; résultat à
+  vérifier dans l'onglet Actions (dépôt privé).
 
 ---
 
