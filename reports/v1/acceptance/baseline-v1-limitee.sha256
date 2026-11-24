@@ -1,5 +1,5 @@
 # AAK V1 limitée — baseline source
-# generated_at_utc=2026-11-24T23:10:34Z
+# generated_at_utc=2026-11-24T23:42:24Z
 # files=290
 # algorithm=sha256
 
@@ -247,7 +247,7 @@ e01e46e8c27f55313c0b9d3482438bd93ac18b1fd5e4b82c1e8b7c57abeb127d  src-tauri/perm
 57ef5acac5b5e103941ee9309e39bb0693d086a1e1d6b83c99471c6eb054abb9  src-tauri/src/commands.rs
 75889dc7149ef29e34c21b370ee369e11c1ef85dc9443eb80dee740dff4963be  src-tauri/src/f1_replay.rs
 bff9b4dc3f5804d65872f0f601dbd5a6020b8d6e088468763f0c7877ab938621  src-tauri/src/h26.rs
-d34f3cad1bd1c09b046505d3c3b08c16ea6b5b84707e55890034dd4cccf4ffe2  src-tauri/src/ipc_dto.rs
+5ec756fc86beabcc9d324a4c0859e770bfd65ba4c39420ee89849f961baa5b81  src-tauri/src/ipc_dto.rs
 fa665d08b78bd5eb85a56bce3f9127a5f30ab42356efb1b642da4af67ebee847  src-tauri/src/lib.rs
 93775deacb406540385eba4a457e0c5a3a7f60143d94c677ed347780c5f5162b  src-tauri/src/main.rs
 8af0f61cb6ceb19d1da39442b69aa61fd361fc2d88d3f2f2567bc006a04950d8  src-tauri/src/orchestrator/closure.rs
