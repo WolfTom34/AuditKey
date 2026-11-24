@@ -5,7 +5,8 @@
 `.github/workflows/ci.yml` s'exécute sur `push` et `pull_request` :
 
 - `macos-latest` et `windows-latest` ;
-- Rust 1.100.0 avec `rustfmt` et `clippy` ;
+- Rust 1.100.0 avec `rustfmt`, `clippy` et `llvm-tools-preview` ;
+- `cargo-audit` installé par `taiki-e/install-action` ;
 - Node 22 + `npm ci` dans `src-ui` ;
 - `./scripts/check-all.sh` (format, clippy, tests Rust, typecheck et tests UI, paquet,
   manifeste de capacités, littéraux de règles, scan de secrets, `cargo audit`) ;
