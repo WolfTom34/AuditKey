@@ -5,8 +5,8 @@
 
 use aak_collectors_real::{reason_codes, RealHostCollector};
 use aak_ports::{
-    CancelToken, CapabilitySupport, DataQuality, EvidenceOrigin, ExecutionBudget,
-    HostCollectorPort, HostControlId, PortError, TargetOs,
+    CancelToken, CapabilitySupport, DataQuality, ExecutionBudget, HostCollectorPort, HostControlId,
+    PortError, TargetOs,
 };
 
 const BUDGET: ExecutionBudget = ExecutionBudget {
@@ -188,7 +188,7 @@ fn macos_real_m04_m08_collectors_produce_real_evidence_or_explicit_status() {
         let output = collector
             .collect_host_control_raw(value, false, BUDGET, &CancelToken::default())
             .unwrap_or_else(|error| panic!("{value:?} must not fail the baseline: {error:?}"));
-        assert_eq!(output.origin, EvidenceOrigin::Real, "{value:?}");
+        assert_eq!(output.origin, aak_ports::EvidenceOrigin::Real, "{value:?}");
         match value {
             HostControlId::H11 => {
                 assert_eq!(output.support, CapabilitySupport::SpecifiedNotDelivered);
