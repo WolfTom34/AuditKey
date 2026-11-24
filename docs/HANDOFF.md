@@ -169,8 +169,8 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   `check-all.sh`, et `tsconfig` inclut les types Node.
 - **Dépôt** : `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`,
   `b764379` (Vite/Vitest/jsdom), `3532ec6` (baseline), remote
-  `git@github.com:WolfTom34/AuditKey.git` et push de `main`. CI à vérifier dans l'onglet
-  Actions (dépôt privé).
+  `git@github.com:WolfTom34/AuditKey.git` et push de `main`. **CI macOS et Windows verte**
+  sur `d5acaca` (runs `45442104529` et `45442104317`).
 
 ---
 

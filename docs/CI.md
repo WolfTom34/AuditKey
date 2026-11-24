@@ -39,7 +39,16 @@ La branche `main` a été poussée le 24 novembre 2026 (commits `d7716b5`, `007c
 nécessite une authentification GitHub (`gh` ou jeton API). L'upgrade Vite 8.3.8 /
 Vitest 5.1.1 / jsdom 31.0.1 est inclus ; `npm audit` est à 0.
 
-La première exécution des workflows se déclenche au push. Vérifier dans l'onglet **Actions** :
+## Première CI verte
+
+Les deux workflows ont passé le 24 novembre 2026 sur le commit `d5acaca` :
+
+| Workflow | Run | Durée | Résultat |
+|---|---|---|---|
+| `ci-macos` | `45442104529` | 8 min 12 | **success** (`check-all` + couverture) |
+| `ci-windows` | `45442104317` | 16 min 31 | **success** (`check-all`) |
+
+Vérifier dans l'onglet **Actions** :
 
 - `ci-macos` / `check (macos-latest)` et son étape de couverture ;
 - `ci-windows` / `check (windows-latest)` ;

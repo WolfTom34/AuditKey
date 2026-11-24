@@ -635,13 +635,13 @@ Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, `docs/COVERAGE
 
 ## P55 — Audits §11, résidus et dépôt git (24 novembre 2026)
 
-Statut: `[~]` réalisé ; remote connecté et `main` poussé, CI déclenchée mais résultat à vérifier.
+Statut: `[x]` réalisé ; remote connecté, `main` poussé, CI macOS et Windows verte.
 
 **Audits §11.** `deliver_export_package` confine désormais la livraison sous `Clé A` (canonicalisation, refus de symlink, `create_new`) et vérifie la copie livrée par SHA-256 et T1.1 ; un test refuse un répertoire de livraison symlinké. `retention.rs`/`deletion.rs` sont des modèles purs sans suppression réelle, `closure.rs` ne supprime rien. Les sinks frontend n'exposent aucun secret via `innerHTML` ; les buffers de saisie sont remis à zéro. `glib` et `proc-macro-error` sont absents de l'arbre macOS, `p256` est compilé via `age` mais non exercé. Cinq exécutions Rust et cinq exécutions Vitest consécutives sont vertes.
 
 **Résidus.** `required_evidence_present` est branché, les gardes EC restantes sont documentées, la trace EC est poussée avant vérification indépendante, `Stage8ValidateDirector` passe par une intention durable, `ecProposalApproved` est exposé, les compteurs EC sont dédupliqués par remédiation, le token EC rejette les espaces de bord et l'UI avertit sur les règles Windows homonymes.
 
-**Dépôt.** `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`, `b764379`, `3532ec6`, workflow CI macOS/Windows et script de couverture. Remote `git@github.com:WolfTom34/AuditKey.git` connecté et `main` poussé ; la CI est déclenchée, son résultat reste à vérifier via GitHub Actions.
+**Dépôt.** `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`, `b764379`, `3532ec6`, workflow CI macOS/Windows et script de couverture. Remote `git@github.com:WolfTom34/AuditKey.git` connecté et `main` poussé ; CI macOS (`45442104529`) et Windows (`45442104317`) verte sur `d5acaca`.
 
 Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, couverture 78,66 %, 5+5 runs de stabilité, `cargo doc` OK.
 
