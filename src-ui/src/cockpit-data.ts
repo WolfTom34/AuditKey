@@ -160,7 +160,11 @@ export function capabilityTable(manifest: CapabilityManifestDto): string {
       const win = capClass(entry.windows);
       const macos = escapeHtml(entry.macos);
       const windows = escapeHtml(entry.windows);
-      return `<tr><td>${escapeHtml(entry.control)}</td><td class="${mac}">${macos}${entry.macosReason !== null ? ` (${entry.macosReason})` : ""}</td><td class="${win}">${windows}${entry.windowsReason !== null ? ` (${entry.windowsReason})` : ""}</td></tr>`;
+      const macosReason =
+        entry.macosReason !== null ? ` (${escapeHtml(String(entry.macosReason))})` : "";
+      const windowsReason =
+        entry.windowsReason !== null ? ` (${escapeHtml(String(entry.windowsReason))})` : "";
+      return `<tr><td>${escapeHtml(entry.control)}</td><td class="${mac}">${macos}${macosReason}</td><td class="${win}">${windows}${windowsReason}</td></tr>`;
     })
     .join("");
   return `<p>${manifest.simulated ? "Manifeste en mode TEST." : "Manifeste en mode PRODUCTION."}</p>

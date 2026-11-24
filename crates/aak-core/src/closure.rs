@@ -55,6 +55,26 @@ pub enum ClosureGate {
     QualificationComplete = 14,
 }
 
+impl ClosureGate {
+    /// Every closure gate, in canonical order.
+    pub const ALL: [Self; 14] = [
+        Self::ReportValidated,
+        Self::DeliverablesPublishedVerified,
+        Self::SecretDestroyed,
+        Self::BackupVerified,
+        Self::NoPendingUncertainty,
+        Self::NoBlockingIncident,
+        Self::CapabilityManifestComplete,
+        Self::F1MacOsPassed,
+        Self::F1WindowsPassed,
+        Self::F2IncidentsCovered,
+        Self::F3BilanSigned,
+        Self::RetentionApplied,
+        Self::DeletionPlanRecorded,
+        Self::QualificationComplete,
+    ];
+}
+
 /// Gate status.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -93,6 +113,8 @@ pub enum ClosureError {
     GateNotPassed(ClosureGate),
     /// A gate appears more than once.
     DuplicateGate(ClosureGate),
+    /// A required gate is absent.
+    MissingGate(ClosureGate),
     /// No gate at all.
     Empty,
     /// Unsupported schema.
@@ -108,6 +130,7 @@ impl ClosureError {
         match self {
             Self::GateNotPassed(_) => "CLOSURE_GATE_NOT_PASSED",
             Self::DuplicateGate(_) => "CLOSURE_GATE_DUPLICATE",
+            Self::MissingGate(_) => "CLOSURE_GATE_MISSING",
             Self::Empty => "CLOSURE_GATE_EMPTY",
             Self::UnsupportedSchema => "CLOSURE_SCHEMA_UNSUPPORTED",
             Self::MissingReserve(_) => "CLOSURE_RESERVE_MISSING",
@@ -188,6 +211,19 @@ impl ClosureRecord {
         if self.gates.is_empty() {
             return Err(ClosureError::Empty);
         }
+        let mut seen = [false; ClosureGate::ALL.len()];
+        for gate in &self.gates {
+            let index = gate.gate as usize - 1;
+            if seen[index] {
+                return Err(ClosureError::DuplicateGate(gate.gate));
+            }
+            seen[index] = true;
+        }
+        for gate in ClosureGate::ALL {
+            if !seen[gate as usize - 1] {
+                return Err(ClosureError::MissingGate(gate));
+            }
+        }
         if self.profile == ClosureProfile::Complete {
             for gate in &self.gates {
                 if gate.status != GateStatus::Passed {
@@ -225,18 +261,22 @@ mod tests {
     use super::*;
 
     fn gates() -> Vec<ClosureGateResult> {
-        vec![
-            ClosureGateResult {
-                gate: ClosureGate::ReportValidated,
-                status: GateStatus::Passed,
-                detail_code: 0,
-            },
-            ClosureGateResult {
-                gate: ClosureGate::F1MacOsPassed,
-                status: GateStatus::Deferred,
-                detail_code: 801,
-            },
-        ]
+        ClosureGate::ALL
+            .iter()
+            .map(|&gate| ClosureGateResult {
+                gate,
+                status: if gate == ClosureGate::F1MacOsPassed {
+                    GateStatus::Deferred
+                } else {
+                    GateStatus::Passed
+                },
+                detail_code: if gate == ClosureGate::F1MacOsPassed {
+                    801
+                } else {
+                    0
+                },
+            })
+            .collect()
     }
 
     #[test]
@@ -266,6 +306,29 @@ mod tests {
         assert_eq!(
             complete,
             Err(ClosureError::GateNotPassed(ClosureGate::F1MacOsPassed))
+        );
+    }
+
+    #[test]
+    fn truncated_gate_sets_are_refused() {
+        let truncated = vec![ClosureGateResult {
+            gate: ClosureGate::ReportValidated,
+            status: GateStatus::Passed,
+            detail_code: 0,
+        }];
+        assert_eq!(
+            ClosureRecord::new(
+                [0x42; 16],
+                1_700_000_000,
+                ClosureProfile::Complete,
+                truncated,
+                vec![],
+                2,
+                None,
+            ),
+            Err(ClosureError::MissingGate(
+                ClosureGate::DeliverablesPublishedVerified
+            ))
         );
     }
 

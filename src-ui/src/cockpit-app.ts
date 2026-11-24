@@ -752,7 +752,7 @@ export class CockpitApp {
     const findingOptions = findings
       .map(
         (finding) =>
-          `<option value="${finding.ruleId}">H${String(finding.controlCode).padStart(2, "0")} · règle ${finding.ruleId}${finding.unfavorable ? " · défavorable" : ""}</option>`
+          `<option value="${finding.ruleId}">H${String(finding.controlCode).padStart(2, "0")} · règle ${escapeHtml(String(finding.ruleId))}${finding.unfavorable ? " · défavorable" : ""}</option>`
       )
       .join("");
     const actionOptions = projection.actions
@@ -920,7 +920,7 @@ export class CockpitApp {
         return;
       case "AWAITING_DIRECTOR_VALIDATION":
         this.question.textContent = t("Le dirigeant valide le candidat présenté.");
-        this.choices.innerHTML += `<div class="secret-value">${projection.candidateDigest.slice(0, 24)}…</div>`;
+        this.choices.innerHTML += `<div class="secret-value">${escapeHtml(projection.candidateDigest.slice(0, 24))}…</div>`;
         add("Valider le candidat", () => void this.validateCandidate(), "selected");
         return;
       case "VALIDATED":

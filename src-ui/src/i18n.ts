@@ -500,14 +500,20 @@ export function translateDocument(root: ParentNode = document): void {
   }
   for (const node of textNodes) {
     const parent = node.parentElement;
-    if (parent && ["SCRIPT", "STYLE", "CODE", "PRE"].includes(parent.tagName)) {
+    if (
+      parent &&
+      (["SCRIPT", "STYLE", "CODE", "PRE"].includes(parent.tagName) ||
+        parent.closest("[data-no-i18n]") !== null)
+    ) {
       continue;
     }
     translateTextNode(node, language);
   }
   const elements = root instanceof Element ? [root, ...root.querySelectorAll("*")] : [...(root as Document).querySelectorAll("*")];
   for (const element of elements) {
-    translateAttributes(element, language);
+    if (element.closest("[data-no-i18n]") === null) {
+      translateAttributes(element, language);
+    }
   }
 }
 

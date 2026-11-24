@@ -187,7 +187,7 @@ fn reader_displays_axes_separately() {
     assert_eq!(axes.trust, "NOT_QUALIFIED");
     assert_eq!(axes.time, "NOT_VERIFIED");
     assert_eq!(axes.freshness, "UNKNOWN");
-    assert_eq!(axes.disclosure, "REDACTED");
+    assert_eq!(axes.disclosure, "CLEAR_REPORT");
 }
 
 #[test]

@@ -264,9 +264,15 @@ pub enum BackupBOutcome {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ReconciliationProof {
     /// The committed record exists and proves the operation completed.
-    CommittedRecord = 1,
+    CommittedRecord {
+        /// Persisted artifact reference proving the commit.
+        artifact: ArtifactRef,
+    },
     /// The committed record proves the operation never took effect.
-    NoEffectProven = 2,
+    NoEffectProven {
+        /// Persisted artifact reference proving the absence of effect.
+        artifact: ArtifactRef,
+    },
 }
 
 /// Result of `reconcile_step8` (`ReconcileStep8` §11).
@@ -1206,10 +1212,17 @@ impl Stage8Context {
         let Some(proof) = proof else {
             return Err(Stage8Error::ReconciliationProofRequired);
         };
+        let artifact = match &proof {
+            ReconciliationProof::CommittedRecord { artifact }
+            | ReconciliationProof::NoEffectProven { artifact } => artifact,
+        };
+        if artifact.sha256 == [0u8; 32] || artifact.revision == 0 || artifact.len_kb == 0 {
+            return Err(Stage8Error::ReconciliationProofRequired);
+        }
         self.pending_uncertainty = None;
         Ok(match proof {
-            ReconciliationProof::CommittedRecord => ReconcileOutcome::ResolvedCommitted,
-            ReconciliationProof::NoEffectProven => ReconcileOutcome::ResolvedNoEffect,
+            ReconciliationProof::CommittedRecord { .. } => ReconcileOutcome::ResolvedCommitted,
+            ReconciliationProof::NoEffectProven { .. } => ReconcileOutcome::ResolvedNoEffect,
         })
     }
 }

@@ -56,6 +56,7 @@ pub enum DeletionOutcome {
 impl DeletionOutcome {}
 
 /// Deletion record.
+#[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeletionRecord {
@@ -139,12 +140,46 @@ impl DeletionRecord {
         executed_at_utc_s: u64,
         verified_locations: Vec<String>,
     ) -> Result<Self, DeletionError> {
+        plan.validate()?;
         let plan_digest = plan.digest()?;
         Ok(Self {
             plan_digest,
             actor,
             executed_at_utc_s,
             outcome: DeletionOutcome::Simulated,
+            verified_locations,
+        })
+    }
+
+    /// Builds a confirmed record only when every planned location has an independent
+    /// verification receipt.
+    ///
+    /// # Errors
+    /// Returns [`DeletionError`] if the plan is invalid, the plan digest fails, or the verified
+    /// locations do not exactly match the planned locations.
+    pub fn confirmed(
+        plan: &DeletionPlan,
+        actor: u8,
+        executed_at_utc_s: u64,
+        verified_locations: Vec<String>,
+    ) -> Result<Self, DeletionError> {
+        plan.validate()?;
+        let plan_digest = plan.digest()?;
+        let planned: std::collections::BTreeSet<&str> = plan
+            .locations
+            .iter()
+            .map(|location| location.path.as_str())
+            .collect();
+        let verified: std::collections::BTreeSet<&str> =
+            verified_locations.iter().map(String::as_str).collect();
+        if planned != verified {
+            return Err(DeletionError::PlanMismatch);
+        }
+        Ok(Self {
+            plan_digest,
+            actor,
+            executed_at_utc_s,
+            outcome: DeletionOutcome::Confirmed,
             verified_locations,
         })
     }
@@ -216,6 +251,24 @@ mod tests {
             uncontrolled.validate(),
             Err(DeletionError::UncontrolledLocation)
         );
+    }
+
+    #[test]
+    fn confirmed_requires_an_exact_verified_location_set() {
+        let plan = plan();
+        assert_eq!(
+            DeletionRecord::confirmed(&plan, 2, 1_700_000_100, vec!["mission/".into()]),
+            Err(DeletionError::PlanMismatch)
+        );
+        let record = DeletionRecord::confirmed(
+            &plan,
+            2,
+            1_700_000_100,
+            vec!["mission/".into(), "backup/".into()],
+        )
+        .expect("confirmed");
+        assert_eq!(record.outcome, DeletionOutcome::Confirmed);
+        assert_eq!(record.success(), Ok(true));
     }
 
     #[test]

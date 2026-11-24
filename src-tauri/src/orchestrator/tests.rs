@@ -223,6 +223,26 @@ fn real_network_run_requires_a_declared_target() {
 }
 
 #[test]
+fn network_plan_is_bound_to_the_approved_target_digest() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("approve network plan");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ConfirmTargets {
+            addresses: vec!["192.168.50.10".into()],
+        }),
+        Err(OrchestratorError::Workflow("NETWORK_PLAN_LOCKED"))
+    ));
+    orchestrator.network_plan_digest = Some([0u8; 32]);
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6RunNetwork),
+        Err(OrchestratorError::Workflow("NETWORK_PLAN_STALE"))
+    ));
+}
+
+#[test]
 fn network_evidence_uses_its_own_artifact_namespace() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     let control = NetControlId::new(1).expect("R01");
@@ -674,12 +694,35 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 4);
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 6);
     assert!(orchestrator
         .config
         .key_a_dir
         .join("export_delivery/export-test-1/ciphertext.bin")
         .exists());
+}
+
+#[test]
+fn export_manifest_entries_are_verified_against_delivered_bytes() {
+    let dir = temp_dir("manifest_entries");
+    let bytes = b"{\"ok\":true}";
+    fs::write(dir.join("report.json"), bytes).expect("write report");
+    let manifest = serde_json::json!({
+        "entries": [{
+            "relative_path": "report.json",
+            "size_bytes": bytes.len() as u64,
+            "sha256": aak_ports::hex_encode(&aak_ports::sha256_digest(bytes)),
+        }]
+    });
+    let json = serde_json::to_vec(&manifest).expect("manifest json");
+    MissionOrchestrator::verify_manifest_entries(&dir, &json).expect("valid manifest");
+    fs::remove_file(dir.join("report.json")).expect("remove report");
+    assert!(matches!(
+        MissionOrchestrator::verify_manifest_entries(&dir, &json),
+        Err(OrchestratorError::Port(
+            PortError::IntegrityOrStorageFailure
+        ))
+    ));
 }
 
 #[cfg(unix)]

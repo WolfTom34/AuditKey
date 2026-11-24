@@ -173,6 +173,15 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   `git@github.com:WolfTom34/AuditKey.git` et push de `main`. **CI macOS et Windows verte**
   sur `d5acaca` (runs `45442104529` et `45442104317`).
 
+### Sécurité P0/P1 (24 novembre 2026)
+
+- Clôture : les 14 gates sont obligatoires (`ClosureRecord::validate`), y compris en `Complete`.
+- Livraison : autorisation auditeur/phase/commit gate, copie de `report.json`/`report.md`, vérification taille + SHA-256 de chaque entrée du manifeste.
+- Réseau : digest de liste lié à l'approbation, mutations verrouillées après approbation, indexation sûre.
+- Tauri/CI : permissions `allow-*` par commande, gate `check-tauri-permissions.sh`, CI en `contents: read`, credentials non persistés, actions épinglées SHA.
+- Intégrité : preuve de réconciliation portée par un `ArtifactRef`, deletion confirmée avec vérification exacte, Backup B revérifiée, `SystemRoot` figé, approbation EC consommée dans l'adaptateur.
+- Export `TEST` : limites documentées dans `SECURITY.md`, axe T1.1 `CLEAR_REPORT` (pas de confidentialité/authenticité revendiquée).
+
 ### Nettoyage du dépôt (24 novembre 2026, non commité)
 
 - `src-tauri/gen/schemas/*` retiré du suivi Git ; `src-tauri/gen/` ignoré ; `gen` exclu de

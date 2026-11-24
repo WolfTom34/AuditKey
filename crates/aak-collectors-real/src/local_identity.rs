@@ -58,8 +58,12 @@ fn join_reader(
 }
 
 fn windows_system32(executable: &str) -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
-    format!("{root}\\System32\\{executable}")
+    // Never derive system paths from the caller-controlled environment.
+    format!("C:\\Windows\\System32\\{executable}")
+}
+
+fn windows_powershell() -> String {
+    "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe".to_owned()
 }
 
 /// Resolves catalogued tools to absolute paths so `PATH`/current-directory hijacking cannot occur.
@@ -87,7 +91,7 @@ fn resolve_program(program: &str) -> Option<String> {
         "sharing" => Some("/usr/sbin/sharing".to_owned()),
         "tmutil" => Some("/usr/bin/tmutil".to_owned()),
         "mdfind" => Some("/usr/bin/mdfind".to_owned()),
-        "powershell" => Some(windows_system32("powershell.exe")),
+        "powershell" => Some(windows_powershell()),
         "reg" => Some(windows_system32("reg.exe")),
         "netsh" => Some(windows_system32("netsh.exe")),
         "manage-bde" => Some(windows_system32("manage-bde.exe")),

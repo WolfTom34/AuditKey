@@ -249,7 +249,7 @@ describe("MockBridge — E4c reader and delivery", () => {
     const axes = await bridge.verifyExportAxes();
     expect(axes.integrity).toBe("VERIFIED");
     expect(axes.identity).toBe("TEST_SOFTWARE");
-    expect(axes.disclosure).toBe("REDACTED");
+    expect(axes.disclosure).toBe("CLEAR_REPORT");
     const delivery = await bridge.deliverExportPackage();
     expect(delivery.status).toBe("DELIVERED_TEST_LOCAL");
     expect(delivery.copiedFiles).toBe(4);

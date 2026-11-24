@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-handover-code"
+description = "Enables the read_handover_code command without any pre-configured scope."
+commands.allow = ["read_handover_code"]
+
+[[permission]]
+identifier = "deny-read-handover-code"
+description = "Denies the read_handover_code command without any pre-configured scope."
+commands.deny = ["read_handover_code"]

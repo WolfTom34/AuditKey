@@ -62,17 +62,22 @@ impl MissionOrchestrator {
         );
         identity_from_seed(&seed).map_err(|_| OrchestratorError::Workflow("EXPORT_KEY_INVALID"))
     }
-    fn export_dir(&self) -> std::path::PathBuf {
+    pub(super) fn export_dir(&self) -> std::path::PathBuf {
         self.config.key_a_dir.join("export").join("export-test-1")
     }
     fn decode_hex_bytes(value: &str) -> Option<[u8; 32]> {
         aak_ports::hex_decode(value).ok()?.try_into().ok()
     }
     pub(crate) fn verify_export_package(&self) -> Result<ReaderAxes, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Report | MissionPhase::Closed) {
+            return Err(OrchestratorError::Workflow("EXPORT_WRONG_PHASE"));
+        }
+        self.ensure_commit_gate()?;
         self.verify_export_package_at(&self.export_dir())
     }
 
-    fn verify_export_package_at(
+    pub(super) fn verify_export_package_at(
         &self,
         dir: &std::path::Path,
     ) -> Result<ReaderAxes, OrchestratorError> {
@@ -163,6 +168,10 @@ impl MissionOrchestrator {
             .verifying_key()
             .map_err(map_trust_error)?;
         let recipient_x25519 = self.export_test_identity()?;
+        let manifest_bytes =
+            aak_export::verify_package_x25519(&package, &verifying_key, &recipient_x25519)
+                .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))?;
+        Self::verify_manifest_entries(dir, &manifest_bytes)?;
         let now = self.now_utc()?;
         read_package_x25519_t3(
             &package,
@@ -178,7 +187,75 @@ impl MissionOrchestrator {
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))
     }
+    pub(super) fn verify_manifest_entries(
+        dir: &std::path::Path,
+        manifest_bytes: &[u8],
+    ) -> Result<(), OrchestratorError> {
+        let manifest: serde_json::Value = serde_json::from_slice(manifest_bytes)
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
+        let entries = manifest["entries"]
+            .as_array()
+            .ok_or(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
+        if entries.is_empty() {
+            return Err(OrchestratorError::Workflow("EXPORT_MANIFEST_EMPTY"));
+        }
+        let mut expected = std::collections::BTreeSet::new();
+        for entry in entries {
+            let path = entry["relative_path"]
+                .as_str()
+                .ok_or(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
+            if path.is_empty() || path.starts_with('/') || path.split('/').any(|part| part == "..")
+            {
+                return Err(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"));
+            }
+            if !expected.insert(path.to_owned()) {
+                return Err(OrchestratorError::Workflow("EXPORT_MANIFEST_DUPLICATE"));
+            }
+            let bytes = fs::read(dir.join(path))
+                .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+            let size = entry["size_bytes"]
+                .as_u64()
+                .ok_or(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
+            if u64::try_from(bytes.len()).ok() != Some(size) {
+                return Err(OrchestratorError::Workflow("EXPORT_MANIFEST_SIZE_MISMATCH"));
+            }
+            let expected_sha = Self::decode_hex_bytes(
+                entry["sha256"]
+                    .as_str()
+                    .ok_or(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?,
+            )
+            .ok_or(OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
+            if sha256_digest(&bytes) != expected_sha {
+                return Err(OrchestratorError::Workflow("EXPORT_MANIFEST_HASH_MISMATCH"));
+            }
+        }
+        for entry in fs::read_dir(dir)
+            .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?
+        {
+            let entry =
+                entry.map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !expected.contains(&name)
+                && !matches!(
+                    name.as_str(),
+                    "ciphertext.bin" | "manifest.sig.json" | "descriptor.json"
+                )
+            {
+                return Err(OrchestratorError::Workflow("EXPORT_UNEXPECTED_FILE"));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn deliver_export_package(&self) -> Result<usize, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Report | MissionPhase::Closed) {
+            return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_WRONG_PHASE"));
+        }
+        self.ensure_commit_gate()?;
+        if self.stage8.view().export_state != ExportState::PublishedVerified {
+            return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_NOT_PUBLISHED"));
+        }
         self.recipient_identity
             .validate_binding()
             .map_err(map_trust_error)?;
@@ -218,6 +295,8 @@ impl MissionOrchestrator {
         let mut copied = 0;
         for name in [
             "report.pdf",
+            "report.json",
+            "report.md",
             "ciphertext.bin",
             "manifest.sig.json",
             "descriptor.json",
@@ -456,6 +535,8 @@ impl MissionOrchestrator {
         }
         let pdf_path = export_dir.join("report.pdf");
         self.write_export_file(&pdf_path, &pdf)?;
+        self.write_export_file(&export_dir.join("report.json"), &json)?;
+        self.write_export_file(&export_dir.join("report.md"), &markdown)?;
         let ciphertext_path = export_dir.join("ciphertext.bin");
         let observed = self.write_export_file(&ciphertext_path, &package.ciphertext)?;
         let statement = serde_json::to_string(&package.signature.statement_json)

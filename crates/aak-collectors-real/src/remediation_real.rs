@@ -320,7 +320,7 @@ impl RemediationPort for RealRemediationAdapter {
 
     fn execute_ec_remediation(
         &mut self,
-        approval: &SingleUseEcApproval,
+        approval: &mut SingleUseEcApproval,
         target: &EcTargetParams,
         current_before_digest: [u8; 32],
         budget: ExecutionBudget,
@@ -338,6 +338,7 @@ impl RemediationPort for RealRemediationAdapter {
         if pre_digest != current_before_digest || pre_digest != approval.before_state_digest {
             return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_DIVERGED));
         }
+        approval.consumed = true;
 
         let exit_code = Self::apply(&plan.write_command, budget, cancel)?;
         let post_text = Self::read_text(&plan.verify_command, budget, cancel)?;
@@ -568,7 +569,7 @@ mod tests {
         let target = EcTargetParams::DefenderRealtime;
         assert_eq!(
             adapter.execute_ec_remediation(
-                &approval_for(&target, [0u8; 32]),
+                &mut approval_for(&target, [0u8; 32]),
                 &target,
                 [0u8; 32],
                 crate::NETWORK_PROBE_BUDGET,
@@ -584,7 +585,7 @@ mod tests {
         approval.consumed = true;
         assert_eq!(
             lab.execute_ec_remediation(
-                &approval,
+                &mut approval,
                 &target,
                 [1u8; 32],
                 crate::NETWORK_PROBE_BUDGET,
@@ -597,7 +598,7 @@ mod tests {
         approval.target_kind = 99;
         assert_eq!(
             lab.execute_ec_remediation(
-                &approval,
+                &mut approval,
                 &target,
                 [1u8; 32],
                 crate::NETWORK_PROBE_BUDGET,
@@ -621,7 +622,7 @@ mod tests {
         approval.remediation = EcRemediationId::Rem03SessionLockTimeout;
         assert_eq!(
             lab.execute_ec_remediation(
-                &approval,
+                &mut approval,
                 &target,
                 [0u8; 32],
                 crate::NETWORK_PROBE_BUDGET,

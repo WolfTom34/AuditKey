@@ -285,6 +285,7 @@ impl MissionOrchestrator {
                 }
                 self.auditor()?;
                 self.network_plan_approved = true;
+                self.network_plan_digest = Some(self.targets.digest());
                 self.notices
                     .push("Plan réseau approuvé par l'auditeur pour cette exécution.".into());
                 Ok(self.projection())

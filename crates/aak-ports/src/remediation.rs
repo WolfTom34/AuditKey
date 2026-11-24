@@ -233,7 +233,7 @@ pub trait RemediationPort {
     /// Returns [`PortError`] if the adapter is not qualified, approval is invalid, or interrupted.
     fn execute_ec_remediation(
         &mut self,
-        approval: &SingleUseEcApproval,
+        approval: &mut SingleUseEcApproval,
         target: &EcTargetParams,
         current_before_digest: [u8; 32],
         budget: ExecutionBudget,

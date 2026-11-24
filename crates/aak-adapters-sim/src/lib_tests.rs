@@ -827,7 +827,7 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     let target = aak_ports::EcTargetParams::FirewallProfile {
         profile: aak_ports::FirewallProfileId::Private,
     };
-    let approval = SingleUseEcApproval {
+    let mut approval = SingleUseEcApproval {
         approval_id: 1,
         audit_id: AuditId([1; 16]),
         asset_id: AssetId([2; 16]),
@@ -839,7 +839,7 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     };
     let _ = sim_test
         .execute_ec_remediation(
-            &approval,
+            &mut approval,
             &target,
             [0xAB; 32],
             budget,
@@ -1352,7 +1352,7 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
     let target = aak_ports::EcTargetParams::FirewallProfile {
         profile: aak_ports::FirewallProfileId::Private,
     };
-    let approval = SingleUseEcApproval {
+    let mut approval = SingleUseEcApproval {
         approval_id: 9,
         audit_id,
         asset_id: AssetId([9; 16]),
@@ -1364,7 +1364,7 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
     };
     assert_eq!(
         sim.execute_ec_remediation(
-            &approval,
+            &mut approval,
             &target,
             [0x77; 32],
             ok_budget,
@@ -1377,7 +1377,7 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
     sim.elevation_refused = false;
     assert_eq!(
         sim.execute_ec_remediation(
-            &approval,
+            &mut approval,
             &target,
             [0x88; 32],
             ok_budget,

@@ -527,7 +527,9 @@ fn stage8_backup_b_refuses_export_secret_and_distinguishes_failure_from_unknown(
                 kind: UncertainOperationKind::BackupCommit,
             },
             None,
-            Some(ReconciliationProof::CommittedRecord),
+            Some(ReconciliationProof::CommittedRecord {
+                artifact: artifact(1)
+            }),
         ),
         Ok(ReconcileOutcome::ResolvedCommitted)
     );
@@ -682,7 +684,9 @@ fn stage8_every_mutating_finalization_step_requires_its_authority() {
                 kind: UncertainOperationKind::DraftCommit,
             },
             None,
-            Some(ReconciliationProof::CommittedRecord),
+            Some(ReconciliationProof::CommittedRecord {
+                artifact: artifact(1)
+            }),
         ),
         Err(Stage8Error::UnauthorizedActor)
     );
@@ -768,7 +772,9 @@ fn stage8_reconciliation_can_prove_a_non_publication_commit_had_no_effect() {
                 kind: UncertainOperationKind::ValidationCommit,
             },
             None,
-            Some(ReconciliationProof::NoEffectProven),
+            Some(ReconciliationProof::NoEffectProven {
+                artifact: artifact(1)
+            }),
         ),
         Ok(ReconcileOutcome::ResolvedNoEffect)
     );

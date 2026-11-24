@@ -112,6 +112,7 @@ impl MissionOrchestrator {
             next_action_id: 1,
             baseline_deliverable: None,
             network_plan_approved: false,
+            network_plan_digest: None,
             key_removed_notified: false,
             snapshot_pending_unknown: false,
             interrupted_actor: None,
@@ -450,6 +451,7 @@ impl MissionOrchestrator {
             next_action_id,
             baseline_deliverable,
             network_plan_approved: dto.network_plan_approved,
+            network_plan_digest: dto.network_plan_digest,
             key_removed_notified: false,
             snapshot_pending_unknown: recovery_required,
             interrupted_actor: None,
@@ -525,6 +527,7 @@ impl MissionOrchestrator {
             records: self.records.iter().map(|record| (*record).into()).collect(),
             baseline_deliverable: self.baseline_deliverable.map(Into::into),
             network_plan_approved: self.network_plan_approved,
+            network_plan_digest: self.network_plan_digest,
             auth_revision: self.auth_revision.0,
             auditor_expires_utc_s: self.auditor_expires_utc_s,
             host_slot: self.host_slot,
@@ -573,8 +576,13 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
             config.target_os,
             0,
         ))
+    } else if config.environment == EnvironmentMode::Test {
+        Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
     } else {
-        Box::new(RealRemediationAdapter::lab_unqualified())
+        Box::new(
+            RealRemediationAdapter::for_os(config.target_os)
+                .with_environment(EnvironmentMode::Production),
+        )
     }
 }
 /// Rejects a real network backend outside `TEST` until the network campaigns are qualified.

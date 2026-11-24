@@ -1193,6 +1193,9 @@ pub struct SnapshotDto {
     pub baseline_deliverable: Option<DeliverableDto>,
     /// Network plan approved.
     pub network_plan_approved: bool,
+    /// Exact target-list digest bound to the approved plan.
+    #[serde(default)]
+    pub network_plan_digest: Option<[u8; 32]>,
     /// Auth revision.
     pub auth_revision: u64,
     /// Auditor credential expiry (UTC seconds).

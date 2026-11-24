@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-capability-manifest"
+description = "Enables the get_capability_manifest command without any pre-configured scope."
+commands.allow = ["get_capability_manifest"]
+
+[[permission]]
+identifier = "deny-get-capability-manifest"
+description = "Denies the get_capability_manifest command without any pre-configured scope."
+commands.deny = ["get_capability_manifest"]

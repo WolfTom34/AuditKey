@@ -389,7 +389,7 @@ export class MockBridge implements CockpitBridge {
       trust: "NOT_QUALIFIED",
       time: "NOT_VERIFIED",
       freshness: "UNKNOWN",
-      disclosure: "REDACTED"
+      disclosure: "CLEAR_REPORT"
     };
   }
 

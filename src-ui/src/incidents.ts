@@ -1,4 +1,5 @@
 import type { CockpitBridge } from "./bridge";
+import { escapeHtml } from "./dom";
 import { t, translateDocument } from "./i18n";
 import type { UiProjectionDto } from "./types";
 
@@ -39,7 +40,7 @@ export class IncidentConsole {
     for (const incident of INCIDENTS) {
       const button = document.createElement("button");
       button.type = "button";
-      button.innerHTML = `<strong>${incident.label}</strong><br><span>${t(incident.hint)}</span>`;
+      button.innerHTML = `<strong>${escapeHtml(incident.label)}</strong><br><span>${escapeHtml(t(incident.hint))}</span>`;
       button.addEventListener("click", async () => {
         try {
           const projection = await this.bridge.injectIncident(incident.kind);

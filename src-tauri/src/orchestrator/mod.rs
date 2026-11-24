@@ -537,6 +537,7 @@ pub struct MissionOrchestrator {
     next_action_id: u32,
     baseline_deliverable: Option<VerifiedDeliverable>,
     network_plan_approved: bool,
+    network_plan_digest: Option<[u8; 32]>,
     key_removed_notified: bool,
     snapshot_pending_unknown: bool,
     interrupted_actor: Option<AuthorityContext>,

@@ -447,7 +447,7 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
 
     fn execute_ec_remediation(
         &mut self,
-        approval: &SingleUseEcApproval,
+        approval: &mut SingleUseEcApproval,
         target: &aak_ports::EcTargetParams,
         current_before_digest: [u8; 32],
         budget: ExecutionBudget,
@@ -463,6 +463,7 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
         if approval.consumed || approval.before_state_digest != current_before_digest {
             return Err(PortError::CapabilityUnavailable(703));
         }
+        approval.consumed = true;
         self.remediated_ec_mask |= approval.remediation.bit();
         Ok(Self::sim_evidence(
             0xB0,

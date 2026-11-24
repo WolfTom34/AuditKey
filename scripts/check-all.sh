@@ -29,6 +29,9 @@ step "packaging inputs"
 step "capability manifest"
 ./scripts/check-capabilities.sh
 
+step "tauri permissions"
+./scripts/check-tauri-permissions.sh
+
 step "rule literals"
 ./scripts/check-rule-literals.sh
 

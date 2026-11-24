@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dispatch-ui-event"
+description = "Enables the dispatch_ui_event command without any pre-configured scope."
+commands.allow = ["dispatch_ui_event"]
+
+[[permission]]
+identifier = "deny-dispatch-ui-event"
+description = "Denies the dispatch_ui_event command without any pre-configured scope."
+commands.deny = ["dispatch_ui_event"]

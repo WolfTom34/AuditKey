@@ -176,16 +176,12 @@ impl MissionOrchestrator {
         &self,
     ) -> Result<(Vec<u8>, aak_core::BackupManifest), OrchestratorError> {
         let report = self.build_report_candidate()?;
-        let json_path = aak_collectors_real::deliverable_json_path(
-            &self.config.key_a_dir,
-            self.config.audit_id,
-            self.config.asset_id,
-        );
-        let json = fs::read(&json_path)
+        let export_dir = self.export_dir();
+        self.verify_export_package_at(&export_dir)?;
+        let json = fs::read(export_dir.join("report.json"))
             .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let markdown = fs::read(json_path.with_extension("md"))
+        let markdown = fs::read(export_dir.join("report.md"))
             .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let export_dir = self.config.key_a_dir.join("export").join("export-test-1");
         let pdf = fs::read(export_dir.join("report.pdf"))
             .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
         let ciphertext = fs::read(export_dir.join("ciphertext.bin"))

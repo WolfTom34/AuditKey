@@ -3,6 +3,16 @@
 use super::*;
 
 impl MissionOrchestrator {
+    fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
+        if !self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
+        }
+        if self.network_plan_digest != Some(self.targets.digest()) {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_STALE"));
+        }
+        Ok(())
+    }
+
     /// Runs one bounded network pass over the confirmed targets (`OD-26`).
     ///
     /// Each dispatch processes at most [`NETWORK_BATCH_PAIRS`] pairs so the UI stays responsive;
@@ -17,9 +27,7 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
-        if !self.network_plan_approved {
-            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
-        }
+        self.ensure_network_plan_current()?;
         if self.network_pass == NetworkPassState::Completed {
             return Err(OrchestratorError::Workflow("NETWORK_PASS_COMPLETED"));
         }
@@ -39,6 +47,9 @@ impl MissionOrchestrator {
         }
 
         let entries: Vec<aak_core::TargetEntry> = self.targets.entries().to_vec();
+        if !self.target_slots.is_empty() && self.target_slots.len() != entries.len() {
+            return Err(OrchestratorError::Workflow("NETWORK_TARGET_SLOTS_STALE"));
+        }
         if self.network_done_masks.len() < entries.len() {
             self.network_done_masks.resize(entries.len(), 0);
         }
@@ -138,7 +149,10 @@ impl MissionOrchestrator {
                     )?;
                 }
                 self.network_done_masks[index] |= bit;
-                let slot = self.target_slots[index];
+                let slot = *self
+                    .target_slots
+                    .get(index)
+                    .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_MISSING"))?;
                 self.network_soa.r_applicable_mask[slot as usize] |= bit;
                 if matches!(
                     evidence.output.quality,
@@ -195,9 +209,7 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
-        if !self.network_plan_approved {
-            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
-        }
+        self.ensure_network_plan_current()?;
         let allowed = self.policy_u64(PolicyParamId::OpenHostOnlyFallbackPolicy)? != 0;
         if !allowed {
             return Err(OrchestratorError::Workflow("HOST_ONLY_POLICY_REFUSED"));
@@ -221,9 +233,7 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
-        if !self.network_plan_approved {
-            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
-        }
+        self.ensure_network_plan_current()?;
         self.network_pass = NetworkPassState::Completed;
         self.finish_network_real(actor, true)
     }
@@ -339,9 +349,7 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
-        if !self.network_plan_approved {
-            return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
-        }
+        self.ensure_network_plan_current()?;
         if self.network_soa.count > 0 {
             return Err(OrchestratorError::Workflow("NETWORK_ALREADY_STARTED"));
         }

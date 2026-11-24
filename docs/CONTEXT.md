@@ -411,6 +411,12 @@ La livraison d'export est confinée sous `Clé A` et vérifiée sur la copie liv
 
 Les résidus EC sont traités : trace avant vérification, intention durable sur la validation dirigeant, gardes documentées, `ecProposalApproved`, compteurs dédupliqués et validation stricte des tokens. Le dépôt est initialisé sur `main` avec un commit initial et une CI macOS/Windows ; le remote GitHub reste à connecter.
 
+## 0.46 Sécurité P0/P1 (24 novembre 2026)
+
+La clôture exige les 14 gates, la livraison vérifie chaque entrée du manifeste et exige un auditeur en phase Report/Closed, l'approbation réseau est liée au digest de la liste, et Tauri n'expose que les commandes explicitement autorisées. La CI est en lecture seule avec actions épinglées SHA. Les preuves de réconciliation et de suppression sont portées par des artefacts, Backup B revérifie le paquet publié, `SystemRoot` est figé et l'approbation EC est consommée dans l'adaptateur.
+
+L'export `TEST` reste explicitement limité : clés de test, PDF en clair, secret non déchiffrant, axe `CLEAR_REPORT` ; aucune confidentialité/authenticité n'est revendiquée et la production est refusée. Les résidus SEC-05/07/08/09/10/11/12/15/17 et le superviseur P2 restent ouverts.
+
 ## 1. Business problem
 
 Construire le démonstrateur intégré de faisabilité d’**Alliance Audit Key (AAK)** couvrant de bout en bout les étapes **3 à 8** d’une mission d’audit de cybersécurité locale :

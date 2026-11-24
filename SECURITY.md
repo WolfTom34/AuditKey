@@ -27,6 +27,39 @@ Dernière revue : 24 novembre 2026 (`cargo audit` + revue ciblée §11).
 | `RUSTSEC-2026-0374` | `basic-toml` | non maintenu | dépendance de build transitive |
 | `RUSTSEC-2026-0543` | `chrono` | non maintenu | à remplacer lors d'une montée de version |
 
+## Export `TEST` — limites explicites (24 novembre 2026)
+
+L'export est **refusé en `PRODUCTION`** (`EXPORT_CRYPTO_NOT_QUALIFIED_FOR_PRODUCTION`).
+En `TEST`, les limites suivantes sont assumées et affichées par l'axe T1.1 :
+
+- les clés Ed25519/x25519 sont dérivées de `audit_id` pour le déterminisme des tests ; elles ne
+  fournissent **aucune authenticité** face à un tiers qui connaît l'identifiant ;
+- le `TrustStore` est auto-ancré sur la clé de test ; l'axe `trust` ne prouve rien ;
+- `report.pdf` est livré **en clair** ; seul le manifeste est chiffré ;
+- le secret de remise de 60 s n'est **pas** une clé de déchiffrement ;
+- `disclosure` vaut `CLEAR_REPORT`, pas `REDACTED`.
+
+Une version qualifiée exigera une clé protégée hors ligne/secure element, une ancre de confiance
+externe et le chiffrement de tous les livrables.
+
+## Corrections du 24 novembre 2026 (P0/P1)
+
+| Constat | État |
+|---|---|
+| SEC-19 gates de clôture exhaustifs | **corrigé** : `ClosureRecord::validate` exige les 14 gates, y compris pour `Complete` |
+| SEC-03 autorisation livraison | **corrigé** : `verify_export_axes`/`deliver_export_package` exigent `auditor`, phase Report/Closed, commit gate et `PublishedVerified` |
+| SEC-06 manifeste vs copie livrée | **corrigé** : `report.json`/`report.md` écrits et copiés ; chaque entrée est vérifiée (taille + SHA-256) ; fichiers inattendus refusés |
+| SEC-04 approbation réseau | **corrigé** : digest de liste lié à l'approbation, mutations verrouillées après approbation, indexation via `get()` |
+| SEC-25 ACL Tauri | **corrigé** : permissions `allow-*` par commande, capability `default` limitée, gate `check-tauri-permissions.sh` |
+| SEC-26 CI | **corrigé** : `permissions: contents: read`, credentials non persistés, actions épinglées par SHA, `npm ci --ignore-scripts` |
+| SEC-01/02 export TEST | **documenté, non corrigé** : clés déterministes, PDF en clair, secret 60 s non déchiffrant, axe `CLEAR_REPORT` ; production refusée |
+| SEC-20 réconciliation Step 8 | **corrigé** : `ReconciliationProof` porte un `ArtifactRef` non vide (sha256/revision/len) |
+| SEC-21 deletion confirmée | **corrigé** : `DeletionRecord` non exhaustif, `confirmed()` vérifie le plan et l'ensemble exact des emplacements |
+| SEC-22 `SystemRoot` | **corrigé** : chemins `C:\Windows\System32` fixes, PowerShell dans `WindowsPowerShell\v1.0` |
+| SEC-23 approbation EC | **corrigé** : `execute_ec_remediation` prend `&mut SingleUseEcApproval` et la consomme dans l'adaptateur |
+| SEC-24 Backup B | **corrigé** : le paquet publié est revérifié (manifeste + T1.1) avant packaging |
+| SEC-05/07/08/09/10/11/12/15/17 | résiduels documentés ; SEC-17 partiellement traité par vérification de `Clé A` avant les paires réseau |
+
 ## Analyse de `RUSTSEC-2026-0387`
 
 - Chaîne : `aak-export` → `age` → `p256` → `elliptic-curve` → `crypto-bigint 0.5.5`.

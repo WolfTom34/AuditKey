@@ -21,6 +21,7 @@ export class SecretUi {
   private readonly cancel = el<HTMLButtonElement>("secretCancel");
   private resolver: ((value: SecretHandleDto | null) => void) | null = null;
   private countdownTimer: number | null = null;
+  private handoverTimer: number | null = null;
   private previouslyFocused: HTMLElement | null = null;
 
   constructor(private readonly bridge: CockpitBridge) {
@@ -97,7 +98,7 @@ export class SecretUi {
       const value = new TextDecoder().decode(bytes);
       bytes.fill(0);
       this.body.innerHTML =
-        '<div class="secret-value" id="secretValue"></div>' +
+        '<div class="secret-value" id="secretValue" data-no-i18n></div>' +
         '<div class="danger">Ce code ne sera plus affiché. Ne le collez pas dans Alfred.</div>';
       el<HTMLDivElement>("secretValue").textContent = value;
       translateDocument(this.modal);
@@ -105,6 +106,7 @@ export class SecretUi {
         this.body.innerHTML = "";
         this.close(null);
       };
+      this.handoverTimer = window.setTimeout(() => this.close(null), 60_000);
       this.submit.focus();
     } catch (error) {
       this.body.innerHTML = `<div class="danger">Lecture impossible : ${escapeHtml(String(error))}</div>`;
@@ -133,8 +135,8 @@ export class SecretUi {
       const value = new TextDecoder().decode(bytes);
       bytes.fill(0);
       this.body.innerHTML =
-        '<div class="secret-value" id="secretValue"></div>' +
-        '<div class="countdown" id="secretCountdown"></div>' +
+        '<div class="secret-value" id="secretValue" data-no-i18n></div>' +
+        '<div class="countdown" id="secretCountdown" data-no-i18n></div>' +
         '<div class="danger">Masquage automatique à l’échéance ; la session reste active jusqu’à sa borne. Aucune récupération depuis Clé B.</div>';
       el<HTMLDivElement>("secretValue").textContent = value;
       translateDocument(this.modal);
@@ -183,6 +185,10 @@ export class SecretUi {
     if (this.countdownTimer !== null) {
       window.clearInterval(this.countdownTimer);
       this.countdownTimer = null;
+    }
+    if (this.handoverTimer !== null) {
+      window.clearTimeout(this.handoverTimer);
+      this.handoverTimer = null;
     }
   }
 }

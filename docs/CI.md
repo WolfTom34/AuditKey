@@ -9,8 +9,10 @@ Deux workflows indépendants s'exécutent sur `push`, `pull_request` et `workflo
 | `ci-macos.yml` | `macos-latest` | `check-all` + couverture `cargo llvm-cov` |
 | `ci-windows.yml` | `windows-latest` | `check-all` |
 
-Chaque workflow installe Rust 1.100.0 (`rustfmt`, `clippy`), `cargo-audit` et Node 22,
-puis exécute `npm ci` et `./scripts/check-all.sh` (format, clippy, tests Rust, typecheck et
+Chaque workflow est en `permissions: contents: read`, ne persiste pas les credentials de
+checkout, épingle les actions par SHA et exécute `npm ci --ignore-scripts`. Il installe Rust
+1.100.0 (`rustfmt`, `clippy`), `cargo-audit` et Node 22, puis exécute `./scripts/check-all.sh`
+(format, clippy, tests Rust, typecheck et
 tests UI, audit npm production, paquet, manifeste de capacités, littéraux de règles, scan de
 secrets, `cargo audit`). Le workflow macOS installe aussi `llvm-tools-preview` et
 `cargo-llvm-cov` pour `./scripts/coverage.sh`.

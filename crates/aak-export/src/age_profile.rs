@@ -167,7 +167,7 @@ pub fn read_package_x25519_t3(
         trust: assessment.trust,
         time: assessment.time,
         freshness: assessment.freshness,
-        disclosure: "REDACTED",
+        disclosure: "CLEAR_REPORT",
     })
 }
 
@@ -263,7 +263,7 @@ fn reader_axes(request: ReaderRequest) -> Result<ReaderAxes, ExportError> {
         trust: "NOT_QUALIFIED",
         time: "NOT_VERIFIED",
         freshness: "UNKNOWN",
-        disclosure: "REDACTED",
+        disclosure: "CLEAR_REPORT",
     })
 }
 

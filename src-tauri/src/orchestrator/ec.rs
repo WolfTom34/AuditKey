@@ -152,7 +152,7 @@ impl MissionOrchestrator {
         if !guards.is_ec_executable_with_profile(ActionMode::EcExecutable, profile) {
             return Err(OrchestratorError::Workflow("EC_GUARD_REFUSED"));
         }
-        let approval = SingleUseEcApproval {
+        let mut approval = SingleUseEcApproval {
             approval_id,
             audit_id: self.config.audit_id,
             asset_id: self.config.asset_id,
@@ -168,7 +168,7 @@ impl MissionOrchestrator {
             proposal.consumed = true;
         }
         let evidence = self.ec_backend.execute_ec_remediation(
-            &approval,
+            &mut approval,
             &target,
             before_digest,
             budget,

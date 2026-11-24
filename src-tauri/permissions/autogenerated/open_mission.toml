@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-mission"
+description = "Enables the open_mission command without any pre-configured scope."
+commands.allow = ["open_mission"]
+
+[[permission]]
+identifier = "deny-open-mission"
+description = "Denies the open_mission command without any pre-configured scope."
+commands.deny = ["open_mission"]

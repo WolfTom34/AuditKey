@@ -3,5 +3,20 @@
   "identifier": "default",
   "description": "Default cockpit permissions (local IPC only, no shell/network plugins).",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-create-mission",
+    "allow-open-mission",
+    "allow-get-projection",
+    "allow-dispatch-ui-event",
+    "allow-submit-secret-ui",
+    "allow-read-handover-code",
+    "allow-read-export-secret",
+    "allow-ask-alfred",
+    "allow-inject-lab-incident",
+    "allow-get-capability-manifest",
+    "allow-verify-export-axes",
+    "allow-deliver-export-package",
+    "allow-run-f1-replay"
+  ]
 }

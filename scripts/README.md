@@ -10,6 +10,7 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 | `check-all.sh` | porte complète : fmt, clippy, tests Rust, typecheck/tests UI, npm audit production, paquet, capacités, littéraux, secrets, `cargo audit` |
 | `coverage.sh` | couverture workspace `cargo llvm-cov` (sans seuil) |
 | `check-capabilities.sh` | vérifie le manifeste de capacités |
+| `check-tauri-permissions.sh` | vérifie que chaque commande Tauri a son `allow-*` et qu'aucune permission applicative n'est orpheline |
 | `check-rule-literals.sh` | refuse les identifiants `R-xx`/`H-xx` en dur hors tests |
 | `scan-secrets.sh` | scan de secrets à haute confiance |
 | `verify-package.sh` | vérifie les entrées d'empaquetage Tauri |

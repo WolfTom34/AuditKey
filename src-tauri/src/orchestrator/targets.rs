@@ -16,6 +16,9 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
+        if self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_LOCKED"));
+        }
         if self.network_soa.count > 0 {
             return Err(OrchestratorError::Workflow(
                 "TARGET_LIST_NETWORK_ALREADY_STARTED",
@@ -64,6 +67,9 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
         }
+        if self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_LOCKED"));
+        }
         if addresses.is_empty() {
             return Err(OrchestratorError::Workflow("TARGET_EXCLUDE_EMPTY"));
         }
@@ -103,6 +109,9 @@ impl MissionOrchestrator {
         self.auditor()?;
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_LOCKED"));
         }
         let ipv4 = address
             .parse::<std::net::Ipv4Addr>()
@@ -201,6 +210,9 @@ impl MissionOrchestrator {
         self.auditor()?;
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        if self.network_plan_approved {
+            return Err(OrchestratorError::Workflow("NETWORK_PLAN_LOCKED"));
         }
         if addresses.is_empty() {
             return Err(OrchestratorError::Workflow("TARGET_CONFIRM_EMPTY"));
