@@ -15,6 +15,7 @@ Dernière revue : 24 novembre 2026 (`cargo audit` + revue ciblée §11).
 | `cargo audit` | 0 vulnérabilité, 2 avertissements autorisés (`basic-toml`, `chrono` non maintenus) |
 | `npm audit` | 16 alertes Dependabot, toutes **dev-only** (Vite/Vitest/tinypool/esbuild) ; upgrade Vite 8.3.8 + Vitest 5.1.1 + jsdom 31.0.1 ; **0 vulnérabilité** après upgrade |
 | `npm audit --omit=dev` | 0 vulnérabilité ; étape ajoutée à `check-all.sh` |
+| Dependabot | 16 alertes dev-only initiales, ramenées à **1 alerte modérée** après upgrade ; l'alerte restante correspond à `RUSTSEC-2026-0387` (`crypto-bigint` via `age`/`p256`), déjà acceptée dans `.cargo/audit.toml`. Dependabot ne lit pas cette configuration : à dismisser comme risque accepté après revue. |
 
 ## Vulnérabilités et avertissements
 
