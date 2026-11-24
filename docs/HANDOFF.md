@@ -25,12 +25,12 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **417** |
+| Tests Rust | **418** |
 | Tests Vitest | **107** |
-| Baseline | **276 fichiers** |
+| Baseline | **277 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED` |
-| Export source | `~/aak-export` — 312 fichiers, 5,6 Mo |
-| Couverture | **78,69 % lignes** (`cargo llvm-cov`, 23 nov. 2026) |
+| Export source | `~/aak-export` — 313 fichiers, 5,6 Mo |
+| Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026) |
 | Toolchain | Rust **1.100.0** (épinglée) |
 | `make check` | vert |
 
@@ -138,11 +138,31 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 ### Lot 8 — couverture, CI et export (23 novembre 2026)
 
 - `scripts/coverage.sh` mesure la couverture workspace avec le toolchain rustup
-  (`llvm-tools-preview`) : **78,69 % lignes**, 79,89 % fonctions, 79,02 % régions.
+  (`llvm-tools-preview`) : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions.
   Détail et zones faibles : `docs/COVERAGE.md`.
 - `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture
   sur macOS. Aucun seuil de couverture n'est imposé.
-- Export source final : 312 fichiers, 5,6 Mo ; baseline 276 fichiers.
+- Export source final : 313 fichiers, 5,6 Mo ; baseline 277 fichiers.
+
+### Audits §11 et résidus (24 novembre 2026)
+
+- **Livraison d'export** : répertoire confiné sous `Clé A` (canonicalisation + refus de
+  symlink), fichiers créés en `create_new`, relecture SHA-256 et vérification T1.1 de la
+  **copie livrée**. Test de refus d'un répertoire de livraison symlinké.
+- **Rétention / suppression / clôture** : `retention.rs` et `deletion.rs` sont des modèles
+  purs (aucun `fs::remove`, purge `Simulated`) ; `closure.rs` valide des gates sans
+  suppression. Constat consigné dans `SECURITY.md`.
+- **Sinks frontend** : aucun secret dans `innerHTML` ; codes et secrets via `textContent`,
+  erreurs échappées, buffers de saisie remis à zéro après `submitSecret`. Tests adaptés.
+- **RustSec** : `glib` et `proc-macro-error` absents de l'arbre macOS de référence ; `p256`
+  compilé via `age` mais jamais exercé par AAK. `cargo audit` : 0 vulnérabilité.
+- **Test intermittent** : 5 exécutions consécutives de `aak-tauri --lib` et 5 de Vitest,
+  toutes vertes. La cause historique n'est pas reproduite ; le mécanisme le plus probable
+  reste supprimé (collecteurs simulés).
+- **Résidus** : gardes EC documentées et `required_evidence_present` branché ; trace EC
+  poussée avant vérification indépendante ; `Stage8ValidateDirector` en intention durable ;
+  `ecProposalApproved` exposé ; compteurs EC dédupliqués ; token EC sans espace de bord ;
+  avertissement sur les règles Windows homonymes.
 
 ---
 
@@ -179,7 +199,7 @@ les déclarations de modules.
 | 5 | **terminé** : `network_real.rs`, `aak-ports`, `cockpit-app.ts` |
 | 6 | **terminé** : tests sortis de `stage8_report_and_closure.rs` et `aak-adapters-sim/src/lib.rs` |
 | 7 | **terminé** : dépendances directes centralisées ; doublons transitifs documentés |
-| 8 | **terminé** : couverture 78,69 %, CI macOS/Windows, export final |
+| 8 | **terminé** : couverture 78,66 %, CI macOS/Windows, export final |
 
 ### Qualification (hors code)
 
@@ -254,6 +274,7 @@ Message d'ouverture recommandé :
 | Dépendances | `docs/DEPENDENCIES.md` |
 | Statut de qualification | `docs/QUALIFICATION-STATUS.md` |
 | Couverture | `docs/COVERAGE.md` |
+| CI et remote | `docs/CI.md` |
 | Sécurité | `SECURITY.md` |
 | Traçabilité | `docs/aak/g07/traceability.toml` |
 | Plan V1 complète | `docs/aak/AAK_Plan_V1_Complete.md` |
@@ -276,12 +297,12 @@ traités avant de qualifier quoi que ce soit :
 
 | Point | État |
 |---|---|
-| Confinement de `deliver_export_package` (répertoire de livraison) | non vérifié |
-| Rétention et suppression (`retention.rs`, `deletion.rs`, `closure.rs`) | non vérifié |
-| Sinks frontend (`bridge.ts`, `tauri-bridge.ts`, `secret-ui.ts`) | non vérifié |
-| Accessibilité réelle des avis RustSec ignorés | partiellement vérifiée (`p256` non exercé) |
-| Couverture de tests | mesurée : 78,69 % lignes (`docs/COVERAGE.md`) ; `commands.rs` non couvert |
-| Test intermittent | mécanisme supprimé, cause exacte non reproduite |
+| Confinement de `deliver_export_package` (répertoire de livraison) | **vérifié le 24 nov.** : canonicalisation, refus symlink, `create_new`, relecture SHA-256, package livré vérifié |
+| Rétention et suppression (`retention.rs`, `deletion.rs`, `closure.rs`) | **vérifié le 24 nov.** : modèles purs, aucune suppression réelle, purge `Simulated` |
+| Sinks frontend (`bridge.ts`, `tauri-bridge.ts`, `secret-ui.ts`) | **vérifié le 24 nov.** : secrets via `textContent`, erreurs échappées, buffers remis à zéro |
+| Accessibilité réelle des avis RustSec ignorés | **vérifié le 24 nov.** : `glib`/`proc-macro-error` absents de l'arbre macOS ; `p256` compilé mais non exercé |
+| Couverture de tests | mesurée : 78,66 % lignes (`docs/COVERAGE.md`) ; `commands.rs` non couvert |
+| Test intermittent | **stable sur 5 runs Rust + 5 runs Vitest** ; cause historique non reproduite |
 
 ## 12. Blocages fonctionnels avant clôture
 

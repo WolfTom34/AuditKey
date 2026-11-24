@@ -7,9 +7,9 @@ Rust 1.100.0, macOS arm64. Aucun seuil n'est imposé : ce document constate, il 
 
 | Axe | Couvert | Manqué | Total | Taux |
 |---|---:|---:|---:|---:|
-| Lignes | 20 649 | 4 400 | 25 049 | **78,69 %** |
-| Fonctions | 1 517 | 305 | 1 822 | **79,89 %** |
-| Régions | 20 926 | 4 390 | 25 316 | **79,02 %** |
+| Lignes | 20 712 | 4 420 | 25 132 | **78,66 %** |
+| Fonctions | 1 528 | 312 | 1 840 | **79,58 %** |
+| Régions | 21 003 | 4 411 | 25 414 | **79,00 %** |
 
 ## Points saillants
 

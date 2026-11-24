@@ -401,9 +401,15 @@ Vérification : 417 tests Rust, 107 tests Vitest, baseline 260 fichiers. Aucune 
 
 `network_real.rs`, `aak-ports/src/lib.rs` et `cockpit-app.ts` sont décomposés en modules cohérents ; les tailles de production passent respectivement à 835/225/267/399 lignes, 797 lignes de façade et 1 265 lignes de classe. Les tests inline de `stage8_report_and_closure.rs` et de `aak-adapters-sim/src/lib.rs` sont sortis dans des modules enfants dédiés, jamais sous `/tests/`.
 
-Les dépendances directes partagées sont centralisées dans `[workspace.dependencies]` ; les doublons `base64`, `getrandom` et `syn` restent transitifs et sont documentés. La couverture workspace est mesurée à **78,69 % lignes** et une CI macOS/Windows exécute `check-all` puis la couverture sur macOS.
+Les dépendances directes partagées sont centralisées dans `[workspace.dependencies]` ; les doublons `base64`, `getrandom` et `syn` restent transitifs et sont documentés. La couverture workspace est mesurée à **78,66 % lignes** et une CI macOS/Windows exécute `check-all` puis la couverture sur macOS.
 
 Le plan G-08 reste `PREPARED_NOT_EXECUTED` : Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. Aucune campagne n'est `PASS`/`QUALIFIED` ; `docs/QUALIFICATION-STATUS.md` en donne l'état et les prérequis.
+
+## 0.45 Audits §11, résidus et dépôt git (24 novembre 2026)
+
+La livraison d'export est confinée sous `Clé A` et vérifiée sur la copie livrée ; la rétention et la suppression restent des modèles purs sans suppression réelle ; les sinks frontend n'exposent pas de secret et les buffers de saisie sont remis à zéro. Les avis RustSec ignorés sont justifiés par l'absence de `glib`/`proc-macro-error` dans l'arbre macOS et par le non-exercice de `p256`. Cinq exécutions Rust et cinq exécutions Vitest consécutives sont stables.
+
+Les résidus EC sont traités : trace avant vérification, intention durable sur la validation dirigeant, gardes documentées, `ecProposalApproved`, compteurs dédupliqués et validation stricte des tokens. Le dépôt est initialisé sur `main` avec un commit initial et une CI macOS/Windows ; le remote GitHub reste à connecter.
 
 ## 1. Business problem
 

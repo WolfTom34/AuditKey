@@ -627,11 +627,23 @@ Statut: `[x]` réalisé.
 
 **Lot 7 — dépendances.** `argon2`, `fs2`, `getrandom`, `serde`, `serde_json` sont centralisés dans `[workspace.dependencies]`. Les doublons `base64` (0.21/0.22/0.23), `getrandom` (0.2/0.3/0.4) et `syn` (2/3) restent exclusivement transitifs (Tauri, age, plist, proc-macros) et sont documentés dans `docs/DEPENDENCIES.md` ; aucune feature `sim` n'est introduite, les doublures restant nécessaires au mode `TEST`.
 
-**Lot 8 — couverture et CI.** `scripts/coverage.sh` mesure la couverture workspace : **78,69 % lignes**, 79,89 % fonctions, 79,02 % régions (`docs/COVERAGE.md`). `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture sur macOS. Export source final : 312 fichiers, 5,6 Mo.
+**Lot 8 — couverture et CI.** `scripts/coverage.sh` mesure la couverture workspace : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions (`docs/COVERAGE.md`). `.github/workflows/ci.yml` exécute `check-all` sur macOS et Windows, puis la couverture sur macOS. Export source final : 313 fichiers, 5,6 Mo.
 
 **Qualification.** Le plan G-08 reste `PREPARED_NOT_EXECUTED` ; Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. `docs/QUALIFICATION-STATUS.md` consigne les 10 campagnes `TO_RUN`/`PARTIAL` et les prérequis. Aucune campagne n'est déclarée `PASS` ou `QUALIFIED`.
 
-Vérification : `check-all=OK`, 417 tests Rust, 107 tests Vitest, `docs/COVERAGE.md` mesuré, `cargo doc --workspace --no-deps` OK.
+Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, `docs/COVERAGE.md` mesuré, `cargo doc --workspace --no-deps` OK.
+
+## P55 — Audits §11, résidus et dépôt git (24 novembre 2026)
+
+Statut: `[~]` réalisé hors remote GitHub (URL à fournir).
+
+**Audits §11.** `deliver_export_package` confine désormais la livraison sous `Clé A` (canonicalisation, refus de symlink, `create_new`) et vérifie la copie livrée par SHA-256 et T1.1 ; un test refuse un répertoire de livraison symlinké. `retention.rs`/`deletion.rs` sont des modèles purs sans suppression réelle, `closure.rs` ne supprime rien. Les sinks frontend n'exposent aucun secret via `innerHTML` ; les buffers de saisie sont remis à zéro. `glib` et `proc-macro-error` sont absents de l'arbre macOS, `p256` est compilé via `age` mais non exercé. Cinq exécutions Rust et cinq exécutions Vitest consécutives sont vertes.
+
+**Résidus.** `required_evidence_present` est branché, les gardes EC restantes sont documentées, la trace EC est poussée avant vérification indépendante, `Stage8ValidateDirector` passe par une intention durable, `ecProposalApproved` est exposé, les compteurs EC sont dédupliqués par remédiation, le token EC rejette les espaces de bord et l'UI avertit sur les règles Windows homonymes.
+
+**Dépôt.** `git init -b main`, commit initial `d7716b5`, workflow CI macOS/Windows et script de couverture. Le remote GitHub reste à connecter (URL non fournie, `gh` absent).
+
+Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, couverture 78,66 %, 5+5 runs de stabilité, `cargo doc` OK.
 
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)
 
