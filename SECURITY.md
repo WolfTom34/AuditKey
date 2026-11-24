@@ -13,6 +13,8 @@ Dernière revue : 24 novembre 2026 (`cargo audit` + revue ciblée §11).
 | `RUSTSEC-2024-0370` (`proc-macro-error`) | absent de l'arbre résolu actuel ; build-only s'il réapparaît |
 | `RUSTSEC-2026-0387` (`p256`) | compilé via `age`, aucun appel AAK à `p256` ; `aak-export` utilise `x25519`/`scrypt` |
 | `cargo audit` | 0 vulnérabilité, 2 avertissements autorisés (`basic-toml`, `chrono` non maintenus) |
+| `npm audit` | 16 alertes Dependabot, toutes **dev-only** (Vite/Vitest/tinypool/esbuild) ; upgrade Vite 8.3.8 + Vitest 5.1.1 + jsdom 31.0.1 ; **0 vulnérabilité** après upgrade |
+| `npm audit --omit=dev` | 0 vulnérabilité ; étape ajoutée à `check-all.sh` |
 
 ## Vulnérabilités et avertissements
 

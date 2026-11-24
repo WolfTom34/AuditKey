@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IncidentConsole } from "./incidents";
 import type { CockpitBridge } from "./bridge";
+import type { UiProjectionDto } from "./types";
 import {
   baseProjection,
   flush,
@@ -40,15 +41,15 @@ function button(kind: string): HTMLButtonElement {
 }
 
 let bridge: CockpitBridge;
-let onProjection: ReturnType<typeof vi.fn>;
-let onError: ReturnType<typeof vi.fn>;
+let onProjection: ReturnType<typeof vi.fn<(projection: UiProjectionDto) => void>>;
+let onError: ReturnType<typeof vi.fn<(message: string) => void>>;
 let incidentConsole: IncidentConsole;
 
 beforeEach(() => {
   loadCockpitDocument();
   bridge = makeBridge({ injectIncident: vi.fn(async () => baseProjection({ notices: ["injected"] })) });
-  onProjection = vi.fn();
-  onError = vi.fn();
+  onProjection = vi.fn<(projection: UiProjectionDto) => void>();
+  onError = vi.fn<(message: string) => void>();
   incidentConsole = new IncidentConsole(bridge, onProjection, onError);
 });
 

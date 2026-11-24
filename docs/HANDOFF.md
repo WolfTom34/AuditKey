@@ -163,9 +163,14 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   poussée avant vérification indépendante ; `Stage8ValidateDirector` en intention durable ;
   `ecProposalApproved` exposé ; compteurs EC dédupliqués ; token EC sans espace de bord ;
   avertissement sur les règles Windows homonymes.
-- **Dépôt** : `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, remote
-  `git@github.com:WolfTom34/AuditKey.git` et push de `main`. CI déclenchée ; résultat à
-  vérifier dans l'onglet Actions (dépôt privé).
+- **Dépendances frontend** : 16 alertes Dependabot étaient exclusivement dev-only
+  (Vite/Vitest/tinypool/esbuild). Upgrade vers Vite 8.3.8, Vitest 5.1.1 et jsdom 31.0.1 ;
+  `npm audit` et `npm audit --omit=dev` à 0. L'audit production est ajouté à
+  `check-all.sh`, et `tsconfig` inclut les types Node.
+- **Dépôt** : `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`,
+  remote `git@github.com:WolfTom34/AuditKey.git` et push de `main`. La branche
+  `chore/frontend-security-upgrade` porte l'upgrade Vite/Vitest ; CI à vérifier dans
+  l'onglet Actions (dépôt privé).
 
 ---
 

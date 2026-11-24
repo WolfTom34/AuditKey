@@ -20,6 +20,9 @@ npm --prefix src-ui run typecheck
 step "ui tests"
 npm --prefix src-ui test
 
+step "npm audit (production)"
+npm --prefix src-ui audit --omit=dev
+
 step "packaging inputs"
 ./scripts/verify-package.sh
 
