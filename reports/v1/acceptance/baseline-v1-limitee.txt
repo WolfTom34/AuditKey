@@ -1,5 +1,5 @@
 AAK V1 limitée — baseline
-generated_at_utc=2026-11-24T22:55:40Z
+generated_at_utc=2026-11-24T22:59:39Z
 files=290
 scope=crates, src-tauri, src-ui/src, scripts, docs, rules, capabilities
 excluded=target, node_modules, dist, src-tauri/gen, generated acceptance files

@@ -415,7 +415,7 @@ Les résidus EC sont traités : trace avant vérification, intention durable sur
 
 La clôture exige les 14 gates, la livraison vérifie chaque entrée du manifeste et exige un auditeur en phase Report/Closed, l'approbation réseau est liée au digest de la liste, et Tauri n'expose que les commandes explicitement autorisées. La CI est en lecture seule avec actions épinglées SHA. Les preuves de réconciliation et de suppression sont portées par des artefacts, Backup B revérifie le paquet publié, `SystemRoot` est figé et l'approbation EC est consommée dans l'adaptateur.
 
-L'export `TEST` reste explicitement limité : clés de test, PDF en clair, secret non déchiffrant, axe `CLEAR_REPORT` ; aucune confidentialité/authenticité n'est revendiquée et la production est refusée. Les résidus SEC-05/07/08/09/10/11/12/15/17 et le superviseur P2 restent ouverts.
+L'export `TEST` reste explicitement limité : clés de test, PDF en clair, secret non déchiffrant, axe `CLEAR_REPORT` ; aucune confidentialité/authenticité n'est revendiquée et la production est refusée. Le superviseur vérifie `Clé A` avant chaque paire/contrôle et ne bloque plus sur le mutex (`try_lock`) ; l'annulation en vol d'une sonde reste bornée par son budget. Les résidus SEC-05/07/08/09/10/11/12/15 restent ouverts.
 
 ## 1. Business problem
 

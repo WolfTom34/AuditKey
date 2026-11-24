@@ -651,7 +651,9 @@ Statut: `[~]` réalisé ; résidus P2/P3 ouverts.
 
 Corrections : gates de clôture exhaustifs (14), autorisation de livraison, vérification du manifeste livré, approbation réseau liée au digest, ACL Tauri par commande, CI en lecture seule avec actions épinglées, preuve de réconciliation portée par un artifact, deletion confirmée, `SystemRoot` figé, approbation EC consommée dans l'adaptateur, Backup B revérifiée. L'export `TEST` reste explicitement non confidentiel/non authentique (`CLEAR_REPORT`), production refusée.
 
-Vérification : `check-all=OK`, tests ciblés gates/livraison/réseau/EC/deletion, `check-tauri-permissions.sh` OK. Résidus : SEC-05/07/08/09/10/11/12/15/17, P2 superviseur et P3 audit de complétion.
+P2 : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte ; superviseur en `try_lock`. L'annulation en vol reste bornée par le budget de sonde, refactor complet différé.
+
+Vérification : `check-all=OK`, tests ciblés gates/livraison/réseau/EC/deletion, `check-tauri-permissions.sh` OK. Résidus : SEC-05/07/08/09/10/11/12/15, P3 audit de complétion.
 
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)
 

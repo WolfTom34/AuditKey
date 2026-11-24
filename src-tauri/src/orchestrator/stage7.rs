@@ -141,6 +141,9 @@ impl MissionOrchestrator {
         let mut module_started_ms = self.time.monotonic_ms();
         let mut module_bytes = 0u64;
         for index in 0..26u8 {
+            if !self.store.poll_key_a_status()?.integrity_verified {
+                return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
+            }
             let control = HostControlId::from_index(index)
                 .ok_or(OrchestratorError::Workflow("INVALID_HOST_CONTROL"))?;
             let control_module = HostModule::from_control(control);

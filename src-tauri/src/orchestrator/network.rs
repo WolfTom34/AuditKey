@@ -127,6 +127,9 @@ impl MissionOrchestrator {
                     deadline_reached = true;
                     break 'outer;
                 }
+                if !self.store.poll_key_a_status()?.integrity_verified {
+                    return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
+                }
                 let control = NetControlId::new(control_index)
                     .ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
                 let target = NetworkTarget {

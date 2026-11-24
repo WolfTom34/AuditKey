@@ -34,9 +34,10 @@ pub fn run() -> Result<(), tauri::Error> {
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 let state = handle.state::<commands::AppState>();
-                let mut guard = match state.orchestrator.lock() {
+                let mut guard = match state.orchestrator.try_lock() {
                     Ok(guard) => guard,
-                    Err(_) => break,
+                    Err(std::sync::TryLockError::WouldBlock) => continue,
+                    Err(std::sync::TryLockError::Poisoned(_)) => break,
                 };
                 let Some(orchestrator) = guard.as_mut() else {
                     continue;

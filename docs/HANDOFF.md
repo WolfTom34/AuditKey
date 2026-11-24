@@ -181,6 +181,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 - Tauri/CI : permissions `allow-*` par commande, gate `check-tauri-permissions.sh`, CI en `contents: read`, credentials non persistés, actions épinglées SHA.
 - Intégrité : preuve de réconciliation portée par un `ArtifactRef`, deletion confirmée avec vérification exacte, Backup B revérifiée, `SystemRoot` figé, approbation EC consommée dans l'adaptateur.
 - Export `TEST` : limites documentées dans `SECURITY.md`, axe T1.1 `CLEAR_REPORT` (pas de confidentialité/authenticité revendiquée).
+- Superviseur : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte ; le thread superviseur utilise `try_lock` au lieu de bloquer. L'annulation en vol d'une sonde reste bornée par son budget (refactor complet différé).
 
 ### Nettoyage du dépôt (24 novembre 2026, non commité)
 

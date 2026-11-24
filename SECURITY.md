@@ -58,7 +58,8 @@ externe et le chiffrement de tous les livrables.
 | SEC-22 `SystemRoot` | **corrigé** : chemins `C:\Windows\System32` fixes, PowerShell dans `WindowsPowerShell\v1.0` |
 | SEC-23 approbation EC | **corrigé** : `execute_ec_remediation` prend `&mut SingleUseEcApproval` et la consomme dans l'adaptateur |
 | SEC-24 Backup B | **corrigé** : le paquet publié est revérifié (manifeste + T1.1) avant packaging |
-| SEC-05/07/08/09/10/11/12/15/17 | résiduels documentés ; SEC-17 partiellement traité par vérification de `Clé A` avant les paires réseau |
+| SEC-17 superviseur | **partiellement corrigé** : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte, superviseur en `try_lock` ; l'annulation en vol d'une sonde reste bornée par son budget |
+| SEC-05/07/08/09/10/11/12/15 | résiduels documentés (code frais, copies IPC, symlinks volume, rollback après crash, espace simulé, longueur de code, filtre heuristique, secret export relisible) |
 
 ## Analyse de `RUSTSEC-2026-0387`
 
