@@ -31,8 +31,9 @@ origin  git@github.com:WolfTom34/AuditKey.git
 ```
 
 La branche `main` a été poussée le 24 novembre 2026 (commits `d7716b5`, `007c2de`,
-`935434f`). Le dépôt est privé ; l'accès aux Actions nécessite une authentification GitHub
-(`gh` ou jeton API).
+`935434f`, `8b852f7`, `b764379`, `3532ec6`). Le dépôt est privé ; l'accès aux Actions
+nécessite une authentification GitHub (`gh` ou jeton API). L'upgrade Vite 8.3.8 /
+Vitest 5.1.1 / jsdom 31.0.1 est inclus ; `npm audit` est à 0.
 
 La première exécution du workflow se déclenche au push. Vérifier dans l'onglet **Actions** :
 

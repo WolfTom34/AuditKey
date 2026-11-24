@@ -168,9 +168,9 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
   `npm audit` et `npm audit --omit=dev` à 0. L'audit production est ajouté à
   `check-all.sh`, et `tsconfig` inclut les types Node.
 - **Dépôt** : `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`,
-  remote `git@github.com:WolfTom34/AuditKey.git` et push de `main`. La branche
-  `chore/frontend-security-upgrade` porte l'upgrade Vite/Vitest ; CI à vérifier dans
-  l'onglet Actions (dépôt privé).
+  `b764379` (Vite/Vitest/jsdom), `3532ec6` (baseline), remote
+  `git@github.com:WolfTom34/AuditKey.git` et push de `main`. CI à vérifier dans l'onglet
+  Actions (dépôt privé).
 
 ---
 

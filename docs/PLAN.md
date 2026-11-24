@@ -641,7 +641,7 @@ Statut: `[~]` réalisé ; remote connecté et `main` poussé, CI déclenchée ma
 
 **Résidus.** `required_evidence_present` est branché, les gardes EC restantes sont documentées, la trace EC est poussée avant vérification indépendante, `Stage8ValidateDirector` passe par une intention durable, `ecProposalApproved` est exposé, les compteurs EC sont dédupliqués par remédiation, le token EC rejette les espaces de bord et l'UI avertit sur les règles Windows homonymes.
 
-**Dépôt.** `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, workflow CI macOS/Windows et script de couverture. Remote `git@github.com:WolfTom34/AuditKey.git` connecté et `main` poussé ; la CI est déclenchée, son résultat reste à vérifier via GitHub Actions.
+**Dépôt.** `git init -b main`, commits `d7716b5`, `007c2de`, `935434f`, `8b852f7`, `b764379`, `3532ec6`, workflow CI macOS/Windows et script de couverture. Remote `git@github.com:WolfTom34/AuditKey.git` connecté et `main` poussé ; la CI est déclenchée, son résultat reste à vérifier via GitHub Actions.
 
 Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, couverture 78,66 %, 5+5 runs de stabilité, `cargo doc` OK.
 
