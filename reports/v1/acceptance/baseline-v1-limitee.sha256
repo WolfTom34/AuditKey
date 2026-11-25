@@ -1,12 +1,12 @@
 # AAK V1 limitée — baseline source
-# generated_at_utc=2026-11-25T10:50:16Z
+# generated_at_utc=2026-11-25T10:55:05Z
 # files=290
 # algorithm=sha256
 
 d03542a4c8abe975cd32936b9d9e55e12abc2a854f120b1e5307457d0e0f972d  Cargo.lock
 ae225a5189821cd9700d3947d3e7550a52e787ffa6d13067bebb68769b3c1e6f  Cargo.toml
 823f23e087a74215c0f42402bc58e5e03e8e09ae4bd43ed38bc33a568c5daabd  capabilities/v1/manifest.json
-94812e586fd550aee5b200f41d496d6cd83f321315ee850a889763353ece6816  crates/aak-adapters-sim/Cargo.toml
+f45ace69b05dc305f741bc2279f518eca70dc025e27aaae5f0b193fc5df215e0  crates/aak-adapters-sim/Cargo.toml
 e5663462caea8477470d2b4415d078a5812627dbfd8080d07738628e44cae5a6  crates/aak-adapters-sim/src/auth_and_secrets.rs
 29883f33b31c254f1879de4a8027fb7905a15fa6a325377d6a72909bfc583e40  crates/aak-adapters-sim/src/lib.rs
 dcef0d41b05df631763e1ab2ddc51fc74a3de42549aa606f16b16bedf0428f97  crates/aak-adapters-sim/src/lib_tests.rs
@@ -120,7 +120,7 @@ eb5543ba29d01016cba2607d2d492e60660a39883084510981186b811e5ac1f5  docs/DECOMPOSI
 42b6a6de27308941ec1d718e6a916b69b9e5a8026f9a2a66088f27f7585e74a3  docs/DESIGN.md
 910b9d8245dfa1386a2da08b9863a15aaadda5e43eb35cf7dc35f437d857a91c  docs/HANDOFF.md
 63ac7e452c11ba6636f419536b0e0f6f232fcc7a5053d6bacf589c7afa251b09  docs/PLAN.md
-59f7a9a39df794b00b13d38adf338ca12caa889b7c32231c147bae9abb1ad9f6  docs/QUALIFICATION-STATUS.md
+6823f405e11af564b446bbc9e2c7e9f56939e2c010a19d136e267ec669649c12  docs/QUALIFICATION-STATUS.md
 efe1facc0a7d3ce22e509fef0878c352f80a5ec156bb70264790a8c688e7a9cb  docs/README.md
 a8b8432513c730f56c214be5122808254eb7d1f24baa3c66aaa705f73722cf7d  docs/aak/AAK_Decisions_2026-11-05.md
 e4547cec010b23ca95ffba59c026b7d4f3a35dbcce2dc34e1ec3972927a43cf9  docs/aak/AAK_Etape_3_Activation_Pseudocode_et_Verification.md

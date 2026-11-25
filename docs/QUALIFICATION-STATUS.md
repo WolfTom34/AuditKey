@@ -1,4 +1,4 @@
-# AAK — Statut de qualification (23 novembre 2026)
+# AAK — Statut de qualification (23 novembre 2026, runbook OD-4 ajouté le 25 novembre 2026)
 
 Objet : constater l'état de la qualification G-08 après la clôture des lots 5 à 8.
 **Aucune campagne n'est déclarée `PASS` ou `QUALIFIED`.**

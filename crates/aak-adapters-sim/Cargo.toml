@@ -12,5 +12,7 @@ aak-core = { path = "../aak-core" }
 argon2.workspace = true
 fs2.workspace = true
 getrandom.workspace = true
-libc.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
