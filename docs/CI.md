@@ -18,6 +18,15 @@ secrets, `cargo audit`). Le workflow macOS installe aussi `llvm-tools-preview` e
 `cargo-llvm-cov` pour `./scripts/coverage.sh`.
 
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
+
+## Blocage de facturation (25 novembre 2026)
+
+Les workflows des commits `d736715`, `33c121b` et `f1f989a` **n'ont pas démarré** : GitHub
+renvoie « The job was not started because recent account payments have failed or your spending
+limit needs to be increased ». Ce n'est pas un échec de code. La dernière CI réellement verte
+reste `9963022` (macOS `45512213818`, Windows `45512213736`). La gate locale `check-all` et la
+compilation croisée Windows de `aak-adapters-sim` servent de preuve provisoire ; elles ne
+remplacent pas la CI.
 Aucun workflow ne publie de binaire ni ne déclare de qualification.
 
 ## Dépôt local

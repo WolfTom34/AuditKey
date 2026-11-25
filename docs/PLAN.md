@@ -138,12 +138,12 @@ Statut: `[x]` réalisé et vérifié. Toutes les exigences ont un lien documenta
 
 | Livrable | Fichiers | Preuve |
 |---|---|---|
-| Matrice humaine | `docs/aak/g07/AAK_G07_Tracabilite_v1.md` | 149 exigences, familles Q/OD/V/A/1A/G/P/H/R |
+| Matrice humaine | `docs/aak/g07/AAK_G07_Tracabilite_v1.md` | 161 exigences, familles Q/OD/V/A/1A/G/P/H/R |
 | Matrice machine | `docs/aak/g07/traceability.toml` | liens docs/code/tests et statuts |
 | Générateur | `scripts/generate-g07.py` | régénération après chaque phase |
 | Validation | `crates/aak-core/tests/g07_requirement_links.rs` | liens existants, unicité, statuts, 50 contrôles |
 
-Statuts : 57 `IMPLEMENTED`, 54 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED`, 0 `OPEN`. Les statuts `PARTIAL`/`DEFERRED`/`OPEN` ne sont pas des succès.
+Statuts : 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED`, 0 `OPEN`. Les statuts `PARTIAL`/`DEFERRED`/`OPEN` ne sont pas des succès.
 
 ## P9 — G-08 : qualification (préparée, non exécutée)
 
@@ -716,7 +716,7 @@ Preuves : `unknown_backup_b_is_reconciled_from_the_read_only_file`, tests store 
 | **C4 — Argon2id + 72 h D07** | [x] avec réserve | Codes Base32 Crockford 12, vérificateur Argon2id 64 MiB/t=3/p=1, sel par mission ; fenêtre 72 h démarrée à la première authentification D07. Réserve : record de credentials à SHA-256 non clé (1A-02). |
 | **D1 — preuves persistées** | [x] | `persist_evidence` écrit/relit les sorties brutes sur `Clé A` et retourne un `ArtifactRef` avec révision réelle. `ControlRecord` conserve la référence ; les livrables JSON/Markdown exposent la révision et le type de preuve. |
 | **C6 — incidents Lot C** | [x] avec réserve | Tests `KEY_REMOVED`, `COMMIT_UNKNOWN`, intent sans commit, commit sans fichier legacy, slot corrompu, snapshot orphelin/corrompu, horloge incertaine en production, absence de secret dans le snapshot et réconciliation sans rejeu. Réserve : UI recovery à rafraîchir après erreur (1A-05). |
-| **D2/D3/E/F** | [ ] | Lots suivants, dépendants des tables EOL/CVE, de la qualification Windows et de la campagne EC. |
+| **D2/D3/E/F** | **historique** | Ligne du plan initial 1A, reprise par les phases P10+ ; ne plus lire comme un reste fonctionnel. |
 
 ### Corrections 1A avant clôture définitive
 

@@ -1,6 +1,6 @@
 # AAK — Handoff de reprise
 
-Date : 23 novembre 2026
+Date : 25 novembre 2026
 Objet : permettre à une nouvelle session — ou à un associé — de reprendre le travail sans
 reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
 
@@ -25,16 +25,17 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **418** |
+| Tests Rust | **451** |
 | Tests Vitest | **107** |
-| Baseline | **277 fichiers** |
+| Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED` |
-| Export source | `~/aak-export` — 313 fichiers, 5,6 Mo |
-| Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026) |
+| Export source | `~/aak-export` — dernière mesure 313 fichiers, 5,6 Mo (24 nov. ; non régénérée depuis P58–P69) |
+| Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026 ; non remesurée depuis P58–P69) |
 | Toolchain | Rust **1.100.0** (épinglée) |
-| `make check` | vert |
+| Dernier commit code | `f1f989a` |
+| `./scripts/check-all.sh` | vert en local ; CI GitHub bloquée par la facturation Actions |
 
-## 3. Travaux récents (P49 → P52)
+## 3. Travaux récents (P49 → P69)
 
 ### Lot 0 — capacités réelles et hygiène
 
@@ -184,9 +185,13 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 - Superviseur : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte ; le thread superviseur utilise `try_lock` au lieu de bloquer. L'annulation en vol d'une sonde reste bornée par son budget (refactor complet différé).
 - P3 : indexation des masques réseau bornée, R19 non compté couvert sans observation, hostname HTTP/RTSP/NET05 validé (pas de `-` initial ni CR/LF), chemins de programmes arbitraires refusés, `NotApplicable` demo réservé, espace libre réel en production. Résidus : R18/R19 informatifs, réconciliation non câblée au store, annulation en vol, parsers DNS/LLMNR, racines navigateurs, Windows runtime non vérifié.
 - P4 : code dirigeant consommé par génération et zeroizé après D06/décision ; D06 renouvelé exige un code frais ; secrets IPC en `Zeroizing` (copie JSON/JS hors contrôle) ; écritures volume sans suivi de symlink et permissions 0600 (Unix testé, Windows non exécuté) ; `ROLLBACK_FAILED` distinct avec proposition conservée et bit de vérification effacé ; longueur minimale du code dirigeant via `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`) ; secret d'export à lecture unique avec fin de session. Résidus : filtre de secrets heuristique, import de cibles non confiné à un dialogue natif, preuve de réconciliation cœur non câblée, rollback après redémarrage, Windows runtime.
-- P58–P68 : jeton d'annulation partagé et checkpoints superviseur ; proposition EC persistée avec approbation invalidée au redémarrage ; publication interrompue réconciliée en lecture seule avec reprise partielle ; scanner de fuite (marqueurs, entropie, secret actif) ; R18/R19 hors numérateur ; import de cibles par fichier + copie sous `Clé A/imports` ; IPC binaire des secrets ; fenêtre SECRET_UI dédiée pour la lecture **et la saisie** (fenêtre principale sans `read_*`/`submit_secret_ui`) ; `CODE_STRENGTH_V1` + score consultatif ; test Windows reparse avec marqueur de privilège ; SEC-05 documenté et testé. P69 : réconciliation `Backup B` après `UNKNOWN` (intention persistée, vérification `Clé B`, clôture après reprise). Limites : runtime Windows non exécuté, CI GitHub bloquée par la facturation.
+### Sécurité P58–P69 (25 novembre 2026)
 
-### Nettoyage du dépôt (24 novembre 2026, non commité)
+- P58–P68 : jeton d'annulation partagé et checkpoints superviseur ; proposition EC persistée avec approbation invalidée au redémarrage ; publication interrompue réconciliée en lecture seule avec reprise partielle ; scanner de fuite (marqueurs, entropie, secret actif) ; R18/R19 hors numérateur ; import de cibles par fichier + copie sous `Clé A/imports` ; IPC binaire des secrets ; fenêtre SECRET_UI dédiée pour la lecture **et la saisie** (fenêtre principale sans `read_*`/`submit_secret_ui`) ; `CODE_STRENGTH_V1` + score consultatif ; test Windows reparse avec marqueur de privilège ; SEC-05 documenté et testé.
+- P69 : réconciliation `Backup B` après `UNKNOWN` (intention persistée, vérification `Clé B`, clôture après reprise, aucun rejeu).
+- Limites : runtime Windows non exécuté, CI GitHub bloquée par la facturation Actions.
+
+### Nettoyage du dépôt (24 novembre 2026, commité `bcd1abb`)
 
 - `src-tauri/gen/schemas/*` retiré du suivi Git ; `src-tauri/gen/` ignoré ; `gen` exclu de
   `make-baseline.sh`. Les schémas sont régénérés par Tauri. La baseline existante reste la
@@ -236,11 +241,15 @@ les déclarations de modules.
 | 7 | **terminé** : dépendances directes centralisées ; doublons transitifs documentés |
 | 8 | **terminé** : couverture 78,66 %, CI macOS/Windows, export final |
 
-### Qualification (hors code)
+### Qualification et preuves externes
 
 Phases 3 à 7 du plan : labo OD-4, Windows 26H2, D6, 10 campagnes G-08, F1/F2/F3, clôture.
-Tout est bloqué par le matériel, pas par le code. État détaillé et prérequis :
-`docs/QUALIFICATION-STATUS.md`. Aucune campagne n'est `PASS`/`QUALIFIED`.
+Tout est bloqué par le matériel et la facturation CI, pas par le code :
+- CI GitHub Actions : jobs non démarrés (`payments failed / spending limit`) ; aucune preuve distante pour `d736715`, `33c121b`, `f1f989a` ;
+- P67 : test Windows reparse compilé, runtime réel non exécuté ;
+- labo OD-4 et Windows 11 26H2 `26300.9974` non disponibles.
+
+État détaillé et prérequis : `docs/QUALIFICATION-STATUS.md`. Aucune campagne n'est `PASS`/`QUALIFIED`.
 
 ## 6. Blueprint de décomposition (résumé)
 

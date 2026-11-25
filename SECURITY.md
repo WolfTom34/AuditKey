@@ -1,6 +1,6 @@
 # Sécurité — état des dépendances et des risques acceptés
 
-Dernière revue : 24 novembre 2026 (`cargo audit` + revue ciblée §11).
+Dernière revue : 25 novembre 2026 (`cargo audit` + revue ciblée §11, consolidation P58–P69).
 
 ## Revue ciblée du 24 novembre 2026
 
@@ -58,8 +58,8 @@ externe et le chiffrement de tous les livrables.
 | SEC-22 `SystemRoot` | **corrigé** : chemins `C:\Windows\System32` fixes, PowerShell dans `WindowsPowerShell\v1.0` |
 | SEC-23 approbation EC | **corrigé** : `execute_ec_remediation` prend `&mut SingleUseEcApproval` et la consomme dans l'adaptateur |
 | SEC-24 Backup B | **corrigé** : le paquet publié est revérifié (manifeste + T1.1) avant packaging |
-| SEC-17 superviseur | **partiellement corrigé** : `Clé A` revérifiée avant chaque paire réseau et chaque contrôle hôte, superviseur en `try_lock` ; l'annulation en vol d'une sonde reste bornée par son budget |
-| SEC-05/07/08/09/10/11/12/15 | résiduels documentés (code frais, copies IPC, symlinks volume, rollback après crash, espace simulé, longueur de code, filtre heuristique, secret export relisible) |
+| SEC-17 superviseur | **corrigé par P58** (voir plus bas) : `CancelToken` partagé, checkpoints avant chaque paire/contrôle, reset contrôlé ; l'annulation d'un sous-processus reste bornée par son budget |
+| SEC-05/07/08/09/10/11/12/15 | **historique** : ces points sont repris dans P3, P4 et P58–P69 ; ne pas lire cette ligne comme l'état final |
 
 ## Corrections P3 (25 novembre 2026)
 
@@ -71,23 +71,23 @@ externe et le chiffrement de tous les livrables.
 | `resolve_program` acceptait un chemin arbitraire | **corrigé** : seuls les programmes catalogués sont résolus |
 | `NotApplicable` en profil Demo sans réserve | **corrigé** : réserve obligatoire comme `Deferred`/`PassedWithReserve` |
 | Espace libre simulé en production | **corrigé** : `fs2::available_space` utilisé pour l'origine réelle |
-| R18/R19, réconciliation non câblée au store, annulation en vol, parsing DNS/LLMNR, racines navigateurs | résiduels documentés ; Windows runtime non vérifié |
+| R18/R19, réconciliation publication/`Backup B`, annulation en vol | **corrigés par P58/P60/P62/P69** ; les parsers DNS/LLMNR et les racines navigateurs restent des résidus documentés. Windows runtime non vérifié |
 
 ## Corrections P4 (25 novembre 2026)
 
 | Constat | État |
 |---|---|
 | SEC-05 code dirigeant rejouable | **corrigé dans le processus** : génération consommée par décision, slot 0 zeroizé après D06 et après chaque validation/confirmation Stage 8 ; D06 exige un code frais. Le compteur n'est pas persisté et repart à zéro à la réouverture (les handles ne survivent pas au redémarrage) |
-| SEC-07 copies de secrets IPC | **partiellement corrigé** : `read_secret_for_ui` retourne `Zeroizing<Vec<u8>>`, `SecretBytes` zeroize le buffer Rust après sérialisation, buffer de soumission zeroizé après staging. La copie JSON produite par Tauri et la chaîne JS restent hors du contrôle du cœur |
+| SEC-07 copies de secrets IPC | **partiellement corrigé, réduit par P64/P65** : `Zeroizing` côté noyau, IPC binaire (`Response`/corps brut), fenêtre dédiée ; la copie Tauri/webview et la chaîne JS d’affichage restent hors du contrôle du cœur |
 | SEC-08 symlinks/permissions volume | **corrigé sur Unix (testé)** : `O_NOFOLLOW`, permissions `0600`, probe `Clé B` en `create_new`, racine canonisée, lectures sensibles refusant les symlinks. Windows : reparse point ouvert sans suivi puis refusé sur attribut, **runtime non vérifié** |
-| SEC-09 rollback surévalué | **corrigé** : `ROLLBACK_FAILED` distinct, proposition conservée si le pré-état n'est pas restauré, bit `ec_verified_mask` effacé, seul un rollback relu et vérifié est compté. La proposition n'est toujours pas persistée après redémarrage (résidu) |
-| SEC-11 code dirigeant faible | **partiellement corrigé** : longueur minimale via `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`), refus des codes d'un octet répété ; pas de score d'entropie complet. Non résolu en production |
+| SEC-09 rollback surévalué | **corrigé par P59** : `ROLLBACK_FAILED` distinct, proposition et pré-état persistés (schéma v4), approbation invalidée au redémarrage, bit `ec_verified_mask` effacé, rollback relu et vérifié |
+| SEC-11 code dirigeant faible | **corrigé par P66** : longueur minimale via `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`), puis `CODE_STRENGTH_V1` (uniforme, séquences, mots faibles, classes) et score consultatif ; la valeur métier de production reste `POLICY_UNRESOLVED` par conception |
 | SEC-15 secret d'export relisible | **corrigé** : lecture unique, slot 3 zeroizé, handle effacé et session de remise terminée ; une seconde lecture renvoie `EXPORT_SECRET_ALREADY_REVEALED` |
-| SEC-12 filtre de secrets | **résidu accepté** : filtre par marqueurs, aucun scanner entropique ; les champs libres restent bornés et revus |
-| SEC-18 import de cibles | **partiellement corrigé** : symlink final et fichiers spéciaux refusés, fichier régulier UTF-8 borné ; le chemin reste arbitraire, le dialogue natif et le confinement à un répertoire autorisé restent à faire |
-| Réconciliation `ReconciliationProof` | **résidu latent** : la méthode cœur n'est pas câblée ; le chemin réel vérifie le commit/snapshot via `store.reconcile_unknown_intent` |
+| SEC-12 filtre de secrets | **corrigé par P61** : scanner déterministe (marqueurs, entropie non-hex, allowlist) + secret actif brut/hex ; l'allowlist et les faux positifs restent à maintenir |
+| SEC-18 import de cibles | **corrigé par P63** : fichier sélectionné, contenu copié sous `Clé A/imports/<sha256>.toml`, parsing de la copie ; plus de chemin arbitraire ni de lecture directe de l'original |
+| Réconciliation `ReconciliationProof` | **corrigé par P60/P69** : publication et `Backup B` ont des chemins de production (`reconcile_publication`, `reconcile_backup_from_store`) ; `reconcile_step8` reste l'helper de publication/test, plus un chemin de production pour `Backup B` |
 
-## Corrections P58–P68 (25 novembre 2026)
+## Corrections P58–P69 (25 novembre 2026)
 
 | Phase | État |
 |---|---|
@@ -104,7 +104,9 @@ externe et le chiffrement de tous les livrables.
 | P68 SEC-05 | **documenté et testé** : aucun handle dirigeant après `open_existing`, garde process-locale |
 | P69 `Backup B` UNKNOWN | **corrigé** : intention de sauvegarde persistée, vérification en lecture seule de `Clé B`, `ResolvedCommitted`/`ResolvedNoEffect`/bloqué, clôture après réconciliation sans rejeu |
 
-Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, qualification G-08/OD-4.
+Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, runtime Windows non exécuté, qualification G-08/OD-4, CI GitHub bloquée par la facturation.
+
+**État consolidé au 25 novembre 2026** : aucun constat `[BLOCKING]`/`[CRITICAL]` connu non traité. Les constats `[IMPORTANT]` des audits P0–P3 sont corrigés ou explicitement convertis en limites assumées ci-dessus. La gate locale est verte (451 tests Rust, 107 Vitest, baseline 295 fichiers) ; les commits `d736715`, `33c121b`, `f1f989a` n'ont pas de preuve CI distante (facturation Actions). Aucune capacité n'est qualifiée.
 
 ## Analyse de `RUSTSEC-2026-0387`
 
