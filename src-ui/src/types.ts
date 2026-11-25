@@ -245,7 +245,7 @@ export type UiEventDto =
   | { type: "unlockSession"; directorSecret: SecretHandleDto }
   | { type: "stage5RequestNetworkPreparation" }
   | { type: "stage6ApproveNetworkPlan" }
-  | { type: "stage6ImportTargets"; path: string }
+  | { type: "stage6ImportTargets"; content: number[] }
   | { type: "stage6ObserveTargets" }
   | { type: "stage6ConfirmTargets"; addresses: string[] }
   | { type: "stage6RunNetwork" }

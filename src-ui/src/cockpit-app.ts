@@ -675,7 +675,7 @@ export class CockpitApp {
         <option value="SELF_ACCESS_PREPARED">Accès self préparé</option></select></div>`;
       add("Déclarer la remise", () => void this.dispatch({ type: "stage5D06Handover", handover: value("handoverMode") }), "selected");
       if (projection.handoverPending) {
-        add("Afficher le code auditeur", () => void this.secretUi.showHandoverCode());
+        add("Afficher le code auditeur", () => void this.openSecretWindow("handover"));
       } else {
         add("Renouveler le code auditeur", () => void this.renewAuditorCode());
       }
@@ -717,7 +717,7 @@ export class CockpitApp {
       this.choices.innerHTML += `<div class="field"><label for="handoverMode">Remise</label><select id="handoverMode">
         <option value="DECLARED_DELIVERED" selected>Remis à un autre auditeur</option>
         <option value="SELF_ACCESS_PREPARED">Accès self préparé</option></select></div>`;
-      add("Afficher le code auditeur", () => void this.secretUi.showHandoverCode(), "selected");
+      add("Afficher le code auditeur", () => void this.openSecretWindow("handover"), "selected");
       add("Déclarer la remise", () => void this.dispatch({
         type: "stage5D06Handover",
         handover: value("handoverMode")
@@ -890,7 +890,7 @@ export class CockpitApp {
         this.help.textContent = sessionSeconds === null
           ? "Le masquage n’efface pas la session ; la fermeture explicite détruit le buffer."
           : `Session de remise active : ${sessionSeconds} s restantes.`;
-        add("Afficher le secret", () => void this.secretUi.showExportSecret(projection.secretRemainingMs), "selected");
+        add("Afficher le secret", () => void this.openSecretWindow("export", projection.secretRemainingMs), "selected");
       }
       add("Fermer et détruire le secret", () => void this.dispatch({ type: "stage8CloseExportSecret" }));
       add("Vérifier le paquet T1.1", () => void this.verifyExportAxes());
@@ -995,19 +995,20 @@ export class CockpitApp {
   }
 
   private showTargetImport(): void {
-    this.question.textContent = t("Chemin du fichier TOML de cibles déclarées.");
+    this.question.textContent = t("Sélectionnez le fichier TOML de cibles déclarées.");
     this.help.textContent =
-      "128 actifs maximum, 256 Kio, adresses dans le périmètre D03. Aucune correction automatique.";
+      "128 actifs maximum, 256 Kio, adresses dans le périmètre D03. La copie est conservée sous Clé A/imports.";
     this.choices.innerHTML = "";
     const input = document.createElement("input");
-    input.id = "fTargetPath";
-    input.placeholder = "/Users/.../targets.toml";
+    input.id = "fTargetFile";
+    input.type = "file";
+    input.accept = ".toml,.txt,text/plain";
     this.choices.appendChild(input);
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.className = "selected";
     confirm.textContent = t("Importer");
-    confirm.addEventListener("click", () => void this.importTargets(input.value));
+    confirm.addEventListener("click", () => void this.importTargets(input));
     this.choices.appendChild(confirm);
   }
 
@@ -1070,10 +1071,19 @@ export class CockpitApp {
     }
   }
 
-  private async importTargets(path: string): Promise<void> {
+  private async importTargets(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file) {
+      this.showError("Sélectionnez un fichier de cibles.");
+      return;
+    }
     try {
       this.busy = true;
-      const projection = await this.bridge.dispatch({ type: "stage6ImportTargets", path });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const projection = await this.bridge.dispatch({
+        type: "stage6ImportTargets",
+        content: Array.from(bytes)
+      });
       this.apply(projection);
     } catch (error) {
       this.busy = false;
@@ -1184,7 +1194,22 @@ export class CockpitApp {
 
   private async revealSecret(): Promise<void> {
     await this.dispatch({ type: "stage8RevealExportSecret" });
-    await this.secretUi.showExportSecret(this.projection?.secretRemainingMs ?? null);
+    await this.openSecretWindow("export", this.projection?.secretRemainingMs ?? null);
+  }
+
+  private async openSecretWindow(
+    kind: "handover" | "export",
+    remainingMs: number | null = null
+  ): Promise<void> {
+    if (this.bridge.openSecretWindow) {
+      await this.bridge.openSecretWindow(kind);
+      return;
+    }
+    if (kind === "handover") {
+      await this.secretUi.showHandoverCode();
+    } else {
+      await this.secretUi.showExportSecret(remainingMs);
+    }
   }
 
   private async dispatch(event: UiEventDto): Promise<void> {

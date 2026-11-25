@@ -23,7 +23,9 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 3;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 4;
+/// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
+pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
 /// Artifact reference DTO.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -349,6 +351,51 @@ pub struct EcOutcomeDto {
     pub rolled_back: bool,
     /// Evidence digest.
     pub evidence_sha: [u8; 32],
+}
+
+/// One persisted `EC` target (bounded, no raw secret).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcTargetDto {
+    /// Target kind code (`1..=6`).
+    pub kind: u8,
+    /// Firewall profile code for `REM01`.
+    #[serde(default)]
+    pub profile: Option<u8>,
+    /// Guest SID for `REM04`.
+    #[serde(default)]
+    pub sid: Option<String>,
+    /// Inbound rule name for `REM06`.
+    #[serde(default)]
+    pub rule_name: Option<String>,
+    /// Interactive account for `REM03`.
+    #[serde(default)]
+    pub account: Option<String>,
+    /// Idle timeout for `REM03`.
+    #[serde(default)]
+    pub timeout_s: Option<u32>,
+}
+
+/// One persisted `EC` proposal and its pre-state (bounded to 4 KiB).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcProposalDto {
+    /// Remediation code (`1`, `2`, `4`, `6`).
+    pub remediation: u8,
+    /// Exact target.
+    pub target: EcTargetDto,
+    /// Pre-state digest.
+    pub before_digest: [u8; 32],
+    /// Bounded pre-state payload.
+    pub before_raw: Vec<u8>,
+    /// Single-use approval identifier.
+    pub approval_id: u64,
+    /// Whether the proposal was approved before the restart.
+    pub approved: bool,
+    /// Whether the approval was consumed.
+    pub consumed: bool,
+    /// Whether the executor accepted the side effect.
+    pub applied: bool,
 }
 
 /// One persisted observed neighbour.
@@ -1184,6 +1231,9 @@ pub struct SnapshotDto {
     /// Completed `EC` outcomes.
     #[serde(default)]
     pub ec_outcomes: Vec<EcOutcomeDto>,
+    /// Pending `EC` proposal, if any.
+    #[serde(default)]
+    pub ec_proposal: Option<EcProposalDto>,
     /// Raw SHA-256 of the imported target file.
     #[serde(default)]
     pub target_file_digest: Option<[u8; 32]>,
@@ -1233,7 +1283,7 @@ impl SnapshotDto {
         asset_id: AssetId,
     ) -> Result<Self, String> {
         let dto: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        if dto.schema != SNAPSHOT_SCHEMA_VERSION {
+        if dto.schema < SNAPSHOT_SCHEMA_MIN || dto.schema > SNAPSHOT_SCHEMA_VERSION {
             return Err(format!("unsupported snapshot schema: {}", dto.schema));
         }
         if dto.audit_id != audit_id.0 || dto.key_a_id != key_a_id.0 || dto.asset_id != asset_id.0 {

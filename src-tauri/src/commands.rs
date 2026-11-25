@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use serde::Serializer;
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
 use tauri::command;
@@ -19,6 +19,7 @@ use crate::ipc_dto::{
 #[cfg(debug_assertions)]
 use crate::ipc_dto::{F1ReplayDto, F1ReplayRequest};
 use crate::orchestrator::MissionOrchestrator;
+use crate::orchestrator::SecretPurpose;
 use aak_ports::OriginTaggedEvent;
 
 /// Shared Tauri application state.
@@ -26,29 +27,8 @@ use aak_ports::OriginTaggedEvent;
 pub struct AppState {
     /// Current mission orchestrator, if a mission was created.
     pub orchestrator: Mutex<Option<MissionOrchestrator>>,
-}
-
-/// Serializes a secret buffer and zeroizes the Rust copy when Tauri drops it after IPC.
-pub struct SecretBytes(zeroize::Zeroizing<Vec<u8>>);
-
-impl serde::Serialize for SecretBytes {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.as_slice().serialize(serializer)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn secret_bytes_serialize_as_a_byte_array_without_hex_or_base64() {
-        let bytes = SecretBytes(zeroize::Zeroizing::new(vec![1, 2, 3, 255]));
-        assert_eq!(
-            serde_json::to_vec(&bytes).expect("serialize"),
-            b"[1,2,3,255]"
-        );
-    }
+    /// Supervisor cancellation token shared with the running orchestrator.
+    pub cancel: aak_ports::CancelToken,
 }
 
 fn with_orchestrator<T>(
@@ -84,7 +64,9 @@ pub fn create_mission(
             return Err("MISSION_ALREADY_ACTIVE".to_owned());
         }
     }
-    let orchestrator = MissionOrchestrator::new(mission).map_err(|error| error_text(&error))?;
+    state.cancel.reset();
+    let orchestrator = MissionOrchestrator::new_with_cancel(mission, state.cancel.clone())
+        .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
     Ok(projection.into())
@@ -107,8 +89,10 @@ pub fn open_mission(
     if guard.is_some() {
         return Err("MISSION_ALREADY_OPEN".to_owned());
     }
+    state.cancel.reset();
     let orchestrator =
-        MissionOrchestrator::open_existing(mission).map_err(|error| error_text(&error))?;
+        MissionOrchestrator::open_existing_with_cancel(mission, state.cancel.clone())
+            .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
     Ok(projection.into())
@@ -208,17 +192,28 @@ pub fn run_f1_replay(
 #[command]
 pub fn submit_secret_ui(
     state: State<'_, AppState>,
-    mut request: SecretSubmissionDto,
+    request: Request<'_>,
 ) -> Result<SecretHandleDto, String> {
-    let result = parse_secret_purpose(&request.purpose).and_then(|purpose| {
-        with_orchestrator(&state, |orchestrator| {
-            orchestrator
-                .submit_secret_ui(purpose, &request.bytes)
-                .map(SecretHandleDto::from)
-                .map_err(|error| error_text(&error))
-        })
+    let (purpose, mut secret) = match request.body() {
+        InvokeBody::Raw(raw) => {
+            let (&tag, rest) = raw.split_first().ok_or("SECRET_PAYLOAD_EMPTY")?;
+            let purpose =
+                SecretPurpose::try_from(tag).map_err(|()| "UNKNOWN_SECRET_PURPOSE".to_owned())?;
+            (purpose, rest.to_vec())
+        }
+        InvokeBody::Json(value) => {
+            let dto: SecretSubmissionDto =
+                serde_json::from_value(value.clone()).map_err(|_| "SECRET_PAYLOAD_INVALID")?;
+            (parse_secret_purpose(&dto.purpose)?, dto.bytes)
+        }
+    };
+    let result = with_orchestrator(&state, |orchestrator| {
+        orchestrator
+            .submit_secret_ui(purpose, &secret)
+            .map(SecretHandleDto::from)
+            .map_err(|error| error_text(&error))
     });
-    request.bytes.zeroize();
+    secret.zeroize();
     result
 }
 
@@ -227,11 +222,11 @@ pub fn submit_secret_ui(
 /// # Errors
 /// Returns a message if no Director session or pending code exists.
 #[command]
-pub fn read_handover_code(state: State<'_, AppState>) -> Result<SecretBytes, String> {
+pub fn read_handover_code(state: State<'_, AppState>) -> Result<Response, String> {
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_handover_code_once()
-            .map(SecretBytes)
+            .map(|bytes| Response::new(bytes.to_vec()))
             .map_err(|error| error_text(&error))
     })
 }
@@ -241,11 +236,11 @@ pub fn read_handover_code(state: State<'_, AppState>) -> Result<SecretBytes, Str
 /// # Errors
 /// Returns a message if no Auditor session or export secret exists.
 #[command]
-pub fn read_export_secret(state: State<'_, AppState>) -> Result<SecretBytes, String> {
+pub fn read_export_secret(state: State<'_, AppState>) -> Result<Response, String> {
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_export_secret_ui()
-            .map(SecretBytes)
+            .map(|bytes| Response::new(bytes.to_vec()))
             .map_err(|error| error_text(&error))
     })
 }

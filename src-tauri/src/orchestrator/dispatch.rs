@@ -144,6 +144,14 @@ impl MissionOrchestrator {
         }
         self.header.set_commit_gate(CommitGateState::Ready);
         self.snapshot_pending_unknown = false;
+        if matches!(
+            self.stage8_view()
+                .pending_uncertainty
+                .map(|pending| pending.kind),
+            Some(aak_ports::UncertainOperationKind::ExportPublication)
+        ) {
+            return self.reconcile_publication();
+        }
         if let Err(error) = self.persist_snapshot() {
             self.snapshot_pending_unknown = true;
             return Err(error);
@@ -254,6 +262,7 @@ impl MissionOrchestrator {
                                     _ => false,
                                 });
                         self.actor = restored.or(Some(authority));
+                        self.cancel.reset();
                         self.notices
                             .push("Session déverrouillée par le code dirigeant.".into());
                         Ok(self.projection())
@@ -293,7 +302,7 @@ impl MissionOrchestrator {
                     .push("Plan réseau approuvé par l'auditeur pour cette exécution.".into());
                 Ok(self.projection())
             }
-            UiEvent::Stage6ImportTargets { path } => self.import_targets(&path),
+            UiEvent::Stage6ImportTargets { content } => self.import_targets(&content),
             UiEvent::Stage6ObserveTargets => self.observe_targets(),
             UiEvent::Stage6ConfirmTargets { addresses } => self.confirm_targets(&addresses),
             UiEvent::Stage6RunNetwork => {

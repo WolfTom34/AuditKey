@@ -160,7 +160,7 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("STAGE5_NOT_CURRENT_PHASE"));
         }
         let actor = self.actor()?;
-        self.validate_director_code_policy(director_secret)?;
+        let strength_score = self.validate_director_code_policy(director_secret)?;
         match self.auth.create_director_code(
             self.config.audit_id,
             self.auth_revision,
@@ -194,8 +194,9 @@ impl MissionOrchestrator {
                 self.director_actor = Some(authority);
                 self.actor = Some(authority);
                 self.director_handle = Some(director_secret);
-                self.notices
-                    .push("Code dirigeant créé et session dirigeant ouverte.".into());
+                self.notices.push(format!(
+                    "Code dirigeant créé et session dirigeant ouverte ; force estimée {strength_score}/100 (consultative)."
+                ));
                 Ok(self.projection())
             }
             _ => Err(OrchestratorError::Unauthorized),
@@ -283,6 +284,7 @@ impl MissionOrchestrator {
                 self.director_actor = Some(authority);
                 self.actor = Some(authority);
                 self.director_handle = Some(director_secret);
+                self.cancel.reset();
                 self.notices
                     .push("Session dirigeant reprise après ouverture de la mission.".into());
                 Ok(self.projection())
@@ -351,6 +353,7 @@ impl MissionOrchestrator {
                     AuthorityContext::Auditor { epoch, .. } => epoch,
                     _ => self.header.credential_epoch,
                 };
+                self.cancel.reset();
                 self.notices
                     .push("Session auditeur reprise sur la version exacte du périmètre.".into());
                 Ok(self.projection())
@@ -407,6 +410,7 @@ impl MissionOrchestrator {
                     self.auditor_expires_utc_s =
                         Some(now.saturating_add(aak_adapters_sim::AUDITOR_VALIDITY_72H_SECONDS));
                 }
+                self.cancel.reset();
                 if self.phase != MissionPhase::Declarations {
                     // A renewal after Stage 5 keeps the mission routed; D06 reset the completion
                     // flag, so restore it once the new D07 binding is confirmed.

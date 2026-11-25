@@ -606,7 +606,7 @@ impl RealHostCollector {
         budget: ExecutionBudget,
         cancel: &CancelToken,
     ) -> Result<RawCollectorOutput, PortError> {
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         if budget.timeout_ms == 0 || budget.max_output_bytes == 0 {

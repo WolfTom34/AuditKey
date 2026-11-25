@@ -341,7 +341,9 @@ impl RemediationPort for RealRemediationAdapter {
         approval.consumed = true;
 
         let exit_code = Self::apply(&plan.write_command, budget, cancel)?;
-        let post_text = Self::read_text(&plan.verify_command, budget, cancel)?;
+        // Past the effect boundary, cancellation must not skip the readback: use a fresh token
+        // and let the bounded verification command decide from the actual post-state.
+        let post_text = Self::read_text(&plan.verify_command, budget, &CancelToken::new())?;
         let verified = condition_verified(approval.remediation, &post_text).unwrap_or(false);
         self.last_target = Some(target.clone());
         Ok(Self::evidence(

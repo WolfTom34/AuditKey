@@ -673,6 +673,26 @@ Statut: `Validated (auto — self-checked)`.
 
 Vérification : `check-all=OK`, tests ciblés, CI macOS/Windows.
 
+## P58–P68 — Remédiation des résidus P4 (25 novembre 2026)
+
+Statut: `Validated`. Exécution : P58–P64, P66–P68 réalisées ; P65 partielle (lecture isolée, saisie encore dans la fenêtre principale).
+
+| Phase | Objet | Critère de sortie |
+|---|---|---|
+| **P58** | `CancelToken` partagé `Arc<AtomicBool>`, superviseur non bloquant, points de contrôle avant/après effet de bord. | annulation visible en vol ; relecture post-EC non sautée ; `ABORTED_BY_SUPERVISOR` distinct. |
+| **P59** | Persistance de la proposition EC et du pré-état borné ; approbation invalidée au redémarrage. | rollback possible après réouverture ; aucun rejeu ; snapshot sans secret. |
+| **P60** | Réconciliation Stage 8 pilotée par `store.reconcile_unknown_intent` ; publication interrompue réconciliable. | `ResolvedCommitted`/`ResolvedNoEffect`/bloqué ; pas de republication. |
+| **P61** | Scanner de fuite déterministe : secret actif, tokens/clés, entropie avec allowlist. | aucun secret actif/token/clé dans les livrables ; faux positifs contrôlés. |
+| **P62** | Seul `DataQuality::Valid` couvre ; R18/R19 restent applicables, hors numérateur, mentionnés. | couverture réseau ne peut pas augmenter pour les mêmes données. |
+| **P63** | Import de cibles : dialogue natif, copie sous `Clé A/imports`, import depuis la copie. | plus de lecture de chemin arbitraire ; erreurs génériques. |
+| **P64** | IPC binaire des secrets (`tauri::ipc::Response`), buffer `ArrayBuffer`. | plus de tableau JSON de nombres. |
+| **P65** | Fenêtre `SECRET_UI` dédiée pour la lecture, capability limitée aux commandes de lecture. | fenêtre principale sans `read_*` (lecture réalisée) ; `submit_secret_ui` reste dans la fenêtre principale (partiel). |
+| **P66** | `CODE_STRENGTH_V1` : règles dures + score consultatif ; production `POLICY_UNRESOLVED`. | codes triviaux refusés ; hypothèse TEST visible. |
+| **P67** | Preuve Windows symlink/junction, cible non tronquée, marqueur `NOT_EXERCISED_PRIVILEGE`. | preuve explicite ou absence déclarée. |
+| **P68** | SEC-05 : garde process-locale documentée et testée. | aucun handle après `open_existing`. |
+
+Limites assumées : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, crypto export `TEST`, `1A-02`, `p256`, classifieur R18, SEC-05 sans nonce persistant, CI/labo/G-08 externes.
+
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)
 
 | Élément | État | Preuve |

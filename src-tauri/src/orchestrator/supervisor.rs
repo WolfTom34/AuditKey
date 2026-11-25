@@ -3,6 +3,34 @@
 use super::*;
 
 impl MissionOrchestrator {
+    /// Returns a clone of the shared cancellation token.
+    #[must_use]
+    pub fn cancel_token(&self) -> CancelToken {
+        self.cancel.clone()
+    }
+
+    /// Cooperative checkpoint for long bounded operations.
+    ///
+    /// Runs the supervisor tick without releasing the orchestrator lock, then converts any
+    /// preemption signal into a typed cancellation. Long operations call this before each pair,
+    /// control, or socket iteration.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] with [`PortError::CancelledBySupervisor`] when the token
+    /// was cancelled or the supervisor requests a safe stop.
+    pub fn supervisor_checkpoint(&mut self) -> Result<(), OrchestratorError> {
+        if self.cancel.is_cancelled() {
+            return Err(OrchestratorError::Port(PortError::CancelledBySupervisor));
+        }
+        match self.supervisor_tick_now() {
+            SupervisorSignal::None | SupervisorSignal::SecretMasked => Ok(()),
+            _ => {
+                self.cancel.cancel();
+                Err(OrchestratorError::Port(PortError::CancelledBySupervisor))
+            }
+        }
+    }
+
     /// Supervisor tick using the orchestrator's own clocks.
     ///
     /// UTC is only used for delegation expiry; if the qualified clock is unavailable, expiry is
@@ -36,6 +64,7 @@ impl MissionOrchestrator {
                 .set_commit_gate(aak_ports::CommitGateState::HaltedKeyRemoved);
             self.notices
                 .push("KEY_REMOVED : opérations arrêtées, secrets masqués.".into());
+            self.cancel.cancel();
             self.key_removed_notified = true;
             return SupervisorSignal::KeyARemoved;
         }
@@ -66,6 +95,7 @@ impl MissionOrchestrator {
                 self.mask_secrets_and_forget_handles(aak_core::SecretEndReason::RoleChanged);
                 self.notices
                     .push("Code auditeur expiré (72 h) : session terminée.".into());
+                self.cancel.cancel();
                 return SupervisorSignal::AuditorExpired;
             }
         }
@@ -78,6 +108,7 @@ impl MissionOrchestrator {
             self.mask_secrets_and_forget_handles(aak_core::SecretEndReason::SessionLocked);
             self.notices
                 .push("Verrou d'inactivité 10 min : session verrouillée.".into());
+            self.cancel.cancel();
             return SupervisorSignal::InactivityLocked;
         }
         SupervisorSignal::None

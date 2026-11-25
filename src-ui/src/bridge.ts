@@ -17,6 +17,7 @@ export interface CockpitBridge {
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;
   readHandoverCode(): Promise<Uint8Array>;
   readExportSecret(): Promise<Uint8Array>;
+  openSecretWindow?(kind: "handover" | "export"): Promise<void>;
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
   injectIncident(kind: string): Promise<UiProjectionDto>;
   capabilityManifest(): Promise<CapabilityManifestDto>;

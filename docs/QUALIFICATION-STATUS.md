@@ -102,6 +102,11 @@ git status --short | Tee-Object "$out\git-status.txt"
 bash ./scripts/check-all.sh 2>&1 | Tee-Object "$out\check-all.log"
 Get-FileHash .\reports\v1\acceptance\baseline-v1-limitee.txt -Algorithm SHA256 |
   Format-List | Tee-Object "$out\baseline.sha256.txt"
+
+# Preuve reparse point (symlink fichier) : le marqueur NOT_EXERCISED_PRIVILEGE
+# signifie « non exécuté », jamais « PASS ».
+cargo test -p aak-adapters-sim windows_file_symlink_writes_are_refused_without_truncating_the_target -- --nocapture 2>&1 |
+  Tee-Object "$out\windows-reparse.log"
 ```
 
 > Sans Git Bash, exécuter `./scripts/check-all.sh` depuis WSL ; le résultat reste un

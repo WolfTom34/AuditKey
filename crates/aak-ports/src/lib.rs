@@ -164,12 +164,47 @@ pub struct ExecutionBudget {
     pub max_output_bytes: u32,
 }
 
-/// Cooperative cancellation token polled by bounded operations when the supervisor preempts.
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+/// Cooperative cancellation token shared with the supervisor.
+///
+/// Clones share the same atomic flag, so the supervisor can preempt a long operation without
+/// taking the orchestrator mutex. Operations poll [`Self::is_cancelled`] at bounded checkpoints.
+#[derive(Clone, Debug, Default)]
 pub struct CancelToken {
-    /// Set to `true` when `KEY_REMOVED`, session lock, or user stop occurs.
-    pub cancelled: bool,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl CancelToken {
+    /// Creates an un-cancelled token.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates an already cancelled token (tests and supervisor preemption).
+    #[must_use]
+    pub fn cancelled() -> Self {
+        let token = Self::default();
+        token.cancel();
+        token
+    }
+
+    /// Sets the shared cancellation flag.
+    pub fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Clears the shared cancellation flag after a controlled unlock/resume.
+    pub fn reset(&self) {
+        self.cancelled
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Returns whether cancellation was requested.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// Presence and integrity status of operational volume `Clé A`.
@@ -805,5 +840,17 @@ mod tests {
         }
         assert_eq!(EcRemediationId::try_from(0), Err(0));
         assert_eq!(EcRemediationId::try_from(7), Err(7));
+    }
+
+    #[test]
+    fn cancellation_token_is_shared_across_clones() {
+        let supervisor = CancelToken::new();
+        let probe = supervisor.clone();
+        assert!(!probe.is_cancelled());
+        supervisor.cancel();
+        assert!(probe.is_cancelled());
+        probe.reset();
+        assert!(!supervisor.is_cancelled());
+        assert!(CancelToken::cancelled().is_cancelled());
     }
 }

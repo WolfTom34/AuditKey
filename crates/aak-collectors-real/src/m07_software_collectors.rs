@@ -170,7 +170,7 @@ fn collect_chromium_extensions(
     }
     let mut found = false;
     for profile in fs::read_dir(root).map_err(|_| PortError::CapabilityUnavailable(10))? {
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         let profile = profile.map_err(|_| PortError::CapabilityUnavailable(10))?;
@@ -228,7 +228,7 @@ fn collect_firefox_extensions(
     }
     let mut found = false;
     for profile in fs::read_dir(root).map_err(|_| PortError::CapabilityUnavailable(11))? {
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         let profile = profile.map_err(|_| PortError::CapabilityUnavailable(11))?;

@@ -56,6 +56,48 @@ fn record_writes_refuse_symlinks_and_use_private_permissions() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn windows_file_symlink_writes_are_refused_without_truncating_the_target() {
+    use std::os::windows::fs::symlink_file;
+
+    let dir = temp_vol_dir("windows_reparse");
+    let target = dir.join("target.bin");
+    fs::write(&target, b"unchanged").expect("target");
+    let link = dir.join("record.rec");
+    match symlink_file(&target, &link) {
+        Ok(()) => {}
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            eprintln!("WINDOWS_REPARSE=NOT_EXERCISED_PRIVILEGE");
+            return;
+        }
+        Err(error) => panic!("symlink_file: {error}"),
+    }
+    assert!(
+        crate::volume_store_and_key::write_fsync_and_verify(&link, b"overwrite").is_err(),
+        "a reparse-point record must be refused"
+    );
+    assert_eq!(fs::read(&target).expect("target intact"), b"unchanged");
+}
+
+#[test]
+fn active_secret_scan_checks_raw_and_hex_encodings_without_exposing_bytes() {
+    let mut slab = crate::auth_and_secrets::SecretSlab4::new();
+    let handle = slab
+        .stage_secret(0, 1, 1, b"Dir#2026-Strong")
+        .expect("director secret");
+    assert!(slab.contains_active_secret_in(b"prefix Dir#2026-Strong suffix"));
+    let lower = aak_ports::hex_encode(b"Dir#2026-Strong");
+    assert!(slab.contains_active_secret_in(lower.as_bytes()));
+    assert!(slab.contains_active_secret_in(lower.to_ascii_uppercase().as_bytes()));
+    slab.zeroize_slot(0).expect("zeroize");
+    assert!(!slab.contains_active_secret_in(b"prefix Dir#2026-Strong suffix"));
+    assert_eq!(
+        slab.secret_len(handle),
+        Err(aak_ports::PortError::InvalidSecretHandle)
+    );
+}
+
 #[test]
 fn secret_length_and_uniformity_checks_reject_stale_handles() {
     let mut slab = crate::auth_and_secrets::SecretSlab4::new();
@@ -1321,7 +1363,7 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
         timeout_ms: 2_000,
         max_output_bytes: 4096,
     };
-    let active_cancel = CancelToken { cancelled: true };
+    let active_cancel = CancelToken::cancelled();
     let zero_timeout = ExecutionBudget {
         timeout_ms: 0,
         max_output_bytes: 4096,

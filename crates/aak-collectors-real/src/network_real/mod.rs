@@ -573,7 +573,7 @@ impl RealNetworkAdapter {
         cancel: &CancelToken,
         raw: &mut Vec<u8>,
     ) -> Result<BoundedCollectorOutput, PortError> {
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         if budget.timeout_ms == 0 {
@@ -589,7 +589,7 @@ impl RealNetworkAdapter {
             Instant::now() + Duration::from_millis(u64::from(budget.timeout_ms.min(3_000)));
         let mut payload = [0u8; 2_048];
         while Instant::now() < deadline {
-            if cancel.cancelled {
+            if cancel.is_cancelled() {
                 return Err(PortError::CancelledBySupervisor);
             }
             if let Ok((read, source)) = socket.recv_from(&mut payload) {
@@ -642,7 +642,7 @@ impl RealNetworkAdapter {
         if !approval.allow_identity_probe || !Self::approval_matches(scope, approval) {
             return Ok(Self::unavailable(19));
         }
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         if budget.timeout_ms == 0 {
@@ -663,7 +663,7 @@ impl RealNetworkAdapter {
             Instant::now() + Duration::from_millis(u64::from(budget.timeout_ms.min(2_000)));
         let mut payload = [0u8; 1_024];
         while Instant::now() < deadline {
-            if cancel.cancelled {
+            if cancel.is_cancelled() {
                 return Err(PortError::CancelledBySupervisor);
             }
             if let Ok((read, source)) = socket.recv_from(&mut payload) {
@@ -696,7 +696,7 @@ impl RealNetworkAdapter {
         if target.protocol != ServiceProtocol::Udp || target.port != Some(53) {
             return Ok(Self::unavailable(13));
         }
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         if budget.timeout_ms == 0 {
@@ -737,7 +737,7 @@ impl RealNetworkAdapter {
         if !approval.allow_segmentation_probe || !Self::approval_matches(scope, approval) {
             return Ok(Self::unavailable(19));
         }
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             return Err(PortError::CancelledBySupervisor);
         }
         if budget.timeout_ms == 0 {
@@ -806,7 +806,7 @@ impl RealNetworkAdapter {
         }
         let mut reachable = false;
         for target in targets {
-            if cancel.cancelled {
+            if cancel.is_cancelled() {
                 return Err(PortError::CancelledBySupervisor);
             }
             let address = Ipv4Addr::from(target.ipv4).to_string();

@@ -66,6 +66,7 @@ impl MissionOrchestrator {
             approved: false,
             consumed: false,
             applied: false,
+            restored_from_snapshot: false,
         });
         self.notices
             .push("Proposition EC enregistrée ; approbation explicite requise.".into());
@@ -85,6 +86,9 @@ impl MissionOrchestrator {
         }
         proposal.approval_id = u64::from(next_id);
         proposal.approved = true;
+        if !proposal.applied {
+            proposal.consumed = false;
+        }
         self.next_action_id = next_id.saturating_add(1);
         self.notices
             .push("Approbation EC à usage unique enregistrée.".into());
@@ -99,7 +103,13 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
         };
         if !proposal.approved {
-            return Err(OrchestratorError::Workflow("EC_NOT_APPROVED"));
+            return Err(OrchestratorError::Workflow(
+                if proposal.restored_from_snapshot {
+                    "EC_APPROVAL_INVALIDATED_BY_RESTART"
+                } else {
+                    "EC_NOT_APPROVED"
+                },
+            ));
         }
         if proposal.consumed {
             return Err(OrchestratorError::Workflow("EC_APPROVAL_CONSUMED"));
@@ -167,12 +177,13 @@ impl MissionOrchestrator {
         if let Some(proposal) = self.ec_proposal.as_mut() {
             proposal.consumed = true;
         }
+        let cancel = self.cancel.clone();
         let evidence = self.ec_backend.execute_ec_remediation(
             &mut approval,
             &target,
             before_digest,
             budget,
-            &CancelToken::default(),
+            &cancel,
         )?;
         if let Some(proposal) = self.ec_proposal.as_mut() {
             proposal.applied = true;
@@ -225,12 +236,13 @@ impl MissionOrchestrator {
             timeout_ms: 5_000,
             max_output_bytes: 65_536,
         };
+        let cancel = self.cancel.clone();
         let output = self.ec_backend.rollback_ec_remediation(
             remediation,
             &target,
             &before_raw,
             budget,
-            &CancelToken::default(),
+            &cancel,
         )?;
         let restored = output.observation_code == 1;
         let status = if restored {

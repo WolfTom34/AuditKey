@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { CockpitBridge } from "./bridge";
 import type {
   AlfredBlockDto,
@@ -12,8 +13,21 @@ import type {
   UiProjectionDto
 } from "./types";
 
-function toBytes(values: number[]): Uint8Array {
-  return new Uint8Array(values);
+function toBytes(buffer: ArrayBuffer | number[]): Uint8Array {
+  return buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array(buffer);
+}
+
+function secretPurposeCode(purpose: string): number {
+  switch (purpose) {
+    case "DIRECTOR_CODE":
+      return 1;
+    case "AUDITOR_CODE":
+      return 2;
+    case "EXPORT_SECRET":
+      return 3;
+    default:
+      throw new Error(`unknown secret purpose: ${purpose}`);
+  }
 }
 
 export class TauriBridge implements CockpitBridge {
@@ -34,18 +48,49 @@ export class TauriBridge implements CockpitBridge {
   }
 
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto> {
-    const payload = Array.from(bytes);
-    return invoke<SecretHandleDto>("submit_secret_ui", {
-      request: { purpose, bytes: payload }
-    }).finally(() => payload.fill(0));
+    // Prefix the raw IPC body with the purpose code; no JSON/number[] copy is created.
+    const payload = new Uint8Array(bytes.length + 1);
+    payload[0] = secretPurposeCode(purpose);
+    payload.set(bytes, 1);
+    return invoke<SecretHandleDto>("submit_secret_ui", payload).finally(() => {
+      payload.fill(0);
+      bytes.fill(0);
+    });
   }
 
   readHandoverCode(): Promise<Uint8Array> {
-    return invoke<number[]>("read_handover_code").then(toBytes);
+    return invoke<ArrayBuffer>("read_handover_code").then(toBytes);
   }
 
   readExportSecret(): Promise<Uint8Array> {
-    return invoke<number[]>("read_export_secret").then(toBytes);
+    return invoke<ArrayBuffer>("read_export_secret").then(toBytes);
+  }
+
+  async openSecretWindow(kind: "handover" | "export"): Promise<void> {
+    const label = kind === "export" ? "secret-export" : "secret-handover";
+    const existing = await WebviewWindow.getByLabel(label).catch(() => null);
+    if (existing) {
+      await existing.setFocus().catch(() => undefined);
+      return;
+    }
+    const window = new WebviewWindow(label, {
+      url: `secret.html?kind=${kind}`,
+      title:
+        kind === "export"
+          ? "Secret d’export — 60 s"
+          : "Code auditeur — remise séparée",
+      width: 520,
+      height: 320,
+      minWidth: 420,
+      minHeight: 260,
+      resizable: false,
+      alwaysOnTop: true,
+      center: true
+    });
+    await new Promise<void>((resolve, reject) => {
+      window.once("tauri://created", () => resolve());
+      window.once("tauri://error", (event) => reject(event.payload));
+    });
   }
 
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto> {

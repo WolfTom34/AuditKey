@@ -73,6 +73,7 @@ struct EcProposal {
     approved: bool,
     consumed: bool,
     applied: bool,
+    restored_from_snapshot: bool,
 }
 
 /// Host collector selection for the baseline.
@@ -226,6 +227,19 @@ pub enum SecretPurpose {
     ExportSecret = 3,
 }
 
+impl TryFrom<u8> for SecretPurpose {
+    type Error = ();
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(Self::DirectorCode),
+            2 => Ok(Self::AuditorCode),
+            3 => Ok(Self::ExportSecret),
+            _ => Err(()),
+        }
+    }
+}
+
 /// Typed UI events accepted by the orchestrator.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum UiEvent {
@@ -298,8 +312,8 @@ pub enum UiEvent {
     Stage6ApproveNetworkPlan,
     /// Import the declared TOML target list before any network execution.
     Stage6ImportTargets {
-        /// Absolute path of the TOML file chosen by the auditor.
-        path: String,
+        /// Selected file bytes, copied under `Clé A/imports` before parsing.
+        content: Vec<u8>,
     },
     /// Observe the local neighbour cache and compare it with the declared targets.
     Stage6ObserveTargets,
@@ -489,6 +503,7 @@ pub struct MissionOrchestrator {
     config: MissionConfig,
     phase: MissionPhase,
     header: MissionHeaderHot,
+    cancel: CancelToken,
     store: MountedVolumeAdapter,
     auth: VolumeAuthSecretAdapter,
     time: SimTimePolicyAdapter,
@@ -716,7 +731,7 @@ impl MissionOrchestrator {
     fn validate_director_code_policy(
         &self,
         director_secret: SecretHandle,
-    ) -> Result<(), OrchestratorError> {
+    ) -> Result<u8, OrchestratorError> {
         let minimum = self.policy_u64(PolicyParamId::OpenDirectorCodeMinimumLength)?;
         let length = self
             .auth
@@ -726,15 +741,15 @@ impl MissionOrchestrator {
         if u64::try_from(length).unwrap_or(u64::MAX) < minimum {
             return Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_SHORT"));
         }
-        if self
+        let strength = self
             .auth
             .slab
-            .secret_is_uniform(director_secret)
-            .map_err(OrchestratorError::Port)?
-        {
+            .secret_strength(director_secret)
+            .map_err(OrchestratorError::Port)?;
+        if !strength.accepted() {
             return Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_WEAK"));
         }
-        Ok(())
+        Ok(strength.score)
     }
 
     fn is_director_handle(handle: SecretHandle) -> bool {

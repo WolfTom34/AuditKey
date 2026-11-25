@@ -88,7 +88,7 @@ impl MissionOrchestrator {
             ));
         }
         self.ensure_key_a_space(1_048_576)?;
-        let cancel = CancelToken::default();
+        let cancel = self.cancel.clone();
         let check = self
             .real_host
             .check_update_availability(UPDATE_CHECK_BUDGET, &cancel)?;
@@ -136,14 +136,12 @@ impl MissionOrchestrator {
             timeout_ms: 5_000,
             max_output_bytes: 65_536,
         };
-        let cancel = CancelToken::default();
+        let cancel = self.cancel.clone();
         let mut module = HostModule::from_control(HostControlId::H01);
         let mut module_started_ms = self.time.monotonic_ms();
         let mut module_bytes = 0u64;
         for index in 0..26u8 {
-            if !self.store.poll_key_a_status()?.integrity_verified {
-                return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
-            }
+            self.supervisor_checkpoint()?;
             let control = HostControlId::from_index(index)
                 .ok_or(OrchestratorError::Workflow("INVALID_HOST_CONTROL"))?;
             let control_module = HostModule::from_control(control);

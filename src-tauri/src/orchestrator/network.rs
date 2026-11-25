@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// Only `Valid` observations count as covered; `Partial` stays in the denominator.
+const fn counts_as_covered(quality: DataQuality) -> bool {
+    matches!(quality, DataQuality::Valid)
+}
+
 impl MissionOrchestrator {
     fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
         if !self.network_plan_approved {
@@ -96,7 +101,7 @@ impl MissionOrchestrator {
             timeout_ms: 5_000,
             max_output_bytes: 65_536,
         };
-        let cancel = CancelToken::default();
+        let cancel = self.cancel.clone();
         let mut processed = 0_u16;
         let mut deadline_reached = false;
 
@@ -127,9 +132,7 @@ impl MissionOrchestrator {
                     deadline_reached = true;
                     break 'outer;
                 }
-                if !self.store.poll_key_a_status()?.integrity_verified {
-                    return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
-                }
+                self.supervisor_checkpoint()?;
                 let control = NetControlId::new(control_index)
                     .ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
                 let target = NetworkTarget {
@@ -162,10 +165,7 @@ impl MissionOrchestrator {
                     .r_applicable_mask
                     .get_mut(slot_index)
                     .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_INVALID"))? |= bit;
-                if matches!(
-                    evidence.output.quality,
-                    DataQuality::Valid | DataQuality::Partial
-                ) {
+                if counts_as_covered(evidence.output.quality) {
                     if let Some(mask) = self.network_soa.r_covered_mask.get_mut(slot_index) {
                         *mask |= bit;
                     }
@@ -328,7 +328,7 @@ impl MissionOrchestrator {
         }
         let cache_partial = !self.targets.is_empty() && self.observed_peers.is_empty();
         let report = format!(
-            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"targets\":{},\"passes\":{},\"completed_pairs\":{},\"total_pairs\":{},\"partial\":{},\"reserve\":\"{}\",\"origin\":\"REAL\",\"r19\":{{\"confirmed\":{},\"conflict\":{},\"to_qualify\":{},\"observed_confirmed\":{},\"to_identify\":{},\"excluded\":{}}},\"r19_reserve\":\"{}\"}}\n",
+            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"targets\":{},\"passes\":{},\"completed_pairs\":{},\"total_pairs\":{},\"partial\":{},\"reserve\":\"{}\",\"origin\":\"REAL\",\"informative\":[\"R18\",\"R19\"],\"r19\":{{\"confirmed\":{},\"conflict\":{},\"to_qualify\":{},\"observed_confirmed\":{},\"to_identify\":{},\"excluded\":{}}},\"r19_reserve\":\"{}\"}}\n",
             self.network_soa.count,
             entries,
             self.network_pass_index,
@@ -420,7 +420,7 @@ impl MissionOrchestrator {
             timeout_ms: 5_000,
             max_output_bytes: 65_536,
         };
-        let cancel = CancelToken::default();
+        let cancel = self.cancel.clone();
         let discovery_ops = [
             NetDiscoveryOp::Net02NeighborCache,
             NetDiscoveryOp::Net03SubnetSweep,
@@ -491,5 +491,17 @@ impl MissionOrchestrator {
         self.notices
             .push("Phase réseau clôturée ; couverture réseau consignée séparément.".into());
         Ok(self.projection())
+    }
+}
+
+#[cfg(test)]
+mod quality_tests {
+    use super::*;
+
+    #[test]
+    fn only_valid_network_observations_count_as_covered() {
+        assert!(counts_as_covered(DataQuality::Valid));
+        assert!(!counts_as_covered(DataQuality::Partial));
+        assert!(!counts_as_covered(DataQuality::Unknown));
     }
 }

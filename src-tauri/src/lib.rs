@@ -34,6 +34,7 @@ pub fn run() -> Result<(), tauri::Error> {
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 let state = handle.state::<commands::AppState>();
+                let cancel = state.cancel.clone();
                 let mut guard = match state.orchestrator.try_lock() {
                     Ok(guard) => guard,
                     Err(std::sync::TryLockError::WouldBlock) => continue,
@@ -44,6 +45,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 };
                 let signal = orchestrator.supervisor_tick_now();
                 if signal != orchestrator::SupervisorSignal::None {
+                    cancel.cancel();
                     let projection = ipc_dto::UiProjectionDto::from(orchestrator.projection());
                     let _ = handle.emit("projection-changed", projection);
                 }

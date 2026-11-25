@@ -124,7 +124,7 @@ fn resolve_program(program: &str) -> Option<String> {
 ///
 /// # Errors
 /// - [`PortError::BudgetExceeded`] if the timeout elapses or output exceeds `max_output_bytes`.
-/// - [`PortError::CancelledBySupervisor`] if `cancel.cancelled` becomes set.
+/// - [`PortError::CancelledBySupervisor`] if `cancel.is_cancelled()` becomes set.
 /// - [`PortError::CapabilityUnavailable`] if the executable cannot be spawned or stdout cannot be read.
 pub(crate) fn run_bounded_command(
     program: &str,
@@ -156,7 +156,7 @@ fn run_bounded_command_impl(
     cancel: &CancelToken,
     merge_stderr: bool,
 ) -> Result<CommandOutput, PortError> {
-    if cancel.cancelled {
+    if cancel.is_cancelled() {
         return Err(PortError::CancelledBySupervisor);
     }
     if budget.timeout_ms == 0 || budget.max_output_bytes == 0 {
@@ -198,7 +198,7 @@ fn run_bounded_command_impl(
     let start = Instant::now();
     let timeout = Duration::from_millis(u64::from(budget.timeout_ms));
     let status = loop {
-        if cancel.cancelled {
+        if cancel.is_cancelled() {
             let _ = child.kill();
             let _ = child.wait();
             return Err(PortError::CancelledBySupervisor);

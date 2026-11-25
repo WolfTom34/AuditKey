@@ -222,7 +222,9 @@ pub fn run_parcours_3_8(
 
     if mode == ReplayMode::Real {
         let path = targets_path.ok_or(OrchestratorError::Workflow("F1_REPLAY_TARGETS_REQUIRED"))?;
-        orchestrator.dispatch(UiEvent::Stage6ImportTargets { path: path.into() })?;
+        let content = std::fs::read(path)
+            .map_err(|_| OrchestratorError::Workflow("F1_REPLAY_TARGETS_REQUIRED"))?;
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets { content })?;
     }
 
     orchestrator.dispatch(UiEvent::Stage6ApproveNetworkPlan)?;

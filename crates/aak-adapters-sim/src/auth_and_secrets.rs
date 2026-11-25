@@ -217,6 +217,40 @@ impl SecretSlab4 {
         Ok(bytes.windows(2).all(|pair| pair[0] == pair[1]))
     }
 
+    /// Assesses a staged secret with the versioned `CODE_STRENGTH_V1` rules without exposing it.
+    ///
+    /// # Errors
+    /// Returns [`PortError::InvalidSecretHandle`] if the handle is stale, zeroized, or out of range.
+    pub fn secret_strength(
+        &self,
+        handle: SecretHandle,
+    ) -> Result<aak_core::code_strength::CodeStrength, PortError> {
+        let slot = self.active_slot(handle)?;
+        Ok(aak_core::code_strength::assess_code(
+            &slot.bytes[..slot.len as usize],
+        ))
+    }
+
+    /// Returns whether `text` contains an active secret (raw, lower-hex, or upper-hex).
+    ///
+    /// The secret bytes never leave the slab; only a boolean is returned.
+    #[must_use]
+    pub fn contains_active_secret_in(&self, text: &[u8]) -> bool {
+        self.slots.iter().any(|slot| {
+            if !slot.active || slot.len < 8 {
+                return false;
+            }
+            let raw = &slot.bytes[..slot.len as usize];
+            if text.windows(raw.len()).any(|window| window == raw) {
+                return true;
+            }
+            let lower = aak_ports::hex_encode(raw);
+            let upper = lower.to_ascii_uppercase();
+            text.windows(lower.len())
+                .any(|window| window == lower.as_bytes() || window == upper.as_bytes())
+        })
+    }
+
     /// Reads a staged secret for the isolated `SECRET_UI` component only.
     ///
     /// The returned bytes are a short-lived copy and must never be logged, serialized, or included

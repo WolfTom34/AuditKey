@@ -11,7 +11,10 @@ impl MissionOrchestrator {
     /// # Errors
     /// Returns an error for an unauthorized actor, a wrong phase, an oversized file, or an
     /// invalid entry.
-    pub(super) fn import_targets(&mut self, path: &str) -> Result<UiProjection, OrchestratorError> {
+    pub(super) fn import_targets(
+        &mut self,
+        content: &[u8],
+    ) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         if self.phase != MissionPhase::Network {
             return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
@@ -28,32 +31,81 @@ impl MissionOrchestrator {
         if cidrs.is_empty() {
             return Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"));
         }
-        let metadata = fs::symlink_metadata(path)
-            .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
-        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
-            return Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"));
+        if content.is_empty() {
+            return Err(OrchestratorError::Workflow("TARGET_LIST_EMPTY"));
         }
-        if metadata.len() > aak_core::MAX_TARGET_FILE_BYTES as u64 {
+        if content.len() > aak_core::MAX_TARGET_FILE_BYTES {
             return Err(OrchestratorError::Workflow("TARGET_LIST_TOO_LARGE"));
         }
-        let bytes =
-            fs::read(path).map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
-        if bytes.len() > aak_core::MAX_TARGET_FILE_BYTES {
-            return Err(OrchestratorError::Workflow("TARGET_LIST_TOO_LARGE"));
-        }
-        let text = std::str::from_utf8(&bytes)
+        std::str::from_utf8(content)
             .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_NOT_UTF8"))?;
-        let list = aak_core::parse_target_list(text, &cidrs)
-            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        let digest = aak_ports::sha256_digest(content);
+        let copied = self.persist_import_copy(&digest, content)?;
+        std::str::from_utf8(&copied)
+            .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_NOT_UTF8"))?;
+        let list = aak_core::parse_target_list(
+            std::str::from_utf8(&copied)
+                .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_NOT_UTF8"))?,
+            &cidrs,
+        )
+        .map_err(|error| OrchestratorError::Workflow(error.code()))?;
         let declared_ports: usize = list.entries().iter().map(|entry| entry.ports.len()).sum();
         self.notices.push(format!(
             "Liste de cibles importée : {} actif(s), {} port(s) déclaré(s).",
             list.len(),
             declared_ports
         ));
-        self.target_file_digest = Some(aak_ports::sha256_digest(&bytes));
+        self.target_file_digest = Some(digest);
         self.targets = list;
         Ok(self.projection())
+    }
+
+    fn persist_import_copy(
+        &self,
+        digest: &[u8; 32],
+        content: &[u8],
+    ) -> Result<Vec<u8>, OrchestratorError> {
+        let imports = self.config.key_a_dir.join("imports");
+        match fs::symlink_metadata(&imports) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"));
+            }
+            Ok(_) => {}
+            Err(_) => {
+                fs::create_dir_all(&imports)
+                    .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+            }
+        }
+        let imports = fs::canonicalize(&imports)
+            .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+        let path = imports.join(format!("{}.toml", aak_ports::hex_encode(digest)));
+        if let Ok(metadata) = fs::symlink_metadata(&path) {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"));
+            }
+            let existing = fs::read(&path)
+                .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+            if existing != content {
+                return Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"));
+            }
+            return Ok(existing);
+        }
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&path)
+            .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+        use std::io::Write;
+        file.write_all(content)
+            .and_then(|()| file.sync_all())
+            .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+        drop(file);
+        fs::read(&path).map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
     }
     /// Excludes addresses from the operational perimeter (`R19` `exclu`).
     ///

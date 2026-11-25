@@ -425,6 +425,14 @@ Les écritures du volume refusent les symlinks sur Unix (`O_NOFOLLOW`, `0600`), 
 
 Résidus : filtre de secrets heuristique (SEC-12), import de cibles non confiné à un dialogue natif (SEC-18), preuve de réconciliation cœur non câblée, rollback après redémarrage, R18/R19 informatifs, Windows runtime non vérifié. Aucune qualification n'est revendiquée.
 
+## 0.48 Remédiation P58–P68 (25 novembre 2026)
+
+L'annulation est coopérative et partagée (`Arc<AtomicBool>`), avec des checkpoints superviseur avant chaque paire/contrôle et une relecture EC post-effet qui ne saute jamais la vérification. La proposition EC et son pré-état borné sont persistés ; une approbation d'avant redémarrage est invalidée et le rollback reste possible. Une publication interrompue est réconciliée en lecture seule : `PublishedVerified` si le manifeste et les SHA-256 concordent, sinon partiel avec nouveau plan, sans republication après succès.
+
+Un scanner de fuite déterministe (marqueurs, entropie non-hex, allowlist, secret actif brut/hex) bloque l'export. Seul `DataQuality::Valid` compte désormais comme couvert ; R18/R19 restent informatifs et hors numérateur. L'import de cibles passe par un fichier sélectionné, copié sous `Clé A/imports`, et n'accepte plus de chemin arbitraire. Les secrets utilisent l'IPC binaire et une fenêtre dédiée pour la lecture ; la saisie reste dans la fenêtre principale (P65 partiel). La force du code dirigeant suit `CODE_STRENGTH_V1` avec score consultatif. La preuve Windows reparse est outillée mais le runtime reste non exécuté. SEC-05 est documenté et testé.
+
+Limites : P65 partiel, Windows runtime, qualification G-08/OD-4, CI GitHub bloquée par la facturation. Aucune qualification n'est revendiquée.
+
 ## 1. Business problem
 
 Construire le démonstrateur intégré de faisabilité d’**Alliance Audit Key (AAK)** couvrant de bout en bout les étapes **3 à 8** d’une mission d’audit de cybersécurité locale :

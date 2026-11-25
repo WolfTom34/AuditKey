@@ -8,6 +8,17 @@ impl MissionOrchestrator {
     /// # Errors
     /// Returns [`OrchestratorError::Port`] if a volume is missing or `Clé A` binding fails.
     pub fn new(config: MissionConfig) -> Result<Self, OrchestratorError> {
+        Self::new_with_cancel(config, CancelToken::new())
+    }
+
+    /// Creates a new orchestrator sharing a supervisor cancellation token.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or `Clé A` binding fails.
+    pub fn new_with_cancel(
+        config: MissionConfig,
+        cancel: CancelToken,
+    ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
             return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
@@ -61,6 +72,7 @@ impl MissionOrchestrator {
         .map_err(|_| OrchestratorError::Workflow("RULESET_INVALID"))?;
         Ok(Self {
             header: MissionHeaderHot::new(config.audit_id, config.key_a_id, config.environment),
+            cancel,
             config,
             phase: MissionPhase::Activation,
             store,
@@ -131,6 +143,17 @@ impl MissionOrchestrator {
     /// Returns [`OrchestratorError`] if a volume is missing, no snapshot exists, the snapshot is
     /// corrupt/incompatible, or the credential record is missing.
     pub fn open_existing(config: MissionConfig) -> Result<Self, OrchestratorError> {
+        Self::open_existing_with_cancel(config, CancelToken::new())
+    }
+
+    /// Opens an existing mission with a shared supervisor cancellation token.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or the snapshot is invalid.
+    pub fn open_existing_with_cancel(
+        config: MissionConfig,
+        cancel: CancelToken,
+    ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
             return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
@@ -397,6 +420,7 @@ impl MissionOrchestrator {
             config,
             phase,
             header,
+            cancel,
             store,
             auth,
             time,
@@ -420,7 +444,7 @@ impl MissionOrchestrator {
             excluded_addresses: dto.excluded_addresses,
             ec_backend: remediation_backend,
             host_only_path: dto.host_only_path,
-            ec_proposal: None,
+            ec_proposal: dto.ec_proposal.and_then(restore_ec_proposal),
             ec_outcomes,
             host_soa,
             stage8,
@@ -526,6 +550,7 @@ impl MissionOrchestrator {
                     evidence_sha: outcome.evidence_sha,
                 })
                 .collect(),
+            ec_proposal: self.ec_proposal.as_ref().map(Into::into),
             records: self.records.iter().map(|record| (*record).into()).collect(),
             baseline_deliverable: self.baseline_deliverable.map(Into::into),
             network_plan_approved: self.network_plan_approved,
@@ -646,4 +671,95 @@ fn time_adapter(environment: EnvironmentMode) -> SimTimePolicyAdapter {
     } else {
         SimTimePolicyAdapter::new(EnvironmentMode::Test, 1_700_000_000)
     }
+}
+
+fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTargetDto {
+    use aak_ports::EcTargetParams;
+    let mut dto = crate::snapshot::EcTargetDto {
+        kind: target.kind(),
+        profile: None,
+        sid: None,
+        rule_name: None,
+        account: None,
+        timeout_s: None,
+    };
+    match target {
+        EcTargetParams::FirewallProfile { profile } => dto.profile = Some(*profile as u8),
+        EcTargetParams::DefenderRealtime | EcTargetParams::RdpDisable => {}
+        EcTargetParams::GuestAccount { sid } => dto.sid = Some(sid.clone()),
+        EcTargetParams::InboundRule { rule_name } => dto.rule_name = Some(rule_name.clone()),
+        EcTargetParams::SessionLock { account, timeout_s } => {
+            dto.account = Some(account.clone());
+            dto.timeout_s = Some(*timeout_s);
+        }
+    }
+    dto
+}
+
+fn ec_target_from_dto(dto: &crate::snapshot::EcTargetDto) -> Option<aak_ports::EcTargetParams> {
+    use aak_ports::{EcTargetParams, FirewallProfileId};
+    let target = match dto.kind {
+        1 => EcTargetParams::FirewallProfile {
+            profile: match dto.profile? {
+                1 => FirewallProfileId::Domain,
+                2 => FirewallProfileId::Private,
+                3 => FirewallProfileId::Public,
+                _ => return None,
+            },
+        },
+        2 => EcTargetParams::DefenderRealtime,
+        3 => EcTargetParams::GuestAccount {
+            sid: dto.sid.clone()?,
+        },
+        4 => EcTargetParams::InboundRule {
+            rule_name: dto.rule_name.clone()?,
+        },
+        5 => EcTargetParams::SessionLock {
+            account: dto.account.clone()?,
+            timeout_s: dto.timeout_s?,
+        },
+        6 => EcTargetParams::RdpDisable,
+        _ => return None,
+    };
+    target.is_valid().then_some(target)
+}
+
+impl From<&EcProposal> for crate::snapshot::EcProposalDto {
+    fn from(proposal: &EcProposal) -> Self {
+        Self {
+            remediation: u8::from(proposal.remediation),
+            target: ec_target_to_dto(&proposal.target),
+            before_digest: proposal.before_digest,
+            before_raw: proposal.before_raw.clone(),
+            approval_id: proposal.approval_id,
+            approved: proposal.approved,
+            consumed: proposal.consumed,
+            applied: proposal.applied,
+        }
+    }
+}
+
+fn restore_ec_proposal(dto: crate::snapshot::EcProposalDto) -> Option<EcProposal> {
+    const MAX_BEFORE_RAW_BYTES: usize = 4 * 1024;
+    if dto.before_raw.is_empty()
+        || dto.before_raw.len() > MAX_BEFORE_RAW_BYTES
+        || sha256_digest(&dto.before_raw) != dto.before_digest
+    {
+        return None;
+    }
+    let remediation = aak_ports::EcRemediationId::try_from(dto.remediation).ok()?;
+    let target = ec_target_from_dto(&dto.target)?;
+    // A restored proposal never reuses a pre-restart approval; a new pre-state read and a new
+    // single-use approval are mandatory. An applied proposal stays consumed so it cannot re-execute.
+    Some(EcProposal {
+        remediation,
+        target,
+        before_digest: dto.before_digest,
+        before_raw: dto.before_raw,
+        approval_id: dto.approval_id,
+        approved: false,
+        consumed: dto.applied,
+        applied: dto.applied,
+        restored_from_snapshot: true,
+    })
 }

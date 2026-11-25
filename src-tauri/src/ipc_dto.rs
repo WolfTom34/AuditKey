@@ -249,10 +249,10 @@ pub enum UiEventDto {
     Stage5RequestNetworkPreparation,
     /// Approve the network plan.
     Stage6ApproveNetworkPlan,
-    /// Import the declared TOML target list.
+    /// Import the declared TOML target list selected through the native file picker.
     Stage6ImportTargets {
-        /// Absolute path chosen by the auditor.
-        path: String,
+        /// Selected file bytes (bounded by `MAX_TARGET_FILE_BYTES`).
+        content: Vec<u8>,
     },
     /// Run network discovery and controls.
     Stage6RunNetwork,
@@ -412,7 +412,7 @@ impl UiEventDto {
             },
             Self::Stage5RequestNetworkPreparation => UiEvent::Stage5RequestNetworkPreparation,
             Self::Stage6ApproveNetworkPlan => UiEvent::Stage6ApproveNetworkPlan,
-            Self::Stage6ImportTargets { path } => UiEvent::Stage6ImportTargets { path },
+            Self::Stage6ImportTargets { content } => UiEvent::Stage6ImportTargets { content },
             Self::Stage6RunNetwork => UiEvent::Stage6RunNetwork,
             Self::Stage6ExcludeTargets { addresses } => UiEvent::Stage6ExcludeTargets { addresses },
             Self::Stage6ResolveMacConflict {

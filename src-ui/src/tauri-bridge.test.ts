@@ -152,37 +152,34 @@ describe("TauriBridge — command names and payloads", () => {
     }
   });
 
-  it("stages a secret as a byte array wrapped in a request object", async () => {
-    let captured: unknown[] = [];
-    invokeMock.mockImplementation(async (command, payload) => {
-      captured = [command, JSON.parse(JSON.stringify(payload))];
+  it("stages a secret as a raw body with a purpose prefix", async () => {
+    let captured: Uint8Array | undefined;
+    invokeMock.mockImplementation(async (_command, payload) => {
+      captured = new Uint8Array(payload as Uint8Array);
       return { slot: 0, generation: 1, kind: 1, roleTag: 1 };
     });
     const bytes = new Uint8Array([0, 1, 127, 128, 255]);
 
     await bridge.submitSecret("DIRECTOR_CODE", bytes);
 
-    expect(captured).toEqual([
-      "submit_secret_ui",
-      { request: { purpose: "DIRECTOR_CODE", bytes: [0, 1, 127, 128, 255] } }
-    ]);
+    expect(captured).toBeInstanceOf(Uint8Array);
+    expect(Array.from(captured!)).toEqual([1, 0, 1, 127, 128, 255]);
   });
 
   it("preserves every byte value across the IPC boundary", async () => {
-    let captured: { request: { purpose: string; bytes: number[] } } | undefined;
+    let captured: Uint8Array | undefined;
     invokeMock.mockImplementation(async (_command, payload) => {
-      captured = JSON.parse(JSON.stringify(payload));
+      captured = new Uint8Array(payload as Uint8Array);
       return { slot: 0, generation: 1, kind: 1, roleTag: 1 };
     });
     const allBytes = Uint8Array.from({ length: 256 }, (_, index) => index);
+    const expected = Array.from(allBytes);
 
     await bridge.submitSecret("AUDITOR_CODE", allBytes);
 
-    expect(captured!.request.purpose).toBe("AUDITOR_CODE");
-    expect(captured!.request.bytes).toEqual(
-      Array.from({ length: 256 }, (_, index) => index)
-    );
-    expect(captured!.request.bytes).toHaveLength(256);
+    expect(captured!.length).toBe(257);
+    expect(captured![0]).toBe(2);
+    expect(Array.from(captured!.slice(1))).toEqual(expected);
   });
 
   it("never turns secret bytes into a base64 string", async () => {
@@ -190,13 +187,13 @@ describe("TauriBridge — command names and payloads", () => {
 
     await bridge.submitSecret("DIRECTOR_CODE", new TextEncoder().encode("Dir#2026"));
 
-    const payload = lastCall()[1] as { request: { bytes: unknown } };
-    expect(Array.isArray(payload.request.bytes)).toBe(true);
+    const payload = lastCall()[1];
+    expect(payload).toBeInstanceOf(Uint8Array);
     expect(JSON.stringify(payload)).not.toContain(btoa("Dir#2026"));
   });
 
-  it("reads the handover code and converts the number array to bytes", async () => {
-    invokeMock.mockResolvedValue([49, 50, 51]);
+  it("reads the handover code as an ArrayBuffer", async () => {
+    invokeMock.mockResolvedValue(new Uint8Array([49, 50, 51]).buffer);
 
     const bytes = await bridge.readHandoverCode();
 
@@ -205,8 +202,8 @@ describe("TauriBridge — command names and payloads", () => {
     expect(Array.from(bytes)).toEqual([49, 50, 51]);
   });
 
-  it("reads the export secret and converts the number array to bytes", async () => {
-    invokeMock.mockResolvedValue([69, 88, 80]);
+  it("reads the export secret as an ArrayBuffer", async () => {
+    invokeMock.mockResolvedValue(new Uint8Array([69, 88, 80]).buffer);
 
     const bytes = await bridge.readExportSecret();
 
@@ -265,7 +262,7 @@ describe("TauriBridge — command names and payloads", () => {
 /** Calls every method of the bridge once so the observed command set can be compared. */
 async function exerciseBridge(target: TauriBridge): Promise<void> {
   invokeMock.mockImplementation(async (command: string) =>
-    command.startsWith("read_") ? [1, 2, 3] : baseProjection()
+    command.startsWith("read_") ? new Uint8Array([1, 2, 3]).buffer : baseProjection()
   );
   await target.createMission(demoConfig);
   await target.openMission(demoConfig);

@@ -112,7 +112,7 @@ fn collectors_stop_on_zero_budget_and_cancellation() {
             HostControlId::H05,
             false,
             BUDGET,
-            &CancelToken { cancelled: true }
+            &CancelToken::cancelled()
         ),
         Err(PortError::CancelledBySupervisor)
     );

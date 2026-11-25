@@ -171,7 +171,7 @@ fn m04_m08_stop_on_zero_budget_and_cancellation() {
             HostControlId::H16,
             false,
             BUDGET,
-            &CancelToken { cancelled: true }
+            &CancelToken::cancelled()
         ),
         Err(PortError::CancelledBySupervisor)
     );

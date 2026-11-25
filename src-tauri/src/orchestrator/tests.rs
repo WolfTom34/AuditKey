@@ -134,9 +134,11 @@ fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
     run_to_auditor_entry(&mut orchestrator);
     assert_eq!(orchestrator.projection().phase, MissionPhase::Network);
 
+    let content =
+        b"version = 1\n\n[[asset]]\nlabel = \"NAS\"\nipv4 = \"192.168.50.30\"\nports = [445]\n";
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Stage6ImportTargets {
-            path: "/nonexistent/aak-targets.toml".into()
+            content: content.to_vec()
         }),
         Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"))
     ));
@@ -146,54 +148,58 @@ fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
         .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
         .expect("declared scope");
 
-    let dir = temp_dir("targets");
-    let path = dir.join("targets.toml");
-    fs::write(
-        &path,
-        "version = 1\n\n[[asset]]\nlabel = \"NAS\"\nipv4 = \"192.168.50.30\"\nports = [445]\n",
-    )
-    .expect("write targets");
     let projection = orchestrator
         .dispatch(UiEvent::Stage6ImportTargets {
-            path: path.display().to_string(),
+            content: content.to_vec(),
         })
         .expect("import");
     assert_eq!(projection.network_targets, 1);
     assert!(projection.target_list_digest.is_some());
+    let digest = aak_ports::sha256_digest(content);
+    let copied = orchestrator
+        .config
+        .key_a_dir
+        .join("imports")
+        .join(format!("{}.toml", aak_ports::hex_encode(&digest)));
+    assert_eq!(fs::read(&copied).expect("copied target list"), content);
 
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Stage6ImportTargets {
-            path: dir.display().to_string()
+            content: vec![0xff, 0xfe]
         }),
-        Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
+        Err(OrchestratorError::Workflow("TARGET_LIST_NOT_UTF8"))
     ));
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::symlink;
-        let link = dir.join("targets-link.toml");
-        symlink(&path, &link).expect("target symlink");
-        assert!(matches!(
-            orchestrator.dispatch(UiEvent::Stage6ImportTargets {
-                path: link.display().to_string()
-            }),
-            Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
-        ));
-    }
-
-    fs::write(
-        &path,
-        "version = 1\n\n[[asset]]\nlabel = \"X\"\nipv4 = \"10.0.0.1\"\n",
-    )
-    .expect("write out of scope");
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Stage6ImportTargets {
-            path: path.display().to_string()
+            content: b"version = 1\n\n[[asset]]\nlabel = \"X\"\nipv4 = \"10.0.0.1\"\n".to_vec()
         }),
         Err(OrchestratorError::Workflow("TARGET_LIST_OUT_OF_SCOPE"))
     ));
     // A refused import never replaces the accepted list.
     assert_eq!(orchestrator.projection().network_targets, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn target_import_refuses_a_symlinked_imports_directory() {
+    use std::os::unix::fs::symlink;
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .stage5
+        .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
+        .expect("declared scope");
+    let imports = orchestrator.config.key_a_dir.join("imports");
+    let target = temp_dir("imports_target");
+    symlink(&target, &imports).expect("imports symlink");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            content: b"version = 1\n\n[[asset]]\nlabel = \"NAS\"\nipv4 = \"192.168.50.30\"\n"
+                .to_vec()
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
+    ));
 }
 
 #[test]
@@ -2086,6 +2092,59 @@ fn granular_publish_reveal_is_one_shot_and_destroys_the_secret_session() {
 }
 
 #[test]
+fn interrupted_publication_is_reconciled_from_the_read_only_copy() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator.stage8.mark_publication_interrupted(42);
+
+    let reconciled = orchestrator
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("publication reconciliation");
+    assert_eq!(reconciled.step8_state, Step8State::BackupPending);
+    assert!(matches!(
+        orchestrator.stage8_view().export_state,
+        ExportState::PublishedVerified
+    ));
+    assert!(orchestrator.stage8_view().pending_uncertainty.is_none());
+    assert!(!reconciled.export_secret_available);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8PublishDeliverables),
+        Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"))
+    );
+}
+
+#[test]
+fn partial_publication_requires_a_new_plan_and_can_retry() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    let export_dir = orchestrator.export_dir();
+    fs::create_dir_all(&export_dir).expect("partial export dir");
+    fs::write(export_dir.join("ciphertext.bin"), b"partial").expect("partial ciphertext");
+    orchestrator.stage8.mark_publication_interrupted(43);
+
+    let reconciled = orchestrator
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("partial reconciliation");
+    assert_eq!(reconciled.step8_state, Step8State::Deliverables);
+    assert!(matches!(
+        orchestrator.stage8_view().export_state,
+        ExportState::FailedPartialOrUnknown
+    ));
+
+    let republished = orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("new plan after partial publication");
+    assert_eq!(republished.step8_state, Step8State::SecretRemittancePending);
+    assert!(matches!(
+        orchestrator.stage8_view().export_state,
+        ExportState::PublishedVerified
+    ));
+}
+
+#[test]
 fn elevation_refusal_blocks_the_host_baseline() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_auditor_entry(&mut orchestrator);
@@ -2240,6 +2299,85 @@ fn snapshot_reopens_the_same_mission_without_reprovisioning() {
     // and remains limited to D01-D04.
     assert_eq!(after.actor, "BOOTSTRAP");
     assert_eq!(after.stage5_completed, before.stage5_completed);
+}
+
+#[test]
+fn an_applied_ec_proposal_survives_reopen_and_can_be_rolled_back() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute");
+    assert!(orchestrator.projection().ec_proposal_applied);
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let projection = reopened.projection();
+    assert!(projection.ec_proposal_present);
+    assert!(projection.ec_proposal_applied);
+    assert!(!projection.ec_proposal_approved);
+    assert!(projection.ec_proposal_consumed);
+    let json = String::from_utf8(reopened.snapshot_dto().to_json().expect("snapshot json"))
+        .expect("utf8 snapshot");
+    assert!(!json.contains("Dir#"));
+    assert!(!json.contains(std::str::from_utf8(&auditor_code).expect("ascii code")));
+
+    let auditor = reopened
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    reopened
+        .dispatch(UiEvent::ResumeAuditor {
+            auditor_secret: auditor,
+        })
+        .expect("auditor resume");
+    assert_eq!(
+        reopened.dispatch(UiEvent::Stage7ExecuteEc),
+        Err(OrchestratorError::Workflow(
+            "EC_APPROVAL_INVALIDATED_BY_RESTART"
+        ))
+    );
+    reopened
+        .dispatch(UiEvent::Stage7RollbackEc)
+        .expect("rollback after reopen");
+    assert_eq!(reopened.projection().ec_rolled_back_count, 1);
+    assert!(!reopened.projection().ec_proposal_present);
+}
+
+#[test]
+fn reopened_mission_has_no_director_handle_or_replayable_decision() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert!(reopened.director_handle.is_none());
+    assert_eq!(reopened.last_director_generation, 0);
+    assert!(matches!(
+        reopened.actor,
+        Some(AuthorityContext::BootstrapOnboardingOnly)
+    ));
 }
 
 #[test]
@@ -2927,15 +3065,18 @@ fn director_code_policy_rejects_short_and_repeated_codes() {
         }),
         Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_SHORT"))
     );
-    let weak = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"aaaaaaaaaaaa")
-        .expect("stage weak");
-    assert_eq!(
-        orchestrator.dispatch(UiEvent::Stage5D04 {
-            director_secret: weak,
-        }),
-        Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_WEAK"))
-    );
+    for weak_code in [b"aaaaaaaaaaaa".as_slice(), b"123456789012", b"password1234"] {
+        let weak = orchestrator
+            .submit_secret_ui(SecretPurpose::DirectorCode, weak_code)
+            .expect("stage weak");
+        assert_eq!(
+            orchestrator.dispatch(UiEvent::Stage5D04 {
+                director_secret: weak,
+            }),
+            Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_WEAK")),
+            "{weak_code:?}"
+        );
+    }
     let good = orchestrator
         .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("stage good");
@@ -2962,6 +3103,22 @@ fn a_consumed_director_handle_cannot_be_replayed() {
         .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("fresh director secret");
     assert!(orchestrator.verify_director_secret(fresh).is_ok());
+}
+
+#[test]
+fn supervisor_checkpoint_cancels_the_shared_token_on_key_removal() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_auditor_entry(&mut orchestrator);
+    let token = orchestrator.cancel_token();
+    assert!(!token.is_cancelled());
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::KeyRemoved)
+        .expect("key removed incident");
+    assert_eq!(
+        orchestrator.supervisor_checkpoint(),
+        Err(OrchestratorError::Port(PortError::CancelledBySupervisor))
+    );
+    assert!(token.is_cancelled());
 }
 
 #[test]

@@ -87,6 +87,24 @@ externe et le chiffrement de tous les livrables.
 | SEC-18 import de cibles | **partiellement corrigé** : symlink final et fichiers spéciaux refusés, fichier régulier UTF-8 borné ; le chemin reste arbitraire, le dialogue natif et le confinement à un répertoire autorisé restent à faire |
 | Réconciliation `ReconciliationProof` | **résidu latent** : la méthode cœur n'est pas câblée ; le chemin réel vérifie le commit/snapshot via `store.reconcile_unknown_intent` |
 
+## Corrections P58–P68 (25 novembre 2026)
+
+| Phase | État |
+|---|---|
+| P58 annulation coopérative | **corrigé** : `CancelToken` partagé `Arc<AtomicBool>`, checkpoints superviseur avant chaque paire/contrôle, reset au déverrouillage/reprise, relecture EC post-effet avec jeton neuf |
+| P59 EC après redémarrage | **corrigé** : proposition et pré-état borné persistés (schéma v4), approbation invalidée, `EC_APPROVAL_INVALIDATED_BY_RESTART`, rollback possible, snapshot sans secret |
+| P60 publication interrompue | **corrigé** : écriture interrompue marquée, réconciliation en lecture seule (manifeste + SHA-256), `PublishedVerified` ou partiel avec nouveau plan, pas de republication après succès |
+| P61 fuite de secrets | **corrigé** : scanner déterministe (marqueurs, entropie non-hex, allowlist) + secret actif brut/hex sans exposition ; export bloqué avec code de champ |
+| P62 R18/R19 | **corrigé** : seul `DataQuality::Valid` couvre ; R18/R19 applicables, hors numérateur, mentionnés dans le rapport |
+| P63 import de cibles | **corrigé** : sélection native par fichier, contenu envoyé au backend, copie sous `Clé A/imports/<sha256>.toml`, parsing de la copie, répertoire symlinké refusé |
+| P64 IPC secret | **corrigé** : réponses `tauri::ipc::Response` (`ArrayBuffer`), soumission en corps brut préfixé ; plus de tableau JSON de nombres |
+| P65 fenêtre SECRET_UI | **partiel** : lecture du code/secret isolée dans une fenêtre dédiée sans permission `read_*` côté cockpit ; la **saisie** du code reste dans la fenêtre principale (surface `submit_secret_ui` conservée) |
+| P66 force du code | **corrigé** : `CODE_STRENGTH_V1` (uniforme, séquences, mots faibles, classes) + score consultatif ; longueur minimale via `POLICY` |
+| P67 Windows reparse | **partiel** : test Windows ajouté (symlink fichier, marqueur `NOT_EXERCISED_PRIVILEGE` si privilège absent) ; runtime Windows réel non exécuté |
+| P68 SEC-05 | **documenté et testé** : aucun handle dirigeant après `open_existing`, garde process-locale |
+
+Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, qualification G-08/OD-4.
+
 ## Analyse de `RUSTSEC-2026-0387`
 
 - Chaîne : `aak-export` → `age` → `p256` → `elliptic-curve` → `crypto-bigint 0.5.5`.

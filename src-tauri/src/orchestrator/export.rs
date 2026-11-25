@@ -30,6 +30,22 @@ impl MissionOrchestrator {
         Ok(expected)
     }
 
+    fn write_publication_file(
+        &mut self,
+        path: &std::path::Path,
+        bytes: &[u8],
+        publication_intent: u64,
+    ) -> Result<[u8; 32], OrchestratorError> {
+        match self.write_export_file(path, bytes) {
+            Ok(digest) => Ok(digest),
+            Err(error) => {
+                self.stage8.mark_publication_interrupted(publication_intent);
+                let _ = self.persist_snapshot();
+                Err(error)
+            }
+        }
+    }
+
     fn write_new_export_file(
         &self,
         path: &std::path::Path,
@@ -357,6 +373,20 @@ impl MissionOrchestrator {
         let markdown_path = json_path.with_extension("md");
         let markdown = fs::read(&markdown_path)
             .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+        for (label, bytes) in [
+            ("report.json", json.as_slice()),
+            ("report.md", markdown.as_slice()),
+        ] {
+            let text = String::from_utf8_lossy(bytes);
+            if aak_core::leak_scan::scan_text(&text, &[]).is_some()
+                || self.auth.slab.contains_active_secret_in(bytes)
+            {
+                return Err(OrchestratorError::Workflow(match label {
+                    "report.json" => "EXPORT_REPORT_JSON_LEAK_DETECTED",
+                    _ => "EXPORT_REPORT_MARKDOWN_LEAK_DETECTED",
+                }));
+            }
+        }
         let json_sha256 = sha256_digest(&json);
         let findings = report
             .findings
@@ -449,7 +479,7 @@ impl MissionOrchestrator {
                         "Réserve: {}",
                         if report.r19.cache_partial { "R19_CACHE_PARTIAL" } else { "aucune" }
                     ),
-                    "R19 reste informatif (P3) et ne produit aucun verdict de conformité.".into(),
+                    "R18/R19 restent informatifs (P3), hors numérateur, et ne produisent aucun verdict de conformité.".into(),
                 ],
             },
             PdfSection {
@@ -525,20 +555,32 @@ impl MissionOrchestrator {
             Some(&self.recipient_identity),
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
+        let publication_intent = u64::from_le_bytes(
+            package
+                .manifest_digest
+                .get(..8)
+                .and_then(|bytes| bytes.try_into().ok())
+                .unwrap_or([0u8; 8]),
+        );
         let export_dir = self
             .config
             .key_a_dir
             .join("export")
             .join(&package.descriptor.opaque_id);
-        if export_dir.exists() {
+        let recovering_partial = matches!(
+            self.stage8_view().export_state,
+            ExportState::FailedPartialOrUnknown
+        );
+        if export_dir.exists() && !recovering_partial {
             return Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"));
         }
         let pdf_path = export_dir.join("report.pdf");
-        self.write_export_file(&pdf_path, &pdf)?;
-        self.write_export_file(&export_dir.join("report.json"), &json)?;
-        self.write_export_file(&export_dir.join("report.md"), &markdown)?;
+        self.write_publication_file(&pdf_path, &pdf, publication_intent)?;
+        self.write_publication_file(&export_dir.join("report.json"), &json, publication_intent)?;
+        self.write_publication_file(&export_dir.join("report.md"), &markdown, publication_intent)?;
         let ciphertext_path = export_dir.join("ciphertext.bin");
-        let observed = self.write_export_file(&ciphertext_path, &package.ciphertext)?;
+        let observed =
+            self.write_publication_file(&ciphertext_path, &package.ciphertext, publication_intent)?;
         let statement = serde_json::to_string(&package.signature.statement_json)
             .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?;
         let identity_json = match package.signature.identity.as_ref() {
@@ -553,9 +595,10 @@ impl MissionOrchestrator {
             aak_ports::hex_encode(&package.signature.fingerprint),
             identity_json
         );
-        self.write_export_file(
+        self.write_publication_file(
             &export_dir.join("manifest.sig.json"),
             signature_json.as_bytes(),
+            publication_intent,
         )?;
         let recipient_json = match package.recipient.as_ref() {
             Some(recipient) => serde_json::to_string(recipient)
@@ -572,9 +615,10 @@ impl MissionOrchestrator {
             aak_ports::hex_encode(&package.descriptor.signing_fingerprint),
             recipient_json
         );
-        self.write_export_file(
+        self.write_publication_file(
             &export_dir.join("descriptor.json"),
             descriptor_json.as_bytes(),
+            publication_intent,
         )?;
         let plan = package.manifest_digest;
         let preview = package.manifest_digest;
@@ -625,6 +669,56 @@ impl MissionOrchestrator {
         );
         Ok(self.projection())
     }
+    /// Reconciles an interrupted publication from the read-only destination.
+    ///
+    /// The package is accepted only when the ciphertext digest matches the approved plan **and**
+    /// every manifest entry is present with the expected size/SHA-256. Anything else is recorded
+    /// as partial and requires a new publication plan; no artifact is rewritten here.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError`] if no publication is pending, the actor is not the Auditor,
+    /// the destination is ambiguous, or the Stage 8 transition is refused.
+    pub(super) fn reconcile_publication(&mut self) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        let pending = self
+            .stage8_view()
+            .pending_uncertainty
+            .ok_or(OrchestratorError::Workflow("RECONCILIATION_NOT_REQUIRED"))?;
+        if pending.kind != aak_ports::UncertainOperationKind::ExportPublication {
+            return Err(OrchestratorError::Workflow(
+                "RECONCILIATION_NOT_A_PUBLICATION",
+            ));
+        }
+        let dir = self.export_dir();
+        let observed = fs::read(dir.join("ciphertext.bin"))
+            .ok()
+            .map(|bytes| sha256_digest(&bytes));
+        let verified_copy = observed.is_some() && self.verify_export_package_at(&dir).is_ok();
+        let proof = if verified_copy { observed } else { None };
+        let outcome = self
+            .stage8
+            .reconcile_step8(actor, pending, proof, None)
+            .map_err(OrchestratorError::Stage8)?;
+        // A publication interruption never keeps a secret handle alive across reconciliation.
+        let _ = self.auth.slab.zeroize_slot(3);
+        self.export_handle = None;
+        self.secret_deadline_mono_ms = None;
+        self.persist_snapshot()?;
+        self.notices.push(
+            match outcome {
+                aak_core::ReconcileOutcome::PublicationVerified => {
+                    "Publication interrompue réconciliée : copie complète vérifiée."
+                }
+                aak_core::ReconcileOutcome::PublicationPartialOrMissing => {
+                    "Publication interrompue partielle : un nouveau plan est requis."
+                }
+                _ => "Réconciliation de publication enregistrée.",
+            }
+            .into(),
+        );
+        Ok(self.projection())
+    }
+
     pub(super) fn stage8_close_secret(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         self.stage8

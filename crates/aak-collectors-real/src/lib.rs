@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn collectors_enforce_cancel_budget_and_unavailable_programs_without_shell() {
         let collector = RealHostCollector::for_os(TargetOs::MacOs);
-        let cancelled = CancelToken { cancelled: true };
+        let cancelled = CancelToken::cancelled();
         assert_eq!(
             collector.collect_host_control(HostControlId::H01, false, BUDGET, &cancelled),
             Err(PortError::CancelledBySupervisor)
