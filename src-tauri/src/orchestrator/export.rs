@@ -503,6 +503,22 @@ impl MissionOrchestrator {
                 ],
             },
         ];
+        let pdf_text = sections
+            .iter()
+            .flat_map(|section| section.lines.iter())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
+        if aak_core::leak_scan::scan_text(&pdf_text, &[]).is_some()
+            || self
+                .auth
+                .slab
+                .contains_active_secret_in(pdf_text.as_bytes())
+        {
+            return Err(OrchestratorError::Workflow(
+                "EXPORT_REPORT_PDF_LEAK_DETECTED",
+            ));
+        }
         let pdf = render_report_pdf(
             "Alliance Audit Key — Rapport d'audit",
             &sections,

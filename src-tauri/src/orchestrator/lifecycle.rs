@@ -416,6 +416,13 @@ impl MissionOrchestrator {
                 evidence_sha: outcome.evidence_sha,
             });
         }
+        let ec_proposal = match dto.ec_proposal {
+            Some(proposal) => Some(
+                restore_ec_proposal(proposal)
+                    .ok_or(OrchestratorError::Workflow("SNAPSHOT_EC_PROPOSAL_INVALID"))?,
+            ),
+            None => None,
+        };
         let restored = Self {
             config,
             phase,
@@ -444,7 +451,7 @@ impl MissionOrchestrator {
             excluded_addresses: dto.excluded_addresses,
             ec_backend: remediation_backend,
             host_only_path: dto.host_only_path,
-            ec_proposal: dto.ec_proposal.and_then(restore_ec_proposal),
+            ec_proposal,
             ec_outcomes,
             host_soa,
             stage8,

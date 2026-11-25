@@ -1,7 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-const kind = new URLSearchParams(window.location.search).get("kind");
+const params = new URLSearchParams(window.location.search);
+const kind = params.get("kind");
+const requestedRemaining = Number(params.get("remaining"));
+const remainingMs =
+  Number.isFinite(requestedRemaining) && requestedRemaining > 0
+    ? Math.min(requestedRemaining, 60_000)
+    : 60_000;
 const title = document.getElementById("title") as HTMLHeadingElement;
 const value = document.getElementById("value") as HTMLDivElement;
 const status = document.getElementById("status") as HTMLDivElement;
@@ -28,7 +34,7 @@ async function main(): Promise<void> {
     window.setTimeout(() => {
       value.textContent = "";
       status.textContent = "Fenêtre expirée ; le secret a été masqué.";
-    }, 60_000);
+    }, remainingMs);
   } catch (error) {
     value.textContent = "";
     status.textContent = `Lecture impossible : ${String(error)}`;

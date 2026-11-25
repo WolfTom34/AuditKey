@@ -57,6 +57,9 @@ impl MissionOrchestrator {
         let (before_digest, before_raw) =
             self.ec_backend
                 .read_pre_state(remediation, &target, budget)?;
+        if before_raw.is_empty() || before_raw.len() > 4 * 1024 {
+            return Err(OrchestratorError::Workflow("EC_PRE_STATE_UNSUPPORTED"));
+        }
         self.ec_proposal = Some(EcProposal {
             remediation,
             target,

@@ -45,7 +45,14 @@ pub fn run() -> Result<(), tauri::Error> {
                 };
                 let signal = orchestrator.supervisor_tick_now();
                 if signal != orchestrator::SupervisorSignal::None {
-                    cancel.cancel();
+                    if matches!(
+                        signal,
+                        orchestrator::SupervisorSignal::KeyARemoved
+                            | orchestrator::SupervisorSignal::AuditorExpired
+                            | orchestrator::SupervisorSignal::InactivityLocked
+                    ) {
+                        cancel.cancel();
+                    }
                     let projection = ipc_dto::UiProjectionDto::from(orchestrator.projection());
                     let _ = handle.emit("projection-changed", projection);
                 }
@@ -58,6 +65,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::get_projection,
             commands::dispatch_ui_event,
             commands::submit_secret_ui,
+            commands::open_secret_window,
             commands::read_handover_code,
             commands::read_export_secret,
             commands::ask_alfred,

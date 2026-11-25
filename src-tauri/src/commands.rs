@@ -185,6 +185,22 @@ pub fn run_f1_replay(
     })
 }
 
+fn parse_secret_body(body: &InvokeBody) -> Result<(SecretPurpose, Vec<u8>), String> {
+    match body {
+        InvokeBody::Raw(raw) => {
+            let (&tag, rest) = raw.split_first().ok_or("SECRET_PAYLOAD_EMPTY")?;
+            let purpose =
+                SecretPurpose::try_from(tag).map_err(|()| "UNKNOWN_SECRET_PURPOSE".to_owned())?;
+            Ok((purpose, rest.to_vec()))
+        }
+        InvokeBody::Json(value) => {
+            let dto: SecretSubmissionDto =
+                serde_json::from_value(value.clone()).map_err(|_| "SECRET_PAYLOAD_INVALID")?;
+            Ok((parse_secret_purpose(&dto.purpose)?, dto.bytes))
+        }
+    }
+}
+
 /// Stages a raw secret in the opaque slab and returns an opaque handle.
 ///
 /// # Errors
@@ -194,19 +210,7 @@ pub fn submit_secret_ui(
     state: State<'_, AppState>,
     request: Request<'_>,
 ) -> Result<SecretHandleDto, String> {
-    let (purpose, mut secret) = match request.body() {
-        InvokeBody::Raw(raw) => {
-            let (&tag, rest) = raw.split_first().ok_or("SECRET_PAYLOAD_EMPTY")?;
-            let purpose =
-                SecretPurpose::try_from(tag).map_err(|()| "UNKNOWN_SECRET_PURPOSE".to_owned())?;
-            (purpose, rest.to_vec())
-        }
-        InvokeBody::Json(value) => {
-            let dto: SecretSubmissionDto =
-                serde_json::from_value(value.clone()).map_err(|_| "SECRET_PAYLOAD_INVALID")?;
-            (parse_secret_purpose(&dto.purpose)?, dto.bytes)
-        }
-    };
+    let (purpose, mut secret) = parse_secret_body(request.body())?;
     let result = with_orchestrator(&state, |orchestrator| {
         orchestrator
             .submit_secret_ui(purpose, &secret)
@@ -215,6 +219,80 @@ pub fn submit_secret_ui(
     });
     secret.zeroize();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_secret_body_parses_the_purpose_prefix() {
+        assert_eq!(
+            parse_secret_body(&InvokeBody::Raw(vec![1, b'a', b'b'])),
+            Ok((SecretPurpose::DirectorCode, vec![b'a', b'b']))
+        );
+        assert_eq!(
+            parse_secret_body(&InvokeBody::Raw(vec![2, b'1', b'2'])),
+            Ok((SecretPurpose::AuditorCode, vec![b'1', b'2']))
+        );
+        assert_eq!(
+            parse_secret_body(&InvokeBody::Raw(Vec::new())),
+            Err("SECRET_PAYLOAD_EMPTY".to_owned())
+        );
+        assert_eq!(
+            parse_secret_body(&InvokeBody::Raw(vec![9, b'x'])),
+            Err("UNKNOWN_SECRET_PURPOSE".to_owned())
+        );
+    }
+
+    #[test]
+    fn json_secret_body_remains_supported_for_compatibility() {
+        let body = InvokeBody::Json(serde_json::json!({
+            "purpose": "EXPORT_SECRET",
+            "bytes": [1, 2, 3]
+        }));
+        assert_eq!(
+            parse_secret_body(&body),
+            Ok((SecretPurpose::ExportSecret, vec![1, 2, 3]))
+        );
+    }
+}
+
+/// Opens the dedicated `SECRET_UI` window from Rust with a fixed label and URL.
+///
+/// The cockpit never receives webview-creation rights: it can only request one of the two
+/// fixed secret windows, and that window alone holds the `read_*` permissions.
+///
+/// # Errors
+/// Returns a message for an unknown kind or a webview creation failure.
+#[command]
+pub fn open_secret_window(
+    app: tauri::AppHandle,
+    kind: String,
+    remaining_ms: Option<u64>,
+) -> Result<(), String> {
+    use tauri::Manager;
+    let (label, title) = match kind.as_str() {
+        "handover" => ("secret-handover", "Code auditeur — remise séparée"),
+        "export" => ("secret-export", "Secret d’export — 60 s"),
+        _ => return Err("UNKNOWN_SECRET_WINDOW".to_owned()),
+    };
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let remaining = remaining_ms.unwrap_or(60_000).min(60_000);
+    let url = format!("secret.html?kind={kind}&remaining={remaining}");
+    tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(520.0, 320.0)
+        .min_inner_size(420.0, 260.0)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 /// Reads the issued Auditor code once for the Director handover.
@@ -226,7 +304,7 @@ pub fn read_handover_code(state: State<'_, AppState>) -> Result<Response, String
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_handover_code_once()
-            .map(|bytes| Response::new(bytes.to_vec()))
+            .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
             .map_err(|error| error_text(&error))
     })
 }
@@ -240,7 +318,7 @@ pub fn read_export_secret(state: State<'_, AppState>) -> Result<Response, String
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_export_secret_ui()
-            .map(|bytes| Response::new(bytes.to_vec()))
+            .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
             .map_err(|error| error_text(&error))
     })
 }

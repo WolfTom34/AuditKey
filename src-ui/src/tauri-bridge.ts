@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { CockpitBridge } from "./bridge";
 import type {
   AlfredBlockDto,
@@ -66,30 +65,13 @@ export class TauriBridge implements CockpitBridge {
     return invoke<ArrayBuffer>("read_export_secret").then(toBytes);
   }
 
-  async openSecretWindow(kind: "handover" | "export"): Promise<void> {
-    const label = kind === "export" ? "secret-export" : "secret-handover";
-    const existing = await WebviewWindow.getByLabel(label).catch(() => null);
-    if (existing) {
-      await existing.setFocus().catch(() => undefined);
-      return;
-    }
-    const window = new WebviewWindow(label, {
-      url: `secret.html?kind=${kind}`,
-      title:
-        kind === "export"
-          ? "Secret d’export — 60 s"
-          : "Code auditeur — remise séparée",
-      width: 520,
-      height: 320,
-      minWidth: 420,
-      minHeight: 260,
-      resizable: false,
-      alwaysOnTop: true,
-      center: true
-    });
-    await new Promise<void>((resolve, reject) => {
-      window.once("tauri://created", () => resolve());
-      window.once("tauri://error", (event) => reject(event.payload));
+  async openSecretWindow(
+    kind: "handover" | "export",
+    remainingMs?: number | null
+  ): Promise<void> {
+    await invoke("open_secret_window", {
+      kind,
+      remainingMs: remainingMs ?? null
     });
   }
 

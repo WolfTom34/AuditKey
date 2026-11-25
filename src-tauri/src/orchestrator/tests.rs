@@ -148,6 +148,18 @@ fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
         .set_authorized_cidrs(&[aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")])
         .expect("declared scope");
 
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            content: Vec::new()
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_EMPTY"))
+    ));
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            content: vec![b'a'; aak_core::MAX_TARGET_FILE_BYTES + 1]
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_TOO_LARGE"))
+    ));
     let projection = orchestrator
         .dispatch(UiEvent::Stage6ImportTargets {
             content: content.to_vec(),
@@ -2092,28 +2104,76 @@ fn granular_publish_reveal_is_one_shot_and_destroys_the_secret_session() {
 }
 
 #[test]
-fn interrupted_publication_is_reconciled_from_the_read_only_copy() {
-    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
-    run_to_director_validation(&mut orchestrator);
+fn interrupted_publication_is_reconciled_after_restart() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_director_validation(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
     orchestrator.stage8.mark_publication_interrupted(42);
+    orchestrator
+        .persist_snapshot()
+        .expect("persist interrupted publication");
+    drop(orchestrator);
 
-    let reconciled = orchestrator
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let auditor = reopened
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    reopened
+        .dispatch(UiEvent::ResumeAuditor {
+            auditor_secret: auditor,
+        })
+        .expect("auditor resume");
+    let reconciled = reopened
         .dispatch(UiEvent::ReconcileDispatch)
         .expect("publication reconciliation");
     assert_eq!(reconciled.step8_state, Step8State::BackupPending);
     assert!(matches!(
-        orchestrator.stage8_view().export_state,
+        reopened.stage8_view().export_state,
         ExportState::PublishedVerified
     ));
-    assert!(orchestrator.stage8_view().pending_uncertainty.is_none());
+    assert!(reopened.stage8_view().pending_uncertainty.is_none());
     assert!(!reconciled.export_secret_available);
     assert_eq!(
-        orchestrator.dispatch(UiEvent::Stage8PublishDeliverables),
+        reopened.dispatch(UiEvent::Stage8PublishDeliverables),
         Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"))
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_publication_write_failure_marks_the_pending_uncertainty() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    let export_root = orchestrator
+        .export_dir()
+        .parent()
+        .expect("export root")
+        .to_path_buf();
+    fs::create_dir_all(&export_root).expect("export root dir");
+    fs::set_permissions(&export_root, fs::Permissions::from_mode(0o500))
+        .expect("read-only export root");
+
+    assert!(orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .is_err());
+    let projection = orchestrator.projection();
+    assert!(matches!(
+        projection.step8_state,
+        Step8State::Deliverables | Step8State::SecretRemittancePending
+    ));
+    let pending = orchestrator
+        .stage8_view()
+        .pending_uncertainty
+        .expect("publication pending");
+    assert_eq!(
+        pending.kind,
+        aak_ports::UncertainOperationKind::ExportPublication
+    );
+    fs::set_permissions(&export_root, fs::Permissions::from_mode(0o700)).expect("restore mode");
 }
 
 #[test]
@@ -2299,6 +2359,78 @@ fn snapshot_reopens_the_same_mission_without_reprovisioning() {
     // and remains limited to D01-D04.
     assert_eq!(after.actor, "BOOTSTRAP");
     assert_eq!(after.stage5_completed, before.stage5_completed);
+}
+
+#[test]
+fn snapshot_v3_without_an_ec_proposal_still_loads() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    let json = orchestrator
+        .snapshot_dto()
+        .to_json()
+        .expect("snapshot json");
+    let mut value: serde_json::Value = serde_json::from_slice(&json).expect("json value");
+    value["schema"] = serde_json::Value::from(3);
+    value
+        .as_object_mut()
+        .expect("snapshot object")
+        .remove("ecProposal");
+    let bytes = serde_json::to_vec(&value).expect("v3 json");
+    let dto = crate::snapshot::SnapshotDto::from_json(
+        &bytes,
+        mission.audit_id,
+        mission.key_a_id,
+        mission.asset_id,
+    )
+    .expect("v3 snapshot accepted");
+    assert!(dto.ec_proposal.is_none());
+}
+
+#[test]
+fn a_restored_unapplied_ec_proposal_requires_a_fresh_approval() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let projection = reopened.projection();
+    assert!(projection.ec_proposal_present);
+    assert!(!projection.ec_proposal_approved);
+    assert!(!projection.ec_proposal_consumed);
+    let auditor = reopened
+        .submit_secret_ui(SecretPurpose::AuditorCode, &auditor_code)
+        .expect("auditor secret");
+    reopened
+        .dispatch(UiEvent::ResumeAuditor {
+            auditor_secret: auditor,
+        })
+        .expect("auditor resume");
+    reopened
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("fresh approval");
+    reopened
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute after fresh approval");
+    assert_eq!(reopened.projection().ec_verified_count, 1);
 }
 
 #[test]

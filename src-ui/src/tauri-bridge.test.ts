@@ -18,6 +18,7 @@ const BRIDGE_COMMANDS = [
   "get_projection",
   "dispatch_ui_event",
   "submit_secret_ui",
+  "open_secret_window",
   "read_handover_code",
   "read_export_secret",
   "ask_alfred",
@@ -269,6 +270,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.getProjection();
   await target.dispatch({ type: "stage8BackupAndClose" });
   await target.submitSecret("DIRECTOR_CODE", new Uint8Array([1]));
+  await target.openSecretWindow("handover", 60_000);
   await target.readHandoverCode();
   await target.readExportSecret();
   await target.askAlfred("E3-ACT", "COMPRENDRE");

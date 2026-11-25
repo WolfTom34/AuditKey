@@ -1202,7 +1202,11 @@ export class CockpitApp {
     remainingMs: number | null = null
   ): Promise<void> {
     if (this.bridge.openSecretWindow) {
-      await this.bridge.openSecretWindow(kind);
+      try {
+        await this.bridge.openSecretWindow(kind, remainingMs);
+      } catch (error) {
+        this.showError(String(error));
+      }
       return;
     }
     if (kind === "handover") {
