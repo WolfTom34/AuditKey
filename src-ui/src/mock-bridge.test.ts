@@ -167,10 +167,10 @@ describe("MockBridge — secret containment", () => {
     const projection = await bridge.getProjection();
 
     expect(new TextDecoder().decode(secret)).toBe(EXPORT_SECRET);
-    expect(projection?.exportSecretAvailable).toBe(true);
-    expect(projection?.secretSessionActive).toBe(true);
-    const again = await bridge.readExportSecret();
-    expect(new TextDecoder().decode(again)).toBe(EXPORT_SECRET);
+    expect(projection?.exportSecretAvailable).toBe(false);
+    expect(projection?.secretSessionActive).toBe(false);
+    expect(projection?.step8State).toBe("BACKUP_PENDING");
+    await expect(bridge.readExportSecret()).rejects.toThrow(/no export secret available/);
     await bridge.dispatch({ type: "stage8CloseExportSecret" });
     await expect(bridge.readExportSecret()).rejects.toThrow(/no export secret available/);
   });

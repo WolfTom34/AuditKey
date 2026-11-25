@@ -313,6 +313,8 @@ pub enum PolicyParamId {
     OpenRetention12MonthsCalendar = 10,
     /// Stage 6: network coverage profile `O09` used by Phase 1 coverage.
     OpenNetworkCoverageProfileO09 = 11,
+    /// Stage 5: minimum length/strength policy for the Director code.
+    OpenDirectorCodeMinimumLength = 12,
 }
 
 impl fmt::Display for PolicyParamId {
@@ -329,6 +331,7 @@ impl fmt::Display for PolicyParamId {
             Self::CollectorExecutionBudgets => "EXEC-BUDGETS",
             Self::OpenRetention12MonthsCalendar => "OPEN-RETENTION-12M",
             Self::OpenNetworkCoverageProfileO09 => "OPEN-NET-COVERAGE-O09",
+            Self::OpenDirectorCodeMinimumLength => "OPEN-DIRECTOR-CODE-LENGTH",
         };
         f.write_str(code)
     }

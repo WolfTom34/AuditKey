@@ -561,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn should_format_all_eleven_policy_param_ids_with_canonical_codes() {
+    fn should_format_all_twelve_policy_param_ids_with_canonical_codes() {
         let cases = [
             (PolicyParamId::Q012SecureHardwareComponent, "Q-012"),
             (PolicyParamId::Q019FlashPowerLossJournal, "Q-019"),
@@ -582,6 +582,10 @@ mod tests {
             (
                 PolicyParamId::OpenNetworkCoverageProfileO09,
                 "OPEN-NET-COVERAGE-O09",
+            ),
+            (
+                PolicyParamId::OpenDirectorCodeMinimumLength,
+                "OPEN-DIRECTOR-CODE-LENGTH",
             ),
         ];
         for (param, expected_code) in cases {

@@ -160,6 +160,7 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("STAGE5_NOT_CURRENT_PHASE"));
         }
         let actor = self.actor()?;
+        self.validate_director_code_policy(director_secret)?;
         match self.auth.create_director_code(
             self.config.audit_id,
             self.auth_revision,
@@ -214,6 +215,7 @@ impl MissionOrchestrator {
         let handle = self
             .director_handle
             .ok_or(OrchestratorError::Unauthorized)?;
+        self.verify_director_secret(handle)?;
         let now = self.now_utc()?;
         self.policy_u64(PolicyParamId::Open72hExpirationStartAnchor)?;
         match self.auth.issue_auditor_code_72h(
@@ -233,6 +235,7 @@ impl MissionOrchestrator {
                 }
                 self.auditor_expires_utc_s = None;
                 self.auditor_display_handle = Some(issuance.display_handle);
+                self.clear_director_secret(handle);
                 self.notices.push(
                     "Code auditeur 72 h généré ; remise séparée obligatoire avant D07.".into(),
                 );
@@ -241,9 +244,13 @@ impl MissionOrchestrator {
             CommitOutcome::Unknown { .. }
             | CommitOutcome::Conflict { .. }
             | CommitOutcome::AlreadyConfirmed { .. } => {
+                self.clear_director_secret(handle);
                 Err(OrchestratorError::ReconciliationRequired)
             }
-            CommitOutcome::NoEffect { .. } => Err(OrchestratorError::Unauthorized),
+            CommitOutcome::NoEffect { .. } => {
+                self.clear_director_secret(handle);
+                Err(OrchestratorError::Unauthorized)
+            }
         }
     }
     pub(super) fn resume_director(
@@ -258,7 +265,7 @@ impl MissionOrchestrator {
         if self.stage5.director_credential != CredentialPresence::PresentVerified {
             return Err(OrchestratorError::Workflow("DIRECTOR_CODE_NOT_CREATED"));
         }
-        if director_secret.slot != 0 || director_secret.kind != 1 || director_secret.role_tag != 1 {
+        if !Self::is_director_handle(director_secret) {
             return Err(OrchestratorError::Unauthorized);
         }
         match self.auth.verify_director_code(

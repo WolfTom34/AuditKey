@@ -35,6 +35,7 @@ use aak_export::{
 };
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
+use zeroize::Zeroizing;
 
 use crate::h26::{H26Declaration, H26DeclarationInput};
 use crate::snapshot::{phase_code, phase_from_code, SnapshotDto};
@@ -521,6 +522,8 @@ pub struct MissionOrchestrator {
     actor: Option<AuthorityContext>,
     director_actor: Option<AuthorityContext>,
     director_handle: Option<SecretHandle>,
+    /// Last Director-code generation consumed by a sensitive decision.
+    last_director_generation: u32,
     auditor_display_handle: Option<SecretHandle>,
     export_handle: Option<SecretHandle>,
     auth_revision: Revision,
@@ -615,7 +618,7 @@ impl MissionOrchestrator {
     /// # Errors
     /// Returns [`OrchestratorError::Unauthorized`] if no Director is active or no code is pending,
     /// or [`OrchestratorError::Port`] if the display slot is stale.
-    pub fn read_handover_code_once(&mut self) -> Result<Vec<u8>, OrchestratorError> {
+    pub fn read_handover_code_once(&mut self) -> Result<Zeroizing<Vec<u8>>, OrchestratorError> {
         self.ensure_commit_gate()?;
         if !matches!(self.actor, Some(AuthorityContext::Director { .. })) {
             return Err(OrchestratorError::Unauthorized);
@@ -630,7 +633,7 @@ impl MissionOrchestrator {
             .map_err(OrchestratorError::Port)?;
         self.auth
             .slab
-            .zeroize_slot(2)
+            .zeroize_slot(handle.slot as usize)
             .map_err(OrchestratorError::Port)?;
         self.auditor_display_handle = None;
         Ok(bytes)
@@ -638,26 +641,37 @@ impl MissionOrchestrator {
 
     /// Reads the ephemeral export secret once for `SECRET_UI` (never serialized elsewhere).
     ///
-    /// The slot is zeroized immediately and the handle is cleared.
+    /// The slot is zeroized immediately and the handle is cleared, so a second read is refused.
     ///
     /// # Errors
     /// Returns [`OrchestratorError::Unauthorized`] if no Auditor is active or no export secret
     /// exists, or [`OrchestratorError::Port`] if the slot is stale.
-    pub fn read_export_secret_ui(&mut self) -> Result<Vec<u8>, OrchestratorError> {
+    pub fn read_export_secret_ui(&mut self) -> Result<Zeroizing<Vec<u8>>, OrchestratorError> {
         self.auditor()?;
+        let handle = self.export_handle.ok_or(OrchestratorError::Workflow(
+            "EXPORT_SECRET_ALREADY_REVEALED",
+        ))?;
         let deadline = self
             .secret_deadline_mono_ms
             .ok_or(OrchestratorError::Workflow("EXPORT_SECRET_NOT_REVEALED"))?;
         if self.time.monotonic_ms() >= deadline {
             return Err(OrchestratorError::Workflow("EXPORT_SECRET_WINDOW_EXPIRED"));
         }
-        let handle = self.export_handle.ok_or(OrchestratorError::Unauthorized)?;
         let bytes = self
             .auth
             .slab
             .read_secret_for_ui(handle)
             .map_err(OrchestratorError::Port)?;
+        self.auth
+            .slab
+            .zeroize_slot(handle.slot as usize)
+            .map_err(OrchestratorError::Port)?;
+        self.export_handle = None;
         self.stage8.note_secret_activity(self.time.monotonic_ms());
+        // One-shot reveal ends the remittance session: the secret is either displayed now or lost.
+        self.stage8
+            .end_export_secret_session(aak_core::SecretEndReason::ClosedByActor);
+        self.secret_deadline_mono_ms = None;
         Ok(bytes)
     }
 
@@ -699,11 +713,45 @@ impl MissionOrchestrator {
         }
     }
 
+    fn validate_director_code_policy(
+        &self,
+        director_secret: SecretHandle,
+    ) -> Result<(), OrchestratorError> {
+        let minimum = self.policy_u64(PolicyParamId::OpenDirectorCodeMinimumLength)?;
+        let length = self
+            .auth
+            .slab
+            .secret_len(director_secret)
+            .map_err(OrchestratorError::Port)?;
+        if u64::try_from(length).unwrap_or(u64::MAX) < minimum {
+            return Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_SHORT"));
+        }
+        if self
+            .auth
+            .slab
+            .secret_is_uniform(director_secret)
+            .map_err(OrchestratorError::Port)?
+        {
+            return Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_WEAK"));
+        }
+        Ok(())
+    }
+
+    fn is_director_handle(handle: SecretHandle) -> bool {
+        handle.slot == 0 && handle.kind == 1 && handle.role_tag == 1
+    }
+
     fn verify_director_secret(
         &mut self,
         director_secret: SecretHandle,
     ) -> Result<AuthorityContext, OrchestratorError> {
-        match self.auth.verify_director_code(
+        if !Self::is_director_handle(director_secret) {
+            return Err(OrchestratorError::Unauthorized);
+        }
+        if director_secret.generation <= self.last_director_generation {
+            return Err(OrchestratorError::Workflow("DIRECTOR_CODE_REPLAYED"));
+        }
+        let authority = match self.auth.verify_director_code(
             self.config.audit_id,
             self.auth_revision,
             director_secret,
@@ -730,7 +778,23 @@ impl MissionOrchestrator {
                     | aak_ports::AuthVerification::ExpiredOrRevoked,
                 ..
             } => Err(OrchestratorError::Unauthorized),
-        }
+        }?;
+        self.last_director_generation = director_secret.generation;
+        Ok(authority)
+    }
+
+    fn verify_director_secret_once(
+        &mut self,
+        director_secret: SecretHandle,
+    ) -> Result<AuthorityContext, OrchestratorError> {
+        let authority = self.verify_director_secret(director_secret)?;
+        self.clear_director_secret(director_secret);
+        Ok(authority)
+    }
+
+    fn clear_director_secret(&mut self, handle: SecretHandle) {
+        let _ = self.auth.slab.zeroize_slot(handle.slot as usize);
+        self.director_handle = None;
     }
 
     fn now_utc(&self) -> Result<u64, OrchestratorError> {

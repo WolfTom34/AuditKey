@@ -86,6 +86,7 @@ const initial = (): UiProjectionDto => ({
 export class MockBridge implements CockpitBridge {
   private projection: UiProjectionDto | null = null;
   private handoverRead = false;
+  private exportSecretRead = false;
 
   async createMission(_config: MissionConfigDto): Promise<UiProjectionDto> {
     this.projection = { ...initial(), notices: ["Mission de démonstration créée."] };
@@ -276,6 +277,7 @@ export class MockBridge implements CockpitBridge {
         p.secretSessionRemainingMs = 600_000;
         break;
       case "stage8RevealExportSecret":
+        this.exportSecretRead = false;
         p.secretDeadlineMonoMs = 60_000;
         p.secretRemainingMs = 60_000;
         break;
@@ -299,8 +301,14 @@ export class MockBridge implements CockpitBridge {
     return this.copy();
   }
 
-  async submitSecret(_purpose: string, _bytes: Uint8Array): Promise<SecretHandleDto> {
-    return { slot: 1, generation: 1, kind: 2, roleTag: 2 };
+  async submitSecret(purpose: string, _bytes: Uint8Array): Promise<SecretHandleDto> {
+    if (purpose === "DIRECTOR_CODE") {
+      return { slot: 0, generation: 1, kind: 1, roleTag: 1 };
+    }
+    if (purpose === "AUDITOR_CODE") {
+      return { slot: 1, generation: 1, kind: 2, roleTag: 2 };
+    }
+    return { slot: 3, generation: 1, kind: 3, roleTag: 2 };
   }
 
   async readHandoverCode(): Promise<Uint8Array> {
@@ -312,9 +320,20 @@ export class MockBridge implements CockpitBridge {
   }
 
   async readExportSecret(): Promise<Uint8Array> {
-    if (!this.projection?.exportSecretAvailable || !this.projection.secretSessionActive) {
+    if (
+      this.exportSecretRead ||
+      !this.projection?.exportSecretAvailable ||
+      !this.projection.secretSessionActive
+    ) {
       throw new Error("no export secret available");
     }
+    this.exportSecretRead = true;
+    // Mirror the backend: a single read destroys the buffer and ends the remittance session.
+    this.projection.exportSecretAvailable = false;
+    this.projection.secretSessionActive = false;
+    this.projection.secretRemainingMs = null;
+    this.projection.secretDeadlineMonoMs = null;
+    this.projection.step8State = "BACKUP_PENDING";
     return new TextEncoder().encode("EXPORT-SECRET-DEMO");
   }
 

@@ -251,7 +251,8 @@ impl HostCoverageSoA {
     /// Records the outcome of an `EC` remediation attempt and its independent verification (`HST07`).
     ///
     /// Invariant (Guard P2): Never modifies `unfavorable_mask[slot]`, `applicable_mask[slot]`,
-    /// or `covered_mask[slot]`. Only sets `ec_verified_mask[slot]` when `outcome == VerifiedSuccess`.
+    /// or `covered_mask[slot]`. Sets `ec_verified_mask[slot]` only for `VerifiedSuccess` and
+    /// clears it for `RolledBack`/`RollbackFailed`.
     ///
     /// # Errors
     /// Returns [`Stage7Error`] if `slot` is invalid or baseline is not closed (Guard P1).
@@ -268,8 +269,14 @@ impl HostCoverageSoA {
         if self.baseline_state[idx] != BaselineStatus::ClosedVerified {
             return Err(Stage7Error::EcAdmissibilityRefused);
         }
-        if outcome == RemediationLifecycleStatus::VerifiedSuccess {
-            self.ec_verified_mask[idx] |= remediation.bit();
+        match outcome {
+            RemediationLifecycleStatus::VerifiedSuccess => {
+                self.ec_verified_mask[idx] |= remediation.bit();
+            }
+            RemediationLifecycleStatus::RolledBack | RemediationLifecycleStatus::RollbackFailed => {
+                self.ec_verified_mask[idx] &= !remediation.bit();
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -417,6 +424,8 @@ pub enum RemediationLifecycleStatus {
     VerificationDeferredRebootRequired,
     /// Out-of-V1 (`HV1`) recommendation only (never executed).
     Hv1RecommendationOnly,
+    /// Rollback command ran but the independent readback did not restore the pre-state.
+    RollbackFailed,
 }
 
 impl From<RemediationLifecycleStatus> for u8 {
@@ -433,6 +442,7 @@ impl From<RemediationLifecycleStatus> for u8 {
             RemediationLifecycleStatus::Refused => 8,
             RemediationLifecycleStatus::VerificationDeferredRebootRequired => 9,
             RemediationLifecycleStatus::Hv1RecommendationOnly => 10,
+            RemediationLifecycleStatus::RollbackFailed => 11,
         }
     }
 }
@@ -452,6 +462,7 @@ impl TryFrom<u8> for RemediationLifecycleStatus {
             8 => Ok(RemediationLifecycleStatus::Refused),
             9 => Ok(RemediationLifecycleStatus::VerificationDeferredRebootRequired),
             10 => Ok(RemediationLifecycleStatus::Hv1RecommendationOnly),
+            11 => Ok(RemediationLifecycleStatus::RollbackFailed),
             other => Err(other),
         }
     }
@@ -850,11 +861,12 @@ mod tests {
                 RemediationLifecycleStatus::VerificationDeferredRebootRequired,
             ),
             (10, RemediationLifecycleStatus::Hv1RecommendationOnly),
+            (11, RemediationLifecycleStatus::RollbackFailed),
         ] {
             assert_eq!(u8::from(status), code);
             assert_eq!(RemediationLifecycleStatus::try_from(code), Ok(status));
         }
         assert_eq!(RemediationLifecycleStatus::try_from(0), Err(0));
-        assert_eq!(RemediationLifecycleStatus::try_from(11), Err(11));
+        assert_eq!(RemediationLifecycleStatus::try_from(12), Err(12));
     }
 }

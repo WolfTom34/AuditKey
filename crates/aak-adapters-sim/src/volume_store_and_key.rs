@@ -58,6 +58,9 @@ fn same_volume(left: &Path, right: &Path) -> bool {
 /// Verifies that a snapshot payload exists, has the `AAKSNAP1` envelope, matches the expected
 /// body digest, and has the expected rounded size in KiB.
 fn snapshot_payload_matches(path: &Path, expected_digest: [u8; 32], expected_len_kb: u16) -> bool {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return false;
+    }
     let Ok(payload) = fs::read(path) else {
         return false;
     };
@@ -77,18 +80,68 @@ fn id_prefix(id: &[u8; 16]) -> String {
     hex_encode(&id[..4])
 }
 
+/// Opens a record for write without following a symlink/reparse point.
+fn open_record_no_follow(path: &Path) -> Result<File, PortError> {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return Err(PortError::IntegrityOrStorageFailure);
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+        options.custom_flags(libc::O_NOFOLLOW);
+        options.truncate(true);
+        options
+            .open(path)
+            .map_err(|_| PortError::IntegrityOrStorageFailure)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        // Open the reparse point itself, reject it, and only then truncate a regular file.
+        let file = options
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        let is_reparse_point = file
+            .metadata()
+            .map_err(|_| PortError::IntegrityOrStorageFailure)?
+            .file_attributes()
+            & FILE_ATTRIBUTE_REPARSE_POINT
+            != 0;
+        if is_reparse_point {
+            return Err(PortError::IntegrityOrStorageFailure);
+        }
+        file.set_len(0)
+            .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        Ok(file)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        options
+            .truncate(true)
+            .open(path)
+            .map_err(|_| PortError::IntegrityOrStorageFailure)
+    }
+}
+
 pub(crate) fn write_fsync_and_verify(path: &Path, bytes: &[u8]) -> Result<[u8; 32], PortError> {
     let expected = sha256_digest(bytes);
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(path)
-        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    let mut file = open_record_no_follow(path)?;
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|_| PortError::IntegrityOrStorageFailure)?;
     drop(file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+            .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    }
 
     let mut readback = Vec::with_capacity(bytes.len());
     File::open(path)
@@ -198,7 +251,11 @@ fn unpack_slot_record(bytes: &[u8]) -> Option<(u64, ArtifactRef)> {
 }
 
 fn read_slot_from_dir(dir: &Path, slot: u8) -> Option<(u64, ArtifactRef)> {
-    let bytes = fs::read(dir.join(format!("journal_slot_{slot}.rec"))).ok()?;
+    let path = dir.join(format!("journal_slot_{slot}.rec"));
+    if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return None;
+    }
+    let bytes = fs::read(path).ok()?;
     unpack_slot_record(&bytes)
 }
 
@@ -237,12 +294,31 @@ impl MountedVolumeAdapter {
         if !key_a_dir.is_dir() {
             return Err(PortError::KeyAAbsentOrInvalid);
         }
+        // Resolve the mounted-volume root once; every record write then stays under it.
+        let key_a_dir = fs::canonicalize(&key_a_dir).map_err(|_| PortError::KeyAAbsentOrInvalid)?;
+        let key_b_dir = match key_b_dir {
+            Some(dir) if dir.exists() => {
+                Some(fs::canonicalize(&dir).map_err(|_| PortError::KeyBAbsentOrInvalid)?)
+            }
+            other => other,
+        };
         let lock_path = key_a_dir.join(".aak_store.lock");
-        let lock_file = OpenOptions::new()
+        if fs::symlink_metadata(&lock_path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err(PortError::IntegrityOrStorageFailure);
+        }
+        let mut lock_options = OpenOptions::new();
+        lock_options
             .create(true)
             .read(true)
             .write(true)
-            .truncate(false)
+            .truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            lock_options.custom_flags(libc::O_NOFOLLOW);
+        }
+        let lock_file = lock_options
             .open(&lock_path)
             .map_err(|_| PortError::IntegrityOrStorageFailure)?;
         lock_file
@@ -250,6 +326,11 @@ impl MountedVolumeAdapter {
             .map_err(|_| PortError::IntegrityOrStorageFailure)?;
         let manifest_path = key_a_dir.join("key_a_manifest.bin");
         if manifest_path.exists() {
+            if fs::symlink_metadata(&manifest_path)
+                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+            {
+                return Err(PortError::KeyAAbsentOrInvalid);
+            }
             let bytes = fs::read(&manifest_path).map_err(|_| PortError::KeyAAbsentOrInvalid)?;
             if bytes.as_slice() != key_a_id.0 {
                 return Err(PortError::KeyAAbsentOrInvalid);
@@ -772,8 +853,21 @@ impl KeyPort for MountedVolumeAdapter {
         if !b_dir.is_dir() || same_volume(b_dir, &self.key_a_dir) {
             return Err(PortError::KeyBAbsentOrInvalid);
         }
-        let probe = b_dir.join(format!(".aak_write_probe_{}", std::process::id()));
-        fs::write(&probe, b"probe").map_err(|_| PortError::KeyBAbsentOrInvalid)?;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.subsec_nanos())
+            .unwrap_or(0);
+        let probe = b_dir.join(format!(".aak_write_probe_{}_{nonce}", std::process::id()));
+        let mut probe_file = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&probe)
+            .map_err(|_| PortError::KeyBAbsentOrInvalid)?;
+        probe_file
+            .write_all(b"probe")
+            .and_then(|()| probe_file.sync_all())
+            .map_err(|_| PortError::KeyBAbsentOrInvalid)?;
+        drop(probe_file);
         fs::remove_file(&probe).map_err(|_| PortError::KeyBAbsentOrInvalid)?;
         Ok(KeyBStatus {
             present_and_writable: true,

@@ -417,6 +417,14 @@ La clôture exige les 14 gates, la livraison vérifie chaque entrée du manifest
 
 L'export `TEST` reste explicitement limité : clés de test, PDF en clair, secret non déchiffrant, axe `CLEAR_REPORT` ; aucune confidentialité/authenticité n'est revendiquée et la production est refusée. Le superviseur vérifie `Clé A` avant chaque paire/contrôle et ne bloque plus sur le mutex (`try_lock`) ; l'annulation en vol d'une sonde reste bornée par son budget. P3 borne l'indexation des masques réseau, ne compte plus R19 couvert sans observation, valide les hostnames HTTP/RTSP/NET05 et refuse les chemins de programmes arbitraires. Les résidus SEC-05/07/08/09/10/11/12/15, R18/R19 informatifs, la réconciliation non câblée au store et Windows runtime restent ouverts.
 
+## 0.47 Résidus de sécurité P4 (25 novembre 2026)
+
+Le code dirigeant est consommé par génération : une décision Stage 8 exige un staging neuf, le slot 0 est zeroizé après D06 et après chaque validation/confirmation, et une nouvelle génération est refusée si elle a déjà servi. Le renouvellement D06 exige un code dirigeant frais. Les secrets IPC sont retournés en `Zeroizing<Vec<u8>>` et les buffers de soumission sont zeroizés après staging.
+
+Les écritures du volume refusent les symlinks sur Unix (`O_NOFOLLOW`, `0600`), canonisent la racine et utilisent `create_new` pour la sonde `Clé B` ; sur Windows, le reparse point est ouvert sans suivi puis refusé sur attribut, mais le runtime n'est pas exécuté. Le rollback EC distingue `ROLLBACK_FAILED`, conserve la proposition si le pré-état n'est pas restauré et efface le bit de vérification ; il n'est compté que si la relecture confirme le pré-état. La longueur minimale du code dirigeant passe par `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`, non résolu en production). Le secret d'export est à lecture unique et la session de remise se termine après lecture.
+
+Résidus : filtre de secrets heuristique (SEC-12), import de cibles non confiné à un dialogue natif (SEC-18), preuve de réconciliation cœur non câblée, rollback après redémarrage, R18/R19 informatifs, Windows runtime non vérifié. Aucune qualification n'est revendiquée.
+
 ## 1. Business problem
 
 Construire le démonstrateur intégré de faisabilité d’**Alliance Audit Key (AAK)** couvrant de bout en bout les étapes **3 à 8** d’une mission d’audit de cybersécurité locale :

@@ -657,6 +657,22 @@ P3 : indexation réseau bornée, R19 non couvert sans observation, hostname vali
 
 Vérification : `check-all=OK`, tests ciblés gates/livraison/réseau/EC/deletion, `check-tauri-permissions.sh` OK. Résidus : SEC-05/07/08/09/10/11/12/15, P3 audit de complétion.
 
+## P57 — Résidus de sécurité P4 (25 novembre 2026)
+
+Statut: `Validated (auto — self-checked)`.
+
+| ID | Correction | Preuve |
+|---|---|---|
+| SEC-05 | Le code dirigeant est consommé par génération ; les décisions Stage 8 exigent un staging neuf et le slot 0 est zeroizé après D06 et après chaque décision. | tests `a_consumed_director_handle_cannot_be_replayed`, `d06_cannot_be_replayed_without_a_fresh_director_code` |
+| SEC-07 | Les secrets IPC sont retournés dans `Zeroizing<Vec<u8>>` et les buffers de soumission sont zeroizés après staging ; la copie JSON Tauri et la chaîne JS restent hors contrôle (partiel). | `read_secret_for_ui` + `SecretBytes` |
+| SEC-08 | Unix testé : `O_NOFOLLOW`, permissions `0600`, probe `Clé B` en `create_new`, répertoires canonisés. Windows : reparse point ouvert sans suivi puis refusé sur attribut, runtime non exécuté. | test symlink volume Unix |
+| SEC-09 | `ROLLBACK_FAILED` distinct, proposition conservée si le pré-état n'est pas restauré, bit de vérification effacé ; seul un rollback relu et vérifié est compté. | `failed_rollback_keeps_the_proposal_and_clears_the_verified_bit` |
+| SEC-11 | Longueur minimale du code dirigeant via `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`, non résolu en production). | test code court refusé |
+| SEC-15 | Secret d'export à lecture unique ; slot 3 zeroizé, handle effacé et session de remise terminée après la première lecture. | `granular_publish_reveal_is_one_shot_and_destroys_the_secret_session` |
+| SEC-12/18 | Filtre de secrets toujours heuristique (résidu) ; import de cibles limité aux fichiers réguliers non symlinkés, chemin encore arbitraire. | `SECURITY.md` |
+
+Vérification : `check-all=OK`, tests ciblés, CI macOS/Windows.
+
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)
 
 | Élément | État | Preuve |

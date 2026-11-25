@@ -134,6 +134,7 @@ impl PolicyPort for SimTimePolicyAdapter {
             PolicyParamId::CollectorExecutionBudgets => ("HYP-EXEC-BUDGET-5S", 5_000),
             PolicyParamId::OpenRetention12MonthsCalendar => ("HYP-RETENTION-CALENDAR-12M", 12),
             PolicyParamId::OpenNetworkCoverageProfileO09 => ("HYP-NET-COVERAGE-O09", 1),
+            PolicyParamId::OpenDirectorCodeMinimumLength => ("HYP-DIRECTOR-CODE-MIN-12", 12),
         };
         PolicyEvaluation::TestHypothesis {
             hypothesis_id: HypothesisId(hyp),

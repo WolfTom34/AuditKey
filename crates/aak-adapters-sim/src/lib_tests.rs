@@ -30,6 +30,64 @@ fn temp_vol_dir(label: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
+#[test]
+fn record_writes_refuse_symlinks_and_use_private_permissions() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let dir = temp_vol_dir("symlink_records");
+    let target = dir.join("target.bin");
+    fs::write(&target, b"unchanged").expect("target");
+    let link = dir.join("record.rec");
+    symlink(&target, &link).expect("symlink");
+
+    assert!(crate::volume_store_and_key::write_fsync_and_verify(&link, b"overwrite").is_err());
+    assert_eq!(fs::read(&target).expect("target intact"), b"unchanged");
+
+    let regular = dir.join("regular.rec");
+    crate::volume_store_and_key::write_fsync_and_verify(&regular, b"ok").expect("regular write");
+    assert_eq!(
+        fs::metadata(&regular)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn secret_length_and_uniformity_checks_reject_stale_handles() {
+    let mut slab = crate::auth_and_secrets::SecretSlab4::new();
+    let handle = slab
+        .stage_secret(0, 1, 1, b"Dir#2026-Strong")
+        .expect("director secret");
+    assert_eq!(slab.secret_len(handle), Ok(15));
+    assert_eq!(slab.secret_is_uniform(handle), Ok(false));
+
+    let uniform = slab
+        .stage_secret(0, 1, 1, b"aaaaaaaaaaaa")
+        .expect("uniform secret");
+    assert_eq!(slab.secret_is_uniform(uniform), Ok(true));
+
+    slab.zeroize_slot(0).expect("zeroize");
+    assert_eq!(
+        slab.secret_len(handle),
+        Err(aak_ports::PortError::InvalidSecretHandle)
+    );
+    let out_of_range = aak_ports::SecretHandle {
+        slot: 9,
+        generation: 1,
+        kind: 1,
+        role_tag: 1,
+        pad: [0; 6],
+    };
+    assert_eq!(
+        slab.secret_len(out_of_range),
+        Err(aak_ports::PortError::InvalidSecretHandle)
+    );
+}
+
 #[test]
 fn sha256_matches_nist_fips_180_4_vectors() {
     let abc = sha256_digest(b"abc");
@@ -748,7 +806,17 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     time_pol_test.inject_inactivity_10m();
     assert_eq!(time_pol_test.monotonic_ms(), m0 + 600_000);
 
+    assert!(matches!(
+        time_pol_test.evaluate_param(PolicyParamId::OpenDirectorCodeMinimumLength),
+        PolicyEvaluation::TestHypothesis { value: 12, .. }
+    ));
     let time_pol_prod = SimTimePolicyAdapter::new(EnvironmentMode::Production, 1_700_000_000);
+    assert_eq!(
+        time_pol_prod.evaluate_param(PolicyParamId::OpenDirectorCodeMinimumLength),
+        PolicyEvaluation::PolicyUnresolved {
+            param: PolicyParamId::OpenDirectorCodeMinimumLength,
+        }
+    );
     assert_eq!(
         time_pol_prod.evaluate_param(PolicyParamId::Open72hExpirationStartAnchor),
         PolicyEvaluation::PolicyUnresolved {

@@ -2,9 +2,67 @@ use super::closure::closure_timestamp;
 use super::stage7::module_budget_exceeded;
 use super::*;
 use aak_core::{ActionBusinessState, AuditorDesignationKind, HandoverStatus, PerceivedRiskLevel};
+use aak_ports::RemediationPort;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Test adapter whose rollback readback always reports the pre-state as not restored.
+struct FailingRollbackAdapter(SimNetworkHostRemediationAdapter);
+
+impl RemediationPort for FailingRollbackAdapter {
+    fn remediation_support(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        os: aak_ports::TargetOs,
+    ) -> aak_ports::CapabilitySupport {
+        self.0.remediation_support(remediation, os)
+    }
+
+    fn execute_ec_remediation(
+        &mut self,
+        approval: &mut SingleUseEcApproval,
+        target: &aak_ports::EcTargetParams,
+        current_before_digest: [u8; 32],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<aak_ports::EvidenceRef, PortError> {
+        self.0
+            .execute_ec_remediation(approval, target, current_before_digest, budget, cancel)
+    }
+
+    fn verify_remediation_independently(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        budget: ExecutionBudget,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.0.verify_remediation_independently(remediation, budget)
+    }
+
+    fn read_pre_state(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<([u8; 32], Vec<u8>), PortError> {
+        self.0.read_pre_state(remediation, target, budget)
+    }
+
+    fn rollback_ec_remediation(
+        &mut self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        before_state: &[u8],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        let mut output =
+            self.0
+                .rollback_ec_remediation(remediation, target, before_state, budget, cancel)?;
+        output.observation_code = 0;
+        Ok(output)
+    }
+}
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -102,6 +160,26 @@ fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
         .expect("import");
     assert_eq!(projection.network_targets, 1);
     assert!(projection.target_list_digest.is_some());
+
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+            path: dir.display().to_string()
+        }),
+        Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
+    ));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let link = dir.join("targets-link.toml");
+        symlink(&path, &link).expect("target symlink");
+        assert!(matches!(
+            orchestrator.dispatch(UiEvent::Stage6ImportTargets {
+                path: link.display().to_string()
+            }),
+            Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))
+        ));
+    }
 
     fs::write(
         &path,
@@ -409,11 +487,59 @@ fn ec_proposal_runs_the_full_laboratory_cycle() {
         .dispatch(UiEvent::Stage7ExecuteEc)
         .expect("execute");
     assert_eq!(orchestrator.projection().ec_verified_count, 1);
+    let slot = usize::from(orchestrator.host_slot.expect("host slot"));
+    assert_ne!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
     orchestrator
         .dispatch(UiEvent::Stage7RollbackEc)
         .expect("rollback");
     assert_eq!(orchestrator.projection().ec_rolled_back_count, 1);
     assert!(!orchestrator.projection().ec_proposal_present);
+    assert_eq!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
+}
+
+#[test]
+fn failed_rollback_keeps_the_proposal_and_clears_the_verified_bit() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute");
+    let slot = usize::from(orchestrator.host_slot.expect("host slot"));
+    assert_ne!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
+
+    orchestrator.ec_backend = Box::new(FailingRollbackAdapter(
+        SimNetworkHostRemediationAdapter::new(EnvironmentMode::Test, aak_ports::TargetOs::MacOs, 0),
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage7RollbackEc)
+        .expect("failed rollback is a recorded outcome");
+
+    assert!(orchestrator.projection().ec_proposal_present);
+    assert_eq!(orchestrator.projection().ec_verified_count, 0);
+    assert_eq!(orchestrator.projection().ec_rolled_back_count, 0);
+    assert_eq!(
+        orchestrator
+            .ec_outcomes
+            .last()
+            .expect("rollback outcome")
+            .status,
+        RemediationLifecycleStatus::RollbackFailed
+    );
+    assert_eq!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
 }
 
 #[test]
@@ -571,7 +697,7 @@ fn run_to_declarations(orchestrator: &mut MissionOrchestrator) {
     }
 }
 
-fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> zeroize::Zeroizing<Vec<u8>> {
     run_to_declarations(orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage5D01 {
@@ -590,7 +716,7 @@ fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
         })
         .expect("d03");
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("stage director secret");
     orchestrator
         .dispatch(UiEvent::Stage5D04 {
@@ -624,7 +750,7 @@ fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
     raw
 }
 
-fn run_to_auditor_entry(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+fn run_to_auditor_entry(orchestrator: &mut MissionOrchestrator) -> zeroize::Zeroizing<Vec<u8>> {
     let raw = run_to_d07(orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage5RequestNetworkPreparation)
@@ -676,7 +802,7 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     assert_eq!(projection.report_state, ReportState::Validated);
     assert_eq!(projection.step8_state, Step8State::Closed);
     assert_eq!(projection.backup_b_state, BackupBState::Simulated);
-    assert!(!format!("{projection:?}").contains("Dir#2026"));
+    assert!(!format!("{projection:?}").contains("Dir#2026-Strong"));
     assert!(!format!("{projection:?}").contains("ENV-2026-001"));
 
     let export_dir = orchestrator
@@ -969,7 +1095,7 @@ fn hex_prefix(bytes: &[u8; 16]) -> String {
 
 fn director_handle(orchestrator: &mut MissionOrchestrator) -> aak_ports::SecretHandle {
     orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director handle")
 }
 
@@ -1424,7 +1550,7 @@ fn inactivity_lock_blocks_mutations_until_the_director_unlocks() {
         })
         .expect("d03");
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     orchestrator
         .dispatch(UiEvent::Stage5D04 {
@@ -1439,7 +1565,7 @@ fn inactivity_lock_blocks_mutations_until_the_director_unlocks() {
         Err(OrchestratorError::Workflow("SESSION_LOCKED_INACTIVITY"))
     );
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret again");
     orchestrator
         .dispatch(UiEvent::UnlockSession {
@@ -1473,7 +1599,9 @@ fn supervisor_detects_key_removal_and_auditor_expiry() {
 }
 
 /// Drives Stage 3 to the Stage 8 director validation, leaving the candidate frozen.
-fn run_to_director_validation(orchestrator: &mut MissionOrchestrator) -> Vec<u8> {
+fn run_to_director_validation(
+    orchestrator: &mut MissionOrchestrator,
+) -> zeroize::Zeroizing<Vec<u8>> {
     let auditor_code = run_to_auditor_entry(orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage6ApproveNetworkPlan)
@@ -1645,7 +1773,7 @@ fn auditor_code_never_unlocks_the_inactivity_lock() {
 
     // The Director code remains the only way out.
     let director = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director code staged");
     let projection = orchestrator
         .dispatch(UiEvent::UnlockSession {
@@ -1665,7 +1793,7 @@ fn supervisor_tick_does_not_rearm_the_lock_right_after_a_director_unlock() {
         .expect("incident");
 
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director code staged");
     orchestrator
         .dispatch(UiEvent::UnlockSession {
@@ -1830,7 +1958,7 @@ fn ui_projection_after_finalize_leaks_no_envelope_id_code_or_export_secret() {
     let dump = format!("{projection:?}");
     for forbidden in [
         "ENV-2026-001",
-        "Dir#2026",
+        "Dir#2026-Strong",
         auditor_code,
         "EXP-SECRET-9f3c1a",
     ] {
@@ -1861,8 +1989,10 @@ fn submit_secret_ui_rejects_empty_and_oversized_secrets() {
     );
 
     // 64 bytes is the inclusive upper bound, and each purpose keeps its own slab slot.
+    let mut long_director = [b'd'; 64];
+    long_director[0] = b'D';
     let director = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, &[b'd'; 64])
+        .submit_secret_ui(SecretPurpose::DirectorCode, &long_director)
         .expect("64-byte director code");
     assert_eq!((director.slot, director.kind, director.role_tag), (0, 1, 1));
     let auditor = orchestrator
@@ -1896,7 +2026,7 @@ fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
         })
         .expect("d03");
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director code staged");
 
     // A pasted value that is too long is rejected without touching slot 0.
@@ -1913,7 +2043,7 @@ fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
 }
 
 #[test]
-fn granular_publish_reveal_and_supervisor_mask_are_reachable_from_typed_events() {
+fn granular_publish_reveal_is_one_shot_and_destroys_the_secret_session() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
     orchestrator
@@ -1938,18 +2068,21 @@ fn granular_publish_reveal_and_supervisor_mask_are_reachable_from_typed_events()
         .read_export_secret_ui()
         .expect("export secret read");
     assert!(!secret.is_empty());
-    // E5 keeps the session and buffer alive; the same secret can be re-read during the session.
-    let again = orchestrator
-        .read_export_secret_ui()
-        .expect("re-read inside the active session");
-    assert_eq!(secret, again);
-    assert!(!orchestrator.stage8_view().secret_buffer_destroyed);
+    // The 60-second window does not make the secret re-readable: the slot is destroyed on read.
+    assert_eq!(
+        orchestrator.read_export_secret_ui(),
+        Err(OrchestratorError::Workflow(
+            "EXPORT_SECRET_ALREADY_REVEALED"
+        ))
+    );
+    assert!(orchestrator.stage8_view().secret_buffer_destroyed);
+    assert!(!orchestrator.stage8_view().secret_session_active);
     assert_eq!(
         orchestrator.supervisor_tick(deadline, 1_700_000_000),
-        SupervisorSignal::SecretMasked
+        SupervisorSignal::None
     );
     assert!(orchestrator.projection().secret_deadline_mono_ms.is_none());
-    assert!(orchestrator.stage8_view().secret_session_active);
+    assert!(!orchestrator.projection().export_secret_available);
 }
 
 #[test]
@@ -2001,7 +2134,7 @@ fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
         })
         .expect("d03");
     let handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     orchestrator
         .dispatch(UiEvent::Stage5D04 {
@@ -2016,7 +2149,7 @@ fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
         .inject_lab_incident(LabIncidentKind::Inactivity10m)
         .expect("lock");
     let fresh = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("fresh director secret");
     orchestrator
         .dispatch(UiEvent::UnlockSession {
@@ -2066,7 +2199,7 @@ fn inactivity_after_publication_destroys_the_secret_and_allows_backup() {
     assert!(locked.secret_deadline_mono_ms.is_none());
 
     let director = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     orchestrator
         .dispatch(UiEvent::UnlockSession {
@@ -2242,7 +2375,7 @@ fn mission_snapshot_never_contains_codes_or_export_secret() {
             .windows(needle.len())
             .any(|window| window == needle)
     };
-    assert!(!contains(b"Dir#2026"));
+    assert!(!contains(b"Dir#2026-Strong"));
     assert!(!contains(&auditor_code));
     assert!(!contains(&export_secret));
 }
@@ -2371,7 +2504,7 @@ fn resume_director_after_reopen_requires_the_director_code() {
     let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
     assert_eq!(reopened.projection().actor, "NONE");
     let wrong = reopened
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Wrong#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Wrong#2026-Strong")
         .expect("wrong director secret");
     assert_eq!(
         reopened.dispatch(UiEvent::ResumeDirector {
@@ -2380,7 +2513,7 @@ fn resume_director_after_reopen_requires_the_director_code() {
         Err(OrchestratorError::Unauthorized)
     );
     let good = reopened
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     reopened
         .dispatch(UiEvent::ResumeDirector {
@@ -2444,7 +2577,7 @@ fn expired_auditor_code_can_be_renewed_after_network() {
     assert!(expired.auditor_renewal_required);
 
     let director = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     orchestrator
         .dispatch(UiEvent::ResumeDirector {
@@ -2513,7 +2646,7 @@ fn report_reopens_and_both_roles_can_finish_publication() {
     assert_eq!(reopened.projection().actor, "NONE");
 
     let director = reopened
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     reopened
         .dispatch(UiEvent::ResumeDirector {
@@ -2659,7 +2792,7 @@ fn key_removed_blocks_dispatch_and_secret_staging_until_explicit_recovery() {
         Err(OrchestratorError::Workflow("OPERATIONS_HALTED_KEY_REMOVED"))
     );
     assert_eq!(
-        orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026"),
+        orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong"),
         Err(OrchestratorError::Workflow("OPERATIONS_HALTED_KEY_REMOVED"))
     );
 }
@@ -2669,7 +2802,7 @@ fn d07_rejects_a_handle_that_was_not_staged_in_the_auditor_input_slot() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_declarations(&mut orchestrator);
     let director_handle = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     assert_eq!(
         orchestrator.dispatch(UiEvent::Stage5D07AuditorEntry {
@@ -2677,6 +2810,25 @@ fn d07_rejects_a_handle_that_was_not_staged_in_the_auditor_input_slot() {
         }),
         Err(OrchestratorError::Unauthorized)
     );
+}
+
+#[test]
+fn unlock_session_rejects_a_handle_not_staged_as_a_director_code() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::Inactivity10m)
+        .expect("lock");
+    let auditor = orchestrator
+        .submit_secret_ui(SecretPurpose::AuditorCode, b"12345678")
+        .expect("auditor handle");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::UnlockSession {
+            director_secret: auditor,
+        }),
+        Err(OrchestratorError::Unauthorized)
+    );
+    assert_eq!(orchestrator.header.director_failures, 0);
 }
 
 #[test]
@@ -2690,7 +2842,7 @@ fn d06_renewal_outside_declarations_requires_an_authenticated_director() {
     );
 
     let director = orchestrator
-        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026")
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
         .expect("director secret");
     orchestrator
         .dispatch(UiEvent::ResumeDirector {
@@ -2701,6 +2853,115 @@ fn d06_renewal_outside_declarations_requires_an_authenticated_director() {
         .dispatch(UiEvent::Stage5D06IssueAuditor)
         .expect("Director can renew the Auditor code after D07");
     assert!(orchestrator.projection().handover_pending);
+}
+
+#[test]
+fn director_validation_checks_the_report_state_before_consuming_the_code() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    let digest = orchestrator.stage8_view().candidate_digest;
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("fresh director secret");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8ValidateDirector {
+            presented_candidate_digest: digest,
+            director_secret: handle,
+        }),
+        Err(OrchestratorError::Workflow(
+            "REPORT_NOT_AWAITING_DIRECTOR_VALIDATION"
+        ))
+    );
+    // The rejected state did not burn the one-shot code: it is still active and verifiable.
+    assert!(orchestrator.verify_director_secret(handle).is_ok());
+}
+
+#[test]
+fn d06_cannot_be_replayed_without_a_fresh_director_code() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_d07(&mut orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D06IssueAuditor),
+        Err(OrchestratorError::Unauthorized)
+    );
+    let fresh = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("fresh director secret");
+    orchestrator
+        .dispatch(UiEvent::ResumeDirector {
+            director_secret: fresh,
+        })
+        .expect("director resume");
+    orchestrator
+        .dispatch(UiEvent::Stage5D06IssueAuditor)
+        .expect("renewal with a fresh code");
+}
+
+#[test]
+fn director_code_policy_rejects_short_and_repeated_codes() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_declarations(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage5D01 {
+            risk: PerceivedRiskLevel::Modere,
+        })
+        .expect("d01");
+    orchestrator
+        .dispatch(UiEvent::Stage5D02 {
+            kind: AuditorDesignationKind::OtherPerson,
+        })
+        .expect("d02");
+    orchestrator
+        .dispatch(UiEvent::Stage5D03 {
+            has_contradiction: false,
+            include_byod: false,
+        })
+        .expect("d03");
+
+    let short = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"short")
+        .expect("stage short");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D04 {
+            director_secret: short,
+        }),
+        Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_SHORT"))
+    );
+    let weak = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"aaaaaaaaaaaa")
+        .expect("stage weak");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage5D04 {
+            director_secret: weak,
+        }),
+        Err(OrchestratorError::Workflow("DIRECTOR_CODE_TOO_WEAK"))
+    );
+    let good = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("stage good");
+    orchestrator
+        .dispatch(UiEvent::Stage5D04 {
+            director_secret: good,
+        })
+        .expect("valid director code");
+}
+
+#[test]
+fn a_consumed_director_handle_cannot_be_replayed() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _ = run_to_auditor_entry(&mut orchestrator);
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("director secret");
+    assert!(orchestrator.verify_director_secret(handle).is_ok());
+    assert_eq!(
+        orchestrator.verify_director_secret(handle),
+        Err(OrchestratorError::Workflow("DIRECTOR_CODE_REPLAYED"))
+    );
+    let fresh = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("fresh director secret");
+    assert!(orchestrator.verify_director_secret(fresh).is_ok());
 }
 
 #[test]

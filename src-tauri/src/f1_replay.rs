@@ -17,7 +17,7 @@ use aak_core::{
 use aak_ports::{AccompanimentMode, EnvironmentMode};
 
 /// Director code used by the replay. It never leaves the harness.
-const REPLAY_DIRECTOR_CODE: &[u8] = b"Dir#2026";
+const REPLAY_DIRECTOR_CODE: &[u8] = b"Dir#2026-Strong";
 
 /// Stable schema identifier of the replay trace.
 pub const F1_REPLAY_SCHEMA: &str = "AAK-F1-REPLAY-V1";
@@ -387,7 +387,7 @@ mod tests {
         let json = trace.to_json();
         assert!(json.contains("\"schema\":\"AAK-F1-REPLAY-V1\""));
         assert!(json.contains("\"final_phase\":\"CLOSED\""));
-        assert!(!json.contains("Dir#2026"));
+        assert!(!json.contains("Dir#2026-Strong"));
     }
 
     #[test]
@@ -436,7 +436,7 @@ mod tests {
         assert!(proof.contains("\"qualification\":\"NONE\""));
         assert_eq!(proof, receipt.trace.to_json());
         assert_eq!(sha256_digest(proof.as_bytes()), receipt.proof_sha256);
-        assert!(!proof.contains("Dir#2026"));
+        assert!(!proof.contains("Dir#2026-Strong"));
         assert_eq!(f1_proof_files(&key_a), vec![receipt.proof_file]);
     }
 

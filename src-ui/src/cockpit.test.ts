@@ -32,7 +32,8 @@ describe("cockpit bridge contract", () => {
     expect(projection.phase).toBe("DECLARATIONS");
 
     const director = await bridge.submitSecret("DIRECTOR_CODE", new TextEncoder().encode("Dir#2026"));
-    expect(director.slot).toBe(1);
+    expect(director.slot).toBe(0);
+    expect(director.kind).toBe(1);
     expect(JSON.stringify(director)).not.toContain("Dir#2026");
 
     projection = await bridge.dispatch({ type: "stage5D01", risk: "MODERE" });

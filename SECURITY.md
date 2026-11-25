@@ -73,6 +73,20 @@ externe et le chiffrement de tous les livrables.
 | Espace libre simulé en production | **corrigé** : `fs2::available_space` utilisé pour l'origine réelle |
 | R18/R19, réconciliation non câblée au store, annulation en vol, parsing DNS/LLMNR, racines navigateurs | résiduels documentés ; Windows runtime non vérifié |
 
+## Corrections P4 (25 novembre 2026)
+
+| Constat | État |
+|---|---|
+| SEC-05 code dirigeant rejouable | **corrigé dans le processus** : génération consommée par décision, slot 0 zeroizé après D06 et après chaque validation/confirmation Stage 8 ; D06 exige un code frais. Le compteur n'est pas persisté et repart à zéro à la réouverture (les handles ne survivent pas au redémarrage) |
+| SEC-07 copies de secrets IPC | **partiellement corrigé** : `read_secret_for_ui` retourne `Zeroizing<Vec<u8>>`, `SecretBytes` zeroize le buffer Rust après sérialisation, buffer de soumission zeroizé après staging. La copie JSON produite par Tauri et la chaîne JS restent hors du contrôle du cœur |
+| SEC-08 symlinks/permissions volume | **corrigé sur Unix (testé)** : `O_NOFOLLOW`, permissions `0600`, probe `Clé B` en `create_new`, racine canonisée, lectures sensibles refusant les symlinks. Windows : reparse point ouvert sans suivi puis refusé sur attribut, **runtime non vérifié** |
+| SEC-09 rollback surévalué | **corrigé** : `ROLLBACK_FAILED` distinct, proposition conservée si le pré-état n'est pas restauré, bit `ec_verified_mask` effacé, seul un rollback relu et vérifié est compté. La proposition n'est toujours pas persistée après redémarrage (résidu) |
+| SEC-11 code dirigeant faible | **partiellement corrigé** : longueur minimale via `POLICY` (`HYP-DIRECTOR-CODE-MIN-12` en `TEST`), refus des codes d'un octet répété ; pas de score d'entropie complet. Non résolu en production |
+| SEC-15 secret d'export relisible | **corrigé** : lecture unique, slot 3 zeroizé, handle effacé et session de remise terminée ; une seconde lecture renvoie `EXPORT_SECRET_ALREADY_REVEALED` |
+| SEC-12 filtre de secrets | **résidu accepté** : filtre par marqueurs, aucun scanner entropique ; les champs libres restent bornés et revus |
+| SEC-18 import de cibles | **partiellement corrigé** : symlink final et fichiers spéciaux refusés, fichier régulier UTF-8 borné ; le chemin reste arbitraire, le dialogue natif et le confinement à un répertoire autorisé restent à faire |
+| Réconciliation `ReconciliationProof` | **résidu latent** : la méthode cœur n'est pas câblée ; le chemin réel vérifie le commit/snapshot via `store.reconcile_unknown_intent` |
+
 ## Analyse de `RUSTSEC-2026-0387`
 
 - Chaîne : `aak-export` → `age` → `p256` → `elliptic-curve` → `crypto-bigint 0.5.5`.

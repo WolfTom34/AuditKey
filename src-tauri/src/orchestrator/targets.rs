@@ -28,8 +28,11 @@ impl MissionOrchestrator {
         if cidrs.is_empty() {
             return Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"));
         }
-        let metadata = fs::metadata(path)
+        let metadata = fs::symlink_metadata(path)
             .map_err(|_| OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"))?;
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+            return Err(OrchestratorError::Workflow("TARGET_LIST_UNREADABLE"));
+        }
         if metadata.len() > aak_core::MAX_TARGET_FILE_BYTES as u64 {
             return Err(OrchestratorError::Workflow("TARGET_LIST_TOO_LARGE"));
         }

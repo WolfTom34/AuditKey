@@ -233,16 +233,31 @@ impl MissionOrchestrator {
             &CancelToken::default(),
         )?;
         let restored = output.observation_code == 1;
-        self.ec_proposal = None;
+        let status = if restored {
+            RemediationLifecycleStatus::RolledBack
+        } else {
+            RemediationLifecycleStatus::RollbackFailed
+        };
+        if let Some(slot) = self.host_slot {
+            self.host_soa
+                .record_ec_verification_outcome(slot, remediation, status)
+                .map_err(OrchestratorError::Stage7)?;
+        }
+        if restored {
+            self.ec_proposal = None;
+        }
         self.ec_outcomes.push(EcOutcome {
             remediation,
-            status: RemediationLifecycleStatus::RolledBack,
+            status,
             verified: restored,
-            rolled_back: true,
+            rolled_back: restored,
             evidence_sha: output.evidence_ref.sha256,
         });
-        self.notices
-            .push("Retour arrière exécuté : ne compte pas comme correction réussie.".into());
+        self.notices.push(if restored {
+            "Retour arrière relu et confirmé : ne compte pas comme correction réussie.".into()
+        } else {
+            "Retour arrière non confirmé (ROLLBACK_FAILED) : le pré-état n'est pas prouvé.".into()
+        });
         Ok(self.projection())
     }
 }

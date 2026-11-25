@@ -535,6 +535,7 @@ describe("CockpitApp — mission reopen", () => {
     ).toEqual(["Déclarer la remise", "Renouveler le code auditeur"]);
 
     await tapChoice("Renouveler le code auditeur");
+    await submitSecretCode("Dir#2026");
     expect(
       Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
         (button) => button.textContent
@@ -592,6 +593,7 @@ describe("CockpitApp — mission reopen", () => {
     ).toContain("Renouveler le code auditeur");
 
     await tapChoice("Renouveler le code auditeur");
+    await submitSecretCode("Dir#2026");
     expect(
       Array.from(document.querySelectorAll<HTMLButtonElement>("#choices button")).map(
         (button) => button.textContent
@@ -730,11 +732,14 @@ describe("CockpitApp — report and closure", () => {
     await flush();
 
     await tapChoice("Afficher le secret");
+    await flush();
+    expect(text("secretBody")).toContain("Secret indisponible");
+    expect(markup()).not.toContain("EXPORT-SECRET-DEMO");
     modalSubmit().click();
     await flush();
     await tapChoice("Afficher le secret");
     await flush();
-    expect(text("secretValue")).toBe("EXPORT-SECRET-DEMO");
+    expect(text("secretBody")).toContain("Secret indisponible");
     modalSubmit().click();
     await flush();
 

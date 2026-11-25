@@ -222,6 +222,9 @@ impl MissionOrchestrator {
             UiEvent::ResumeDirector { director_secret } => self.resume_director(director_secret),
             UiEvent::ResumeAuditor { auditor_secret } => self.resume_auditor(auditor_secret),
             UiEvent::UnlockSession { director_secret } => {
+                if !Self::is_director_handle(director_secret) {
+                    return Err(OrchestratorError::Unauthorized);
+                }
                 match self.auth.verify_director_code(
                     self.config.audit_id,
                     self.auth_revision,

@@ -958,6 +958,18 @@ export class CockpitApp {
   }
 
   private async renewAuditorCode(): Promise<void> {
+    // D06 consumes the Director handle; renewal therefore requires a fresh Director code.
+    const handle = await this.secretUi.promptCode(
+      "DIRECTOR_CODE",
+      "Autoriser le renouvellement du code auditeur"
+    );
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({ type: "resumeDirector", directorSecret: handle });
+    if (!this.projection?.directorSessionActive) {
+      return;
+    }
     await this.dispatch({ type: "stage5D06IssueAuditor" });
   }
 

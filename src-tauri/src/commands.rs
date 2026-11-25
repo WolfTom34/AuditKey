@@ -3,9 +3,11 @@
 
 use std::sync::Mutex;
 
+use serde::Serializer;
 use tauri::State;
 
 use tauri::command;
+use zeroize::Zeroize;
 
 #[cfg(debug_assertions)]
 use crate::f1_replay::ReplayMode;
@@ -24,6 +26,29 @@ use aak_ports::OriginTaggedEvent;
 pub struct AppState {
     /// Current mission orchestrator, if a mission was created.
     pub orchestrator: Mutex<Option<MissionOrchestrator>>,
+}
+
+/// Serializes a secret buffer and zeroizes the Rust copy when Tauri drops it after IPC.
+pub struct SecretBytes(zeroize::Zeroizing<Vec<u8>>);
+
+impl serde::Serialize for SecretBytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.as_slice().serialize(serializer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secret_bytes_serialize_as_a_byte_array_without_hex_or_base64() {
+        let bytes = SecretBytes(zeroize::Zeroizing::new(vec![1, 2, 3, 255]));
+        assert_eq!(
+            serde_json::to_vec(&bytes).expect("serialize"),
+            b"[1,2,3,255]"
+        );
+    }
 }
 
 fn with_orchestrator<T>(
@@ -183,15 +208,18 @@ pub fn run_f1_replay(
 #[command]
 pub fn submit_secret_ui(
     state: State<'_, AppState>,
-    request: SecretSubmissionDto,
+    mut request: SecretSubmissionDto,
 ) -> Result<SecretHandleDto, String> {
-    let purpose = parse_secret_purpose(&request.purpose)?;
-    with_orchestrator(&state, |orchestrator| {
-        orchestrator
-            .submit_secret_ui(purpose, &request.bytes)
-            .map(SecretHandleDto::from)
-            .map_err(|error| error_text(&error))
-    })
+    let result = parse_secret_purpose(&request.purpose).and_then(|purpose| {
+        with_orchestrator(&state, |orchestrator| {
+            orchestrator
+                .submit_secret_ui(purpose, &request.bytes)
+                .map(SecretHandleDto::from)
+                .map_err(|error| error_text(&error))
+        })
+    });
+    request.bytes.zeroize();
+    result
 }
 
 /// Reads the issued Auditor code once for the Director handover.
@@ -199,10 +227,11 @@ pub fn submit_secret_ui(
 /// # Errors
 /// Returns a message if no Director session or pending code exists.
 #[command]
-pub fn read_handover_code(state: State<'_, AppState>) -> Result<Vec<u8>, String> {
+pub fn read_handover_code(state: State<'_, AppState>) -> Result<SecretBytes, String> {
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_handover_code_once()
+            .map(SecretBytes)
             .map_err(|error| error_text(&error))
     })
 }
@@ -212,10 +241,11 @@ pub fn read_handover_code(state: State<'_, AppState>) -> Result<Vec<u8>, String>
 /// # Errors
 /// Returns a message if no Auditor session or export secret exists.
 #[command]
-pub fn read_export_secret(state: State<'_, AppState>) -> Result<Vec<u8>, String> {
+pub fn read_export_secret(state: State<'_, AppState>) -> Result<SecretBytes, String> {
     with_orchestrator(&state, |orchestrator| {
         orchestrator
             .read_export_secret_ui()
+            .map(SecretBytes)
             .map_err(|error| error_text(&error))
     })
 }

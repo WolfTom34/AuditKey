@@ -149,9 +149,14 @@ impl MissionOrchestrator {
         director_secret: SecretHandle,
     ) -> Result<UiProjection, OrchestratorError> {
         self.ensure_actions_mutable()?;
-        self.verify_director_secret(director_secret)?;
         let now = self.now_utc()?;
         let index = self.action_index(action_id)?;
+        // Validate the transition before consuming the one-shot Director code.
+        self.actions[index]
+            .clone()
+            .confirm(2, now)
+            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        self.verify_director_secret_once(director_secret)?;
         self.actions[index]
             .confirm(2, now)
             .map_err(|error| OrchestratorError::Workflow(error.code()))?;
@@ -255,8 +260,6 @@ impl MissionOrchestrator {
         presented_candidate_digest: [u8; 32],
         director_secret: SecretHandle,
     ) -> Result<UiProjection, OrchestratorError> {
-        self.verify_director_secret(director_secret)?;
-        let director = self.director_actor.ok_or(OrchestratorError::Unauthorized)?;
         if self.stage8.view().report_state != ReportState::AwaitingDirectorValidation {
             return Err(OrchestratorError::Workflow(
                 "REPORT_NOT_AWAITING_DIRECTOR_VALIDATION",
@@ -266,6 +269,9 @@ impl MissionOrchestrator {
         if report.digest() != self.stage8.view().candidate_digest {
             return Err(OrchestratorError::Workflow("REPORT_CANDIDATE_CHANGED"));
         }
+        // Consume the one-shot Director code only after the workflow and candidate checks.
+        self.verify_director_secret_once(director_secret)?;
+        let director = self.director_actor.ok_or(OrchestratorError::Unauthorized)?;
         let retention_months = self.policy_u64(PolicyParamId::OpenRetention12MonthsCalendar)?;
         let now = self.now_utc()?;
         let retention_months = u32::try_from(retention_months)

@@ -27,6 +27,7 @@ aak-export = { path = "../crates/aak-export" }
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 aak-testkit = { path = "../crates/aak-testkit" }

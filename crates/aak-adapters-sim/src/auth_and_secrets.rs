@@ -32,6 +32,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use core::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
 
 /// Number of fixed slots in [`SecretSlab4`].
 pub const SECRET_SLAB_SLOTS: usize = 4;
@@ -182,14 +183,7 @@ impl SecretSlab4 {
         Ok(output)
     }
 
-    /// Reads a staged secret for the isolated `SECRET_UI` component only.
-    ///
-    /// The returned bytes are a short-lived copy and must never be logged, serialized, or included
-    /// in a UI projection. Callers should zeroize their buffer after display/remittance.
-    ///
-    /// # Errors
-    /// Returns [`PortError::InvalidSecretHandle`] if the handle is stale, zeroized, or out of range.
-    pub fn read_secret_for_ui(&self, handle: SecretHandle) -> Result<Vec<u8>, PortError> {
+    fn active_slot(&self, handle: SecretHandle) -> Result<&SecretSlot, PortError> {
         let idx = handle.slot as usize;
         if idx >= SECRET_SLAB_SLOTS {
             return Err(PortError::InvalidSecretHandle);
@@ -202,7 +196,40 @@ impl SecretSlab4 {
         {
             return Err(PortError::InvalidSecretHandle);
         }
-        Ok(slot.bytes[..slot.len as usize].to_vec())
+        Ok(slot)
+    }
+
+    /// Returns the byte length of an active staged secret without exposing its bytes.
+    ///
+    /// # Errors
+    /// Returns [`PortError::InvalidSecretHandle`] if the handle is stale, zeroized, or out of range.
+    pub fn secret_len(&self, handle: SecretHandle) -> Result<usize, PortError> {
+        Ok(self.active_slot(handle)?.len as usize)
+    }
+
+    /// Returns whether every byte of an active secret is identical, without exposing it.
+    ///
+    /// # Errors
+    /// Returns [`PortError::InvalidSecretHandle`] if the handle is stale, zeroized, or out of range.
+    pub fn secret_is_uniform(&self, handle: SecretHandle) -> Result<bool, PortError> {
+        let slot = self.active_slot(handle)?;
+        let bytes = &slot.bytes[..slot.len as usize];
+        Ok(bytes.windows(2).all(|pair| pair[0] == pair[1]))
+    }
+
+    /// Reads a staged secret for the isolated `SECRET_UI` component only.
+    ///
+    /// The returned bytes are a short-lived copy and must never be logged, serialized, or included
+    /// in a UI projection. Callers should zeroize their buffer after display/remittance.
+    ///
+    /// # Errors
+    /// Returns [`PortError::InvalidSecretHandle`] if the handle is stale, zeroized, or out of range.
+    pub fn read_secret_for_ui(
+        &self,
+        handle: SecretHandle,
+    ) -> Result<Zeroizing<Vec<u8>>, PortError> {
+        let slot = self.active_slot(handle)?;
+        Ok(Zeroizing::new(slot.bytes[..slot.len as usize].to_vec()))
     }
 
     /// Zeroizes a single slot immediately and invalidates its handle generation.
@@ -372,6 +399,9 @@ impl VolumeAuthSecretAdapter {
         let path = self.cred_record_path(audit_id);
         if !path.exists() {
             return Ok(None);
+        }
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+            return Err(PortError::IntegrityOrStorageFailure);
         }
         let bytes = fs::read(&path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
         let rec =

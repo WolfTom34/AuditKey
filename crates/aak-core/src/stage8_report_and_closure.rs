@@ -865,9 +865,10 @@ impl Stage8Context {
 
     /// Reveals the ephemeral export secret for at most 60 seconds.
     ///
-    /// Repeated calls inside the same 60-second window return the same absolute deadline. After the
-    /// display deadline, the secret is masked but the session remains active until the 600-second
-    /// window, the 4200-second lifetime, inactivity, or an explicit end event.
+    /// Repeated calls inside the same 60-second window return the same absolute deadline until the
+    /// caller reads and destroys the buffer. After the display deadline, the secret is masked but
+    /// the session remains active until the 600-second window, the 4200-second lifetime,
+    /// inactivity, or an explicit end event.
     ///
     /// # Errors
     /// Returns [`Stage8Error`] if the secret was destroyed, publication is not verified, the
