@@ -100,6 +100,7 @@ impl MissionOrchestrator {
             host_only_path: false,
             ec_proposal: None,
             ec_outcomes: Vec::new(),
+            pending_backup: None,
             host_soa: HostCoverageSoA::new(),
             stage8: Stage8Context::default(),
             signing_authority,
@@ -453,6 +454,12 @@ impl MissionOrchestrator {
             host_only_path: dto.host_only_path,
             ec_proposal,
             ec_outcomes,
+            pending_backup: dto.pending_backup.map(|pending| PendingBackupB {
+                expected_revision: Revision(pending.expected_revision),
+                expected_sha256: pending.expected_sha256,
+                len_kb: pending.len_kb,
+                real: pending.real,
+            }),
             host_soa,
             stage8,
             signing_authority,
@@ -558,6 +565,14 @@ impl MissionOrchestrator {
                 })
                 .collect(),
             ec_proposal: self.ec_proposal.as_ref().map(Into::into),
+            pending_backup: self
+                .pending_backup
+                .map(|pending| crate::snapshot::PendingBackupBDto {
+                    expected_revision: pending.expected_revision.0,
+                    expected_sha256: pending.expected_sha256,
+                    len_kb: pending.len_kb,
+                    real: pending.real,
+                }),
             records: self.records.iter().map(|record| (*record).into()).collect(),
             baseline_deliverable: self.baseline_deliverable.map(Into::into),
             network_plan_approved: self.network_plan_approved,

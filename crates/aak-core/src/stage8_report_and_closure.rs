@@ -17,7 +17,10 @@
 //!   unreconciled publication, and no blocking security incident.
 
 use crate::stage7_hosts::HostCoverageSoA;
-use aak_ports::{ArtifactRef, AuthorityContext, PendingUncertainty, UncertainOperationKind};
+use aak_ports::{
+    ArtifactRef, AuthorityContext, OriginTag, PendingUncertainty, ReconciliationReport,
+    UncertainOperationKind,
+};
 
 /// Contractual maximum reveal duration for the ephemeral export secret (`60 s`).
 pub const EXPORT_SECRET_REVEAL_WINDOW_MS: u64 = 60_000;
@@ -1156,12 +1159,69 @@ impl Stage8Context {
         Ok(())
     }
 
+    /// Reconciles a `Backup B` uncertainty from the store's read-only verification report.
+    ///
+    /// The caller never supplies an artifact reference: `ResolvedCommitted` carries the reference
+    /// recovered from `Clé B`, and `InconsistentBlocked` keeps the mission blocked.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if the actor is unauthorized, the pending uncertainty does not match,
+    /// the operation is not a `BackupCommit`, or the recovered artifact is invalid.
+    pub fn reconcile_backup_from_store(
+        &mut self,
+        actor: AuthorityContext,
+        uncertainty: PendingUncertainty,
+        report: ReconciliationReport,
+    ) -> Result<ReconcileOutcome, Stage8Error> {
+        if matches!(self.step8_state, Step8State::Closed) {
+            return Err(Stage8Error::MissionAlreadyClosedReadOnly);
+        }
+        Self::require_unlocked_session(actor)?;
+        if self.pending_uncertainty != Some(uncertainty)
+            || uncertainty.kind != UncertainOperationKind::BackupCommit
+        {
+            return Err(Stage8Error::ReconciliationProofRequired);
+        }
+        match report {
+            ReconciliationReport::ResolvedCommitted { artifact_ref, .. } => {
+                if artifact_ref.kind != aak_ports::ArtifactKind::DeliverablePackage
+                    || artifact_ref.len_kb == 0
+                    || artifact_ref.revision == 0
+                {
+                    return Err(Stage8Error::InvalidWorkflowState(
+                        "BACKUP_B_INVALID_ARTIFACT",
+                    ));
+                }
+                self.backup_b_ref = Some(artifact_ref);
+                self.backup_b_failure_reason = None;
+                self.backup_b_state = if artifact_ref.origin_tag == OriginTag::Simulated {
+                    BackupBState::Simulated
+                } else {
+                    BackupBState::Verified
+                };
+                self.pending_uncertainty = None;
+                self.step8_state = Step8State::ClosurePending;
+                Ok(ReconcileOutcome::ResolvedCommitted)
+            }
+            ReconciliationReport::ResolvedNoEffect { .. } => {
+                self.backup_b_ref = None;
+                self.backup_b_failure_reason = Some(1);
+                self.backup_b_state = BackupBState::Failed;
+                self.pending_uncertainty = None;
+                self.step8_state = Step8State::BackupPending;
+                Ok(ReconcileOutcome::ResolvedNoEffect)
+            }
+            ReconciliationReport::InconsistentBlocked => {
+                Err(Stage8Error::InvalidWorkflowState("BACKUP_B_INCONSISTENT"))
+            }
+        }
+    }
+
     /// Reconciles exactly one pending uncertainty without automatic replay (`ReconcileStep8` §11).
     ///
-    /// - `ExportPublication` inspects the destination read-only; exact match recovers
-    ///   `PUBLISHED_VERIFIED`, anything else records partial/missing and requires a new plan.
-    /// - All other commit kinds require an explicit committed-record proof; without it, the
-    ///   uncertainty remains pending and [`Stage8Error::ReconciliationProofRequired`] is returned.
+    /// `ExportPublication` is the production path used by the orchestrator (destination readback).
+    /// For `BackupCommit`, production uses [`Self::reconcile_backup_from_store`]; the proof argument
+    /// is retained for the historical/test API and must not be used as a production shortcut.
     ///
     /// # Errors
     /// Returns [`Stage8Error`] if the actor is unauthorized, the declared uncertainty does not match

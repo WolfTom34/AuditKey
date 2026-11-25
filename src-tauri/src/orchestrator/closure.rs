@@ -252,47 +252,88 @@ impl MissionOrchestrator {
             .map(|status| status.present_and_writable)
             .unwrap_or(false);
         let revision = self.store.current_revision();
-        let backup_outcome = if !key_b_present {
-            BackupBOutcome::Failed { reason_code: 1 }
-        } else if self.config.backup_b_real_test {
-            if self.config.environment != EnvironmentMode::Test {
-                return Err(OrchestratorError::Workflow("BACKUP_B_REAL_TEST_ONLY"));
-            }
-            let (package, _manifest) = self.build_backup_b_package()?;
-            match self.store.execute_and_verify_backup_b_package(
-                self.config.audit_id,
-                revision,
-                &package,
-            ) {
-                CommitOutcome::Confirmed { value, .. }
-                | CommitOutcome::AlreadyConfirmed { value, .. } => BackupBOutcome::Verified(value),
-                CommitOutcome::Unknown { intent_id, .. } => BackupBOutcome::Unknown { intent_id },
-                CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
-                    BackupBOutcome::Failed { reason_code: 1 }
-                }
-            }
+        let already_backed_up = matches!(
+            self.stage8_view().backup_b_state,
+            BackupBState::Verified | BackupBState::Simulated
+        );
+        let backup_state = if already_backed_up {
+            // A reconciled Backup B is not replayed; the second call only closes the mission.
+            self.stage8_view().backup_b_state
         } else {
-            let backup_sha = self.digest_label("backup-b");
-            match self.store.execute_and_verify_backup_b(
-                self.config.audit_id,
-                revision,
-                backup_sha,
-                1,
-            ) {
-                CommitOutcome::Confirmed { value, .. }
-                | CommitOutcome::AlreadyConfirmed { value, .. } => {
-                    // V1 limitée keeps the explicit SIMULATED marker; E6 real B is opt-in.
-                    BackupBOutcome::Simulated(value)
+            let backup_outcome = if !key_b_present {
+                BackupBOutcome::Failed { reason_code: 1 }
+            } else if self.config.backup_b_real_test {
+                if self.config.environment != EnvironmentMode::Test {
+                    return Err(OrchestratorError::Workflow("BACKUP_B_REAL_TEST_ONLY"));
                 }
-                CommitOutcome::Unknown { intent_id, .. } => BackupBOutcome::Unknown { intent_id },
-                CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
-                    BackupBOutcome::Failed { reason_code: 1 }
+                let (package, _manifest) = self.build_backup_b_package()?;
+                let package_sha = sha256_digest(&package);
+                let len_kb = u16::try_from(package.len().saturating_add(1023) / 1024)
+                    .unwrap_or(u16::MAX)
+                    .max(1);
+                self.pending_backup = Some(PendingBackupB {
+                    expected_revision: revision,
+                    expected_sha256: package_sha,
+                    len_kb,
+                    real: true,
+                });
+                match self.store.execute_and_verify_backup_b_package(
+                    self.config.audit_id,
+                    revision,
+                    &package,
+                ) {
+                    CommitOutcome::Confirmed { value, .. }
+                    | CommitOutcome::AlreadyConfirmed { value, .. } => {
+                        BackupBOutcome::Verified(value)
+                    }
+                    CommitOutcome::Unknown { intent_id, .. } => {
+                        BackupBOutcome::Unknown { intent_id }
+                    }
+                    CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
+                        BackupBOutcome::Failed { reason_code: 1 }
+                    }
                 }
+            } else {
+                let backup_sha = self.digest_label("backup-b");
+                self.pending_backup = Some(PendingBackupB {
+                    expected_revision: revision,
+                    expected_sha256: backup_sha,
+                    len_kb: 1,
+                    real: false,
+                });
+                match self.store.execute_and_verify_backup_b(
+                    self.config.audit_id,
+                    revision,
+                    backup_sha,
+                    1,
+                ) {
+                    CommitOutcome::Confirmed { value, .. }
+                    | CommitOutcome::AlreadyConfirmed { value, .. } => {
+                        // V1 limitée keeps the explicit SIMULATED marker; E6 real B is opt-in.
+                        BackupBOutcome::Simulated(value)
+                    }
+                    CommitOutcome::Unknown { intent_id, .. } => {
+                        BackupBOutcome::Unknown { intent_id }
+                    }
+                    CommitOutcome::NoEffect { .. } | CommitOutcome::Conflict { .. } => {
+                        BackupBOutcome::Failed { reason_code: 1 }
+                    }
+                }
+            };
+            let state =
+                self.stage8
+                    .execute_backup_b(auditor, false, key_b_present, backup_outcome)?;
+            if state == BackupBState::Unknown {
+                // Persist the exact intent before returning: a crash must not lose the only
+                // information needed to reconcile the Clé B write.
+                self.persist_snapshot()?;
+                return Err(OrchestratorError::Workflow(
+                    "BACKUP_B_UNKNOWN_RECONCILIATION_REQUIRED",
+                ));
             }
+            self.pending_backup = None;
+            state
         };
-        let backup_state =
-            self.stage8
-                .execute_backup_b(auditor, false, key_b_present, backup_outcome)?;
         if backup_state == BackupBState::Simulated {
             self.stage8.close_step8_allow_simulated_backup(director)?;
         } else {
@@ -317,6 +358,65 @@ impl MissionOrchestrator {
         self.notices.push(notice.into());
         Ok(self.projection())
     }
+    /// Reconciles an unknown `Backup B` write from a read-only verification on `Clé B`.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError`] if no `BackupCommit` is pending, the persisted backup intent
+    /// is missing, the actor is not the Auditor, or the recovered file is inconsistent.
+    pub(super) fn reconcile_backup_b(&mut self) -> Result<UiProjection, OrchestratorError> {
+        let actor = self.auditor()?;
+        let pending = self
+            .stage8_view()
+            .pending_uncertainty
+            .ok_or(OrchestratorError::Workflow("RECONCILIATION_NOT_REQUIRED"))?;
+        if pending.kind != aak_ports::UncertainOperationKind::BackupCommit {
+            return Err(OrchestratorError::Workflow("RECONCILIATION_NOT_A_BACKUP"));
+        }
+        let intent = self.pending_backup.ok_or(OrchestratorError::Workflow(
+            "BACKUP_RECONCILIATION_STATE_MISSING",
+        ))?;
+        let report = match self.store.reconcile_backup_b(
+            intent.expected_revision,
+            intent.expected_sha256,
+            intent.len_kb,
+            intent.real,
+        ) {
+            aak_adapters_sim::BackupBVerification::Confirmed(artifact) => {
+                aak_ports::ReconciliationReport::ResolvedCommitted {
+                    verified_revision: Revision(u64::from(artifact.revision)),
+                    artifact_ref: artifact,
+                }
+            }
+            aak_adapters_sim::BackupBVerification::NoEffect => {
+                aak_ports::ReconciliationReport::ResolvedNoEffect {
+                    verified_revision: self.store.current_revision(),
+                }
+            }
+            aak_adapters_sim::BackupBVerification::Inconsistent => {
+                aak_ports::ReconciliationReport::InconsistentBlocked
+            }
+        };
+        let outcome = self
+            .stage8
+            .reconcile_backup_from_store(actor, pending, report)
+            .map_err(OrchestratorError::Stage8)?;
+        self.pending_backup = None;
+        self.persist_snapshot()?;
+        self.notices.push(
+            match outcome {
+                aak_core::ReconcileOutcome::ResolvedCommitted => {
+                    "Sauvegarde B interrompue réconciliée : fichier relu et vérifié."
+                }
+                aak_core::ReconcileOutcome::ResolvedNoEffect => {
+                    "Sauvegarde B interrompue sans effet prouvé ; une nouvelle sauvegarde est requise."
+                }
+                _ => "Réconciliation de sauvegarde B enregistrée.",
+            }
+            .into(),
+        );
+        Ok(self.projection())
+    }
+
     pub(super) fn stage8_finalize(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.stage8_publish()?;
         self.stage8_reveal_secret()?;

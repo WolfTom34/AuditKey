@@ -46,6 +46,46 @@ export class TauriBridge implements CockpitBridge {
     return invoke<UiProjectionDto>("dispatch_ui_event", { event });
   }
 
+  async promptSecret(
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    _title: string
+  ): Promise<SecretHandleDto | null> {
+    const request =
+      globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const event = `secret-handle-${request}`;
+    return new Promise<SecretHandleDto | null>(async (resolve, reject) => {
+      let unlisten: (() => void) | undefined;
+      let settled = false;
+      const finish = (value: SecretHandleDto | null): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        unlisten?.();
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 60_000);
+      try {
+        unlisten = await listen<SecretHandleDto>(event, (message) => {
+          clearTimeout(timer);
+          finish(message.payload);
+        });
+        await invoke("open_secret_window", {
+          kind: "input",
+          mode: "input",
+          purpose,
+          request,
+          remainingMs: null
+        });
+      } catch (error) {
+        clearTimeout(timer);
+        finish(null);
+        reject(error);
+      }
+    });
+  }
+
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto> {
     // Prefix the raw IPC body with the purpose code; no JSON/number[] copy is created.
     const payload = new Uint8Array(bytes.length + 1);

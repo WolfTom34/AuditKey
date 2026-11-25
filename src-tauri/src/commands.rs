@@ -270,19 +270,48 @@ pub fn open_secret_window(
     app: tauri::AppHandle,
     kind: String,
     remaining_ms: Option<u64>,
+    mode: Option<String>,
+    purpose: Option<String>,
+    request: Option<String>,
 ) -> Result<(), String> {
     use tauri::Manager;
-    let (label, title) = match kind.as_str() {
-        "handover" => ("secret-handover", "Code auditeur — remise séparée"),
-        "export" => ("secret-export", "Secret d’export — 60 s"),
-        _ => return Err("UNKNOWN_SECRET_WINDOW".to_owned()),
+    let input_mode = mode.as_deref() == Some("input");
+    let (label, title, url) = if input_mode {
+        let purpose = purpose.ok_or("SECRET_INPUT_PURPOSE_REQUIRED")?;
+        if !matches!(purpose.as_str(), "DIRECTOR_CODE" | "AUDITOR_CODE") {
+            return Err("UNKNOWN_SECRET_PURPOSE".to_owned());
+        }
+        let request = request.ok_or("SECRET_INPUT_REQUEST_REQUIRED")?;
+        if request.is_empty()
+            || request.len() > 64
+            || !request
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        {
+            return Err("SECRET_INPUT_REQUEST_INVALID".to_owned());
+        }
+        (
+            "secret-input",
+            "Saisie du code",
+            format!("secret.html?mode=input&purpose={purpose}&request={request}"),
+        )
+    } else {
+        let (label, title) = match kind.as_str() {
+            "handover" => ("secret-handover", "Code auditeur — remise séparée"),
+            "export" => ("secret-export", "Secret d’export — 60 s"),
+            _ => return Err("UNKNOWN_SECRET_WINDOW".to_owned()),
+        };
+        let remaining = remaining_ms.unwrap_or(60_000).min(60_000);
+        (
+            label,
+            title,
+            format!("secret.html?kind={kind}&remaining={remaining}"),
+        )
     };
     if let Some(window) = app.get_webview_window(label) {
-        let _ = window.set_focus();
-        return Ok(());
+        // A stale input window must not keep the previous request identifier.
+        let _ = window.destroy();
     }
-    let remaining = remaining_ms.unwrap_or(60_000).min(60_000);
-    let url = format!("secret.html?kind={kind}&remaining={remaining}");
     tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into()))
         .title(title)
         .inner_size(520.0, 320.0)

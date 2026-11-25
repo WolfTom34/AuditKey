@@ -33,7 +33,12 @@ default_permissions = set(
 leaked_reads = sorted(
     permission
     for permission in default_permissions
-    if permission in {"allow-read-handover-code", "allow-read-export-secret"}
+    if permission
+    in {
+        "allow-read-handover-code",
+        "allow-read-export-secret",
+        "allow-submit-secret-ui",
+    }
 )
 if leaked_reads:
     print(

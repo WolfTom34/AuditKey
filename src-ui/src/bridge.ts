@@ -15,6 +15,7 @@ export interface CockpitBridge {
   getProjection(): Promise<UiProjectionDto | null>;
   dispatch(event: UiEventDto): Promise<UiProjectionDto>;
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;
+  promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE", title: string): Promise<SecretHandleDto | null>;
   readHandoverCode(): Promise<Uint8Array>;
   readExportSecret(): Promise<Uint8Array>;
   openSecretWindow?(kind: "handover" | "export", remainingMs?: number | null): Promise<void>;

@@ -76,6 +76,15 @@ struct EcProposal {
     restored_from_snapshot: bool,
 }
 
+/// Exact `Backup B` write awaiting reconciliation after an `UNKNOWN` outcome.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct PendingBackupB {
+    expected_revision: Revision,
+    expected_sha256: [u8; 32],
+    len_kb: u16,
+    real: bool,
+}
+
 /// Host collector selection for the baseline.
 ///
 /// `Auto` keeps the product behaviour: real collectors when the host OS matches the mission
@@ -529,6 +538,7 @@ pub struct MissionOrchestrator {
     host_only_path: bool,
     ec_proposal: Option<EcProposal>,
     ec_outcomes: Vec<EcOutcome>,
+    pending_backup: Option<PendingBackupB>,
     host_soa: HostCoverageSoA,
     stage8: Stage8Context,
     signing_authority: Box<dyn SigningAuthority>,

@@ -1910,10 +1910,7 @@ fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically()
     let error = orchestrator
         .dispatch_inner(UiEvent::Stage8Finalize)
         .expect_err("an UNKNOWN outcome must block the closure");
-    assert_eq!(
-        error,
-        OrchestratorError::Stage8(Stage8Error::ReconciliationRequired)
-    );
+    assert_eq!(error, OrchestratorError::ReconciliationRequired);
     let projection = orchestrator.projection();
     assert!(projection.recovery_required);
     assert_eq!(projection.backup_b_state, BackupBState::Unknown);
@@ -2143,6 +2140,63 @@ fn interrupted_publication_is_reconciled_after_restart() {
 }
 
 #[cfg(unix)]
+#[test]
+fn unknown_backup_b_is_reconciled_from_the_read_only_file() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    orchestrator
+        .dispatch(UiEvent::Stage8CloseExportSecret)
+        .expect("secret closed");
+    let expected_sha = orchestrator.digest_label("backup-b");
+    // The dispatch wrapper persists one intent snapshot before the backup, so the backup file
+    // uses `current + 2` (intent revision + backup revision).
+    let revision = orchestrator.store.current_revision().0.saturating_add(2);
+    let backup_path = orchestrator
+        .config
+        .key_b_dir
+        .join(format!("backup_b_{revision:08}.pkg"));
+    fs::create_dir(&backup_path).expect("block the backup path with a directory");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8BackupAndClose),
+        Err(OrchestratorError::Workflow(
+            "BACKUP_B_UNKNOWN_RECONCILIATION_REQUIRED"
+        ))
+    );
+    assert!(matches!(
+        orchestrator.stage8_view().backup_b_state,
+        BackupBState::Unknown
+    ));
+    assert!(matches!(
+        orchestrator.stage8_view().pending_uncertainty,
+        Some(aak_ports::PendingUncertainty {
+            kind: aak_ports::UncertainOperationKind::BackupCommit,
+            ..
+        })
+    ));
+
+    fs::remove_dir(&backup_path).expect("remove blocking directory");
+    fs::write(&backup_path, expected_sha).expect("write expected test backup");
+    orchestrator
+        .dispatch(UiEvent::ReconcileDispatch)
+        .expect("backup reconciliation");
+    assert!(orchestrator.stage8_view().pending_uncertainty.is_none());
+    assert!(matches!(
+        orchestrator.stage8_view().backup_b_state,
+        BackupBState::Simulated
+    ));
+
+    orchestrator
+        .dispatch(UiEvent::Stage8BackupAndClose)
+        .expect("close after reconciliation");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
+}
+
 #[test]
 fn a_publication_write_failure_marks_the_pending_uncertainty() {
     use std::os::unix::fs::PermissionsExt;

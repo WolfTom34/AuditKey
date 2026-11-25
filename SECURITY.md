@@ -98,10 +98,11 @@ externe et le chiffrement de tous les livrables.
 | P62 R18/R19 | **corrigé** : seul `DataQuality::Valid` couvre ; R18/R19 applicables, hors numérateur, mentionnés dans le rapport |
 | P63 import de cibles | **corrigé** : sélection native par fichier, contenu envoyé au backend, copie sous `Clé A/imports/<sha256>.toml`, parsing de la copie, répertoire symlinké refusé |
 | P64 IPC secret | **corrigé** : réponses `tauri::ipc::Response` (`ArrayBuffer`), soumission en corps brut préfixé ; plus de tableau JSON de nombres |
-| P65 fenêtre SECRET_UI | **partiel** : lecture du code/secret isolée dans une fenêtre ouverte par commande Rust à label/URL fixes, sans `read_*` ni création de webview côté cockpit ; la **saisie** du code reste dans la fenêtre principale (surface `submit_secret_ui` conservée) |
+| P65 fenêtre SECRET_UI | **corrigé** : lecture et saisie isolées dans une fenêtre ouverte par commande Rust à label/URL fixes ; la fenêtre principale ne peut plus appeler `read_*` ni `submit_secret_ui` |
 | P66 force du code | **corrigé** : `CODE_STRENGTH_V1` (uniforme, séquences, mots faibles, classes) + score consultatif ; longueur minimale via `POLICY` |
 | P67 Windows reparse | **partiel** : test Windows ajouté (symlink fichier, marqueur `NOT_EXERCISED_PRIVILEGE` si privilège absent) ; runtime Windows réel non exécuté |
 | P68 SEC-05 | **documenté et testé** : aucun handle dirigeant après `open_existing`, garde process-locale |
+| P69 `Backup B` UNKNOWN | **corrigé** : intention de sauvegarde persistée, vérification en lecture seule de `Clé B`, `ResolvedCommitted`/`ResolvedNoEffect`/bloqué, clôture après réconciliation sans rejeu |
 
 Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, qualification G-08/OD-4.
 

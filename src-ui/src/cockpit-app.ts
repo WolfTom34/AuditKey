@@ -2,6 +2,7 @@ import type { CockpitBridge } from "./bridge";
 import type {
   MissionConfigDto,
   ReaderAxesDto,
+  SecretHandleDto,
   Stage4EventDto,
   UiEventDto,
   UiProjectionDto
@@ -389,6 +390,9 @@ export class CockpitApp {
         "Vérifiez Clé A, puis réconciliez l’interruption. L’événement interrompu ne sera pas rejoué.";
       this.help.textContent =
         "Un résultat incertain n’est ni un succès ni une absence d’effet ; aucun rejeu automatique n’est autorisé.";
+      if (projection.auditorResumeAvailable && projection.actor === "NONE") {
+        add("Reprendre la session auditeur", () => void this.resumeAuditor());
+      }
       add("Réconcilier l’interruption", () => void this.dispatch({ type: "reconcileDispatch" }), "selected");
       this.trace.textContent = `Intention durable : ${projection.recoveryIntentId ?? "inconnue"}.`;
       return;
@@ -903,6 +907,15 @@ export class CockpitApp {
       add("Backup B + clôture", () => void this.dispatch({ type: "stage8BackupAndClose" }), "selected");
       return;
     }
+    if (projection.step8State === "CLOSURE_PENDING") {
+      this.question.textContent = t("Sauvegarde B vérifiée. Clôturez la mission en lecture seule.");
+      this.help.textContent = t("Aucune nouvelle sauvegarde n’est rejouée ; la clôture reprend l’état vérifié.");
+      if (!projection.directorSessionActive) {
+        add("Reprendre la session dirigeant", () => void this.resumeDirector());
+      }
+      add("Clôturer la mission", () => void this.dispatch({ type: "stage8BackupAndClose" }), "selected");
+      return;
+    }
 
     switch (projection.reportState) {
       case "NOT_PREPARED":
@@ -943,15 +956,30 @@ export class CockpitApp {
     await this.dispatch({ type: "stage4", event });
   }
 
+  private async promptCode(
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    title: string
+  ): Promise<SecretHandleDto | null> {
+    if (this.bridge.promptSecret) {
+      try {
+        return await this.bridge.promptSecret(purpose, title);
+      } catch (error) {
+        this.showError(String(error));
+        return null;
+      }
+    }
+    return this.secretUi.promptCode(purpose, title);
+  }
+
   private async createDirectorCode(): Promise<void> {
-    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Créer le code dirigeant");
+    const handle = await this.promptCode("DIRECTOR_CODE", "Créer le code dirigeant");
     if (handle) {
       await this.dispatch({ type: "stage5D04", directorSecret: handle });
     }
   }
 
   private async auditorEntry(): Promise<void> {
-    const handle = await this.secretUi.promptCode("AUDITOR_CODE", "Saisir le code auditeur");
+    const handle = await this.promptCode("AUDITOR_CODE", "Saisir le code auditeur");
     if (handle) {
       await this.dispatch({ type: "stage5D07AuditorEntry", auditorSecret: handle });
     }
@@ -959,7 +987,7 @@ export class CockpitApp {
 
   private async renewAuditorCode(): Promise<void> {
     // D06 consumes the Director handle; renewal therefore requires a fresh Director code.
-    const handle = await this.secretUi.promptCode(
+    const handle = await this.promptCode(
       "DIRECTOR_CODE",
       "Autoriser le renouvellement du code auditeur"
     );
@@ -974,21 +1002,21 @@ export class CockpitApp {
   }
 
   private async unlockSession(): Promise<void> {
-    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Déverrouiller la session");
+    const handle = await this.promptCode("DIRECTOR_CODE", "Déverrouiller la session");
     if (handle) {
       await this.dispatch({ type: "unlockSession", directorSecret: handle });
     }
   }
 
   private async resumeDirector(): Promise<void> {
-    const handle = await this.secretUi.promptCode("DIRECTOR_CODE", "Reprendre la session dirigeant");
+    const handle = await this.promptCode("DIRECTOR_CODE", "Reprendre la session dirigeant");
     if (handle) {
       await this.dispatch({ type: "resumeDirector", directorSecret: handle });
     }
   }
 
   private async resumeAuditor(): Promise<void> {
-    const handle = await this.secretUi.promptCode("AUDITOR_CODE", "Reprendre la session auditeur");
+    const handle = await this.promptCode("AUDITOR_CODE", "Reprendre la session auditeur");
     if (handle) {
       await this.dispatch({ type: "resumeAuditor", auditorSecret: handle });
     }
@@ -1163,7 +1191,7 @@ export class CockpitApp {
   }
 
   private async validateCandidate(): Promise<void> {
-    const handle = await this.secretUi.promptCode(
+    const handle = await this.promptCode(
       "DIRECTOR_CODE",
       "Valider le rapport en tant que dirigeant"
     );
@@ -1178,7 +1206,7 @@ export class CockpitApp {
   }
 
   private async confirmAsDirector(actionId: number): Promise<void> {
-    const handle = await this.secretUi.promptCode(
+    const handle = await this.promptCode(
       "DIRECTOR_CODE",
       "Confirmer l'acceptation de risque en tant que dirigeant"
     );

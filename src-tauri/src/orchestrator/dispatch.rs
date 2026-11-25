@@ -148,6 +148,14 @@ impl MissionOrchestrator {
             self.stage8_view()
                 .pending_uncertainty
                 .map(|pending| pending.kind),
+            Some(aak_ports::UncertainOperationKind::BackupCommit)
+        ) {
+            return self.reconcile_backup_b();
+        }
+        if matches!(
+            self.stage8_view()
+                .pending_uncertainty
+                .map(|pending| pending.kind),
             Some(aak_ports::UncertainOperationKind::ExportPublication)
         ) {
             return self.reconcile_publication();

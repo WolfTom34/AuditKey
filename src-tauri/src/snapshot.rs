@@ -398,6 +398,20 @@ pub struct EcProposalDto {
     pub applied: bool,
 }
 
+/// Exact `Backup B` write awaiting reconciliation after an `UNKNOWN` outcome.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingBackupBDto {
+    /// Revision used to name the backup file (`expected_rev + 1`).
+    pub expected_revision: u64,
+    /// Expected package digest (or the 32-byte `TEST` label).
+    pub expected_sha256: [u8; 32],
+    /// Expected package length in KiB.
+    pub len_kb: u16,
+    /// Whether the `.aakb` package format was used instead of the `.pkg` test double.
+    pub real: bool,
+}
+
 /// One persisted observed neighbour.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1234,6 +1248,9 @@ pub struct SnapshotDto {
     /// Pending `EC` proposal, if any.
     #[serde(default)]
     pub ec_proposal: Option<EcProposalDto>,
+    /// Pending `Backup B` write, if any.
+    #[serde(default)]
+    pub pending_backup: Option<PendingBackupBDto>,
     /// Raw SHA-256 of the imported target file.
     #[serde(default)]
     pub target_file_digest: Option<[u8; 32]>,

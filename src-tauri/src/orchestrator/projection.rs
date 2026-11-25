@@ -183,13 +183,17 @@ impl MissionOrchestrator {
         let view = self.stage8.view();
         let recovery_intent_id = match self.header.commit_gate() {
             aak_ports::CommitGateState::BlockedUnknown { intent_id } => Some(intent_id),
-            _ => self.store.pending_unknown_intent(),
+            _ => self
+                .store
+                .pending_unknown_intent()
+                .or_else(|| view.pending_uncertainty.map(|pending| pending.intent_id)),
         };
         let recovery_required = self.snapshot_pending_unknown
             || matches!(
                 self.header.commit_gate(),
                 aak_ports::CommitGateState::BlockedUnknown { .. }
-            );
+            )
+            || view.pending_uncertainty.is_some();
         let now_utc = self
             .time
             .observe_qualified_time()

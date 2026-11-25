@@ -675,7 +675,7 @@ Vérification : `check-all=OK`, tests ciblés, CI macOS/Windows.
 
 ## P58–P68 — Remédiation des résidus P4 (25 novembre 2026)
 
-Statut: `Validated`. Exécution : P58–P64, P66–P68 réalisées ; P65 partielle (lecture isolée, saisie encore dans la fenêtre principale).
+Statut: `Validated`. Exécution : P58–P69 réalisées ; P67 reste une preuve runtime Windows à exécuter.
 
 | Phase | Objet | Critère de sortie |
 |---|---|---|
@@ -686,12 +686,24 @@ Statut: `Validated`. Exécution : P58–P64, P66–P68 réalisées ; P65 partiel
 | **P62** | Seul `DataQuality::Valid` couvre ; R18/R19 restent applicables, hors numérateur, mentionnés. | couverture réseau ne peut pas augmenter pour les mêmes données. |
 | **P63** | Import de cibles : dialogue natif, copie sous `Clé A/imports`, import depuis la copie. | plus de lecture de chemin arbitraire ; erreurs génériques. |
 | **P64** | IPC binaire des secrets (`tauri::ipc::Response`), buffer `ArrayBuffer`. | plus de tableau JSON de nombres. |
-| **P65** | Fenêtre `SECRET_UI` dédiée pour la lecture, capability limitée aux commandes de lecture. | fenêtre principale sans `read_*` (lecture réalisée) ; `submit_secret_ui` reste dans la fenêtre principale (partiel). |
+| **P65** | Fenêtre `SECRET_UI` dédiée pour la lecture et la saisie, capability limitée aux commandes de secret. | fenêtre principale sans `read_*`/`submit_secret_ui` ; fenêtre ouverte par commande Rust fixe. |
 | **P66** | `CODE_STRENGTH_V1` : règles dures + score consultatif ; production `POLICY_UNRESOLVED`. | codes triviaux refusés ; hypothèse TEST visible. |
 | **P67** | Preuve Windows symlink/junction, cible non tronquée, marqueur `NOT_EXERCISED_PRIVILEGE`. | preuve explicite ou absence déclarée. |
 | **P68** | SEC-05 : garde process-locale documentée et testée. | aucun handle après `open_existing`. |
 
 Limites assumées : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, crypto export `TEST`, `1A-02`, `p256`, classifieur R18, SEC-05 sans nonce persistant, CI/labo/G-08 externes.
+
+## P69 — Réconciliation `Backup B` après `UNKNOWN` (25 novembre 2026)
+
+Statut: `Validated (auto — self-checked)`.
+
+Une sauvegarde `B` `UNKNOWN` persiste désormais l'intention exacte (`expected_revision`, digest, taille, format) dans le snapshot. `ReconcileDispatch` vérifie le fichier `Clé B` en lecture seule :
+- `Confirmed` → `BackupBState::Verified` ou `Simulated`, `pending_uncertainty` effacé ;
+- `NoEffect` → `BackupBState::Failed`, nouvelle sauvegarde possible ;
+- `Inconsistent` → mission bloquée.
+La clôture est rejouable sans rejeu de la sauvegarde (état `Verified`/`Simulated` détecté).
+
+Preuves : `unknown_backup_b_is_reconciled_from_the_read_only_file`, tests store `reconcile_backup_b`.
 
 ## Tranche 1A — Socle Lot C (décisions du 5 novembre 2026)
 

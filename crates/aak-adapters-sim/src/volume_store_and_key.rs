@@ -13,6 +13,17 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+/// Result of a read-only `Backup B` reconciliation on `Clé B`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BackupBVerification {
+    /// The expected backup file exists and matches the recorded digest/format.
+    Confirmed(ArtifactRef),
+    /// The backup file is absent; the write had no effect.
+    NoEffect,
+    /// The backup file exists but its content/size is inconsistent.
+    Inconsistent,
+}
+
 /// Laboratory incidents injectable through the incident console (Note de cadrage §8).
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -811,7 +822,8 @@ impl MountedVolumeAdapter {
         ));
         if write_fsync_and_verify(&b_path, package).is_err() {
             let id = expected_rev.0.saturating_add(1);
-            self.pending_unknown_intent = Some(id);
+            // `Clé B` uncertainty is tracked by Stage 8 (`PendingUncertainty::BackupCommit`);
+            // do not block `Clé A` snapshot commits with the store's A-side pending flag.
             return CommitOutcome::Unknown {
                 intent_id: id,
                 reason: UnknownCommitReason::ReadbackVerificationFailed,
@@ -1165,7 +1177,7 @@ impl StoreRecoveryPort for MountedVolumeAdapter {
         ));
         if write_fsync_and_verify(&b_path, &backup_sha256).is_err() {
             let id = expected_rev.0.saturating_add(1);
-            self.pending_unknown_intent = Some(id);
+            // See `execute_and_verify_backup_b_package`: B-side uncertainty is Stage 8 state.
             return CommitOutcome::Unknown {
                 intent_id: id,
                 reason: UnknownCommitReason::ReadbackVerificationFailed,
@@ -1179,5 +1191,61 @@ impl StoreRecoveryPort for MountedVolumeAdapter {
             backup_sha256,
             len_kb,
         )
+    }
+}
+
+impl MountedVolumeAdapter {
+    /// Verifies a previously unknown `Backup B` write without replaying it.
+    ///
+    /// `real` selects the `.aakb` package format; the `TEST` double stores the 32-byte digest in
+    /// a `.pkg` file. A match clears the store's pending intent; an absent file clears it as a
+    /// proven no-effect; an inconsistent file keeps the mission blocked.
+    pub fn reconcile_backup_b(
+        &mut self,
+        expected_rev: Revision,
+        expected_sha256: [u8; 32],
+        len_kb: u16,
+        real: bool,
+    ) -> BackupBVerification {
+        let Some(ref b_dir) = self.key_b_dir else {
+            self.pending_unknown_intent = None;
+            return BackupBVerification::NoEffect;
+        };
+        let revision = expected_rev.0.saturating_add(1);
+        let path = b_dir.join(if real {
+            format!("backup_b_{revision:08}.aakb")
+        } else {
+            format!("backup_b_{revision:08}.pkg")
+        });
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            self.pending_unknown_intent = None;
+            return BackupBVerification::NoEffect;
+        };
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
+            return BackupBVerification::Inconsistent;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            return BackupBVerification::Inconsistent;
+        };
+        let matches = if real {
+            sha256_digest(&bytes) == expected_sha256
+        } else {
+            bytes == expected_sha256
+        };
+        if !matches {
+            return BackupBVerification::Inconsistent;
+        }
+        self.pending_unknown_intent = None;
+        BackupBVerification::Confirmed(ArtifactRef {
+            sha256: expected_sha256,
+            revision: u32::try_from(revision).unwrap_or(u32::MAX),
+            len_kb,
+            origin_tag: if real {
+                OriginTag::Real
+            } else {
+                OriginTag::Simulated
+            },
+            kind: ArtifactKind::DeliverablePackage,
+        })
     }
 }

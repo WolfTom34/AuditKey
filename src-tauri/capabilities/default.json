@@ -9,7 +9,6 @@
     "allow-open-mission",
     "allow-get-projection",
     "allow-dispatch-ui-event",
-    "allow-submit-secret-ui",
     "allow-open-secret-window",
     "allow-ask-alfred",
     "allow-inject-lab-incident",
