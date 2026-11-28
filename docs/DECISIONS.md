@@ -62,3 +62,15 @@ Les **doublures, incidents et commandes de laboratoire** sont gatés par la feat
 `test-harness` ; le binaire release ne contient ni `f1_replay`, ni `run_f1_replay`, ni
 `inject_lab_incident`, ni les permissions ACL correspondantes. Le split
 `aak-runtime` / `aak-test-doubles` reste planifié en PR3.
+
+## 6. Décision PR2 — temps plateforme
+
+`PLATFORM_ANCHORED_LOCAL_TIME` est implémenté dans `aak-adapters-sim::platform_time` :
+
+- `K_time` 32 octets CSPRNG dans `aak/time.key` sur `A`, permissions `0600` (Unix).
+- Ancre `aak/time_anchor.bin` : HMAC-SHA256 de `(utc, boot_id, counter)` avec `K_time`.
+- UTC en recul, ancre altérée ou ancre absente après création de la clé ⇒ `Unavailable` et
+  refus des opérations `TIME_REQUIRED`.
+- `MONOTONIC_ONLY` reste utilisé pour le verrou 10 min et le secret 60 s.
+- PR2 ne chiffre pas encore `K_time` ; la release production reste gatée par PR6
+  (`K_enc`). Le risque de saut avant est documenté.

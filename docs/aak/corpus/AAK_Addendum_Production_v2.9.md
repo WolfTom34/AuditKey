@@ -17,9 +17,13 @@ Toute divergence est portée par le registre v2.9 et par ce document.
 - Modèle retenu : `PLATFORM_ANCHORED_LOCAL_TIME`.
 - L'application lit l'UTC local, enregistre `(utc, boot_id, compteur monotone)` et ancre avec
   `K_time` (PR2), puis enveloppe `K_time` sous `K_enc` en PR6.
+- `K_time` est un secret de 32 octets dans `aak/time.key` sur `A` (permissions `0600` Unix) ;
+  l'ancre `aak/time_anchor.bin` est un HMAC-SHA256 de `(utc, boot_id, compteur)`.
 - `TimeConfidence::{LocalAnchored, Unavailable}`. Aucune UTC authentifiée, aucun TPM/Secure
-  Enclave ; un saut avant est un risque documenté.
-- PR2 est `NON_PRODUCTION` pour l'horodatage critique tant que PR6 n'est pas livré.
+  Enclave ; un saut avant est un risque documenté. Un recul, une ancre altérée ou une ancre
+  absente après création de la clé retourne `Unavailable` et bloque `TIME_REQUIRED`.
+- PR2 reste `NON_PRODUCTION` pour la release tant que PR6 n'a pas enveloppé `K_time` sous
+  `K_enc` ; la release est gatée par PR6.
 - La rétention de 12 mois et l'expiration 72 h utilisent `LocalAnchored` ; si `Unavailable`,
   l'opération dépendante est bloquée.
 - Pas de legal hold en V1. La purge exige un plan approuvé, un `DeletionRecord` et une

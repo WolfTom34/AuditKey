@@ -28,6 +28,9 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
     E7 en lecture seule ; preuves signées et hashées.
 12. Legal hold / rétention B : absence de legal hold documentée et signée en V1 ; purge
     uniquement sur plan approuvé + `DeletionRecord` ; `B` client-owned, jamais purgée par AAK.
+13. Temps plateforme : `K_time` sur `A` (`0600`), ancre HMAC `(utc, boot_id, counter)`,
+    anti-rollback ; `TIME_REQUIRED` refusé si `Unavailable` ; verrou 10 min et secret 60 s en
+    `MONOTONIC_ONLY` ; enveloppe `K_enc` de `K_time` avant release (PR6).
 
 ## 2. Matrice hôte H01–H26
 

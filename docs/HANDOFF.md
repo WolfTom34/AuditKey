@@ -25,14 +25,14 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **453** (454 attributs `#[test]`) |
+| Tests Rust | **457** (458 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
 | Export source | `~/aak-export` — dernière mesure 313 fichiers, 5,6 Mo (24 nov. ; non régénérée depuis P58–P69) |
 | Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026 ; non remesurée depuis P58–P69) |
 | Toolchain | Rust **1.100.0** (épinglée) |
-| Dernier commit code | `f1f989a` |
+| Dernier commit code | `9240a80` |
 | `./scripts/check-all.sh` | vert en local ; CI GitHub bloquée par la facturation Actions |
 
 ### PR0 — socle de vérité production (28 novembre 2026)
@@ -62,8 +62,22 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | DTO production | `MissionConfigDto::into_config` refuse TEST, réseau simulé, collecteurs simulés et Backup B TEST hors feature |
 | ACL Tauri | Permissions de test retirées du profil par défaut ; `check-tauri-permissions.sh` adapté |
 | Release scan | `scripts/check-release.sh` : build release sans feature, `cargo tree` sans `test-harness`, aucun symbole de test |
-| `check-all` | **OK** — 453 tests Rust / 454 attributs, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés |
+| `check-all` | **OK** — 453 tests Rust / 454 attributs au moment de PR1, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés |
 | `check-release` | **OK** — binaire release sans `run_f1_replay`, `F1_REPLAY`, `LAB_INCIDENTS_TEST_ONLY`, `inject_lab_incident` |
+
+### PR2 — temps plateforme (29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| `K_time` | 32 octets CSPRNG dans `aak/time.key` sur `A`, permissions `0600` (Unix), zéroisation |
+| Ancre | `aak/time_anchor.bin`, HMAC-SHA256 `(utc, boot_id, counter)` |
+| Modèle | `TimeConfidence::{LocalAnchored, Unavailable}` ; `is_usable()` |
+| Anti-rollback | UTC en recul, ancre altérée ou absente ⇒ `Unavailable` |
+| Gates | `TIME_REQUIRED` (activation, 72 h, rétention, preuves, clôture) ; `MONOTONIC_ONLY` (10 min, 60 s) |
+| UI | notice source/qualité dans la projection |
+| PR6 | `K_time` non chiffrée en PR2 ; enveloppe `K_enc` requise avant release |
+| `check-all` | **OK** — 457 tests Rust / 458 attributs, 107 Vitest |
+| `check-release` | **OK** |
 
 ## 3. Travaux récents (P49 → P69)
 

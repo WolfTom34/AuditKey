@@ -101,7 +101,32 @@ sont pas modifiés en PR0.
 - « Tous les builds passent tous les contrôles » : la production est une matrice de builds et
   de statuts, pas une promesse universelle.
 
-## 9. Gates
+## 9. Temps plateforme (PR2)
+
+`PLATFORM_ANCHORED_LOCAL_TIME` est implémenté avec une clé `K_time` dédiée :
+
+- `K_time` : 32 octets CSPRNG, fichier `aak/time.key` sur `A`, permissions `0600` (Unix).
+- Ancre : `aak/time_anchor.bin`, HMAC-SHA256 avec `K_time` sur `(utc, boot_id, counter)`.
+- Une ancre absente après création de la clé, altérée, ou un UTC en recul retourne
+  `TimeConfidence::Unavailable` ; l'opération `TIME_REQUIRED` est refusée.
+- La clé et l'ancre restent sur `A`, aucune copie hôte. PR2 ne chiffre pas encore `K_time` :
+  la release production reste gatée par PR6, qui l'enveloppe sous `K_enc`.
+
+| Opération | Exigence |
+|---|---|
+| Activation / D01–D07 | `TIME_REQUIRED` (`LocalAnchored`) |
+| Expiration auditeur 72 h | `TIME_REQUIRED` |
+| Rétention 12 mois | `TIME_REQUIRED` |
+| Horodatage de preuve / clôture | `TIME_REQUIRED` |
+| Verrou d'inactivité 10 min | `MONOTONIC_ONLY` |
+| Secret d'export 60 s | `MONOTONIC_ONLY` |
+| Export/fraîcheur T1.1 | `TIME_REQUIRED` |
+
+Une source `Unavailable` ne vaut ni succès ni absence d'effet : les opérations `TIME_REQUIRED`
+sont bloquées et l'UI affiche la source/qualité. Un saut avant de l'UTC local est un risque
+documenté ; l'anti-rollback refuse un recul.
+
+## 10. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

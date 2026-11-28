@@ -207,6 +207,8 @@ gatés par `test-harness`. Le split `aak-runtime` / `aak-test-doubles` reste en 
 **Effort** : M.
 **Risques** : ancre logicielle non matérielle, saut avant, Q-012/OPEN-RETENTION à amender.
 
+**Implémentation PR2** : `aak-adapters-sim/src/platform_time.rs` ; `K_time` dans `aak/time.key` (`0600`), ancre `aak/time_anchor.bin` HMAC-SHA256, `TimeConfidence::LocalAnchored`/`Unavailable`, refus des opérations `TIME_REQUIRED` sur ancre absente/altérée/recul. La release reste gatée par l'enveloppe `K_enc` en PR6.
+
 ### PR3 — Multi-missions, reprise, rétention, suppression
 
 **Objectif** : A5 complet sans casser `Clé A`.
