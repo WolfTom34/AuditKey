@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 export interface CockpitBridge {
+  runtimeProfile(): Promise<"production" | "test-harness">;
   createMission(config: MissionConfigDto): Promise<UiProjectionDto>;
   openMission(config: MissionConfigDto): Promise<UiProjectionDto>;
   getProjection(): Promise<UiProjectionDto | null>;
@@ -20,7 +21,7 @@ export interface CockpitBridge {
   readExportSecret(): Promise<Uint8Array>;
   openSecretWindow?(kind: "handover" | "export", remainingMs?: number | null): Promise<void>;
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
-  injectIncident(kind: string): Promise<UiProjectionDto>;
+  injectIncident?(kind: string): Promise<UiProjectionDto>;
   capabilityManifest(): Promise<CapabilityManifestDto>;
   verifyExportAxes(): Promise<ReaderAxesDto>;
   deliverExportPackage(): Promise<ExportDeliveryDto>;

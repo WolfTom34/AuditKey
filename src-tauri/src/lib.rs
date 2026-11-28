@@ -8,7 +8,7 @@
 #![deny(missing_docs)]
 
 pub mod commands;
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 pub mod f1_replay;
 pub mod h26;
 pub mod ipc_dto;
@@ -69,11 +69,13 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::read_handover_code,
             commands::read_export_secret,
             commands::ask_alfred,
+            commands::runtime_profile,
+            #[cfg(feature = "test-harness")]
             commands::inject_lab_incident,
             commands::get_capability_manifest,
             commands::verify_export_axes,
             commands::deliver_export_package,
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "test-harness")]
             commands::run_f1_replay,
         ])
         .run(tauri::generate_context!())

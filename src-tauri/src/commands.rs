@@ -9,15 +9,15 @@ use tauri::State;
 use tauri::command;
 use zeroize::Zeroize;
 
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
-    error_text, parse_incident, parse_mode, parse_secret_purpose, AlfredBlockDto, AskAlfredRequest,
+    error_text, parse_mode, parse_secret_purpose, AlfredBlockDto, AskAlfredRequest,
     CapabilityManifestDto, ExportDeliveryDto, MissionConfigDto, ReaderAxesDto, SecretHandleDto,
     SecretSubmissionDto, UiEventDto, UiProjectionDto,
 };
-#[cfg(debug_assertions)]
-use crate::ipc_dto::{F1ReplayDto, F1ReplayRequest};
+#[cfg(feature = "test-harness")]
+use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_ports::OriginTaggedEvent;
@@ -29,6 +29,17 @@ pub struct AppState {
     pub orchestrator: Mutex<Option<MissionOrchestrator>>,
     /// Supervisor cancellation token shared with the running orchestrator.
     pub cancel: aak_ports::CancelToken,
+}
+
+#[cfg(feature = "test-harness")]
+const RUNTIME_PROFILE: &str = "test-harness";
+#[cfg(not(feature = "test-harness"))]
+const RUNTIME_PROFILE: &str = "production";
+
+/// Returns the compile-time runtime profile (`production` or `test-harness`).
+#[command]
+pub fn runtime_profile() -> &'static str {
+    RUNTIME_PROFILE
 }
 
 fn with_orchestrator<T>(
@@ -167,7 +178,7 @@ pub fn deliver_export_package(state: State<'_, AppState>) -> Result<ExportDelive
 /// # Errors
 /// Returns a message if no mission exists, the mission is not fresh, the environment is not
 /// `TEST`, or a replay guard rejects a step.
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 #[command]
 pub fn run_f1_replay(
     state: State<'_, AppState>,
@@ -381,6 +392,7 @@ pub fn ask_alfred(
 ///
 /// # Errors
 /// Returns a message if the mission is not in `TEST` mode.
+#[cfg(feature = "test-harness")]
 #[command]
 pub fn inject_lab_incident(
     state: State<'_, AppState>,

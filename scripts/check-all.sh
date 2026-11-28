@@ -9,10 +9,10 @@ step "format"
 cargo fmt --all -- --check
 
 step "clippy"
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --features test-harness -- -D warnings
 
 step "rust tests"
-cargo test --workspace
+cargo test --workspace --features test-harness
 
 step "ui typecheck"
 npm --prefix src-ui run typecheck

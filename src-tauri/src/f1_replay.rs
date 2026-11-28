@@ -446,6 +446,7 @@ mod tests {
     fn replay_with_proof_refuses_production_without_writing_any_proof() {
         let mut production = config();
         production.environment = EnvironmentMode::Production;
+        production.network_mode = aak_core::NetworkMode::Real;
         production.collector_mode = CollectorMode::Auto;
         let key_a = production.key_a_dir.clone();
         let mut orchestrator = MissionOrchestrator::new(production).expect("production");

@@ -117,14 +117,16 @@ fn config() -> MissionConfig {
 }
 
 #[test]
-fn real_network_mode_is_refused_outside_test() {
+fn simulated_network_mode_is_refused_in_production() {
     let mut config = config();
-    config.network_mode = NetworkMode::Real;
+    config.network_mode = NetworkMode::Simulated;
     config.environment = EnvironmentMode::Production;
     config.collector_mode = CollectorMode::Auto;
     assert!(matches!(
         MissionOrchestrator::new(config),
-        Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRES_TEST"))
+        Err(OrchestratorError::Workflow(
+            "NETWORK_SIMULATED_IN_PRODUCTION"
+        ))
     ));
 }
 
@@ -688,6 +690,7 @@ fn host_only_path_requires_policy_and_records_the_reserve() {
 fn simulated_collectors_are_refused_in_production() {
     let mut config = config();
     config.environment = EnvironmentMode::Production;
+    config.network_mode = NetworkMode::Real;
     config.collector_mode = CollectorMode::Simulated;
     assert!(matches!(
         MissionOrchestrator::new(config),
@@ -2596,6 +2599,7 @@ fn open_existing_rejects_a_snapshot_from_another_environment() {
 
     let mut production = mission;
     production.environment = EnvironmentMode::Production;
+    production.network_mode = NetworkMode::Real;
     production.collector_mode = CollectorMode::Auto;
     assert_eq!(
         MissionOrchestrator::open_existing(production).err(),
@@ -2628,6 +2632,7 @@ fn a_failed_snapshot_blocks_further_mutations_until_reopen() {
 fn production_activation_is_blocked_without_authenticated_hardware_time() {
     let mut mission = config();
     mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
     assert!(matches!(
@@ -2648,6 +2653,7 @@ fn production_activation_is_blocked_without_authenticated_hardware_time() {
 fn activation_guards_before_commit_refuse_any_write() {
     let mut mission = config();
     mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
     assert!(matches!(

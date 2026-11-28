@@ -84,6 +84,10 @@ const initial = (): UiProjectionDto => ({
 });
 
 export class MockBridge implements CockpitBridge {
+  runtimeProfile(): Promise<"production" | "test-harness"> {
+    return Promise.resolve("test-harness");
+  }
+
   private projection: UiProjectionDto | null = null;
   private handoverRead = false;
   private exportSecretRead = false;

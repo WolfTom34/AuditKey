@@ -117,6 +117,7 @@ impl MissionOrchestrator {
     ///
     /// # Errors
     /// Returns [`OrchestratorError::Workflow`] if the incident is not applicable.
+    #[cfg(feature = "test-harness")]
     pub fn inject_lab_incident(
         &mut self,
         incident: LabIncidentKind,

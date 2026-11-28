@@ -111,6 +111,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
 /** Builds a fully stubbed bridge; every port is a fresh `vi.fn` unless overridden. */
 export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridge {
   return {
+    runtimeProfile: vi.fn(async () => "test-harness" as const),
     createMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
     openMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
     getProjection: vi.fn(async () => null),

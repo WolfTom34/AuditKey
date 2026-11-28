@@ -2,6 +2,7 @@
 //!
 //! No DTO ever carries raw secret bytes. `SecretHandleDto` is an opaque capability descriptor.
 
+#[cfg(feature = "test-harness")]
 use aak_adapters_sim::LabIncidentKind;
 use aak_core::{
     AuditorDesignationKind, BackupBState, ClosureGate, ExportState, GateStatus, GlobalHostCoverage,
@@ -10,7 +11,7 @@ use aak_core::{
 use aak_ports::{AccompanimentMode, CapabilitySupport, EnvironmentMode, SecretHandle, TargetOs};
 use serde::{Deserialize, Serialize};
 
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 use crate::f1_replay::ReplayReceipt;
 use crate::h26::H26DeclarationInput;
 use crate::orchestrator::{
@@ -103,6 +104,21 @@ impl MissionConfigDto {
         }
         if key_a_dir == key_b_dir {
             return Err("keyA and keyB directories must differ".to_owned());
+        }
+        #[cfg(not(feature = "test-harness"))]
+        {
+            if self.environment != "PRODUCTION" {
+                return Err("TEST_ENVIRONMENT_DISABLED".to_owned());
+            }
+            if self.network_mode != "REAL" {
+                return Err("SIMULATED_NETWORK_DISABLED".to_owned());
+            }
+            if !matches!(self.collector_mode.as_str(), "AUTO" | "REAL") {
+                return Err("SIMULATED_COLLECTORS_DISABLED".to_owned());
+            }
+            if self.backup_b_real_test {
+                return Err("TEST_BACKUP_B_DISABLED".to_owned());
+            }
         }
         Ok(MissionConfig {
             audit_id: parse_hex16(&self.audit_id).map_err(|error| format!("auditId: {error}"))?,
@@ -1170,6 +1186,7 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
     }
 }
 
+#[cfg(feature = "test-harness")]
 pub(crate) fn parse_incident(value: &str) -> Result<LabIncidentKind, String> {
     match value {
         "KEY_REMOVED" => Ok(LabIncidentKind::KeyRemoved),
@@ -1288,7 +1305,7 @@ pub(crate) fn parse_environment(value: &str) -> Result<EnvironmentMode, String> 
 }
 
 /// Debug-only F1 replay request.
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct F1ReplayRequest {
@@ -1297,7 +1314,7 @@ pub struct F1ReplayRequest {
 }
 
 /// One traced F1 replay step.
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct F1ReplayStepDto {
@@ -1310,7 +1327,7 @@ pub struct F1ReplayStepDto {
 }
 
 /// Debug-only F1 replay response with its verified proof on `Clé A`.
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct F1ReplayDto {
@@ -1330,7 +1347,7 @@ pub struct F1ReplayDto {
     pub proof_sha256: String,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(feature = "test-harness")]
 impl From<&ReplayReceipt> for F1ReplayDto {
     fn from(value: &ReplayReceipt) -> Self {
         Self {

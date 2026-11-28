@@ -77,6 +77,7 @@ export class CockpitApp {
   private alfredToken = 0;
   private selectedNode = "scope";
   private lastPhase: string | null = null;
+  private testHarness = false;
 
   constructor(private readonly bridge: CockpitBridge) {
     this.secretUi = new SecretUi(bridge);
@@ -123,6 +124,14 @@ export class CockpitApp {
   }
 
   async start(): Promise<void> {
+    try {
+      this.testHarness = (await this.bridge.runtimeProfile()) === "test-harness";
+    } catch {
+      this.testHarness = false;
+    }
+    if (!this.testHarness || !this.bridge.injectIncident) {
+      document.getElementById("incidentBtn")?.classList.add("hidden");
+    }
     void this.bridge.onProjectionChanged((projection) => this.apply(projection));
     try {
       const projection = await this.bridge.getProjection();
@@ -194,7 +203,7 @@ export class CockpitApp {
     this.question.textContent = t("Créez une mission locale pour ouvrir le parcours.");
     this.help.textContent =
       "Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants. Aucun secret n’est saisi ici.";
-    this.choices.innerHTML = newMissionForm();
+    this.choices.innerHTML = newMissionForm(this.testHarness);
     translateDocument();
     const create = el<HTMLButtonElement>("createMissionBtn");
     create.addEventListener("click", () => void this.createMission());
@@ -219,7 +228,7 @@ export class CockpitApp {
       targetOs: value("fTargetOs") as MissionConfigDto["targetOs"],
       networkMode: value("fNetworkMode") as MissionConfigDto["networkMode"],
       freeBytes: Number(value("fFreeBytes")),
-      backupBRealTest: checked("fBackupBRealTest")
+      backupBRealTest: this.testHarness ? checked("fBackupBRealTest") : false
     };
   }
 

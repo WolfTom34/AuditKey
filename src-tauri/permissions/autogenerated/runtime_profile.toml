@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-runtime-profile"
+description = "Enables the runtime_profile command without any pre-configured scope."
+commands.allow = ["runtime_profile"]
+
+[[permission]]
+identifier = "deny-runtime-profile"
+description = "Denies the runtime_profile command without any pre-configured scope."
+commands.deny = ["runtime_profile"]

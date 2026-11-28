@@ -9,6 +9,7 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 |---|---|
 | `check-all.sh` | porte complète : fmt, clippy, tests Rust, typecheck/tests UI, npm audit production, paquet, capacités, littéraux, secrets, `cargo audit` — **gate active jusqu'à PR8** |
 | `check-production.sh` | squelette de la gate production (PR0, `--dry-run`) ; ne remplace pas `check-all` |
+| `check-release.sh` | build release sans `test-harness`, contrôle `cargo tree` et symboles de test |
 | `coverage.sh` | couverture workspace `cargo llvm-cov` (sans seuil) |
 | `check-capabilities.sh` | vérifie le manifeste de capacités |
 | `check-tauri-permissions.sh` | vérifie que chaque commande Tauri a son `allow-*` et qu'aucune permission applicative n'est orpheline |
@@ -39,6 +40,7 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 ```bash
 ./scripts/check-all.sh
 ./scripts/check-production.sh --dry-run
+./scripts/check-release.sh
 ./scripts/coverage.sh
 ./scripts/verify-v1-limitee.sh
 ./scripts/make-baseline.sh

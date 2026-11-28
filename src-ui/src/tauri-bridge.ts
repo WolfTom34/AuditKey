@@ -30,6 +30,10 @@ function secretPurposeCode(purpose: string): number {
 }
 
 export class TauriBridge implements CockpitBridge {
+  runtimeProfile(): Promise<"production" | "test-harness"> {
+    return invoke<"production" | "test-harness">("runtime_profile");
+  }
+
   createMission(config: MissionConfigDto): Promise<UiProjectionDto> {
     return invoke<UiProjectionDto>("create_mission", { config });
   }
@@ -117,10 +121,6 @@ export class TauriBridge implements CockpitBridge {
 
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto> {
     return invoke<AlfredBlockDto>("ask_alfred", { request: { contentId, mode } });
-  }
-
-  injectIncident(kind: string): Promise<UiProjectionDto> {
-    return invoke<UiProjectionDto>("inject_lab_incident", { incident: kind });
   }
 
   capabilityManifest(): Promise<CapabilityManifestDto> {

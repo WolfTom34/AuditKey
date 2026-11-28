@@ -15,6 +15,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "aak-tauri"
 path = "src/main.rs"
 
+[features]
+default = []
+test-harness = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

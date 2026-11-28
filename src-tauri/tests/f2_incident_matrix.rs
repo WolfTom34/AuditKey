@@ -27,7 +27,11 @@ fn config(environment: EnvironmentMode) -> MissionConfig {
         envelope_id_expected: "ENV-2026-001".into(),
         environment,
         target_os: TargetOs::MacOs,
-        network_mode: aak_core::NetworkMode::Simulated,
+        network_mode: if environment == EnvironmentMode::Test {
+            aak_core::NetworkMode::Simulated
+        } else {
+            aak_core::NetworkMode::Real
+        },
         collector_mode: if environment == EnvironmentMode::Test {
             aak_tauri::orchestrator::CollectorMode::Simulated
         } else {

@@ -43,7 +43,7 @@ export function h26DeclarationForm(): string {
   `;
 }
 
-export function newMissionForm(): string {
+export function newMissionForm(testHarness: boolean): string {
   return `
     <div class="field-row">
       <div class="field"><label for="fAuditId">Audit ID (hex 16)</label><input id="fAuditId" value="${"11".repeat(16)}"></div>
@@ -58,14 +58,14 @@ export function newMissionForm(): string {
       <div class="field"><label for="fKeyBDir">Dossier Clé B</label><input id="fKeyBDir" placeholder="/Volumes/AAK-B" spellcheck="false"></div>
     </div>
     <div class="field-row">
-      <div class="field"><label for="fEnvironment">Environnement</label><select id="fEnvironment"><option value="TEST">TEST</option><option value="PRODUCTION">PRODUCTION</option></select></div>
+      <div class="field"><label for="fEnvironment">Environnement</label><select id="fEnvironment">${testHarness ? '<option value="TEST">TEST</option>' : ''}<option value="PRODUCTION">PRODUCTION</option></select></div>
       <div class="field"><label for="fTargetOs">OS cible</label><select id="fTargetOs"><option value="MACOS">macOS</option><option value="WINDOWS">Windows</option><option value="OTHER">Autre</option></select></div>
     </div>
     <div class="field-row">
-      <div class="field"><label for="fNetworkMode">Réseau</label><select id="fNetworkMode"><option value="SIMULATED">Simulé (TEST)</option><option value="REAL">Réel borné (TEST uniquement)</option></select></div>
+      <div class="field"><label for="fNetworkMode">Réseau</label><select id="fNetworkMode">${testHarness ? '<option value="SIMULATED">Simulé (TEST)</option>' : ''}<option value="REAL">Réel borné</option></select></div>
     </div>
     <div class="field"><label for="fFreeBytes">Espace libre simulé Clé A (octets)</label><input id="fFreeBytes" type="number" value="10485760"></div>
-    <label class="choice-line" for="fBackupBRealTest"><span>Backup B réelle limitée aux données TEST (OD-12)</span><input id="fBackupBRealTest" type="checkbox"></label>
+    ${testHarness ? '<label class="choice-line" for="fBackupBRealTest"><span>Backup B réelle limitée aux données TEST (OD-12)</span><input id="fBackupBRealTest" type="checkbox"></label>' : ''}
     <div class="form-actions"><button id="createMissionBtn" type="button">Créer la mission</button><button id="openMissionBtn" class="secondary" type="button">Ouvrir une mission existante</button></div>
   `;
 }

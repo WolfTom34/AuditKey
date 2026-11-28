@@ -11,7 +11,17 @@ import sys
 from pathlib import Path
 
 commands_source = Path("src-tauri/src/commands.rs").read_text(encoding="utf-8")
-commands = re.findall(r"#\[command\]\s*pub fn (\w+)", commands_source)
+test_harness = set(
+    re.findall(
+        r'#\[cfg\(feature = "test-harness"\)\]\s*#\[command\]\s*pub fn (\w+)',
+        commands_source,
+    )
+)
+commands = [
+    command
+    for command in re.findall(r"#\[command\]\s*pub fn (\w+)", commands_source)
+    if command not in test_harness
+]
 capabilities = [
     json.loads(path.read_text(encoding="utf-8"))
     for path in sorted(Path("src-tauri/capabilities").glob("*.json"))

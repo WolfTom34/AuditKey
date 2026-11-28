@@ -43,7 +43,11 @@ export class IncidentConsole {
       button.innerHTML = `<strong>${escapeHtml(incident.label)}</strong><br><span>${escapeHtml(t(incident.hint))}</span>`;
       button.addEventListener("click", async () => {
         try {
-          const projection = await this.bridge.injectIncident(incident.kind);
+          const projection = await this.bridge.injectIncident?.(incident.kind);
+          if (!projection) {
+            this.onError("TEST_HARNESS_DISABLED");
+            return;
+          }
           this.onProjection(projection);
           this.hide();
         } catch (error) {

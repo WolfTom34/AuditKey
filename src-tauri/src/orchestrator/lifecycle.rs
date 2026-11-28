@@ -634,10 +634,14 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
         )
     }
 }
-/// Rejects a real network backend outside `TEST` until the network campaigns are qualified.
+/// Rejects simulated backends in `PRODUCTION`; real backends are the production path.
 fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError> {
-    if config.network_mode == NetworkMode::Real && config.environment != EnvironmentMode::Test {
-        return Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRES_TEST"));
+    if config.network_mode == NetworkMode::Simulated
+        && config.environment == EnvironmentMode::Production
+    {
+        return Err(OrchestratorError::Workflow(
+            "NETWORK_SIMULATED_IN_PRODUCTION",
+        ));
     }
     if config.collector_mode == CollectorMode::Simulated
         && config.environment == EnvironmentMode::Production

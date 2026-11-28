@@ -5,16 +5,15 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "allow-runtime-profile",
     "allow-create-mission",
     "allow-open-mission",
     "allow-get-projection",
     "allow-dispatch-ui-event",
     "allow-open-secret-window",
     "allow-ask-alfred",
-    "allow-inject-lab-incident",
     "allow-get-capability-manifest",
     "allow-verify-export-axes",
-    "allow-deliver-export-package",
-    "allow-run-f1-replay"
+    "allow-deliver-export-package"
   ]
 }

@@ -13,6 +13,7 @@ const RUST_SURFACE_AVAILABLE = existsSync(COMMANDS_RS) && existsSync(LIB_RS);
 
 /** Every command the TypeScript bridge is allowed to call, in registration order. */
 const BRIDGE_COMMANDS = [
+  "runtime_profile",
   "create_mission",
   "open_mission",
   "get_projection",
@@ -22,15 +23,15 @@ const BRIDGE_COMMANDS = [
   "read_handover_code",
   "read_export_secret",
   "ask_alfred",
-  "inject_lab_incident",
   "get_capability_manifest",
   "verify_export_axes",
   "deliver_export_package"
 ] as const;
 
-/** Debug-only commands intentionally absent from the production TypeScript bridge. */
+/** Test-harness commands; `run_f1_replay` is absent from the production bridge. */
+const TEST_HARNESS_COMMANDS = ["inject_lab_incident", "run_f1_replay"] as const;
 const DEBUG_ONLY_COMMANDS = new Set(["run_f1_replay"]);
-const ALL_COMMANDS = [...BRIDGE_COMMANDS, ...DEBUG_ONLY_COMMANDS];
+const ALL_COMMANDS = [...BRIDGE_COMMANDS, ...TEST_HARNESS_COMMANDS];
 
 function declaredCommands(): string[] {
   const source = readFileSync(COMMANDS_RS, "utf8");
@@ -45,7 +46,7 @@ function registeredCommands(): string[] {
 
 function debugOnlyDeclared(): string[] {
   const source = readFileSync(COMMANDS_RS, "utf8");
-  return [...source.matchAll(/#\[cfg\(debug_assertions\)\]\s*#\[command\]\s*pub fn (\w+)/g)].map(
+  return [...source.matchAll(/#\[cfg\(feature = "test-harness"\)\]\s*#\[command\]\s*pub fn (\w+)/g)].map(
     (match) => match[1]!
   );
 }
@@ -53,7 +54,7 @@ function debugOnlyDeclared(): string[] {
 function debugOnlyRegistered(): string[] {
   const source = readFileSync(LIB_RS, "utf8");
   const block = /generate_handler!\[([\s\S]*?)\]\)/.exec(source)?.[1] ?? "";
-  return [...block.matchAll(/#\[cfg\(debug_assertions\)\]\s*commands::(\w+)/g)].map(
+  return [...block.matchAll(/#\[cfg\(feature = "test-harness"\)\]\s*commands::(\w+)/g)].map(
     (match) => match[1]!
   );
 }
@@ -231,12 +232,8 @@ describe("TauriBridge — command names and payloads", () => {
     ]);
   });
 
-  it("injects a lab incident by its kind string", async () => {
-    invokeMock.mockResolvedValue(baseProjection());
-
-    await bridge.injectIncident("COMMIT_UNKNOWN");
-
-    expect(lastCall()).toEqual(["inject_lab_incident", { incident: "COMMIT_UNKNOWN" }]);
+  it("does not expose the lab incident command in the production bridge", () => {
+    expect((bridge as { injectIncident?: unknown }).injectIncident).toBeUndefined();
   });
 
   it("requests the capability manifest with no argument", async () => {
@@ -265,6 +262,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   invokeMock.mockImplementation(async (command: string) =>
     command.startsWith("read_") ? new Uint8Array([1, 2, 3]).buffer : baseProjection()
   );
+  await target.runtimeProfile();
   await target.createMission(demoConfig);
   await target.openMission(demoConfig);
   await target.getProjection();
@@ -274,7 +272,6 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.readHandoverCode();
   await target.readExportSecret();
   await target.askAlfred("E3-ACT", "COMPRENDRE");
-  await target.injectIncident("KEY_REMOVED");
   await target.capabilityManifest();
   await target.verifyExportAxes();
   await target.deliverExportPackage();
@@ -294,12 +291,12 @@ describe("TauriBridge — Rust surface parity", () => {
 
   it.skipIf(!RUST_SURFACE_AVAILABLE)("calls only commands declared with #[command]", () => {
     expect([...declaredCommands()].sort()).toEqual([...ALL_COMMANDS].sort());
-    expect(debugOnlyDeclared()).toEqual([...DEBUG_ONLY_COMMANDS]);
+    expect(debugOnlyDeclared().sort()).toEqual([...TEST_HARNESS_COMMANDS].sort());
   });
 
   it.skipIf(!RUST_SURFACE_AVAILABLE)("calls only commands registered in generate_handler!", () => {
     expect([...registeredCommands()].sort()).toEqual([...ALL_COMMANDS].sort());
-    expect(debugOnlyRegistered()).toEqual([...DEBUG_ONLY_COMMANDS]);
+    expect(debugOnlyRegistered().sort()).toEqual([...TEST_HARNESS_COMMANDS].sort());
   });
 
   it.skipIf(!RUST_SURFACE_AVAILABLE)("keeps debug-only commands out of the production bridge", () => {

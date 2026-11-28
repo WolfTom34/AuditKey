@@ -1,8 +1,10 @@
 //! `MissionOrchestrator` — unified state across Stages 3 to 8, bounded adapters, supervisor
 //! signals, and secret-safe UI projections.
 
+#[cfg(feature = "test-harness")]
+use aak_adapters_sim::LabIncidentKind;
 use aak_adapters_sim::{
-    sha256_digest, DeterministicCatalogRulesAdapter, LabIncidentKind, MountedVolumeAdapter,
+    sha256_digest, DeterministicCatalogRulesAdapter, MountedVolumeAdapter,
     SimNetworkHostRemediationAdapter, SimTimePolicyAdapter, StaticAlfredLocalAdapter,
     VolumeAuthSecretAdapter,
 };
@@ -587,18 +589,21 @@ impl MissionOrchestrator {
     }
 
     /// Network backend selected for the mission.
+    #[cfg(feature = "test-harness")]
     #[must_use]
     pub(crate) const fn network_mode(&self) -> NetworkMode {
         self.config.network_mode
     }
 
     /// Host collector selection for the mission.
+    #[cfg(feature = "test-harness")]
     #[must_use]
     pub(crate) const fn collector_mode(&self) -> CollectorMode {
         self.config.collector_mode
     }
 
     /// Returns whether the mission has no committed state and no activation record.
+    #[cfg(feature = "test-harness")]
     #[must_use]
     pub(crate) fn is_fresh_mission(&self) -> bool {
         self.activation_ref.is_none() && self.store.current_revision().0 == 0
@@ -903,6 +908,7 @@ impl MissionOrchestrator {
     ///
     /// This is a laboratory diagnostic artifact, not a mission-journal commit: it is written after
     /// the replay reached `CLOSED` and does not mutate the closed mission state.
+    #[cfg(feature = "test-harness")]
     pub(crate) fn persist_f1_replay_trace(
         &self,
         trace_json: &str,
