@@ -53,9 +53,11 @@ impl MissionOrchestrator {
             ));
         }
         auth.provision_prepared_mission(config.audit_id)?;
-        let time = time_adapter(config.environment);
+        let time = time_adapter(&config)?;
         let setup_now = time
             .observe_qualified_time()
+            .ok()
+            .filter(aak_ports::QualifiedTimestamp::is_usable)
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
@@ -70,6 +72,7 @@ impl MissionOrchestrator {
             config.asset_id,
         )
         .map_err(|_| OrchestratorError::Workflow("RULESET_INVALID"))?;
+        let last_activity_mono_ms = time.monotonic_ms();
         Ok(Self {
             header: MissionHeaderHot::new(config.audit_id, config.key_a_id, config.environment),
             cancel,
@@ -132,7 +135,7 @@ impl MissionOrchestrator {
             interrupted_actor: None,
             secret_deadline_mono_ms: None,
             auditor_expires_utc_s: None,
-            last_activity_mono_ms: time.monotonic_ms(),
+            last_activity_mono_ms,
             notices: vec![
                 "Intégrité locale (credentials/journal) : SHA-256 non clé, tamper-evident seulement ; authenticité production non revendiquée (OD-1).".into(),
             ],
@@ -184,9 +187,11 @@ impl MissionOrchestrator {
         {
             return Err(OrchestratorError::Workflow("MISSION_CREDENTIALS_MISSING"));
         }
-        let time = time_adapter(config.environment);
+        let time = time_adapter(&config)?;
         let setup_now = time
             .observe_qualified_time()
+            .ok()
+            .filter(aak_ports::QualifiedTimestamp::is_usable)
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
@@ -691,11 +696,16 @@ fn signing_setup(
         ))
     }
 }
-fn time_adapter(environment: EnvironmentMode) -> SimTimePolicyAdapter {
-    if environment == EnvironmentMode::Production {
-        SimTimePolicyAdapter::new_host_clock(EnvironmentMode::Production, 1_700_000_000)
+fn time_adapter(config: &MissionConfig) -> Result<RuntimeTimeAdapter, OrchestratorError> {
+    if config.environment == EnvironmentMode::Test {
+        Ok(RuntimeTimeAdapter::Test(SimTimePolicyAdapter::new(
+            EnvironmentMode::Test,
+            1_700_000_000,
+        )))
     } else {
-        SimTimePolicyAdapter::new(EnvironmentMode::Test, 1_700_000_000)
+        PlatformTimeAdapter::new(config.key_a_dir.clone(), EnvironmentMode::Production)
+            .map(RuntimeTimeAdapter::Platform)
+            .map_err(Into::into)
     }
 }
 

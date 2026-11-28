@@ -29,8 +29,9 @@ impl MissionOrchestrator {
             self.config.environment,
             self.time
                 .observe_qualified_time()
-                .map(|value| value.utc_seconds)
-                .ok(),
+                .ok()
+                .filter(aak_ports::QualifiedTimestamp::is_usable)
+                .map(|value| value.utc_seconds),
         )?;
         ClosureRecord::new(
             self.config.audit_id.0,

@@ -27,15 +27,17 @@ impl MissionOrchestrator {
         }
         input.validate().map_err(OrchestratorError::Workflow)?;
         let (declared_at_utc_s, time_confidence) = match self.time.observe_qualified_time() {
-            Ok(timestamp) => (
+            Ok(timestamp) if timestamp.is_usable() => (
                 timestamp.utc_seconds,
                 match timestamp.confidence {
-                    aak_ports::TimeConfidence::AuthenticatedHardware => 1,
+                    aak_ports::TimeConfidence::LocalAnchored
+                    | aak_ports::TimeConfidence::AuthenticatedHardware => 1,
                     aak_ports::TimeConfidence::LabSystemClock => 2,
-                    aak_ports::TimeConfidence::Uncertain => 3,
+                    aak_ports::TimeConfidence::Uncertain
+                    | aak_ports::TimeConfidence::Unavailable => 3,
                 },
             ),
-            Err(_) => (0, 3),
+            Ok(_) | Err(_) => (0, 3),
         };
         let declaration = H26Declaration::from_input(
             &input,

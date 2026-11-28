@@ -40,6 +40,8 @@ impl MissionOrchestrator {
         let now_utc_s = self
             .time
             .observe_qualified_time()
+            .ok()
+            .filter(aak_ports::QualifiedTimestamp::is_usable)
             .map(|value| value.utc_seconds)
             .unwrap_or(u64::MAX);
         self.supervisor_tick(now_mono_ms, now_utc_s)

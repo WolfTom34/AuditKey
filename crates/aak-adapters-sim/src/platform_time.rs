@@ -1,0 +1,369 @@
+//! Platform-anchored local time (`PLATFORM_ANCHORED_LOCAL_TIME`).
+//!
+//! PR2 stores a dedicated `K_time` on `Clé A` and anchors `(utc, boot_id, counter)` with a
+//! keyed HMAC. PR2 is explicitly `NON_PRODUCTION` for critical timestamp decisions until PR6
+//! wraps `K_time` under `K_enc`. A missing, tampered, or rolled-back anchor returns
+//! `TimeConfidence::Unavailable`; callers must refuse `TIME_REQUIRED` operations.
+
+use aak_ports::{
+    EnvironmentMode, EvidenceOrigin, PolicyEvaluation, PolicyParamId, PolicyPort, PortError,
+    QualifiedTimestamp, TimeConfidence, TimePort,
+};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use zeroize::Zeroizing;
+
+use crate::sim_ports_and_alfred::SimTimePolicyAdapter;
+
+const KEY_FILE: &str = "time.key";
+const ANCHOR_FILE: &str = "time_anchor.bin";
+const ANCHOR_MAGIC: &[u8; 8] = b"AAKTIME1";
+const ANCHOR_LEN: usize = 8 + 8 + 8 + 16 + 32;
+const KEY_LEN: usize = 32;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct AnchorState {
+    last_utc_s: u64,
+    counter: u64,
+}
+
+/// Runtime time adapter: platform-anchored in production, deterministic in test-harness.
+pub enum RuntimeTimeAdapter {
+    /// Production platform time anchored on `Clé A`.
+    Platform(PlatformTimeAdapter),
+    /// Laboratory clock used by `TEST` missions.
+    Test(SimTimePolicyAdapter),
+}
+
+impl TimePort for RuntimeTimeAdapter {
+    fn monotonic_ms(&self) -> u64 {
+        match self {
+            Self::Platform(adapter) => adapter.monotonic_ms(),
+            Self::Test(adapter) => adapter.monotonic_ms(),
+        }
+    }
+
+    fn observe_qualified_time(&self) -> Result<QualifiedTimestamp, PortError> {
+        match self {
+            Self::Platform(adapter) => adapter.observe_qualified_time(),
+            Self::Test(adapter) => adapter.observe_qualified_time(),
+        }
+    }
+}
+
+impl PolicyPort for RuntimeTimeAdapter {
+    fn environment_mode(&self) -> EnvironmentMode {
+        match self {
+            Self::Platform(adapter) => adapter.environment_mode(),
+            Self::Test(adapter) => adapter.environment_mode(),
+        }
+    }
+
+    fn evaluate_param(&self, param: PolicyParamId) -> PolicyEvaluation<u64> {
+        match self {
+            Self::Platform(adapter) => adapter.evaluate_param(param),
+            Self::Test(adapter) => adapter.evaluate_param(param),
+        }
+    }
+}
+
+#[cfg(feature = "test-harness")]
+impl RuntimeTimeAdapter {
+    /// Advances the laboratory clock (test harness only).
+    pub fn advance_ms(&mut self, delta_ms: u64) {
+        if let Self::Test(adapter) = self {
+            adapter.advance_ms(delta_ms);
+        }
+    }
+
+    /// Injects the `INACTIVITY_10M` laboratory incident (test harness only).
+    pub fn inject_inactivity_10m(&mut self) {
+        if let Self::Test(adapter) = self {
+            adapter.inject_inactivity_10m();
+        }
+    }
+}
+
+/// Platform-anchored local time adapter backed by `K_time` on `Clé A`.
+pub struct PlatformTimeAdapter {
+    key_a_dir: PathBuf,
+    key: Zeroizing<[u8; KEY_LEN]>,
+    boot_id: [u8; 16],
+    anchor_required: bool,
+    state: Mutex<Option<AnchorState>>,
+    policy: SimTimePolicyAdapter,
+    start: Instant,
+}
+
+impl PlatformTimeAdapter {
+    /// Creates the adapter, creating `K_time` on `Clé A` if it does not exist.
+    ///
+    /// # Errors
+    /// Returns [`PortError::IntegrityOrStorageFailure`] if `Clé A` or the key file is unusable.
+    pub fn new(key_a_dir: PathBuf, environment: EnvironmentMode) -> Result<Self, PortError> {
+        if !key_a_dir.is_dir() {
+            return Err(PortError::KeyAAbsentOrInvalid);
+        }
+        let aak_dir = key_a_dir.join("aak");
+        fs::create_dir_all(&aak_dir).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        let (key, key_created) = load_or_create_key(&aak_dir)?;
+        let mut boot_id = [0u8; 16];
+        getrandom::fill(&mut boot_id).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        Ok(Self {
+            key_a_dir,
+            key,
+            boot_id,
+            anchor_required: !key_created,
+            state: Mutex::new(None),
+            policy: SimTimePolicyAdapter::new(environment, 1_700_000_000),
+            start: Instant::now(),
+        })
+    }
+
+    fn anchor_path(&self) -> PathBuf {
+        self.key_a_dir.join("aak").join(ANCHOR_FILE)
+    }
+
+    fn observe_anchored(&self) -> Result<QualifiedTimestamp, PortError> {
+        let now_utc_s = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .map_err(|_| PortError::PolicyUnresolved(PolicyParamId::Q012SecureHardwareComponent))?;
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        let anchor = match *guard {
+            Some(anchor) => anchor,
+            None => match load_anchor(&self.anchor_path(), &self.key) {
+                Ok(Some(anchor)) => {
+                    *guard = Some(anchor);
+                    anchor
+                }
+                Ok(None) if self.anchor_required => return Ok(unavailable(now_utc_s)),
+                Ok(None) => AnchorState::default(),
+                Err(()) => return Ok(unavailable(now_utc_s)),
+            },
+        };
+        if anchor.counter != 0 && now_utc_s < anchor.last_utc_s {
+            return Ok(unavailable(now_utc_s));
+        }
+        let next = AnchorState {
+            last_utc_s: now_utc_s.max(anchor.last_utc_s),
+            counter: anchor.counter.saturating_add(1),
+        };
+        if write_anchor(&self.anchor_path(), &self.key, self.boot_id, next).is_err() {
+            return Ok(unavailable(now_utc_s));
+        }
+        *guard = Some(next);
+        Ok(QualifiedTimestamp {
+            utc_seconds: now_utc_s,
+            uncertainty_ms: 1_000,
+            confidence: TimeConfidence::LocalAnchored,
+            origin: EvidenceOrigin::Real,
+        })
+    }
+}
+
+impl TimePort for PlatformTimeAdapter {
+    fn monotonic_ms(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn observe_qualified_time(&self) -> Result<QualifiedTimestamp, PortError> {
+        self.observe_anchored()
+    }
+}
+
+impl PolicyPort for PlatformTimeAdapter {
+    fn environment_mode(&self) -> EnvironmentMode {
+        self.policy.environment_mode()
+    }
+
+    fn evaluate_param(&self, param: PolicyParamId) -> PolicyEvaluation<u64> {
+        self.policy.evaluate_param(param)
+    }
+}
+
+fn unavailable(utc_seconds: u64) -> QualifiedTimestamp {
+    QualifiedTimestamp {
+        utc_seconds,
+        uncertainty_ms: u32::MAX,
+        confidence: TimeConfidence::Unavailable,
+        origin: EvidenceOrigin::Real,
+    }
+}
+
+fn load_or_create_key(aak_dir: &Path) -> Result<(Zeroizing<[u8; KEY_LEN]>, bool), PortError> {
+    let path = aak_dir.join(KEY_FILE);
+    if path.exists() {
+        let bytes = fs::read(&path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        if bytes.len() != KEY_LEN {
+            return Err(PortError::IntegrityOrStorageFailure);
+        }
+        let mut key = Zeroizing::new([0u8; KEY_LEN]);
+        key.copy_from_slice(&bytes);
+        return Ok((key, false));
+    }
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    getrandom::fill(&mut *key).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&path)
+        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    file.write_all(&*key)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    Ok((key, true))
+}
+
+fn load_anchor(path: &Path, key: &[u8; KEY_LEN]) -> Result<Option<AnchorState>, ()> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    if bytes.len() != ANCHOR_LEN || &bytes[..8] != ANCHOR_MAGIC {
+        return Err(());
+    }
+    let mut header = [0u8; ANCHOR_LEN - 32];
+    header.copy_from_slice(&bytes[..ANCHOR_LEN - 32]);
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| ())?;
+    mac.update(&header);
+    mac.verify_slice(&bytes[ANCHOR_LEN - 32..])
+        .map_err(|_| ())?;
+    let last_utc_s = u64::from_be_bytes(bytes[8..16].try_into().map_err(|_| ())?);
+    let counter = u64::from_be_bytes(bytes[16..24].try_into().map_err(|_| ())?);
+    Ok(Some(AnchorState {
+        last_utc_s,
+        counter,
+    }))
+}
+
+fn write_anchor(
+    path: &Path,
+    key: &[u8; KEY_LEN],
+    boot_id: [u8; 16],
+    anchor: AnchorState,
+) -> Result<(), ()> {
+    let mut header = [0u8; ANCHOR_LEN - 32];
+    header[..8].copy_from_slice(ANCHOR_MAGIC);
+    header[8..16].copy_from_slice(&anchor.last_utc_s.to_be_bytes());
+    header[16..24].copy_from_slice(&anchor.counter.to_be_bytes());
+    header[24..40].copy_from_slice(&boot_id);
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| ())?;
+    mac.update(&header);
+    let signature = mac.finalize().into_bytes();
+    let mut bytes = Vec::with_capacity(ANCHOR_LEN);
+    bytes.extend_from_slice(&header);
+    bytes.extend_from_slice(&signature);
+    let tmp = path.with_extension("tmp");
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp).map_err(|_| ())?;
+    file.write_all(&bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| ())?;
+    if fs::rename(&tmp, path).is_err() {
+        let _ = fs::remove_file(path);
+        fs::rename(&tmp, path).map_err(|_| ())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("aak_time_{}_{}_{}", std::process::id(), id, label));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn observe_is_local_anchored_and_persists_key_and_anchor() {
+        let dir = temp_dir("anchored");
+        let adapter =
+            PlatformTimeAdapter::new(dir.clone(), EnvironmentMode::Production).expect("adapter");
+        let first = adapter.observe_qualified_time().expect("time");
+        assert_eq!(first.confidence, TimeConfidence::LocalAnchored);
+        assert!(dir.join("aak/time.key").exists());
+        assert!(dir.join("aak/time_anchor.bin").exists());
+        let second = adapter.observe_qualified_time().expect("time");
+        assert_eq!(second.confidence, TimeConfidence::LocalAnchored);
+    }
+
+    #[test]
+    fn a_future_anchor_is_refused_as_rollback() {
+        let dir = temp_dir("rollback");
+        let adapter =
+            PlatformTimeAdapter::new(dir.clone(), EnvironmentMode::Production).expect("adapter");
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_secs();
+        write_anchor(
+            &dir.join("aak/time_anchor.bin"),
+            &adapter.key,
+            adapter.boot_id,
+            AnchorState {
+                last_utc_s: now + 3_600,
+                counter: 7,
+            },
+        )
+        .expect("anchor");
+        let second = PlatformTimeAdapter::new(dir, EnvironmentMode::Production).expect("adapter");
+        let observed = second.observe_qualified_time().expect("time");
+        assert_eq!(observed.confidence, TimeConfidence::Unavailable);
+    }
+
+    #[test]
+    fn a_tampered_anchor_is_unavailable() {
+        let dir = temp_dir("tampered");
+        let adapter =
+            PlatformTimeAdapter::new(dir.clone(), EnvironmentMode::Production).expect("adapter");
+        adapter.observe_qualified_time().expect("time");
+        fs::write(dir.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
+        let second = PlatformTimeAdapter::new(dir, EnvironmentMode::Production).expect("adapter");
+        let observed = second.observe_qualified_time().expect("time");
+        assert_eq!(observed.confidence, TimeConfidence::Unavailable);
+        assert!(!observed.is_usable());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn key_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("perms");
+        PlatformTimeAdapter::new(dir.clone(), EnvironmentMode::Production).expect("adapter");
+        let mode = fs::metadata(dir.join("aak/time.key"))
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+}

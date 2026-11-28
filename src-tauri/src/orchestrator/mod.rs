@@ -4,9 +4,9 @@
 #[cfg(feature = "test-harness")]
 use aak_adapters_sim::LabIncidentKind;
 use aak_adapters_sim::{
-    sha256_digest, DeterministicCatalogRulesAdapter, MountedVolumeAdapter,
-    SimNetworkHostRemediationAdapter, SimTimePolicyAdapter, StaticAlfredLocalAdapter,
-    VolumeAuthSecretAdapter,
+    sha256_digest, DeterministicCatalogRulesAdapter, MountedVolumeAdapter, PlatformTimeAdapter,
+    RuntimeTimeAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
+    StaticAlfredLocalAdapter, VolumeAuthSecretAdapter,
 };
 use aak_collectors_real::{
     detect_target_os, reason_codes as collector_reason_codes, write_and_verify_deliverable,
@@ -517,7 +517,7 @@ pub struct MissionOrchestrator {
     cancel: CancelToken,
     store: MountedVolumeAdapter,
     auth: VolumeAuthSecretAdapter,
-    time: SimTimePolicyAdapter,
+    time: RuntimeTimeAdapter,
     network: SimNetworkHostRemediationAdapter,
     real_host: RealHostCollector,
     rules: DeterministicCatalogRulesAdapter,
@@ -829,10 +829,11 @@ impl MissionOrchestrator {
 
     fn now_utc(&self) -> Result<u64, OrchestratorError> {
         use aak_ports::TimePort;
-        self.time
-            .observe_qualified_time()
-            .map(|value| value.utc_seconds)
-            .map_err(Into::into)
+        let timestamp = self.time.observe_qualified_time()?;
+        if !timestamp.is_usable() {
+            return Err(OrchestratorError::Workflow("TIME_UNAVAILABLE"));
+        }
+        Ok(timestamp.utc_seconds)
     }
 
     fn policy_u64(&self, param: PolicyParamId) -> Result<u64, OrchestratorError> {

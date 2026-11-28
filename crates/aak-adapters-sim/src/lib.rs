@@ -6,6 +6,7 @@
 #![deny(missing_docs)]
 
 pub mod auth_and_secrets;
+pub mod platform_time;
 pub mod sim_ports_and_alfred;
 pub mod volume_store_and_key;
 
@@ -15,6 +16,7 @@ pub use auth_and_secrets::{
     CREDENTIAL_RECORD_INTEGRITY, EXPORT_SECRET_60S_MS, KEY_A_ATTESTATION_STATUS,
     KEY_A_HARDWARE_STATUS, KEY_A_PROTECTION_PROFILE, SECRET_SLAB_SLOTS,
 };
+pub use platform_time::{PlatformTimeAdapter, RuntimeTimeAdapter};
 pub use sim_ports_and_alfred::{
     DeterministicCatalogRulesAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
     StaticAlfredLocalAdapter, HYP_LOT_B_SIM,

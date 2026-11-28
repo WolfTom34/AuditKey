@@ -2629,12 +2629,17 @@ fn a_failed_snapshot_blocks_further_mutations_until_reopen() {
 }
 
 #[test]
-fn production_activation_is_blocked_without_authenticated_hardware_time() {
+fn production_activation_is_blocked_when_time_anchor_is_tampered() {
     let mut mission = config();
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
+    let key_a = mission.key_a_dir.clone();
     let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
+    orchestrator.time = RuntimeTimeAdapter::Platform(
+        PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
+    );
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Activate {
             envelope_id: "ENV-2026-001".into(),
@@ -2658,9 +2663,9 @@ fn activation_guards_before_commit_refuse_any_write() {
     let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Activate {
-            envelope_id: "ENV-2026-001".into(),
+            envelope_id: "WRONG-ENVELOPE".into(),
         }),
-        Err(OrchestratorError::ActivationBlocked(_))
+        Err(OrchestratorError::ActivationInputRequired(_))
     ));
     assert!(!has_activation_record(&orchestrator));
 }

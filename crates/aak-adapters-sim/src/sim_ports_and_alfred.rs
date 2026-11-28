@@ -46,8 +46,8 @@ impl SimTimePolicyAdapter {
 
     /// Creates an adapter backed by the host monotonic/UTC clocks (production path).
     ///
-    /// The host clock is marked `TimeConfidence::Uncertain`; it is never treated as a hardware
-    /// authenticated time source.
+    /// The host clock is marked `TimeConfidence::Unavailable` without the `K_time` anchor; it is
+    /// never treated as a hardware authenticated time source.
     #[must_use]
     pub fn new_host_clock(mode: EnvironmentMode, initial_utc_s: u64) -> Self {
         Self {
@@ -93,8 +93,8 @@ impl TimePort for SimTimePolicyAdapter {
                     })?;
                 Ok(QualifiedTimestamp {
                     utc_seconds,
-                    uncertainty_ms: 1_000,
-                    confidence: TimeConfidence::Uncertain,
+                    uncertainty_ms: u32::MAX,
+                    confidence: TimeConfidence::Unavailable,
                     origin: EvidenceOrigin::Real,
                 })
             }

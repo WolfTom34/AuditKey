@@ -874,7 +874,8 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     let host_clock =
         SimTimePolicyAdapter::new_host_clock(EnvironmentMode::Production, 1_700_000_000);
     let host_time = host_clock.observe_qualified_time().expect("host time");
-    assert_eq!(host_time.confidence, TimeConfidence::Uncertain);
+    assert_eq!(host_time.confidence, TimeConfidence::Unavailable);
+    assert!(!host_time.is_usable());
     assert!(host_clock.uses_host_clock());
 
     // Production mode refuses simulated collectors/network/remediations

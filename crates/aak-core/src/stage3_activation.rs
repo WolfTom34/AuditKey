@@ -337,7 +337,10 @@ fn evaluate_first_activation(
         return Stage3Outcome::Blocked(Stage3BlockReason::ActivationTimeProvenanceIncomplete);
     }
     if eval.environment == EnvironmentMode::Production
-        && ts.confidence != TimeConfidence::AuthenticatedHardware
+        && !matches!(
+            ts.confidence,
+            TimeConfidence::LocalAnchored | TimeConfidence::AuthenticatedHardware
+        )
     {
         return Stage3Outcome::Blocked(Stage3BlockReason::ActivationTimeProvenanceIncomplete);
     }

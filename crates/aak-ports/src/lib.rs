@@ -338,12 +338,29 @@ pub struct EphemeralSecretSession {
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TimeConfidence {
-    /// Hardware authenticated time (`RC-A-01-H1` `VALID`).
+    /// Hardware authenticated time (`RC-A-01-H1` `VALID`) — historical, never required.
     AuthenticatedHardware = 1,
     /// Laboratory / host system clock tagged with explicit test provenance.
     LabSystemClock = 2,
-    /// Degraded or uncertain clock (cannot establish 72h expiration or freshness).
+    /// Degraded or uncertain clock (legacy; not accepted for production decisions).
     Uncertain = 3,
+    /// Local UTC anchored on `A` with `K_time` continuity/anti-rollback.
+    LocalAnchored = 4,
+    /// No usable anchored time source; `TIME_REQUIRED` operations must be refused.
+    Unavailable = 5,
+}
+
+impl QualifiedTimestamp {
+    /// Returns whether the timestamp may feed a `TIME_REQUIRED` production decision.
+    #[must_use]
+    pub fn is_usable(&self) -> bool {
+        matches!(
+            self.confidence,
+            TimeConfidence::LocalAnchored
+                | TimeConfidence::LabSystemClock
+                | TimeConfidence::AuthenticatedHardware
+        )
+    }
 }
 
 /// Qualified offline timestamp returned by [`TimePort`].

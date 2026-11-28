@@ -20,7 +20,9 @@ authors = ["Alliance Audit Key Engineering"]
 argon2 = "0.5"
 fs2 = "0.4"
 getrandom = "0.3"
+hmac = "0.12"
 libc = "0.2"
+sha2 = "0.10"
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -194,11 +194,24 @@ impl MissionOrchestrator {
                 aak_ports::CommitGateState::BlockedUnknown { .. }
             )
             || view.pending_uncertainty.is_some();
-        let now_utc = self
-            .time
-            .observe_qualified_time()
-            .map(|timestamp| timestamp.utc_seconds)
-            .ok();
+        let time_observation = self.time.observe_qualified_time().ok();
+        let now_utc = time_observation
+            .as_ref()
+            .filter(|timestamp| timestamp.is_usable())
+            .map(|timestamp| timestamp.utc_seconds);
+        let mut notices = self.notices.clone();
+        match time_observation
+            .as_ref()
+            .map(|timestamp| timestamp.confidence)
+        {
+            Some(aak_ports::TimeConfidence::LocalAnchored) => {
+                notices.push("Horloge : UTC local ancré (K_time), anti-rollback.".into());
+            }
+            Some(aak_ports::TimeConfidence::Unavailable) => {
+                notices.push("Horloge indisponible : opérations TIME_REQUIRED bloquées.".into());
+            }
+            _ => {}
+        }
         let auditor_entry = self.stage5.auditor_entry_bound.is_some();
         let auditor_expired = auditor_entry
             && self
@@ -338,7 +351,7 @@ impl MissionOrchestrator {
                 .stage8
                 .secret_session_remaining_ms(self.time.monotonic_ms()),
             session_locked: self.header.inactivity_locked != 0,
-            notices: self.notices.clone(),
+            notices,
             simulated: self.config.environment == EnvironmentMode::Test,
             real_evidence: self
                 .records

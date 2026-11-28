@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [features]
 default = []
-test-harness = []
+test-harness = ["aak-adapters-sim/test-harness"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

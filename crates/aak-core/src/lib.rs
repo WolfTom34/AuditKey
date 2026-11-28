@@ -255,7 +255,7 @@ mod tests {
             time_observation: Some(QualifiedTimestamp {
                 utc_seconds: 1_700_000_000,
                 uncertainty_ms: 100,
-                confidence: TimeConfidence::AuthenticatedHardware,
+                confidence: TimeConfidence::LocalAnchored,
                 origin: EvidenceOrigin::Real,
             }),
             prewrite_guards_ok: true,

@@ -6,12 +6,18 @@ license.workspace = true
 authors.workspace = true
 description = "Lot B/C transactional volume store (Clé A/B), opaque 4-slot secret slab, TEST doubles, static Alfred catalog, and incident injector for Alliance Audit Key"
 
+[features]
+default = []
+test-harness = []
+
 [dependencies]
 aak-ports = { path = "../aak-ports" }
 aak-core = { path = "../aak-core" }
 argon2.workspace = true
 fs2.workspace = true
 getrandom.workspace = true
+hmac.workspace = true
+sha2.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
