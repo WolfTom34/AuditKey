@@ -1,0 +1,81 @@
+# AAK — Addendum de travail production v2.9
+
+Statut : document de travail (ne remplace pas les copies source)
+Date : 28 novembre 2026
+Référence : `docs/aak/AAK_Decisions_2026-11-05.md` v2.9 et `docs/PRODUCTION-PLAN.md`
+
+## 1. Règle de provenance
+
+Cet addendum précise l'application production des documents du corpus sans modifier les
+copies source ni leurs hashes. Les documents `reference-generale-v1-edition-travail.md`,
+`AAK_Export_v2.md`, `AAK_Moteur_de_Regles.md`, `AAK_Modele_Donnees_Metier.md`,
+`AAK_Architecture_Fonctionnelle.md`, les catalogues et les pseudocodes restent inchangés.
+Toute divergence est portée par le registre v2.9 et par ce document.
+
+## 2. Temps et rétention (Q-012, OPEN-RETENTION-12M)
+
+- Modèle retenu : `PLATFORM_ANCHORED_LOCAL_TIME`.
+- L'application lit l'UTC local, enregistre `(utc, boot_id, compteur monotone)` et ancre avec
+  `K_time` (PR2), puis enveloppe `K_time` sous `K_enc` en PR6.
+- `TimeConfidence::{LocalAnchored, Unavailable}`. Aucune UTC authentifiée, aucun TPM/Secure
+  Enclave ; un saut avant est un risque documenté.
+- PR2 est `NON_PRODUCTION` pour l'horodatage critique tant que PR6 n'est pas livré.
+- La rétention de 12 mois et l'expiration 72 h utilisent `LocalAnchored` ; si `Unavailable`,
+  l'opération dépendante est bloquée.
+- Pas de legal hold en V1. La purge exige un plan approuvé, un `DeletionRecord` et une
+  vérification d'absence. `B` est client-owned et n'est jamais purgée par AAK.
+
+## 3. Export et secret (H-02, Export v2, T1.1)
+
+- Profil d'émission unique : `SECRET-SCRYPT-V1`, secret 32 octets CSPRNG base64url, scrypt
+  N=2^18 ; le secret est l'unique clé de déchiffrement ; `recipient_binding = UNBOUND`.
+- Aucune émission `PK-X25519-V1` ; la lecture et la validation des exports X25519 historiques
+  restent supportées.
+- Cycle de vie : 60 s / 600 s / 4200 s / 600 s ; remise séparée, secret jamais sérialisé.
+- T1.1 expose `signature`, `trust`, `time`, `freshness`, `disclosure=ENCRYPTED`, `os_build`,
+  `encryption_profile=SECRET-SCRYPT-V1` ; le lecteur est une CLI portable macOS + Windows,
+  signée, sans réseau ni code auditeur.
+- Les champs `recipient_binding`, `os_build`, `encryption_profile` sont ajoutés au schéma
+  T1.1 ; toute valeur absente est refusée, jamais déduite.
+
+## 4. Backup B (H-03, OD-12 v2)
+
+- `K_B = Argon2id(passphrase_B, sel B, 64 MiB, t=3, p=1)`.
+- `passphrase_B` est distincte de la passphrase de `Clé A` ; la perte est indépendante.
+- Le manifeste est signé par la clé organisation. La clé organisation est certifiée par
+  l'ancre racine épinglée dans la release (release par organisation ou paquet d'ancre signé) ;
+  elle n'est jamais contenue dans B.
+- B contient rapport/preuves/clôture, **jamais codes/credentials/secret**, et n'est pas une
+  reprise de mission. La restauration est possible sans `Clé A`.
+- Point B `DEFERRED`.
+
+## 5. Remédiations et réseau (H-04, H-05)
+
+- `R23` : SMB2 `NEGOTIATE` borné sur TCP/445, dialectes 2.0.2→3.1.1, lecture
+  `SecurityMode`/`SigningRequired`, sans authentification ni montage ; SMB1-only →
+  `UNAVAILABLE(SMB1_ONLY)`.
+- `R03` : handshake pré-auth PostgreSQL (`SSLRequest`, `INCERTAIN`), MySQL/MariaDB
+  (greeting), MSSQL (PRELOGIN). Oracle `UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch
+  `UNAVAILABLE(PROTOCOL_UNSUPPORTED)` ; service inconnu
+  `UNAVAILABLE(R03_DB_PROTOCOL_UNSPECIFIED)`, jamais HTTP.
+- `R20` : probe actif séparé, `NetworkProbeApproval` à usage unique.
+- EC macOS : `REM01/REM04/REM05` supportées après acceptance ; `REM02/REM03/REM06`
+  best-effort/refus motivé si le mécanisme n'est pas vérifiable. Toutes les EC ont un statut,
+  aucune n'est déclarée disponible sans preuve.
+
+## 6. Builds et acceptance (H-12)
+
+- Références exactes : macOS 27.2.1 `26B131` ; Windows 11 26H2 `26300.9974`.
+- Catalogue : dernier patch disponible à l'acceptance, enregistré dans la preuve ; un build
+  hors matrice est `UNSUPPORTED_BUILD`.
+- macOS 27.2/26/15 et Windows 25H2/24H2/23H2 sont best-effort, non qualifiants.
+- Windows 26H2 reste `TQ`/`BLOCKED` jusqu'à vérification ; jamais converti en `S`.
+- Coverage 70 % : `B` avec conclusion bornée compte comme couvert (pas conforme) ; `PU`,
+  `SND`, `DECLARED`, `R` et `B` sans conclusion restent au dénominateur ; `N/A` et
+  `H23`/`R17` sortent du dénominateur. Voir `docs/ACCEPTANCE-PRODUCTION.md`.
+
+## 7. G-08
+
+G-08 est retiré. Les campagnes historiques sont remplacées par les critères de
+`docs/ACCEPTANCE-PRODUCTION.md` ; `docs/QUALIFICATION-STATUS.md` est supprimé. Aucune
+référence G-08 n'est une gate active.
