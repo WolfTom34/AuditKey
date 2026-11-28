@@ -1,0 +1,110 @@
+# AAK — Périmètre de production (PR0)
+
+Statut : `Validated` (cadre PR0)
+Date : 28 novembre 2026
+Sources : `docs/PRODUCTION-PLAN.md`, `docs/DECISIONS.md`, `docs/aak/AAK_Decisions_2026-11-05.md` (v2.9), `docs/ACCEPTANCE-PRODUCTION.md`
+
+## 1. Objet
+
+Ce document fixe le périmètre de la production AAK, les statuts autorisés, les builds de
+référence et les non-goals. Il remplace G-08 et l'ancien statut de qualification comme source
+de vérité pour l'acceptance.
+
+## 2. Périmètre OS et builds
+
+| Famille | Build | Statut |
+|---|---|---|
+| macOS 27.2.1 | `26B131` | Référence, acceptance complète |
+| macOS 27.2 / 26 / 15 | dernier patch à l'acceptance | Catalogue, best-effort, non qualifiante |
+| Windows 11 26H2 | `26300.9974` | Cible d'acceptance, `TQ` (bloquée tant que non vérifiée) |
+| Windows 11 25H2 / 24H2 / 23H2 | dernier patch à l'acceptance | Catalogue, best-effort, non qualifiante |
+
+Un build hors matrice est `UNSUPPORTED_BUILD` avec motif. Les builds de référence sont figés
+dans `inputs/v1-complete/od3-builds.toml` ; les builds du catalogue sont enregistrés à
+l'acceptance (dernier patch disponible), jamais figés à l'avance.
+
+## 3. Statuts autorisés
+
+| Statut | Sens |
+|---|---|
+| `S` | Production supporté après acceptance. |
+| `B` | Best-effort ; couvert si une conclusion bornée est produite (conforme ou défavorable), jamais conforme par défaut. |
+| `R` | Refusé avec motif. |
+| `TQ` | À qualifier, non couvert avant preuve. |
+| `TQ→S` | À qualifier, cible `S` après acceptance. |
+| `PU` | `POLICY_UNRESOLVED` visible. |
+| `SND` | Spécifié non livré. |
+| `DECLARED` | Déclaration attribuée sans verdict, collecte/UI livrées ; non couverte. |
+| `N/A` | Non applicable avec motif. |
+
+`PU`, `SND`, `DECLARED`, `R` et `B` sans conclusion restent au dénominateur et ne sont jamais
+couverts. `N/A` et les exclusions explicites (`H23`, `R17`) sortent du dénominateur.
+
+## 4. Décisions structurantes
+
+| Sujet | Décision |
+|---|---|
+| H-01 — temps | `PLATFORM_ANCHORED_LOCAL_TIME`, clé `K_time` dédiée en PR2, permissions restrictives, PR2 `NON_PRODUCTION` pour l'horodatage critique, enveloppe `K_enc` en PR6, anti-rollback. |
+| H-02 — secret export | `SECRET-SCRYPT-V1` en émission uniquement ; X25519 historique en lecture ; `UNBOUND`. |
+| H-03 — Backup B | `Argon2id(passphrase_B, sel B)`, manifeste signé, clé organisation certifiée par l'ancre racine (release par organisation ou paquet d'ancre signé), restauration sans `Clé A`, aucun code/credential/secret. |
+| H-04 — réseau | `R23` = `NEGOTIATE` seul ; `R03` = PostgreSQL/MySQL/MSSQL ; Oracle `UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)`. |
+| H-05 — EC macOS | `REM01/04/05` supportées ; `REM02/03/06` best-effort/refus motivé. |
+| H-07 — legal hold | Pas de legal hold en V1 ; purge sur plan approuvé + `DeletionRecord` ; limitation signée. |
+| H-08 — réseau Windows | VM CI hors LAN + machine réelle/VM bridgée sur VLAN isolé (R01–R19/R23/R24) + VLAN R20 ou réserve signée + machine réelle jetable EC. |
+| H-09 — ancre | Racine épinglée + rotation/révocation signées par autorité distincte. |
+| H-12 — builds | Références exactes figées en PR0 ; catalogue enregistré à l'acceptance. |
+| H-13 — EC | Machine réelle jetable, snapshot/rollback, compte test. |
+| H-15 — rétention B | Rétention/purge sur `A` seulement ; `B` client-owned. |
+| EP-1–EP-5 | Protection logicielle `Clé A`, implémentation PR6/PR7, validation PR8. |
+| T1.1 | CLI portable minimale macOS + Windows, signée, incluse dans l'acceptance. |
+| Release | macOS **et** Windows requis ; pas de release macOS-only. Certificats Apple/Windows externes ; SBOM CycloneDX. |
+
+Les hypothèses H-06, H-10, H-11 et H-14 sont ratifiées dans `docs/DECISIONS.md`.
+
+## 5. Hôte H01–H26
+
+Statuts issus du manifeste de capacités (PR0) :
+
+- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H08, H10, H12–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H10, H12–H22, H24, H25 (Windows).
+- `SPECIFIED` : H09 et H11 (macOS) ; H11 (Windows).
+- `UNAVAILABLE` : H03 (macOS), H20 (macOS), H23 (macOS et Windows).
+- `NOT_APPLICABLE_WITH_REASON` : H15, H19, H21 (macOS).
+- `DECLARED` : H26 (macOS et Windows) — déclaration attribuée sans verdict, collecte/UI livrées.
+
+H23 est hors produit et `R17` hors produit ; ils sortent du dénominateur. H15/H19/H21
+sortent du dénominateur macOS. H03/H11/H20/H26 restent au dénominateur, jamais au numérateur.
+
+## 6. Réseau et remédiations
+
+- `R01`–`R24` intégrés, avec `R03`, `R23`, `R20` séparé ; `R17` hors produit.
+- `R20` : probe actif séparé, `NetworkProbeApproval` à usage unique.
+- EC : `REM01`–`REM06` statuées macOS et Windows ; `SUCCESS_VERIFIED` exige la relecture de la
+  condition, pas le seul code retour.
+- Aucune observation réseau ou annonce de service ne crée une inclusion automatique.
+
+## 7. Manifeste de capacités v2
+
+`capabilities/v1/manifest.json` reçoit les métadonnées **manifestVersion 2** :
+`builds`, `families`, `refusalCodes`, `qualificationPolicy`. Le `schemaVersion` runtime reste
+`1` en PR0 pour ne pas modifier le code Rust de production ; la migration du type
+`FunctionCapabilityEntry` est planifiée en PR1. Les statuts et les 136 entrées existantes ne
+sont pas modifiés en PR0.
+
+## 8. Non-goals
+
+- Étape 9, cloud, télémétrie, auto-update silencieux.
+- IA locale/LLM, base CVE/matching.
+- Secure element, attestation TPM revendiquée, signature matérielle.
+- Oracle `R03`, BYOD, Linux, mobile, multi-utilisateur concurrent.
+- `PK-X25519-V1` en émission et export lié à une clé destinataire.
+- Effacement absolu / garantie physique.
+- « Tous les builds passent tous les contrôles » : la production est une matrice de builds et
+  de statuts, pas une promesse universelle.
+
+## 9. Gates
+
+- `check-all` reste la gate active jusqu'à PR8.
+- `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`
+  en PR0 et ne remplace pas `check-all`.
+- L'acceptance est définie dans `docs/ACCEPTANCE-PRODUCTION.md` ; le seuil hôte est de 70 %
+  des couples applicables, sans compensation réseau.

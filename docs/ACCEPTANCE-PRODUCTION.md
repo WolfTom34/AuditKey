@@ -1,0 +1,196 @@
+# AAK — Acceptance production
+
+Statut : `Validated` (cadre PR0)
+Date : 28 novembre 2026
+Sources : `docs/PRODUCTION-PLAN.md`, `docs/PRODUCTION-SCOPE.md`, `docs/DECISIONS.md`
+
+Ce document remplace G-08 et l'ancien statut de qualification. Il définit la matrice
+d'acceptance, le seuil de couverture hôte et les preuves attendues avant release.
+
+## 1. Critères d'acceptance
+
+1. 50 contrôles (H01–H26, R01–R24), 6 EC, 8 modules : statut + preuve ou refus motivé.
+2. Parcours 3 → 8 sur macOS 27.2.1 `26B131` et Windows 26H2 `26300.9974` ; Windows reste
+   `TQ` jusqu'à build vérifiée.
+3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé, R03/R23 selon protocole.
+4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
+5. EC REM01–REM06 macOS/Windows ou refus documenté ; `SUCCESS_VERIFIED` après relecture ;
+   rollback ; acceptance EC sur machine réelle jetable.
+6. Export signé/ancré, chiffré `SECRET-SCRYPT-V1`, relu ; CLI T1.1 portable `UNBOUND` ;
+   cycle 60/600/4200/600 ; Backup B chiffrée standalone, écrite/relue/restaurée sans `A`,
+   excluant codes/credentials/secret, signature vérifiée contre l'ancre racine.
+7. Résilience : retrait A, UNKNOWN, réconciliation, redémarrage, reprise sans rejeu.
+8. Multi-missions, rétention, purge confinée, `DeletionRecord`.
+9. Sécurité : audits, scan secrets, pas de secret dans les artefacts, menace validée.
+10. Release : binaire sans `test-harness`, paquets signés/notariés, smoke, SBOM CycloneDX,
+    checksums, pas d'auto-update ; macOS **et** Windows requis.
+11. F1/F2/F3 et E7 : rejeu F1 macOS/Windows, matrice d'incidents F2, bilan F3 signé, clôture
+    E7 en lecture seule ; preuves signées et hashées.
+12. Legal hold / rétention B : absence de legal hold documentée et signée en V1 ; purge
+    uniquement sur plan approuvé + `DeletionRecord` ; `B` client-owned, jamais purgée par AAK.
+
+## 2. Matrice hôte H01–H26
+
+Statuts : `S` supporté après acceptance ; `B` best-effort ; `R` refusé avec motif ; `TQ→S`
+à qualifier, cible `S` ; `PU` policy unresolved ; `DECLARED` déclaration sans verdict ;
+`N/A` non applicable ; `hors` hors dénominateur.
+
+| Contrôle | macOS 27.2.1 | Windows 26H2 | Catalogue macOS/Windows |
+|---|---|---|---|
+| H01 | S | TQ→S | B |
+| H02 | B | TQ→S | B |
+| H03 | R (UNAVAILABLE) | TQ→S | B |
+| H04 | S | TQ→S | B |
+| H05 | S | TQ→S | B |
+| H06 | S | TQ→S | B |
+| H07 | S | TQ→S | B |
+| H08 | S | TQ→S | B |
+| H09 | B (SPECIFIED) | TQ→S | B |
+| H10 | TQ→S | TQ→S | B |
+| H11 | PU (SPECIFIED) | PU | B |
+| H12 | TQ→S | TQ→S | B |
+| H13 | TQ→S | TQ→S | B |
+| H14 | TQ→S | TQ→S | B |
+| H15 | N/A | TQ→S | B |
+| H16 | TQ→S | TQ→S | B |
+| H17 | TQ→S | TQ→S | B |
+| H18 | TQ→S | TQ→S | B |
+| H19 | N/A | TQ→S | B |
+| H20 | R (UNAVAILABLE) | TQ→S | B |
+| H21 | N/A | TQ→S | B |
+| H22 | TQ→S | TQ→S | B |
+| H23 | hors (produit) | hors (produit) | hors |
+| H24 | TQ→S | TQ→S | B |
+| H25 | TQ→S | TQ→S | B |
+| H26 | DECLARED | DECLARED | DECLARED |
+
+Rappels : `H03`/`H20` macOS sont `UNAVAILABLE` ; `H11` est `SPECIFIED`/`POLICY_UNRESOLVED` ;
+`H15`/`H19`/`H21` macOS sont `NOT_APPLICABLE_WITH_REASON` ; `H26` est une déclaration
+attribuée sans verdict, collecte/UI livrées.
+
+## 3. Matrice réseau R01–R24
+
+| Contrôle | macOS 27.2.1 | Windows 26H2 | Catalogue |
+|---|---|---|---|
+| R01 | B | TQ | B |
+| R02 | PU | PU | PU |
+| R03 | B (PostgreSQL `INCERTAIN`) | TQ | B |
+| R04 | B | TQ | B |
+| R05 | B | TQ | B |
+| R06 | B | TQ | B |
+| R07 | B | TQ | B |
+| R08 | B | TQ | B |
+| R09 | B | TQ | B |
+| R10 | PU | PU | PU |
+| R11 | B | TQ | B |
+| R12 | PU | PU | PU |
+| R13 | PU | PU | PU |
+| R14 | B | TQ | B |
+| R15 | PU | PU | PU |
+| R16 | B | TQ | B |
+| R17 | hors (produit) | hors (produit) | hors |
+| R18 | B | TQ | B |
+| R19 | B | TQ | B |
+| R20 | S | TQ | B |
+| R21 | PU | PU | PU |
+| R22 | PU | PU | PU |
+| R23 | B (`NEGOTIATE`) | TQ | B |
+| R24 | B | TQ | B |
+
+`R03` : PostgreSQL/MySQL/MSSQL ; Oracle `UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch
+`UNAVAILABLE(PROTOCOL_UNSUPPORTED)`. `R23` est limité à `NEGOTIATE`, sans authentification ni
+montage. `R20` est actif et séparé. `R17` est hors produit.
+
+## 4. EC REM01–REM06
+
+| EC | macOS 27.2.1 | Windows 26H2 | Catalogue |
+|---|---|---|---|
+| REM01 | S | TQ | B |
+| REM02 | B/R | TQ | B |
+| REM03 | B/R | TQ | B |
+| REM04 | S | TQ | B |
+| REM05 | S | TQ | B |
+| REM06 | B/R | TQ | B |
+
+`REM01/04/05` sont supportées macOS ; `REM02/03/06` sont best-effort et retournent un refus
+motivé si le mécanisme n'est pas vérifiable. `SUCCESS_VERIFIED` exige la relecture de la
+condition, pas le seul code retour.
+
+## 5. Couverture 70 %
+
+### macOS 27.2.1
+
+- Dénominateur : **22** couples (26 − H23 hors produit − H15/H19/H21 `N/A`).
+- Base `S` : **6** (H01/H04–H08).
+- `TQ→S` : **10** (H10, H12–H14, H16–H18, H22, H24, H25).
+- Cible : **16/22 = 72,7 %** si les 10 passent.
+- H02 `B` peut ajouter un couple couvert si sa conclusion est prouvée.
+- H03/H11/H20/H26 restent au dénominateur, jamais au numérateur.
+- Si moins de 16 couples sont couverts : **No-Go** ou remédiation PR0.
+
+### Windows 26H2
+
+- Dénominateur : **25** couples (26 − H23 hors produit).
+- Candidats `TQ→S` : **23** (H01–H10, H12–H22, H24–H25), dont H03/H15/H19/H20/H21.
+- Cible : **18/25 = 72,0 %**.
+- H11 `PU` et H26 `DECLARED` ne comptent pas.
+- Si moins de 18 couples sont couverts : **No-Go** ou remédiation PR0.
+
+Le build Windows 26H2 reste `TQ`/`BLOCKED` tant que `26300.9974` n'est pas vérifié ; cette
+arithmétique est une cible, pas une déclaration de qualification.
+
+## 6. Mapping G-08 → acceptance
+
+G-08 est retiré. Les campagnes historiques sont remplacées par les critères suivants :
+
+| Campagne G-08 (historique) | Acceptance production |
+|---|---|
+| C-HOST-MACOS | H01–H26 macOS, matrice §2 |
+| C-HOST-WINDOWS | H01–H26 Windows, matrice §2 |
+| C-NETWORK | NET00–NET08, R01–R24, matrice §3 |
+| C-EC | REM01–REM06, matrice §4 |
+| C-EXPORT | Export signé/ancré, T1.1 CLI, §1.6 |
+| C-BACKUP | Backup B chiffrée standalone, §1.6 |
+| C-CRYPTO | EP-1–EP-5, protection `Clé A` |
+| C-RETENTION | Rétention/purge, §1.8 et §1.12 |
+| C-OFFLINE | Hors-ligne, retrait A, réseau-denied |
+| C-AUDIT | Audits, secrets, menace, §1.9 |
+
+## 7. Signataires
+
+- Responsable produit : périmètre, acceptance, réserves.
+- Responsable sécurité : menace, audit, secrets, release.
+- Responsable ingénierie : preuves techniques, gate, SBOM (preuve, pas acceptance).
+
+## 8. Checklist de release
+
+1. `check-production` vert macOS + Windows ; facturation GitHub Actions opérationnelle.
+2. Build release sans `test-harness`, scan symboles vide.
+3. Tests avec feature verts, comptage consigné.
+4. SBOM CycloneDX, audits, scan secrets.
+5. Paquets signés/notariés vérifiés ; certificats Apple/Windows valides.
+6. Smoke installation/désinstallation.
+7. Acceptance signée, matrice remplie, preuves hashées ; CLI T1.1 incluse.
+8. Céremonie clé/ancre, paquet d'ancre signé ou release par organisation, rotation testée,
+   aucun secret versionné.
+9. Aucun `[BLOCKING]`/`[CRITICAL]` ouvert ; Windows 26H2 vérifié.
+10. Docs/release notes/support/rollback, pas d'auto-update.
+11. Missions `TEST` archivées, aucune donnée de test dans la release.
+12. Builds/artefacts figés SHA-256, release taguée.
+
+## 9. Preuves PR0
+
+Exécuté le 28 novembre 2026 :
+
+| Vérification | Résultat |
+|---|---|
+| `./scripts/check-all.sh` | **OK** — fmt, clippy, tests Rust, 107 Vitest, npm audit 0, packaging, capacités, permissions, littéraux, secrets, cargo audit (2 warnings autorisés) |
+| Tests Rust | **453 exécutés / 454 attributs `#[test]`** |
+| `cargo test -p aak-core --test g07_requirement_links` | **4/4 OK** — 161 exigences, `AP-01` |
+| `cargo test -p aak-collectors-real --test acceptance_production` | **4/4 OK** |
+| `./scripts/check-capabilities.sh` | **OK** — 136 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
+| `./scripts/check-production.sh --dry-run` | **SKELETON_OK** — `check-all` reste la gate active |
+| `cargo fmt --all -- --check` | **OK** |
+
+Le build Windows 26H2 et l'acceptance matérielle restent `TQ`/`BLOCKED` ; ces résultats sont
+des preuves de développement, pas une qualification.

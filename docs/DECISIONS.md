@@ -1,0 +1,55 @@
+# AAK — Décisions de production
+
+Statut : `Validated`
+Date : 28 novembre 2026
+Source : `AAK_Production_Decisions.md` (entretien du 27 novembre 2026) et revues
+`@Architect` / `@Review`.
+
+Ce document enregistre les décisions de périmètre production et les hypothèses ratifiées pour
+PR0. Il ne remplace pas le registre complet `docs/aak/AAK_Decisions_2026-11-05.md` (v2.9) ni
+les décisions V1–V9/A1–A7.
+
+## 1. Décisions validées
+
+| ID | Décision | Statut |
+|---|---|---|
+| H-01 | `PLATFORM_ANCHORED_LOCAL_TIME` ; `K_time` dédiée en PR2, enveloppe `K_enc` en PR6, anti-rollback ; aucune UTC authentifiée ni TPM/SE. | Validée (B) |
+| H-02 | `SECRET-SCRYPT-V1` en émission uniquement ; X25519 historique en lecture ; `UNBOUND`. | Validée (B) |
+| H-03 | Backup B chiffrée standalone : `Argon2id(passphrase_B, sel B)`, manifeste signé, clé organisation certifiée par l'ancre racine, restauration sans `Clé A`, aucun code/credential/secret. | Validée (B) |
+| H-04 | `R03` : service `database` + `protocol` (`postgres`, `mysql`, `mssql`) ; Oracle `UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)` ; `R23` = `NEGOTIATE` seul. | Validée |
+| H-05 | EC macOS : `REM01/04/05` supportées ; `REM02/03/06` best-effort/refus motivé. | Validée (A) |
+| H-06 | Multi-missions séquentielles. | **Ratifiée PR0** |
+| H-07 | Pas de legal hold en V1 ; purge sur plan approuvé + `DeletionRecord` ; limitation documentée/signée. | Validée (A) |
+| H-08 | Réseau Windows : VM CI hors LAN + machine réelle/VM bridgée sur VLAN isolé (R01–R19/R23/R24) + VLAN R20 ou réserve signée + machine réelle jetable EC. | Validée (A) |
+| H-09 | Ancre racine épinglée + rotation/révocation signées par autorité distincte. | Validée (C) |
+| H-10 | Feature `test-harness` en PR1 ; dépendance `aak-adapters-sim` optionnelle ; split `aak-runtime`/`aak-test-doubles` en PR3. | **Ratifiée PR0** |
+| H-11 | Clé d'export organisationnelle V1 ; délégation ultérieure. | **Ratifiée PR0** |
+| H-12 | Builds de référence exacts figés en PR0 ; catalogue « dernier patch à l'acceptance ». | Validée (B) |
+| H-13 | EC sur machine réelle jetable, snapshot/rollback, compte test. | Validée (A) |
+| H-14 | `R01` : session/tree d'abord, SRVSVC ensuite. | **Ratifiée PR0** |
+| H-15 | Rétention/purge sur `A` seulement ; `B` client-owned. | Validée |
+| EP-1–EP-5 | Protection logicielle `Clé A` (passphrase + Argon2id, RAM-only, MAC logiciel) ; implémentation PR6/PR7, validation PR8. | Validée |
+
+## 2. Décisions de release
+
+| Sujet | Décision |
+|---|---|
+| OS | macOS **et** Windows requis ; pas de release macOS-only. |
+| Windows 26H2 | `26300.9974` ; `TQ`/`BLOCKED` tant que non vérifié ; jamais converti en `S`. |
+| T1.1 | CLI portable minimale macOS + Windows, signée, incluse dans l'acceptance. |
+| Certificats | Apple/Windows externes, hors dépôt ; propriétaire, expiration et rotation documentés. |
+| SBOM | CycloneDX (`cargo cyclonedx` + `npm sbom`/`cyclonedx-npm`), signé/hashé et archivé. |
+| Gate | `check-all` conservé jusqu'à PR8, puis remplacé par `check-production` après gate verte. |
+
+## 3. Amendements corpus
+
+Le paquet v2.9 est décidé et publié en PR0 : OD-12/18/20/21/27/28, OD-14 (comptage H26),
+Q-012, OPEN-RETENTION, Export v2/DESIGN. Les copies source du corpus ne sont pas modifiées ;
+un addendum de travail est ajouté dans `docs/aak/corpus/`.
+
+## 4. Conditions PR0
+
+- Matrice finale par contrôle/OS et arithmétique macOS **et** Windows dans
+  `docs/ACCEPTANCE-PRODUCTION.md`.
+- No-Go si la couverture 70 % n'est pas atteignable.
+- Ratification H-06/H-10/H-11/H-14 consignée ci-dessus.

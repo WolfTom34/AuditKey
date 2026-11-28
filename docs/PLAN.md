@@ -2,6 +2,10 @@
 Status: Validated
 Sources: docs/CONTEXT.md, docs/DESIGN.md (Validated)
 
+> **Plan production** : `docs/PRODUCTION-PLAN.md` (`Validated`) est la référence PR0 → PR8.
+> G-08 est retiré et remplacé par `docs/ACCEPTANCE-PRODUCTION.md`. Les mentions G-08 de ce
+> journal sont **historiques** ; elles ne sont plus une gate active.
+
 | Phase | Scope | Files (3–5 max) | Acceptance tests | Done? |
 |-------|-------|-----------------|------------------|-------|
 | **1** | **Lot A.1 — Workspace & Contrats des 10 Ports (`aak-ports`)** : Identifiants fixes (`AuditId`, `KeyId`, `AssetId`, `Revision`, `ScopeVersion`, `CredentialEpoch`, `ArtifactRef`, `EvidenceRef`), `CommitOutcome<T>`, `AuthorityContext`, `EnvironmentMode` (`Production` \| `Test`), `EvidenceOrigin` (`Real` \| `Simulated`), registre des réserves (`Q-012`, `Q-019`, `OPEN-*`, `O08`, `O05`) et traits des 10 ports bornés. | `Cargo.toml`<br>`crates/aak-ports/Cargo.toml`<br>`crates/aak-ports/src/ids_and_outcomes.rs`<br>`crates/aak-ports/src/lib.rs` | `cargo test -p aak-ports` | [x] |
@@ -138,26 +142,31 @@ Statut: `[x]` réalisé et vérifié. Toutes les exigences ont un lien documenta
 
 | Livrable | Fichiers | Preuve |
 |---|---|---|
-| Matrice humaine | `docs/aak/g07/AAK_G07_Tracabilite_v1.md` | 161 exigences, familles Q/OD/V/A/1A/G/P/H/R |
+| Matrice humaine | `docs/aak/g07/AAK_G07_Tracabilite_v1.md` | 161 exigences, familles Q/OD/V/A/1A/G/AP/P/H/R |
 | Matrice machine | `docs/aak/g07/traceability.toml` | liens docs/code/tests et statuts |
 | Générateur | `scripts/generate-g07.py` | régénération après chaque phase |
 | Validation | `crates/aak-core/tests/g07_requirement_links.rs` | liens existants, unicité, statuts, 50 contrôles |
 
-Statuts : 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED`, 0 `OPEN`. Les statuts `PARTIAL`/`DEFERRED`/`OPEN` ne sont pas des succès.
+Statuts : 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED`, 0 `OPEN`. Les statuts `PARTIAL`/`DEFERRED`/`OPEN` ne sont pas des succès.
 
-## P9 — G-08 : qualification (préparée, non exécutée)
+## P9 — Acceptance production (remplace G-08, 28 novembre 2026)
 
-Statut: `[ ]` préparé, exécution bloquée par la compatibilité Windows 26H2 du Dell Pro Tower QCT1250 (`NOT_VERIFIED`) et par l’installation physique OD-4 (configuration `PLANNED` : ER605/TL-SG108E, NAS Synology, 4 imprimantes, `192.168.50.0/24`). macOS 27.2 (26B123) sur Mac15,6 est prêt. Aucune campagne n'est déclarée `PASS` ou `QUALIFIED`.
+Statut: `[ ]` préparé. G-08 est retiré ; l'acceptance production est définie dans
+`docs/ACCEPTANCE-PRODUCTION.md`. L'exécution reste bloquée par la compatibilité Windows 26H2
+du Dell Pro Tower QCT1250 (`NOT_VERIFIED`), l'environnement d'acceptance Windows et les
+certificats/SBOM de release.
 
 | Livrable | Fichiers | Preuve |
 |---|---|---|
-| Plan de qualification | `docs/aak/g08/AAK_G08_Qualification_v1.md` | OD-3/OD-4, 10 campagnes, critères, champs fixes et blocages explicites |
-| Plan machine | `reports/v1/acceptance/qualification-plan.toml` | configurations + campagnes + statuts |
-| Gabarits de preuve | `reports/v1/complete/g08/` | 10 campagnes, statut `NOT_RUN`, aucun `PASS` prérempli |
-| Script Windows | `scripts/verify-windows.ps1` | smoke/evidence sur PC physique |
-| Validation du plan | `crates/aak-collectors-real/tests/g08_campaign_results.rs` | aucune campagne non exécutée marquée PASS |
+| Plan production | `docs/PRODUCTION-PLAN.md` | PR0 → PR8, décisions et gates |
+| Périmètre | `docs/PRODUCTION-SCOPE.md` | builds, statuts, non-goals |
+| Acceptance | `docs/ACCEPTANCE-PRODUCTION.md` | matrices H/R/EC, arithmétique 70 %, No-Go |
+| Décisions | `docs/DECISIONS.md` | H-01 à H-15, EP-1–EP-5 |
+| Gate | `scripts/check-production.sh` | squelette `--dry-run` ; `check-all` reste actif |
+| Validation | `crates/aak-collectors-real/tests/acceptance_production.rs` | contrôles, seuil, retrait G-08 |
 
-Bloquants avant exécution : installation/vérification OD-4 et compatibilité Windows 11 26H2 du Dell Pro Tower QCT1250 (`NOT_VERIFIED`). macOS 27.2 (26B123) sur Mac15,6 et Windows 26H2 26300.9974 sur Dell Pro Tower QCT1250 sont figés. `C-EC` reste `PARTIAL` (REM-03/05).
+Bloquants avant exécution : Windows 26H2 `26300.9974` non vérifié, machine réelle jetable EC,
+VLAN R20 ou réserve signée, certificats Apple/Windows et SBOM CycloneDX.
 
 ## P10 — D4 : règles versionnées au runtime (10 novembre 2026)
 
@@ -253,7 +262,7 @@ Vérification : 278 tests Rust, 91 tests Vitest, `fmt`/`clippy`/`doc`/scan/rule-
 
 Statut: `[x]` réalisé et vérifié en `TEST`. `SecretLifecycle` dans `Stage8Context` : 60 s par révélation, 600 s après publication, 4200 s depuis création, 600 s d'inactivité, fin explicite sur fermeture, retrait de `Clé A`, verrou, changement de rôle et redémarrage. Le masquage à 60 s ne détruit plus le buffer ; seule la fin de session le détruit. Tests de bornes, de redémarrage et de non-sérialisation.
 
-Limites : la sémantique exacte de l'inactivité reste un paramètre de politique ; le défaut conservateur est qu'une révélation explicite compte comme activité et ne prolonge jamais la fenêtre de 60 s. Qualification production suspendue à Q-012/G-08.
+Limites : la sémantique exacte de l'inactivité reste un paramètre de politique ; le défaut conservateur est qu'une révélation explicite compte comme activité et ne prolonge jamais la fenêtre de 60 s. Acceptance production suspendue à Q-012 et à l'acceptance.
 
 ## P19 — E6 : Backup B réelle limitée TEST (12 novembre 2026)
 
@@ -327,15 +336,15 @@ Limites : T3-HW, builds et topologie réseau restent ouverts ; H02 non qualifié
 
 Statut: `[x]` réalisé. OD-15 remplace macOS 15 par macOS 27.2 (26B123) sur Mac15,6 comme référence V1 ; macOS 15/26 et Windows 25H2 restent au catalogue commercial. OD-3 fixe le Mac15,6, le Dell Pro Tower QCT1250 et le build Windows 26300.9974 ; la compatibilité 26H2 du QCT1250 reste `NOT_VERIFIED` selon la matrice Dell du 7 octobre 2026 (24H2/25H2 seulement). OD-4 est configurée en `PLANNED` (LAN isolé, ER605, TL-SG108E, NAS Synology, 4 imprimantes, Clonezilla/Time Machine). Capacités, manifeste, G-08, G-07 et documents de clôture sont alignés.
 
-Vérification : `cargo test -p aak-core --test g07_requirement_links`, `cargo test -p aak-collectors-real --test g08_campaign_results`, `scripts/check-capabilities.sh`.
+Vérification : `cargo test -p aak-core --test g07_requirement_links`, `cargo test -p aak-collectors-real --test acceptance_production`, `scripts/check-capabilities.sh`.
 
 Limites : campagne Windows 26H2 bloquée jusqu’à confirmation Dell ou test d’installation ; G-08 non exécuté.
 
-## P29 — Préparation des entrées restantes et gabarits G-08 (16 novembre 2026)
+## P29 — Préparation des entrées restantes et gabarits d'acceptance (16 novembre 2026)
 
-Statut: `[x]` réalisé. `od1-key-profile.toml` fixe `SOFTWARE_KEYSTORE_ONLY` avec attestation non revendiquée. `retention.toml` fixe 12 mois depuis la validation finale, suppression `SIMULATED` et autorité `PRODUCT_OWNER`. `od2-eol-cve.toml` est un template `BLOCKED` sans valeur inventée. Les 10 gabarits `reports/v1/complete/g08/C-*.md` sont créés en `NOT_RUN`. Le vérificateur exige désormais les statuts et les valeurs clés.
+Statut: `[x]` réalisé. `od1-key-profile.toml` fixe `SOFTWARE_KEYSTORE_ONLY` avec attestation non revendiquée. `retention.toml` conserve la rétention V1 limitée (`SIMULATED`) jusqu'à PR3. `od2-support.toml` fixe la table minimale sans CVE. Les gabarits d'acceptance sont remplacés par `docs/ACCEPTANCE-PRODUCTION.md` (PR0, 28 novembre 2026).
 
-Vérification : `scripts/check-v1-complete-inputs.sh` (bloqué uniquement par OD-2/OD-3/OD-4), `cargo test -p aak-core --test g07_requirement_links`.
+Vérification : `scripts/check-v1-complete-inputs.sh` (legacy V1 limitée), `cargo test -p aak-core --test g07_requirement_links`, `cargo test -p aak-collectors-real --test acceptance_production`.
 
 Limites : OD-2 est couvert par la table minimale ; OD-3 et OD-4 restent bloqués par le test 26H2 et l’installation du labo.
 
@@ -629,7 +638,7 @@ Statut: `[x]` réalisé.
 
 **Lot 8 — couverture et CI.** `scripts/coverage.sh` mesure la couverture workspace : **78,66 % lignes**, 79,58 % fonctions, 79,00 % régions (`docs/COVERAGE.md`). `.github/workflows/ci-macos.yml` et `.github/workflows/ci-windows.yml` exécutent `check-all` sur les deux OS ; le workflow macOS exécute aussi la couverture. Export source final : 313 fichiers, 5,6 Mo.
 
-**Qualification.** Le plan G-08 reste `PREPARED_NOT_EXECUTED` ; Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. `docs/QUALIFICATION-STATUS.md` consigne les 10 campagnes `TO_RUN`/`PARTIAL` et les prérequis. Aucune campagne n'est déclarée `PASS` ou `QUALIFIED`.
+**Acceptance.** G-08 est retiré ; `docs/ACCEPTANCE-PRODUCTION.md` porte la matrice et les prérequis. Windows 11 26H2 et le labo OD-4 restent bloqués par le matériel. Aucune acceptance n'est déclarée `PASS` ou `QUALIFIED`.
 
 Vérification : `check-all=OK`, 418 tests Rust, 107 tests Vitest, `docs/COVERAGE.md` mesuré, `cargo doc --workspace --no-deps` OK.
 
