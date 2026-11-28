@@ -1,6 +1,6 @@
 # AAK — Handoff de reprise
 
-Date : 28 novembre 2026
+Date : 29 novembre 2026
 Objet : permettre à une nouvelle session — ou à un associé — de reprendre le travail sans
 reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
 
@@ -50,6 +50,20 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | `check-all` | **OK** (453 tests Rust, 454 attributs, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés) |
 | `check-production --dry-run` | **SKELETON_OK** |
 | G-07 / acceptance | tests verts ; 161 exigences, `AP-01` |
+
+### PR1 — `test-harness` et binaire production (29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| Feature `test-harness` | Ajoutée à `aak-tauri` ; tests et clippy exécutés avec la feature |
+| Modules/commandes de test | `f1_replay`, `run_f1_replay`, `inject_lab_incident` gatés par `#[cfg(feature = "test-harness")]` |
+| Profil runtime | Commande `runtime_profile` ; release retourne `production` |
+| UI production | Sélecteurs TEST/SIMULATED et console d'incidents masqués hors test-harness ; `MockBridge` conserve le harnais de développement |
+| DTO production | `MissionConfigDto::into_config` refuse TEST, réseau simulé, collecteurs simulés et Backup B TEST hors feature |
+| ACL Tauri | Permissions de test retirées du profil par défaut ; `check-tauri-permissions.sh` adapté |
+| Release scan | `scripts/check-release.sh` : build release sans feature, `cargo tree` sans `test-harness`, aucun symbole de test |
+| `check-all` | **OK** — 453 tests Rust / 454 attributs, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés |
+| `check-release` | **OK** — binaire release sans `run_f1_replay`, `F1_REPLAY`, `LAB_INCIDENTS_TEST_ONLY`, `inject_lab_incident` |
 
 ## 3. Travaux récents (P49 → P69)
 

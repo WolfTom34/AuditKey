@@ -53,3 +53,12 @@ un addendum de travail est ajouté dans `docs/aak/corpus/`.
   `docs/ACCEPTANCE-PRODUCTION.md`.
 - No-Go si la couverture 70 % n'est pas atteignable.
 - Ratification H-06/H-10/H-11/H-14 consignée ci-dessus.
+
+## 5. Décision PR1 — `test-harness`
+
+`aak-adapters-sim` reste une dépendance de production en PR1 car elle porte aussi le stockage
+transactionnel réel (`MountedVolumeAdapter`, `VolumeAuthSecretAdapter`) et l'horloge hôte.
+Les **doublures, incidents et commandes de laboratoire** sont gatés par la feature
+`test-harness` ; le binaire release ne contient ni `f1_replay`, ni `run_f1_replay`, ni
+`inject_lab_incident`, ni les permissions ACL correspondantes. Le split
+`aak-runtime` / `aak-test-doubles` reste planifié en PR3.
