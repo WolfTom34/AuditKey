@@ -1,6 +1,74 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2 OD-15, 16 November 2026; real network/EC statuses and OD-27/OD-28, 19 November 2026)",
+  "manifestVersion": 2,
+  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026)",
+  "builds": {
+    "macos": {
+      "reference": {
+        "version": "27.2.1",
+        "build": "26B131",
+        "model": "Mac15,6",
+        "chip": "Apple M3 Pro",
+        "memory": "18 GB",
+        "status": "REFERENCE"
+      },
+      "catalog": [
+        "27.2.1",
+        "27.2",
+        "26",
+        "15"
+      ],
+      "qualifying": [
+        "27.2.1"
+      ]
+    },
+    "windows": {
+      "reference": {
+        "version": "11 26H2 Pro x64",
+        "build": "26300.9974",
+        "model": "Dell Pro Tower QCT1250",
+        "status": "TQ_BLOCKED"
+      },
+      "catalog": [
+        "26H2",
+        "25H2",
+        "24H2",
+        "23H2"
+      ],
+      "qualifying": []
+    }
+  },
+  "families": {
+    "macos": [
+      "27.2.1",
+      "27.2",
+      "26",
+      "15"
+    ],
+    "windows": [
+      "26H2",
+      "25H2",
+      "24H2",
+      "23H2"
+    ],
+    "non_qualifying": [
+      "27.2",
+      "26",
+      "15",
+      "25H2",
+      "24H2",
+      "23H2"
+    ]
+  },
+  "refusalCodes": {
+    "15": "H15 NOT_APPLICABLE on macOS (UAC is Windows-specific)",
+    "19": "H19 NOT_APPLICABLE on macOS",
+    "21": "H21 NOT_APPLICABLE on macOS",
+    "30": "H03 UNAVAILABLE on macOS",
+    "1120": "H20 UNAVAILABLE on macOS",
+    "1123": "H23 OUT_OF_SCOPE_PRODUCT"
+  },
+  "qualificationPolicy": "AVAILABLE_VERIFIED requires evidence on an identified build; B counts only with a bounded conclusion; 70% host coverage per OS; Windows 26H2 TQ/BLOCKED until verified.",
   "entries": [
     {
       "function": "H01",

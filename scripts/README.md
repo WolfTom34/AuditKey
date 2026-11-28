@@ -7,7 +7,8 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 
 | Script | Rôle |
 |---|---|
-| `check-all.sh` | porte complète : fmt, clippy, tests Rust, typecheck/tests UI, npm audit production, paquet, capacités, littéraux, secrets, `cargo audit` |
+| `check-all.sh` | porte complète : fmt, clippy, tests Rust, typecheck/tests UI, npm audit production, paquet, capacités, littéraux, secrets, `cargo audit` — **gate active jusqu'à PR8** |
+| `check-production.sh` | squelette de la gate production (PR0, `--dry-run`) ; ne remplace pas `check-all` |
 | `coverage.sh` | couverture workspace `cargo llvm-cov` (sans seuil) |
 | `check-capabilities.sh` | vérifie le manifeste de capacités |
 | `check-tauri-permissions.sh` | vérifie que chaque commande Tauri a son `allow-*` et qu'aucune permission applicative n'est orpheline |
@@ -20,10 +21,10 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 
 | Script | Rôle |
 |---|---|
-| `verify-v1-limitee.sh` | vérification V1 limitée + journal assaini |
-| `make-baseline.sh` | baseline SHA-256 des sources |
-| `check-v1-complete-inputs.sh` | vérifie les inputs `inputs/v1-complete/` |
-| `verify-windows.ps1` | smoke + résultats G-08 sous Windows |
+| `verify-v1-limitee.sh` | vérification V1 limitée + journal assaini (historique) |
+| `make-baseline.sh` | baseline SHA-256 des sources (historique V1 limitée) |
+| `check-v1-complete-inputs.sh` | vérifie les inputs `inputs/v1-complete/` (legacy V1 limitée) |
+| `verify-windows.ps1` | smoke + acceptance Windows |
 
 ## Release et générateurs
 
@@ -37,6 +38,7 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 
 ```bash
 ./scripts/check-all.sh
+./scripts/check-production.sh --dry-run
 ./scripts/coverage.sh
 ./scripts/verify-v1-limitee.sh
 ./scripts/make-baseline.sh

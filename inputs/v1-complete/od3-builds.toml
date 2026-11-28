@@ -1,6 +1,9 @@
 # AAK — OD-3 : configuration de qualification V1 complète
-# Référence : OD-15 / OD-3, 16 novembre 2026.
+# Référence : OD-18 / OD-3, 16 novembre 2026 ; métadonnées production PR0, 28 novembre 2026.
 # Aucun secret. Les numéros de série restent dans le registre d'inventaire, pas ici.
+
+manifest_version = 2
+catalog_policy = "LAST_PATCH_AT_ACCEPTANCE"
 
 [reference]
 dedicated = true
@@ -34,3 +37,15 @@ source_ref = "AAK-LAB-WIN-001"
 compatibility_26h2 = "NOT_VERIFIED"
 compatibility_source = "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md ; Dell WaaS KB 000054430 v60 (2026-10-07) : 24H2/25H2 listés, 26H2 non listé"
 qualification_status = "BLOCKED"
+
+[catalog]
+policy = "LAST_PATCH_AT_ACCEPTANCE"
+macos = ["27.2.1", "27.2", "26", "15"]
+windows = ["26H2", "25H2", "24H2", "23H2"]
+non_qualifying = ["27.2", "26", "15", "25H2", "24H2", "23H2"]
+
+[acceptance]
+macos_status = "REFERENCE"
+windows_status = "TQ_BLOCKED"
+coverage_threshold = 70
+note = "Windows 26300.9974 reste TQ/BLOCKED jusqu'à vérification ; le catalogue est enregistré à l'acceptance."

@@ -18,8 +18,16 @@ snapshot_rollback = true
 rollback_method = "clonezilla_windows; time_machine_macos; synology_config_export"
 span_port = 7
 capture_interface = "usb-ethernet-2"
-evidence_path = "reports/v1/complete/g08"
+evidence_path = "reports/production"
 lab_authorization = "AAK-LAB-AUTH-2026-11-16"
+
+[windows_acceptance]
+lab = "NONE"
+ci = "VM_CI_HORS_LAN"
+network = "MACHINE_REELLE_OU_VM_BRIDGEE_SUR_VLAN_ISOLE_R01_R19_R23_R24"
+r20 = "VLAN_ISOLE_SINON_TQ_AVEC_RESERVE_SIGNEE"
+ec = "MACHINE_REELLE_JETABLE"
+rollback = "SNAPSHOT_VM_ET_IMAGE_MACHINE_REELLE"
 
 [network]
 switch_model = "TP-Link TL-SG108E"
@@ -34,7 +42,7 @@ management_ip = "192.168.50.2"
 name = "mac15,6"
 role = "AUDIT_HOST_MACOS"
 ip = "192.168.50.10"
-os = "macOS 27.2 (26B123)"
+os = "macOS 27.2.1 (26B131)"
 services = ["SSH_OPTIONAL"]
 
 [[assets]]
@@ -96,7 +104,7 @@ wan_link = "MUST_BE_DOWN"
 wifi = "MUST_BE_DISABLED"
 
 [rollback]
-windows_image = "clonezilla_before_26h2_and_before_ec"
+windows_image = "snapshot_vm_ci; image_machine_reelle_jetable"
 macos_image = "time_machine_and_apfs_snapshot"
 linux_image = "not_applicable_no_linux_host"
 synology_config = "export_before_campaign"
