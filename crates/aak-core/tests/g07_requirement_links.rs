@@ -61,7 +61,8 @@ fn every_required_family_is_present_and_unique() {
     expected.extend((1..=9).map(|i| format!("V{i}")));
     expected.extend((1..=7).map(|i| format!("A{i}")));
     expected.extend((1..=7).map(|i| format!("1A-{i:02}")));
-    expected.extend((1..=8).map(|i| format!("G-{i:02}")));
+    expected.extend((1..=7).map(|i| format!("G-{i:02}")));
+    expected.push("AP-01".to_string());
     expected.extend((0..=52).map(|i| format!("P{i}")));
     expected.extend((1..=26).map(|i| format!("H-{i:02}")));
     expected.extend((1..=24).map(|i| format!("R-{i:02}")));

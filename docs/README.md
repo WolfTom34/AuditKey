@@ -33,7 +33,6 @@ AuditKey/
 ├── inputs/v1-complete/              inputs OD-1..OD-4 et rétention
 ├── reports/
 │   ├── v1/acceptance/               preuves signées + baseline/vérification
-│   └── v1/complete/g08/             gabarits de campagne C-*
 ├── scripts/                         index dans scripts/README.md
 └── docs/
     ├── README.md                    cet index
@@ -46,7 +45,7 @@ AuditKey/
     ├── COVERAGE.md                  couverture mesurée
     ├── DEPENDENCIES.md              dépendances et doublons
     ├── CI.md                        workflows et remote
-    ├── QUALIFICATION-STATUS.md      état G-08
+    ├── ACCEPTANCE-PRODUCTION.md     état d'acceptance production
     ├── aak/                         décisions, cadrage, pseudocodes, jalons
     │   ├── corpus/                  IMMUABLE (index SHA-256)
     │   ├── archive/                 versions historiques
@@ -56,8 +55,8 @@ AuditKey/
 
 **Chemins contractuels à ne pas déplacer** : `docs/HANDOFF.md`, `CONTEXT.md`, `PLAN.md`,
 `DESIGN.md` (protocole `/r-ctx`/`/r-design`/`/r-plan`), `docs/aak/corpus/` et les pseudocodes
-`AAK_Etape_3..8_*` (immuables), `reports/v1/acceptance/qualification-plan.toml`
-(`include_str!`), `rules/v1/*` et `capabilities/v1/manifest.json` (`include_str!`).
+`AAK_Etape_3..8_*` (immuables), `rules/v1/*` et `capabilities/v1/manifest.json`
+(`include_str!`).
 Les scripts restent à plat : leurs chemins sont vérifiés par G-07 et la baseline.
 
 ## Reprise et transmission
@@ -67,33 +66,32 @@ Les scripts restent à plat : leurs chemins sont vérifiés par G-07 et la basel
 | `HANDOFF.md` | état, décisions, reste à faire, audits non vérifiés |
 | `DECOMPOSITION.md` | blueprint détaillé de découpage des gros fichiers |
 | `DECOMPOSITION-EVIDENCE.md` | preuves mesurées des 12 extractions |
-| `QUALIFICATION-STATUS.md` | état G-08, prérequis et blocages |
+| `ACCEPTANCE-PRODUCTION.md` | matrice d'acceptance, prérequis et blocages |
 | `aak/README.md` | index du corpus, des décisions et des jalons |
 
 ## Décisions et pilotage
 
 | Document | Contenu |
 |---|---|
-| `aak/AAK_Decisions_2026-11-05.md` | registre unique des décisions (v2.8) |
+| `aak/AAK_Decisions_2026-11-05.md` | registre unique des décisions (v2.9) |
 | `aak/AAK_Plan_V1_Complete.md` | plan de la V1 complète |
 | `aak/AAK_Note_Cadrage_Orchestration_Demonstrateur.md` | cadrage et gouvernance |
-| `PLAN.md` | journal des phases P0 → P55 |
+| `PLAN.md` | journal des phases P0 → P55 + PR0 |
 | `CONTEXT.md` | état consolidé, sections 0.1 → 0.45 |
 | `DESIGN.md` | architecture et décisions techniques |
 | `COVERAGE.md` | couverture mesurée (`cargo llvm-cov`) |
 | `DEPENDENCIES.md` | dépendances directes et doublons transitifs |
 | `CI.md` | workflows macOS/Windows et remote |
 
-## Contrôles et qualification
+## Contrôles et acceptance
 
 | Document | Contenu |
 |---|---|
 | `aak/g01/AAK_G01_Registre_v1.md` | registre des 50 contrôles |
 | `../rules/v1/g01.toml` | règles versionnées |
 | `aak/g07/traceability.toml` | traçabilité exigences → code → tests |
-| `aak/g08/AAK_G08_Qualification_v1.md` | plan de qualification |
-| `aak/g08/AAK_G08_Campagne_v1.md` | déroulé des campagnes |
-| `../reports/v1/complete/g08/` | gabarits `C-*` |
+| `../docs/PRODUCTION-SCOPE.md` | périmètre production et statuts |
+| `../docs/ACCEPTANCE-PRODUCTION.md` | matrice d'acceptance 70 % et preuves |
 | `../reports/README.md` | preuves d'acceptance vs sorties générées |
 | `../scripts/README.md` | index des scripts CI, vérification, release |
 

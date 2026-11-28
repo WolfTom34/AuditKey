@@ -1,5 +1,9 @@
 # Alliance Audit Key — Note de cadrage et d'orchestration du démonstrateur
 
+> **Note production (28 novembre 2026)** : G-08 est retiré et remplacé par
+> `docs/ACCEPTANCE-PRODUCTION.md`. Les mentions G-08 de cette note sont **historiques** ;
+> le plan de référence pour la production est `docs/PRODUCTION-PLAN.md`.
+
 Version 1.6 — 19 novembre 2026
 Statut: Cadrage consolidé V1 limitée + V1 complète en laboratoire. Ne constitue ni une réception technique ni une qualification de production.
 Remplace: Note v1.5 du 17 novembre 2026, archivée dans `docs/aak/archive/AAK_Note_Cadrage_Orchestration_Demonstrateur_v1.5.md`. v1.6 applique OD-18 (macOS 27.2.1, 26B131) et les arbitrages du 19 novembre 2026.

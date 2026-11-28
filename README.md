@@ -16,7 +16,7 @@ Le produit sépare strictement quatre responsabilités :
 | Jalon | État |
 |---|---|
 | V1 limitée | **close** avec réserves ciblées, profil `DEMO` |
-| V1 complète | **implémentée**, **non qualifiée** : campagnes G-08 non exécutées |
+| V1 complète | **implémentée**, **non qualifiée** : acceptance production non exécutée |
 | Réseau réel | implémenté, `TEST` uniquement, aucun test live |
 | EC `REM01/02/04/06` | implémentées en profil laboratoire, aucune exécution réelle |
 | Windows 11 26H2 | référence figée, build `26300.9974` **non vérifiée** sur le matériel cible |
@@ -72,7 +72,7 @@ npm --prefix src-ui run tauri dev
 crates/          contrats, cœur, adaptateurs, export, testkit
 src-tauri/       orchestration et commandes
 src-ui/          cockpit, i18n, tests Vitest
-docs/            registre, plan, conception, corpus, G-01/G-07/G-08
+docs/            registre, plan, conception, corpus, G-01/G-07, acceptance production
 rules/v1/        registre G-01 versionné
 capabilities/    manifeste de capacités par fonction/OS/version
 inputs/          profils et configurations de qualification
@@ -91,7 +91,7 @@ scripts/         vérifications, baseline, export
 | Architecture technique | `docs/DESIGN.md` |
 | Règles des 50 contrôles | `rules/v1/g01.toml`, `docs/aak/g01/` |
 | Traçabilité des exigences | `docs/aak/g07/traceability.toml` |
-| Campagnes de qualification | `docs/aak/g08/`, `reports/v1/complete/g08/` |
+| Acceptance production | `docs/ACCEPTANCE-PRODUCTION.md` |
 
 ## Politique de simulation
 

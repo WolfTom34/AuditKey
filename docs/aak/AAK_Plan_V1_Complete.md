@@ -1,5 +1,9 @@
 # AAK — Plan de mise en œuvre finale vers une V1 complète
 
+> **Note production (28 novembre 2026)** : G-08 est retiré et remplacé par
+> `docs/ACCEPTANCE-PRODUCTION.md`. Les références G-08 de ce plan sont **historiques** ;
+> le plan de référence pour la production est `docs/PRODUCTION-PLAN.md`.
+
 Version: 1.6 — 17 novembre 2026
 Statut: Plan d'architecture v1.6, décisions produit closes (OD-5 à OD-15, registre v2.4) ; OD-1 tranchée (software d'abord, matériel spécifié) ; OD-2 reste ouverte, OD-4 décidée, OD-3 fixée le 16 novembre 2026. À valider par l'ingénieur avant `/r-ctx` / `/r-design` / `/r-plan`.
 Sources: `docs/aak/AAK_Decisions_2026-11-05.md` v2.4, note de cadrage v1.5, `docs/aak/corpus/` (dont `reference-generale-v1-edition-travail.md`, `AAK_Export_v2.md`, `AAK_Catalogue_Remediations_v2.md`), code existant.

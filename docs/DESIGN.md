@@ -2,6 +2,10 @@
 Status: Validated
 Source: docs/CONTEXT.md (Validated)
 
+> **Note production (28 novembre 2026)** : G-08 est retiré et remplacé par
+> `docs/ACCEPTANCE-PRODUCTION.md`. Les références G-08 de ce document sont **historiques** ;
+> elles ne sont plus une gate active. Le plan de référence est `docs/PRODUCTION-PLAN.md`.
+
 ---
 
 ## 1. Data flow (ASCII)

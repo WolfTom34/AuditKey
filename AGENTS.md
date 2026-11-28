@@ -5,9 +5,10 @@ Instructions spécifiques au dépôt **AuditKey** (démonstrateur intégré couv
 ## 1. État du dépôt et sources de vérité
 
 - **Corpus local (`docs/aak/`)** : Le dépôt contient :
-  - `docs/aak/AAK_Decisions_2026-11-05.md` **v2.8** : registre unique des décisions (Q1–Q11, OD-1 à OD-28, OD-1 tranchée le 10 novembre 2026, 74 réponses au Questionnaire V1).
+  - `docs/aak/AAK_Decisions_2026-11-05.md` **v2.9** : registre unique des décisions (Q1–Q11, OD-1 à OD-28, H-01 à H-15, EP-1–EP-5, OD-1 tranchée le 10 novembre 2026, 74 réponses au Questionnaire V1).
+  - `docs/PRODUCTION-PLAN.md` **Validated** : plan de production PR0 → PR8 ; `docs/PRODUCTION-SCOPE.md` et `docs/ACCEPTANCE-PRODUCTION.md` fixent le périmètre et l'acceptance. G-08 est retiré.
   - `docs/aak/AAK_Note_Cadrage_Orchestration_Demonstrateur.md` **v1.6** : gouvernance, jalons (Lots A → F), politique de simulation et critères de réception V1 limitée / V1 complète.
-  - `docs/aak/AAK_Plan_V1_Complete.md` **v1.6** : plan de la V1 complète (P0 « Socle de vérité », G-01 à G-08, Lots D/E/F, Alfred, lecteur T1.1).
+  - `docs/aak/AAK_Plan_V1_Complete.md` **v1.6** : plan de la V1 complète (P0 « Socle de vérité », G-01 à G-07, G-08 retiré, Lots D/E/F, Alfred, lecteur T1.1).
   - `docs/aak/AAK_Questionnaire_Verification_Implementation_V1_Consolidee.md` : 74 questions de vérification.
   - Les six pseudocodes consolidés (`v0.1`, 29–30 oct. 2026), dans `docs/aak/` :
     - `AAK_Etape_3_Activation_Pseudocode_et_Verification.md` : activation initiale vs reprise, rapprochement `Envelope ID`, contrats matériels/temps `RC-A-01*`.

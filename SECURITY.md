@@ -104,9 +104,9 @@ externe et le chiffrement de tous les livrables.
 | P68 SEC-05 | **documenté et testé** : aucun handle dirigeant après `open_existing`, garde process-locale |
 | P69 `Backup B` UNKNOWN | **corrigé** : intention de sauvegarde persistée, vérification en lecture seule de `Clé B`, `ResolvedCommitted`/`ResolvedNoEffect`/bloqué, clôture après réconciliation sans rejeu |
 
-Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, runtime Windows non exécuté, qualification G-08/OD-4, CI GitHub bloquée par la facturation.
+Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, runtime Windows non exécuté, acceptance production/OD-4, CI GitHub bloquée par la facturation.
 
-**État consolidé au 25 novembre 2026** : aucun constat `[BLOCKING]`/`[CRITICAL]` connu non traité. Les constats `[IMPORTANT]` des audits P0–P3 sont corrigés ou explicitement convertis en limites assumées ci-dessus. La gate locale est verte (451 tests Rust, 107 Vitest, baseline 295 fichiers) ; les commits `d736715`, `33c121b`, `f1f989a` n'ont pas de preuve CI distante (facturation Actions). Aucune capacité n'est qualifiée.
+**État consolidé au 28 novembre 2026** : aucun constat `[BLOCKING]`/`[CRITICAL]` connu non traité. Les constats `[IMPORTANT]` des audits P0–P3 sont corrigés ou explicitement convertis en limites assumées ci-dessus. La gate locale est verte (453 tests Rust, 454 attributs, 107 Vitest, baseline 295 fichiers historique) ; les commits `d736715`, `33c121b`, `f1f989a` n'ont pas de preuve CI distante (facturation Actions). Aucune capacité n'est qualifiée.
 
 ## Analyse de `RUSTSEC-2026-0387`
 

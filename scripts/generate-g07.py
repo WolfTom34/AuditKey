@@ -45,6 +45,12 @@ DEC = "docs/aak/AAK_Decisions_2026-11-05.md"
 PLAN = "docs/PLAN.md"
 CONTEXT = "docs/CONTEXT.md"
 DESIGN = "docs/DESIGN.md"
+PRODUCTION = "docs/PRODUCTION-PLAN.md"
+SCOPE = "docs/PRODUCTION-SCOPE.md"
+ACCEPTANCE = "docs/ACCEPTANCE-PRODUCTION.md"
+DECISIONS = "docs/DECISIONS.md"
+CHECK_PRODUCTION = "scripts/check-production.sh"
+ACCEPTANCE_TEST = "crates/aak-collectors-real/tests/acceptance_production.rs"
 G01_DOC = "docs/aak/g01/AAK_G01_Registre_v1.md"
 G02_DOC = "docs/aak/g02/AAK_G02_Adaptateurs_v1.md"
 G03_DOC = "docs/aak/g03/AAK_G03_Persistance_v1.md"
@@ -140,9 +146,9 @@ req(
         "docs/aak/v1-complete/AAK_OD_Inputs_v1.md",
         "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md",
     ],
-    code=["reports/v1/acceptance/qualification-plan.toml"],
-    tests=["crates/aak-collectors-real/tests/g08_campaign_results.rs"],
-    notes="macOS 27.2 (26B123) sur Mac15,6 et Windows 26H2 26300.9974 sur Dell Pro Tower QCT1250 ; compatibilité 26H2 NOT_VERIFIED ; OD-4 détaillée à fournir.",
+    code=[CHECK_PRODUCTION],
+    tests=[ACCEPTANCE_TEST],
+    notes="macOS 27.2.1 (26B131) sur Mac15,6 et Windows 26H2 26300.9974 sur Dell Pro Tower QCT1250 ; compatibilité 26H2 NOT_VERIFIED ; GitHub Actions bloquée par la facturation.",
 )
 req(
     "OD-4",
@@ -218,32 +224,32 @@ req(
         PLAN,
         CONTEXT,
         DESIGN,
-        "docs/aak/g08/AAK_G08_Qualification_v1.md",
+        ACCEPTANCE,
         "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md",
         "docs/aak/v1-complete/AAK_Windows_26H2_Test_Protocol_v1.md",
     ],
     code=[
         "crates/aak-ports/src/capability.rs",
         "capabilities/v1/manifest.json",
-        "reports/v1/acceptance/qualification-plan.toml",
+        CHECK_PRODUCTION,
     ],
     tests=[
         "crates/aak-ports/tests/capability_manifest_complete.rs",
-        "crates/aak-collectors-real/tests/g08_campaign_results.rs",
+        ACCEPTANCE_TEST,
     ],
-    notes="Référence macOS 27.2 (26B123) alignée dans les sources, capacités, G-08 et documents de clôture.",
+    notes="Référence macOS 27.2.1 (26B131) alignée dans les sources, capacités et acceptance production.",
 )
 
 req(
     "P29",
-    "P29 remaining inputs and G-08 evidence templates",
+    "P29 remaining inputs and acceptance evidence templates",
     "IMPLEMENTED",
     docs=[
         PLAN,
         CONTEXT,
         DESIGN,
+        ACCEPTANCE,
         "docs/aak/v1-complete/AAK_OD_Inputs_v1.md",
-        "reports/v1/complete/g08/README.md",
     ],
     code=[
         "inputs/v1-complete/od1-key-profile.toml",
@@ -251,8 +257,8 @@ req(
         "inputs/v1-complete/od2-support.toml",
         "scripts/check-v1-complete-inputs.sh",
     ],
-    tests=["reports/v1/complete/g08/README.md"],
-    notes="OD-1 software, rétention 12 mois SIMULATED, OD-2 support OS minimal/CVE hors produit, 10 gabarits G-08 NOT_RUN ; blockers restants OD-3/OD-4.",
+    tests=[ACCEPTANCE_TEST],
+    notes="OD-1 software, rétention 12 mois SIMULATED (legacy V1 limitée), OD-2 support OS minimal/CVE hors produit ; acceptance production PR8.",
 )
 req(
     "P30",
@@ -281,7 +287,7 @@ req(
         "crates/aak-collectors-real/src/update_check.rs",
         "src-ui/src/cockpit-app.test.ts",
     ],
-    notes="Helper H04-A, parseurs Windows/macOS, event Tauri, projection et UI ; tests fixtures. Aucune commande live exécutée (G-08).",
+    notes="Helper H04-A, parseurs Windows/macOS, event Tauri, projection et UI ; tests fixtures. Aucune commande live exécutée (acceptance production).",
 )
 req(
     "P32",
@@ -289,11 +295,11 @@ req(
     "PARTIAL",
     docs=[PLAN, CONTEXT, DESIGN, "docs/aak/adapters/AAK_Real_Adapters_v1.md"],
     code=[
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-collectors-real/src/remediation_real.rs",
     ],
     tests=[
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-collectors-real/src/remediation_real.rs",
     ],
     notes="NET00-08 et R01/03-13/15/16/24 réels selon OS (SMB/NFS macOS) ; R02/R10/R14/R18/R19/R20-23 UNAVAILABLE ; EC non qualifiée.",
@@ -304,13 +310,13 @@ req(
     "PARTIAL",
     docs=[PLAN, CONTEXT, DESIGN, "docs/aak/adapters/AAK_Real_Adapters_v1.md"],
     code=[
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-collectors-real/src/remediation_real.rs",
         "crates/aak-collectors-real/src/ec_exec.rs",
         "crates/aak-ports/src/lib.rs",
     ],
     tests=[
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-collectors-real/src/remediation_real.rs",
         "crates/aak-collectors-real/src/ec_exec.rs",
     ],
@@ -331,14 +337,14 @@ req(
         "crates/aak-ports/src/lib.rs",
         "crates/aak-collectors-real/src/remediation_real.rs",
         "crates/aak-collectors-real/src/ec_exec.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-core/src/stage4_and_5.rs",
         "src-tauri/src/snapshot.rs",
     ],
     tests=[
         "crates/aak-collectors-real/src/remediation_real.rs",
         "crates/aak-collectors-real/src/ec_exec.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "crates/aak-core/tests/stage5_declared_scope.rs",
         "crates/aak-adapters-sim/src/sim_ports_and_alfred.rs",
     ],
@@ -353,14 +359,14 @@ req(
         "src-tauri/src/orchestrator/mod.rs",
         "src-tauri/src/ipc_dto.rs",
         "crates/aak-core/src/stage6_network.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "src-ui/src/cockpit-app.ts",
         "src-ui/src/types.ts",
     ],
     tests=[
         "src-tauri/src/orchestrator/mod.rs",
         "src-tauri/src/ipc_dto.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "src-ui/src/cockpit-app.test.ts",
     ],
     notes="NetworkMode Simulated/Real, DTO networkMode, formulaire, refus hors TEST ; read_neighbors et catalogue_port. Etape 6 reelle non branchee : liste de cibles operateur requise.",
@@ -489,7 +495,7 @@ req(
         "src-ui/src/cockpit-app.ts",
         "src-ui/src/i18n.ts",
         "crates/aak-core/src/target_list.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "src-tauri/src/orchestrator/mod.rs",
         "src-tauri/src/snapshot.rs",
     ],
@@ -497,7 +503,7 @@ req(
         "src-ui/src/i18n.test.ts",
         "src-ui/src/cockpit-app.test.ts",
         "crates/aak-core/tests/target_list_contract.rs",
-        "crates/aak-collectors-real/src/network_real.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
         "src-tauri/src/orchestrator/mod.rs",
     ],
     notes="Ecran de mission traduit, innerHTML sans francais, OD-27 services fermes, mapping service->controles/port, file par services, OD-28 R03 UNAVAILABLE. Un port par controle.",
@@ -552,42 +558,86 @@ req(
     tests=["crates/aak-ports/tests/capability_manifest_complete.rs"],
     notes="Statuts reseau/EC alignes sur le code (IMPLEMENTED_UNTESTED, UNAVAILABLE motives, NOT_APPLICABLE macOS), squelette Rust et JSON identiques, aucune AVAILABLE_VERIFIED sans preuve.",
 )
-req("P48", "P48 repository hygiene, quality gate, export", "IMPLEMENTED",
+req(
+    "P48",
+    "P48 repository hygiene, quality gate, export",
+    "IMPLEMENTED",
     docs=["README.md", "SECURITY.md", "docs/README.md", PLAN, CONTEXT, DESIGN],
-    code=["Makefile", "scripts/check-all.sh", "scripts/export-source.sh",
-          ".cargo/audit.toml", "rust-toolchain.toml", "Cargo.toml"],
+    code=[
+        "Makefile",
+        "scripts/check-all.sh",
+        "scripts/export-source.sh",
+        ".cargo/audit.toml",
+        "rust-toolchain.toml",
+        "Cargo.toml",
+    ],
     tests=["scripts/check-all.sh", "scripts/export-source.sh"],
-    notes="Toolchain epinglee, fmt/clippy configures, make check, audit cargo (RUSTSEC-2026-0387 documente), export 280 fichiers 5,4 Mo avec manifeste. Decomposition non faite.")
-req("P49", "P49 resolver allowlist and probe guards", "IMPLEMENTED",
+    notes="Toolchain epinglee, fmt/clippy configures, make check, audit cargo (RUSTSEC-2026-0387 documente), export 280 fichiers 5,4 Mo avec manifeste. Decomposition non faite.",
+)
+req(
+    "P49",
+    "P49 resolver allowlist and probe guards",
+    "IMPLEMENTED",
     docs=[PLAN, CONTEXT, DESIGN, "SECURITY.md"],
-    code=["crates/aak-collectors-real/src/local_identity.rs",
-          "crates/aak-collectors-real/src/network_real.rs",
-          "scripts/export-source.sh", "scripts/verify-v1-limitee.sh"],
-    tests=["crates/aak-collectors-real/src/local_identity.rs",
-           "crates/aak-collectors-real/src/network_real.rs"],
-    notes="Allowlist complete (arp/route/ping/dscacheutil/networksetup/tcpdump/smbutil/showmount/openssl), test de couverture des littéraux, arp reel, is_safe_hostname, artefacts purges, journal assaini, export hors depot.")
-req("P50", "P50 collector mode and test determinism", "IMPLEMENTED",
+    code=[
+        "crates/aak-collectors-real/src/local_identity.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
+        "scripts/export-source.sh",
+        "scripts/verify-v1-limitee.sh",
+    ],
+    tests=[
+        "crates/aak-collectors-real/src/local_identity.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
+    ],
+    notes="Allowlist complete (arp/route/ping/dscacheutil/networksetup/tcpdump/smbutil/showmount/openssl), test de couverture des littéraux, arp reel, is_safe_hostname, artefacts purges, journal assaini, export hors depot.",
+)
+req(
+    "P50",
+    "P50 collector mode and test determinism",
+    "IMPLEMENTED",
     docs=[PLAN, CONTEXT, DESIGN],
-    code=["src-tauri/src/orchestrator/mod.rs", "src-tauri/src/ipc_dto.rs",
-          "crates/aak-collectors-real/src/local_identity.rs"],
-    tests=["src-tauri/src/orchestrator/tests.rs", "src-tauri/tests/f2_incident_matrix.rs"],
-    notes="CollectorMode Auto/Simulated/Real, refus Simulated en production, tests et F1 en Simulated, drainage des pipes a 2 s.")
-req("P51", "P51 dead surface reduction", "PARTIAL",
+    code=[
+        "src-tauri/src/orchestrator/mod.rs",
+        "src-tauri/src/ipc_dto.rs",
+        "crates/aak-collectors-real/src/local_identity.rs",
+    ],
+    tests=[
+        "src-tauri/src/orchestrator/tests.rs",
+        "src-tauri/tests/f2_incident_matrix.rs",
+    ],
+    notes="CollectorMode Auto/Simulated/Real, refus Simulated en production, tests et F1 en Simulated, drainage des pipes a 2 s.",
+)
+req(
+    "P51",
+    "P51 dead surface reduction",
+    "PARTIAL",
     docs=[PLAN, CONTEXT],
-    code=["src-tauri/src/lib.rs", "crates/aak-collectors-real/src/network_real.rs",
-          "crates/aak-adapters-sim/src/volume_store_and_key.rs"],
+    code=[
+        "src-tauri/src/lib.rs",
+        "crates/aak-collectors-real/src/network_real/mod.rs",
+        "crates/aak-adapters-sim/src/volume_store_and_key.rs",
+    ],
     tests=["scripts/check-all.sh"],
-    notes="ipc_commands supprime (97 lignes), catalogue_port et key_a_dir retires. Sept fonctions publiques a reference unique restent.")
-req("P52", "P52 dead code completion and first dedup", "PARTIAL",
+    notes="ipc_commands supprime (97 lignes), catalogue_port et key_a_dir retires. Sept fonctions publiques a reference unique restent.",
+)
+req(
+    "P52",
+    "P52 dead code completion and first dedup",
+    "PARTIAL",
     docs=[PLAN, CONTEXT],
-    code=["crates/aak-core/src/deletion.rs",
-          "crates/aak-core/src/stage8_report_and_closure.rs",
-          "crates/aak-export/src/lib.rs", "crates/aak-export/src/trust.rs",
-          "crates/aak-ports/src/capability.rs", "crates/aak-testkit/src/builders.rs",
-          "crates/aak-collectors-real/src/local_identity.rs",
-          "crates/aak-export/Cargo.toml"],
+    code=[
+        "crates/aak-core/src/deletion.rs",
+        "crates/aak-core/src/stage8_report_and_closure.rs",
+        "crates/aak-export/src/lib.rs",
+        "crates/aak-export/src/trust.rs",
+        "crates/aak-ports/src/capability.rs",
+        "crates/aak-testkit/src/builders.rs",
+        "crates/aak-collectors-real/src/local_identity.rs",
+        "crates/aak-export/Cargo.toml",
+    ],
     tests=["crates/aak-collectors-real/src/local_identity.rs"],
-    notes="7 fonctions mortes supprimees, parseur MAC dedouble, dependance scrypt directe retiree. Reste : hex, prefixe volume, bijections.")
+    notes="7 fonctions mortes supprimees, parseur MAC dedouble, dependance scrypt directe retiree. Reste : hex, prefixe volume, bijections.",
+)
 # V1-V9
 for i in range(1, 10):
     req(
@@ -730,7 +780,7 @@ one_a = {
 for rid, (title, code, tests) in one_a.items():
     req(rid, title, "IMPLEMENTED", docs=[PLAN, DESIGN], code=[code], tests=tests)
 
-# G-01..G-08
+# G-01..G-07 + AP-01 (acceptance production, remplace G-08)
 for rid, title, status, doc, code, tests, notes in [
     (
         "G-01",
@@ -811,13 +861,13 @@ for rid, title, status, doc, code, tests, notes in [
         "",
     ),
     (
-        "G-08",
-        "Qualification",
-        "DEFERRED",
-        "docs/aak/g08/AAK_G08_Qualification_v1.md",
-        ["reports/v1/acceptance/qualification-plan.toml"],
-        ["crates/aak-collectors-real/tests/g08_campaign_results.rs"],
-        "Plan préparé ; exécution bloquée par OD-3 (builds/modèles) et OD-4 (campagnes).",
+        "AP-01",
+        "Acceptance production",
+        "DECIDED",
+        ACCEPTANCE,
+        [CHECK_PRODUCTION],
+        [ACCEPTANCE_TEST],
+        "Remplace G-08 ; matrice et arithmétique macOS/Windows dans docs/ACCEPTANCE-PRODUCTION.md.",
     ),
 ]:
     req(rid, title, status, docs=[doc], code=code, tests=tests, notes=notes)
@@ -904,12 +954,12 @@ req(
 )
 req(
     "P9",
-    "P9 G-08 qualification plan",
-    "DEFERRED",
-    docs=[PLAN, CONTEXT, DESIGN, "docs/aak/g08/AAK_G08_Qualification_v1.md"],
-    code=["reports/v1/acceptance/qualification-plan.toml"],
-    tests=["crates/aak-collectors-real/tests/g08_campaign_results.rs"],
-    notes="Plan préparé ; builds/modèles/topologie à fournir.",
+    "P9 Acceptance production",
+    "DECIDED",
+    docs=[PRODUCTION, SCOPE, ACCEPTANCE, DECISIONS],
+    code=[CHECK_PRODUCTION],
+    tests=[ACCEPTANCE_TEST],
+    notes="Remplace G-08 ; preuves PR8 à produire.",
 )
 req(
     "P10",
@@ -1029,7 +1079,10 @@ req(
         "src-tauri/src/orchestrator/mod.rs",
         "crates/aak-adapters-sim/src/volume_store_and_key.rs",
     ],
-    tests=["src-tauri/tests/f2_incident_matrix.rs", "src-tauri/src/orchestrator/mod.rs"],
+    tests=[
+        "src-tauri/tests/f2_incident_matrix.rs",
+        "src-tauri/src/orchestrator/mod.rs",
+    ],
     notes="13 incidents, non-rejeu et réconciliation; réseau/EC réels et pannes physiques non qualifiés.",
 )
 req(
@@ -1045,7 +1098,7 @@ req(
     ],
     code=["capabilities/v1/manifest.json", "scripts/check-capabilities.sh"],
     tests=["crates/aak-ports/tests/capability_manifest_complete.rs"],
-    notes="Bilan par fonction, réserves, 136 capacités; F1/G-08 non exécutés.",
+    notes="Bilan par fonction, réserves, 136 capacités; F1/acceptance production non exécutés.",
 )
 req(
     "P26",
@@ -1101,7 +1154,7 @@ req(
         "crates/aak-adapters-sim/src/volume_store_and_key.rs",
     ],
     tests=["src-tauri/src/orchestrator/mod.rs", "crates/aak-core/src/closure.rs"],
-    notes="Gates DEMO/COMPLETE, réserves 801-808, record persisté sur A, relecture et refus si absent; F1/G-08 non exécutés.",
+    notes="Gates DEMO/COMPLETE, réserves 801-808, record persisté sur A, relecture et refus si absent; F1/acceptance production non exécutés.",
 )
 req(
     "P22",
@@ -1166,7 +1219,7 @@ req(
         "src-tauri/src/orchestrator/mod.rs",
     ],
     tests=["crates/aak-core/src/backup.rs", "src-tauri/src/orchestrator/mod.rs"],
-    notes="Package AAKB1, relecture SHA-256, opt-in TEST, point B DEFERRED; restauration réelle G-08.",
+    notes="Package AAKB1, relecture SHA-256, opt-in TEST, point B DEFERRED; restauration réelle acceptance production.",
 )
 req(
     "P17",
@@ -1349,13 +1402,19 @@ def markdown_text() -> str:
         ("V", "V1..V9"),
         ("A", "A1..A7"),
         ("1A", "1A-01..1A-07"),
-        ("G", "G-01..G-08"),
+        ("G", "G-01..G-07"),
+        ("AP", "AP-01"),
         ("P", "P0..P52"),
         ("H", "H-01..H-26"),
         ("R", "R-01..R-24"),
     ]
     for prefix, label in families:
-        count = sum(1 for item in REQUIREMENTS if item["id"].startswith(prefix))
+        count = sum(
+            1
+            for item in REQUIREMENTS
+            if item["id"].startswith(prefix)
+            and not (prefix == "A" and item["id"].startswith("AP"))
+        )
         lines.append(f"| {label} | {count} |")
     lines += [
         "",

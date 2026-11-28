@@ -1,6 +1,6 @@
 # AAK — Handoff de reprise
 
-Date : 25 novembre 2026
+Date : 28 novembre 2026
 Objet : permettre à une nouvelle session — ou à un associé — de reprendre le travail sans
 reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
 
@@ -11,7 +11,7 @@ reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
 | Jalon | État |
 |---|---|
 | V1 limitée | **close** avec réserves ciblées (`DEMO`) |
-| V1 complète | **implémentée**, **non qualifiée** : campagnes G-08 non exécutées |
+| V1 complète | **implémentée**, **non qualifiée** : acceptance production non exécutée |
 | Réseau réel | implémenté, `TEST` uniquement, aucun test live |
 | EC `REM01/02` | interface complète ; `REM04/06` moteur seulement |
 | Windows 11 26H2 | référence figée, build `26300.9974` **non vérifiée** sur le matériel cible |
@@ -25,15 +25,31 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **451** |
+| Tests Rust | **453** (454 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
-| G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED` |
+| G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
 | Export source | `~/aak-export` — dernière mesure 313 fichiers, 5,6 Mo (24 nov. ; non régénérée depuis P58–P69) |
 | Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026 ; non remesurée depuis P58–P69) |
 | Toolchain | Rust **1.100.0** (épinglée) |
 | Dernier commit code | `f1f989a` |
 | `./scripts/check-all.sh` | vert en local ; CI GitHub bloquée par la facturation Actions |
+
+### PR0 — socle de vérité production (28 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| `docs/PRODUCTION-PLAN.md` | importé, `Validated` (PR0 → PR8) |
+| `docs/PRODUCTION-SCOPE.md` / `docs/ACCEPTANCE-PRODUCTION.md` | créés ; matrice H/R/EC, arithmétique macOS 16/22 et Windows 18/25, No-Go |
+| `docs/DECISIONS.md` | H-01 à H-15, EP-1–EP-5, H-06/H-10/H-11/H-14 ratifiées |
+| Registre v2.9 + addendum corpus | publiés ; archive v2.8 dans `docs/aak/archive/` |
+| G-08 | retiré ; `QUALIFICATION-STATUS.md`, gabarits et test G-08 supprimés ; `AP-01` dans G-07 |
+| Manifeste v2 | métadonnées `builds`/`families`/`refusalCodes` ; `schemaVersion` 1 conservé |
+| `inputs/v1-complete/od3-builds.toml` | références + catalogue + acceptance ; Windows `TQ_BLOCKED` |
+| `scripts/check-production.sh` | squelette `--dry-run` ; `check-all` reste actif |
+| `check-all` | **OK** (453 tests Rust, 454 attributs, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés) |
+| `check-production --dry-run` | **SKELETON_OK** |
+| G-07 / acceptance | tests verts ; 161 exigences, `AP-01` |
 
 ## 3. Travaux récents (P49 → P69)
 
@@ -243,13 +259,13 @@ les déclarations de modules.
 
 ### Qualification et preuves externes
 
-Phases 3 à 7 du plan : labo OD-4, Windows 26H2, D6, 10 campagnes G-08, F1/F2/F3, clôture.
+Phases 3 à 7 du plan : labo OD-4, Windows 26H2, D6, acceptance production, F1/F2/F3, clôture.
 Tout est bloqué par le matériel et la facturation CI, pas par le code :
 - CI GitHub Actions : jobs non démarrés (`payments failed / spending limit`) ; aucune preuve distante pour `d736715`, `33c121b`, `f1f989a` ;
 - P67 : test Windows reparse compilé, runtime réel non exécuté ;
 - labo OD-4 et Windows 11 26H2 `26300.9974` non disponibles.
 
-État détaillé et prérequis : `docs/QUALIFICATION-STATUS.md`. Aucune campagne n'est `PASS`/`QUALIFIED`.
+État détaillé et prérequis : `docs/ACCEPTANCE-PRODUCTION.md`. Aucune acceptance n'est déclarée `PASS`/`QUALIFIED`.
 
 ## 6. Blueprint de décomposition (résumé)
 
@@ -316,7 +332,7 @@ Message d'ouverture recommandé :
 | Blueprint de décomposition | `docs/DECOMPOSITION.md` |
 | Preuves de décomposition | `docs/DECOMPOSITION-EVIDENCE.md` |
 | Dépendances | `docs/DEPENDENCIES.md` |
-| Statut de qualification | `docs/QUALIFICATION-STATUS.md` |
+| Acceptance production | `docs/ACCEPTANCE-PRODUCTION.md` |
 | Couverture | `docs/COVERAGE.md` |
 | CI et remote | `docs/CI.md` |
 | Sécurité | `SECURITY.md` |

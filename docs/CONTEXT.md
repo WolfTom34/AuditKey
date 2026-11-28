@@ -3,6 +3,10 @@ Version: 2.0 — 10 novembre 2026
 Status: Validated
 Périmètre: V1 limitée (démonstration) + V1 complète (laboratoire, plan v1.3)
 
+> **Note production (28 novembre 2026)** : G-08 est retiré et remplacé par
+> `docs/ACCEPTANCE-PRODUCTION.md`. Les références G-08 de ce document sont **historiques** ;
+> le plan de référence est `docs/PRODUCTION-PLAN.md`.
+
 ## 0. Statut du socle P0 (10 novembre 2026)
 
 Le P0 « Socle de vérité » est réalisé et vérifié :
@@ -98,7 +102,7 @@ La rétention est figée dans `docs/aak/g06/AAK_G06_Retention_v1.md` et `aak-cor
 
 La matrice de traçabilité est figée dans `docs/aak/g07/AAK_G07_Tracabilite_v1.md` et `docs/aak/g07/traceability.toml` :
 
-- 149 exigences : Q1–Q11, OD-1–OD-16, V1–V9, A1–A7, 1A-01–1A-07, G-01–G-08, P0–P33, H-01–H-26, R-01–R-24 ;
+- 161 exigences : Q1–Q11, OD-1–OD-16, V1–V9, A1–A7, 1A-01–1A-07, G-01–G-07, AP-01, P0–P33, H-01–H-26, R-01–R-24 ;
 - chaque entrée a au moins un lien documentation/code/test ;
 - 57 `IMPLEMENTED`, 54 `PARTIAL`, 15 `DECIDED`, 15 `DEFERRED`, 0 `OPEN` ;
 - les liens sont vérifiés par `g07_requirement_links.rs` ; les 50 contrôles pointent vers `rules/v1/g01.toml` et les tests G-01 ;
@@ -243,7 +247,7 @@ Six arbitrages sont consignés dans le registre v2.6 (section 6.5) et la section
 - le retour arrière des `REM01/02/04/06` est requis (OD-23) et entre dans `C-EC` ;
 - le harnais F1 est le rejeu orchestrateur sur les deux OS avec `tauri-driver` sur Windows seulement (OD-24), la passe UI macOS restant manuelle et documentée.
 
-La clôture `COMPLETE` reste conditionnée par OD-3 (Windows 26H2 `NOT_VERIFIED`), OD-4 (labo `PLANNED`) et les 10 campagnes G-08 `NOT_RUN`. Aucun seuil n’est modifié.
+La clôture `COMPLETE` reste conditionnée par OD-3 (Windows 26H2 `NOT_VERIFIED`), OD-4 (labo `PLANNED`) et l'acceptance production non exécutée. Aucun seuil n’est modifié.
 
 ## 0.24 Contrats manquants pour la V1 complète (19 novembre 2026)
 
@@ -395,7 +399,7 @@ Les deux blocages du handoff §12 sont soldés. `run_f1_replay` est une commande
 
 L'hexadécimal est centralisé dans `aak-ports` (`hex_encode`, `hex_decode`, `format_mac_address`) et les bijections enum↔code sont remplacées par `TryFrom<u8>`/`From`. La décomposition 12/12 de `orchestrator/mod.rs` est terminée : le fichier passe de 5 262 à 943 lignes, chaque extraction est prouvée par `comm -23` vide, `check-all` vert et baseline. Les événements d'exécution/rollback EC passent par une intention durable, et l'état `applied` est distinct de l'approbation `consumed`.
 
-Vérification : 417 tests Rust, 107 tests Vitest, baseline 260 fichiers. Aucune capacité n'est qualifiée : la qualification reste portée par les campagnes G-08 et le labo OD-4.
+Vérification : 453 tests Rust (454 attributs), 107 tests Vitest, baseline 295 fichiers historique. Aucune capacité n'est qualifiée : l'acceptance reste portée par `docs/ACCEPTANCE-PRODUCTION.md` et le labo OD-4.
 
 ## 0.44 Lots 5 à 8 et statut de qualification (23 novembre 2026)
 
@@ -403,7 +407,7 @@ Vérification : 417 tests Rust, 107 tests Vitest, baseline 260 fichiers. Aucune 
 
 Les dépendances directes partagées sont centralisées dans `[workspace.dependencies]` ; les doublons `base64`, `getrandom` et `syn` restent transitifs et sont documentés. La couverture workspace est mesurée à **78,66 % lignes** et une CI macOS/Windows exécute `check-all` puis la couverture sur macOS.
 
-Le plan G-08 reste `PREPARED_NOT_EXECUTED` : Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. Aucune campagne n'est `PASS`/`QUALIFIED` ; `docs/QUALIFICATION-STATUS.md` en donne l'état et les prérequis.
+L'acceptance production n'est pas exécutée : Windows 11 26H2 et le labo OD-4 sont bloqués par le matériel. Aucune acceptance n'est `PASS`/`QUALIFIED` ; `docs/ACCEPTANCE-PRODUCTION.md` en donne l'état et les prérequis.
 
 ## 0.45 Audits §11, résidus et dépôt git (24 novembre 2026)
 
@@ -431,7 +435,7 @@ L'annulation est coopérative et partagée (`Arc<AtomicBool>`), avec des checkpo
 
 Un scanner de fuite déterministe (marqueurs, entropie non-hex, allowlist, secret actif brut/hex) bloque l'export. Seul `DataQuality::Valid` compte désormais comme couvert ; R18/R19 restent informatifs et hors numérateur. L'import de cibles passe par un fichier sélectionné, copié sous `Clé A/imports`, et n'accepte plus de chemin arbitraire. Les secrets utilisent l'IPC binaire et une fenêtre dédiée pour la lecture et la saisie ; la fenêtre principale n'a plus `read_*` ni `submit_secret_ui`. La force du code dirigeant suit `CODE_STRENGTH_V1` avec score consultatif. La preuve Windows reparse est outillée mais le runtime reste non exécuté. SEC-05 est documenté et testé. Une sauvegarde `B` `UNKNOWN` est réconciliée par relecture de `Clé B`, avec intention persistée et clôture après reprise sans rejeu.
 
-Limites : Windows runtime, qualification G-08/OD-4, CI GitHub bloquée par la facturation. Aucune qualification n'est revendiquée.
+Limites : Windows runtime, acceptance production/OD-4, CI GitHub bloquée par la facturation. Aucune qualification n'est revendiquée.
 
 ## 1. Business problem
 
@@ -552,4 +556,4 @@ Les décisions produit sont consolidées dans `docs/aak/AAK_Decisions_2026-11-05
 
 La V1 limitée conserve Backup B `SIMULATED` et le secret d’export à 60 s. La V1 complète vise en plus : Backup B réelle limitée aux données `TEST` (point B `DEFERRED`, OD-12), cycle Export v2 complet (60 s / 600 s / 4200 s, Q9 précisée en v2.1), interface bilingue FR/EN (OD-9), livrables en français (OD-13), parcours V3 (OD-6), 50 contrôles R-01–R-24 + H-01–H-26 couverts par G-01, toutes les EC REM-01–REM-06 visées (OD-7 ; REM-03/REM-05 après fermeture de leurs backends), lecteur-vérificateur T1.1 en E4 (OD-11) et IA locale supervisée si le modèle final est qualifié (OD-8).
 
-Il ne reste pas de décision produit ouverte pour la V1 limitée. Les points suivants sont des travaux, inputs ou qualifications tracés : G-01 (registre des 50 contrôles → règles/faits/preuves/priorités), G-02 (adaptateurs multi-OS et tests Windows 26H2/macOS 27.2), G-03 (persistance/récupération), G-04 (crypto/matériel), G-05 (budget de finalisation), G-06 (rétention), G-07 (matrice de traçabilité), G-08 (qualification), ainsi que les corrections 1A (snapshot payload, record de credentials, Backup B, secret d’export, UI recovery, `Partial`→`Incomplet`, activation avant gardes). Voir le registre des écarts de `AAK_Decisions_2026-11-05.md` v2.1.
+Il ne reste pas de décision produit ouverte pour la V1 limitée. Les points suivants sont des travaux, inputs ou qualifications tracés : G-01 (registre des 50 contrôles → règles/faits/preuves/priorités), G-02 (adaptateurs multi-OS et tests Windows 26H2/macOS 27.2), G-03 (persistance/récupération), G-04 (crypto/matériel), G-05 (budget de finalisation), G-06 (rétention), G-07 (matrice de traçabilité), G-08 retiré (acceptance production), ainsi que les corrections 1A (snapshot payload, record de credentials, Backup B, secret d’export, UI recovery, `Partial`→`Incomplet`, activation avant gardes). Voir le registre des écarts de `AAK_Decisions_2026-11-05.md` v2.1.

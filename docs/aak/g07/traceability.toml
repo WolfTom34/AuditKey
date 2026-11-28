@@ -123,9 +123,9 @@ id = "OD-3"
 title = "Builds exactes macOS 27.2/Windows 26H2"
 status = "PARTIAL"
 docs = ["docs/aak/AAK_Decisions_2026-11-05.md", "docs/aak/v1-complete/AAK_OD_Inputs_v1.md", "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md"]
-code = ["reports/v1/acceptance/qualification-plan.toml"]
-tests = ["crates/aak-collectors-real/tests/g08_campaign_results.rs"]
-notes = "macOS 27.2 (26B123) sur Mac15,6 et Windows 26H2 26300.9974 sur Dell Pro Tower QCT1250 ; compatibilité 26H2 NOT_VERIFIED ; OD-4 détaillée à fournir."
+code = ["scripts/check-production.sh"]
+tests = ["crates/aak-collectors-real/tests/acceptance_production.rs"]
+notes = "macOS 27.2.1 (26B131) sur Mac15,6 et Windows 26H2 26300.9974 sur Dell Pro Tower QCT1250 ; compatibilité 26H2 NOT_VERIFIED ; GitHub Actions bloquée par la facturation."
 
 [[requirement]]
 id = "OD-4"
@@ -248,19 +248,19 @@ notes = "M01 H04-A read-only, hôte connecté autorisé, clé hors ligne, cœur 
 id = "P28"
 title = "P28 macOS 27.2 reference alignment"
 status = "IMPLEMENTED"
-docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/g08/AAK_G08_Qualification_v1.md", "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md", "docs/aak/v1-complete/AAK_Windows_26H2_Test_Protocol_v1.md"]
-code = ["crates/aak-ports/src/capability.rs", "capabilities/v1/manifest.json", "reports/v1/acceptance/qualification-plan.toml"]
-tests = ["crates/aak-ports/tests/capability_manifest_complete.rs", "crates/aak-collectors-real/tests/g08_campaign_results.rs"]
-notes = "Référence macOS 27.2 (26B123) alignée dans les sources, capacités, G-08 et documents de clôture."
+docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/ACCEPTANCE-PRODUCTION.md", "docs/aak/v1-complete/AAK_OD3_Compatibilite_26H2_v1.md", "docs/aak/v1-complete/AAK_Windows_26H2_Test_Protocol_v1.md"]
+code = ["crates/aak-ports/src/capability.rs", "capabilities/v1/manifest.json", "scripts/check-production.sh"]
+tests = ["crates/aak-ports/tests/capability_manifest_complete.rs", "crates/aak-collectors-real/tests/acceptance_production.rs"]
+notes = "Référence macOS 27.2.1 (26B131) alignée dans les sources, capacités et acceptance production."
 
 [[requirement]]
 id = "P29"
-title = "P29 remaining inputs and G-08 evidence templates"
+title = "P29 remaining inputs and acceptance evidence templates"
 status = "IMPLEMENTED"
-docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/v1-complete/AAK_OD_Inputs_v1.md", "reports/v1/complete/g08/README.md"]
+docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/ACCEPTANCE-PRODUCTION.md", "docs/aak/v1-complete/AAK_OD_Inputs_v1.md"]
 code = ["inputs/v1-complete/od1-key-profile.toml", "inputs/v1-complete/retention.toml", "inputs/v1-complete/od2-support.toml", "scripts/check-v1-complete-inputs.sh"]
-tests = ["reports/v1/complete/g08/README.md"]
-notes = "OD-1 software, rétention 12 mois SIMULATED, OD-2 support OS minimal/CVE hors produit, 10 gabarits G-08 NOT_RUN ; blockers restants OD-3/OD-4."
+tests = ["crates/aak-collectors-real/tests/acceptance_production.rs"]
+notes = "OD-1 software, rétention 12 mois SIMULATED (legacy V1 limitée), OD-2 support OS minimal/CVE hors produit ; acceptance production PR8."
 
 [[requirement]]
 id = "P30"
@@ -278,7 +278,7 @@ status = "IMPLEMENTED"
 docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/corpus/AAK_M01_Update_Check_Addendum_v1.md"]
 code = ["crates/aak-collectors-real/src/update_check.rs", "crates/aak-collectors-real/src/m01_to_m03_collectors.rs", "src-tauri/src/orchestrator/mod.rs", "src-ui/src/cockpit-app.ts"]
 tests = ["crates/aak-collectors-real/src/update_check.rs", "src-ui/src/cockpit-app.test.ts"]
-notes = "Helper H04-A, parseurs Windows/macOS, event Tauri, projection et UI ; tests fixtures. Aucune commande live exécutée (G-08)."
+notes = "Helper H04-A, parseurs Windows/macOS, event Tauri, projection et UI ; tests fixtures. Aucune commande live exécutée (acceptance production)."
 
 [[requirement]]
 id = "P32"
@@ -740,13 +740,13 @@ tests = ["crates/aak-core/tests/g07_requirement_links.rs"]
 notes = ""
 
 [[requirement]]
-id = "G-08"
-title = "Qualification"
-status = "DEFERRED"
-docs = ["docs/aak/g08/AAK_G08_Qualification_v1.md"]
-code = ["reports/v1/acceptance/qualification-plan.toml"]
-tests = ["crates/aak-collectors-real/tests/g08_campaign_results.rs"]
-notes = "Plan préparé ; exécution bloquée par OD-3 (builds/modèles) et OD-4 (campagnes)."
+id = "AP-01"
+title = "Acceptance production"
+status = "DECIDED"
+docs = ["docs/ACCEPTANCE-PRODUCTION.md"]
+code = ["scripts/check-production.sh"]
+tests = ["crates/aak-collectors-real/tests/acceptance_production.rs"]
+notes = "Remplace G-08 ; matrice et arithmétique macOS/Windows dans docs/ACCEPTANCE-PRODUCTION.md."
 
 [[requirement]]
 id = "P0"
@@ -831,12 +831,12 @@ notes = ""
 
 [[requirement]]
 id = "P9"
-title = "P9 G-08 qualification plan"
-status = "DEFERRED"
-docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/g08/AAK_G08_Qualification_v1.md"]
-code = ["reports/v1/acceptance/qualification-plan.toml"]
-tests = ["crates/aak-collectors-real/tests/g08_campaign_results.rs"]
-notes = "Plan préparé ; builds/modèles/topologie à fournir."
+title = "P9 Acceptance production"
+status = "DECIDED"
+docs = ["docs/PRODUCTION-PLAN.md", "docs/PRODUCTION-SCOPE.md", "docs/ACCEPTANCE-PRODUCTION.md", "docs/DECISIONS.md"]
+code = ["scripts/check-production.sh"]
+tests = ["crates/aak-collectors-real/tests/acceptance_production.rs"]
+notes = "Remplace G-08 ; preuves PR8 à produire."
 
 [[requirement]]
 id = "P10"
@@ -926,7 +926,7 @@ status = "IMPLEMENTED"
 docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/f3/AAK_F3_Bilan_v1.md", "reports/v1/acceptance/F3-bilan.md"]
 code = ["capabilities/v1/manifest.json", "scripts/check-capabilities.sh"]
 tests = ["crates/aak-ports/tests/capability_manifest_complete.rs"]
-notes = "Bilan par fonction, réserves, 136 capacités; F1/G-08 non exécutés."
+notes = "Bilan par fonction, réserves, 136 capacités; F1/acceptance production non exécutés."
 
 [[requirement]]
 id = "P26"
@@ -953,7 +953,7 @@ status = "IMPLEMENTED"
 docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/e7/AAK_E7_Cloture_v1.md", "docs/aak/e7/AAK_E7_Plan_Suppression_v1.md"]
 code = ["crates/aak-core/src/closure.rs", "src-tauri/src/orchestrator/mod.rs", "crates/aak-adapters-sim/src/volume_store_and_key.rs"]
 tests = ["src-tauri/src/orchestrator/mod.rs", "crates/aak-core/src/closure.rs"]
-notes = "Gates DEMO/COMPLETE, réserves 801-808, record persisté sur A, relecture et refus si absent; F1/G-08 non exécutés."
+notes = "Gates DEMO/COMPLETE, réserves 801-808, record persisté sur A, relecture et refus si absent; F1/acceptance production non exécutés."
 
 [[requirement]]
 id = "P22"
@@ -989,7 +989,7 @@ status = "IMPLEMENTED"
 docs = ["docs/PLAN.md", "docs/CONTEXT.md", "docs/DESIGN.md", "docs/aak/e6/AAK_E6_BackupB_v1.md"]
 code = ["crates/aak-core/src/backup.rs", "crates/aak-adapters-sim/src/volume_store_and_key.rs", "src-tauri/src/orchestrator/mod.rs"]
 tests = ["crates/aak-core/src/backup.rs", "src-tauri/src/orchestrator/mod.rs"]
-notes = "Package AAKB1, relecture SHA-256, opt-in TEST, point B DEFERRED; restauration réelle G-08."
+notes = "Package AAKB1, relecture SHA-256, opt-in TEST, point B DEFERRED; restauration réelle acceptance production."
 
 [[requirement]]
 id = "P17"

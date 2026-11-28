@@ -2,7 +2,7 @@
 
 Version : 1.6 — 17 novembre 2026
 Statut : matrice générée et vérifiée ; aucune exigence sans lien.
-Entrées : **161** — DECIDED=15, DEFERRED=15, IMPLEMENTED=69, PARTIAL=62
+Entrées : **161** — DECIDED=17, DEFERRED=13, IMPLEMENTED=69, PARTIAL=62
 
 ## 1. Sources
 
@@ -31,7 +31,8 @@ Entrées : **161** — DECIDED=15, DEFERRED=15, IMPLEMENTED=69, PARTIAL=62
 | V1..V9 | 9 |
 | A1..A7 | 7 |
 | 1A-01..1A-07 | 7 |
-| G-01..G-08 | 8 |
+| G-01..G-07 | 7 |
+| AP-01 | 1 |
 | P0..P52 | 53 |
 | H-01..H-26 | 26 |
 | R-01..R-24 | 24 |
@@ -43,8 +44,6 @@ Entrées : **161** — DECIDED=15, DEFERRED=15, IMPLEMENTED=69, PARTIAL=62
 - **OD-9** — Décision OD-9 : Cible V1 complète non livrée dans l'état actuel..
 - **OD-11** — Décision OD-11 : Cible V1 complète non livrée dans l'état actuel..
 - **OD-13** — Décision OD-13 : Cible V1 complète non livrée dans l'état actuel..
-- **G-08** — Qualification : Plan préparé ; exécution bloquée par OD-3 (builds/modèles) et OD-4 (campagnes)..
-- **P9** — P9 G-08 qualification plan : Plan préparé ; builds/modèles/topologie à fournir..
 - **R-02** — Identifiants par défaut sur interface d'administration : registre du couple par défaut autorisé absent.
 - **R-10** — Imprimante réseau non sécurisée : règle d'exposition imprimante absente.
 - **R-12** — SSH mal configuré : règle SSH applicable absente.
