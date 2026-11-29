@@ -2274,6 +2274,7 @@ fn unknown_backup_b_is_reconciled_from_the_read_only_file() {
     assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_publication_write_failure_marks_the_pending_uncertainty() {
     use std::os::unix::fs::PermissionsExt;

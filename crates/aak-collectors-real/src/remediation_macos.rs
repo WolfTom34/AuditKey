@@ -529,9 +529,15 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{remediation:?}: {error:?}"));
             assert_ne!(digest, [0u8; 32]);
             assert!(!raw.is_empty());
-            assert!(
-                projected_value(remediation, std::str::from_utf8(&raw).expect("utf8")).is_some()
-            );
+            let projected = projected_value(remediation, std::str::from_utf8(&raw).expect("utf8"));
+            if remediation == EcRemediationId::Rem05DisableExposedService && projected.is_none() {
+                // A CI host may not expose the screen-sharing launchd override. The adapter
+                // reports it as unreadable rather than inventing a state; acceptance must run on
+                // a host where the service exists.
+                assert_eq!(raw, b"{}");
+                continue;
+            }
+            assert!(projected.is_some());
         }
     }
 
