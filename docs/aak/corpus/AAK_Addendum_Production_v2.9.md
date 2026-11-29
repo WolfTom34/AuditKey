@@ -99,12 +99,14 @@ référence G-08 n'est une gate active.
 
 ## 9. Réseau R01–R24 (PR4)
 
-- `R01`/`R23` : SMB2 `NEGOTIATE` borné, lecture de `SecurityMode` ; SMB1-only est refusé.
-  `R01` ne teste pas le null-session dans cet incrément et reste `PARTIAL` (non couvert).
+- `R01`/`R23` : SMB2 `NEGOTIATE` borné, `SESSION_SETUP` anonyme et `TREE_CONNECT IPC$` pour
+  `R01`, lecture de `SecurityMode` pour `R23` ; SMB1-only refusé. Un refus protocolaire est
+  prouvé ; un échange incomplet reste `PARTIAL`, jamais une conformité.
 - `R03` : PostgreSQL `SSLRequest`, MySQL greeting, MSSQL `PRELOGIN` ; `database_protocol`
   obligatoire (`postgres`, `mysql`, `mssql`) ; Oracle `UNAVAILABLE(DEFERRED)` ;
   MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)`.
-- `R20` : LLMNR + NBT-NS + mDNS à nom aléatoire sous approbation séparée.
+- `R20` : LLMNR + NBT-NS + mDNS à nom aléatoire sous approbation séparée par cible, câblée
+  dans l'UI et le backend.
 - `R24` : Wi-Fi macOS/Windows en lecture seule, une fois sur le poste hôte (`PC-01`) avec
   l'interface réelle macOS ; jamais généralisé à tout le Wi-Fi.
 - `R18`/`R19` restent hors couverture hôte ; la couverture réseau est séparée.
@@ -132,4 +134,10 @@ référence G-08 n'est une gate active.
 - Session PR6.1 : `submit_key_passphrase` (slab dédié), initialisation par `create_mission`,
   déverrouillage par `open_mission` avant construction de l'orchestrateur ; aucune mission de
   production n'est créée ou ouverte sans enveloppe déverrouillée. Minimum 16 octets +
-  `CODE_STRENGTH_V1`. Aucune capacité n'est déclarée qualifiée.
+  `CODE_STRENGTH_V1`.
+- Migration PR6.2 : credentials v1 migrés à l'ouverture ; enveloppe absente avec record v2 ou
+  `time_key.sealed` refusée.
+- Release PR8 : gate `check-production.sh --release` fail-closed sur SBOM, acceptances
+  macOS/Windows, certificats et preuve CI.
+- Qualification EC : `AAK_EC_QUALIFICATION_FILE` requis pour `ProductionQualified` ; sans
+  preuve, tous les adaptateurs réels restent refusés. Aucune capacité n'est déclarée qualifiée.

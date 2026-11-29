@@ -267,6 +267,7 @@ export type UiEventDto =
   | { type: "stage6ObserveTargets" }
   | { type: "stage6ConfirmTargets"; addresses: string[] }
   | { type: "stage6RunNetwork" }
+  | { type: "stage6ApproveR20Probe"; address: string }
   | { type: "stage6ExcludeTargets"; addresses: string[] }
   | { type: "stage6ResolveMacConflict"; address: string; adoptObserved: boolean }
   | { type: "stage6CloseNetworkPartial" }

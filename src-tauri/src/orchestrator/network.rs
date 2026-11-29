@@ -310,6 +310,111 @@ impl MissionOrchestrator {
         self.advance_phase(MissionTransitionEvent::NetworkCompleted)?;
         Ok(self.projection())
     }
+
+    /// Runs one separate `R20` identity probe after an explicit per-target approval.
+    pub(super) fn run_r20_probe(
+        &mut self,
+        address: &str,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if self.phase != MissionPhase::Network {
+            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+        }
+        self.ensure_network_plan_current()?;
+        if self.config.network_mode != NetworkMode::Real {
+            return Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRED"));
+        }
+        let ipv4: std::net::Ipv4Addr = address
+            .parse()
+            .map_err(|_| OrchestratorError::Workflow("INVALID_TARGET_ADDRESS"))?;
+        let octets = ipv4.octets();
+        let index = self
+            .targets
+            .entries()
+            .iter()
+            .position(|entry| entry.ipv4 == octets)
+            .ok_or(OrchestratorError::Workflow("TARGET_NOT_DECLARED"))?;
+        if self.excluded_addresses.contains(&octets) {
+            return Err(OrchestratorError::Workflow("TARGET_EXCLUDED"));
+        }
+        let entry = self
+            .targets
+            .entries()
+            .get(index)
+            .ok_or(OrchestratorError::Workflow("TARGET_NOT_DECLARED"))?
+            .clone();
+        let slot = *self
+            .target_slots
+            .get(index)
+            .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_MISSING"))?;
+        let mut asset_bytes = [0u8; 16];
+        asset_bytes[..4].copy_from_slice(&entry.ipv4);
+        if let Some(mac) = entry.mac {
+            asset_bytes[4..10].copy_from_slice(&mac);
+        }
+        let scope = NetworkScope {
+            interface: "declared-scope".into(),
+            authorized_cidrs: self.stage5.declared_cidrs(),
+            scope_version: self.stage5.scope_version,
+        };
+        let target = NetworkTarget {
+            asset_id: AssetId(asset_bytes),
+            ipv4: entry.ipv4,
+            port: None,
+            protocol: aak_ports::ServiceProtocol::Udp,
+            database_protocol: None,
+            hostname: None,
+        };
+        let approval = NetworkProbeApproval {
+            audit_id: self.config.audit_id,
+            scope_version: self.stage5.scope_version,
+            allow_identity_probe: true,
+            allow_resolver_probe: false,
+            allow_segmentation_probe: false,
+        };
+        let control =
+            NetControlId::new(20).ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        let cancel = self.cancel.clone();
+        let evidence = self.real_network.execute_network_control_evidence_on(
+            &scope,
+            &target,
+            control,
+            Some(&approval),
+            budget,
+            &cancel,
+        )?;
+        if !evidence.raw.is_empty() {
+            self.store.persist_network_evidence(
+                self.config.audit_id,
+                target.asset_id,
+                control,
+                evidence.output.origin,
+                &evidence.raw,
+            )?;
+        }
+        let bit = 1_u32 << 19;
+        let slot_index = usize::from(slot);
+        *self
+            .network_soa
+            .r_applicable_mask
+            .get_mut(slot_index)
+            .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_INVALID"))? |= bit;
+        if counts_as_covered(evidence.output.quality) {
+            if let Some(mask) = self.network_soa.r_covered_mask.get_mut(slot_index) {
+                *mask |= bit;
+            }
+        }
+        self.notices.push(format!(
+            "R20 exécuté pour {} : relecture bornée, aucune réponse ne vaut pas conformité.",
+            ipv4
+        ));
+        Ok(self.projection())
+    }
+
     pub(super) fn close_network_partial(&mut self) -> Result<UiProjection, OrchestratorError> {
         let actor = self.auditor()?;
         if self.phase != MissionPhase::Network {

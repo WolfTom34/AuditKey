@@ -397,19 +397,34 @@ impl RealNetworkAdapter {
         raw: &mut Vec<u8>,
         signing_only: bool,
     ) -> Result<BoundedCollectorOutput, PortError> {
-        match smb2::probe(target, Duration::from_millis(1_500))? {
-            smb2::SmbProbe::Smb2(negotiate) => {
-                raw.extend_from_slice(&negotiate.raw);
-                if signing_only {
+        if signing_only {
+            return match smb2::probe(target, Duration::from_millis(1_500))? {
+                smb2::SmbProbe::Smb2(negotiate) => {
+                    raw.extend_from_slice(&negotiate.raw);
                     let code = if negotiate.signing_required { 1 } else { 2 };
                     Ok(Self::observed(code, DataQuality::Valid, &negotiate.raw))
-                } else {
-                    // `NEGOTIATE` proves SMB2 presence only; null-session access is not tested.
-                    Ok(Self::raw_output(1, &negotiate.raw))
                 }
+                smb2::SmbProbe::Smb1 => Ok(Self::unavailable(SMB1_ONLY)),
+                smb2::SmbProbe::NotSmb => Ok(Self::unavailable(13)),
+            };
+        }
+        match smb2::probe_null_session(target, Duration::from_millis(2_000))? {
+            smb2::NullSessionOutcome::Allowed(bytes) => {
+                raw.extend_from_slice(&bytes);
+                Ok(Self::observed(1, DataQuality::Valid, &bytes))
             }
-            smb2::SmbProbe::Smb1 => Ok(Self::unavailable(SMB1_ONLY)),
-            smb2::SmbProbe::NotSmb => Ok(Self::unavailable(13)),
+            smb2::NullSessionOutcome::Refused(bytes) => {
+                raw.extend_from_slice(&bytes);
+                Ok(Self::observed(2, DataQuality::Valid, &bytes))
+            }
+            smb2::NullSessionOutcome::Smb1(bytes) => {
+                raw.extend_from_slice(&bytes);
+                Ok(Self::unavailable(SMB1_ONLY))
+            }
+            smb2::NullSessionOutcome::NoProof(bytes) => {
+                raw.extend_from_slice(&bytes);
+                Ok(Self::raw_output(1, &bytes))
+            }
         }
     }
 

@@ -139,7 +139,7 @@ fn unlock_or_initialize_with(
 ) -> Result<Option<UnlockedKeyProtection>, String> {
     let store = KeyProtectionStore::new(&mission.key_a_dir);
     match store.status() {
-        KeyProtectionStatus::AbsentVerified if create => {
+        KeyProtectionStatus::AbsentVerified if create || can_migrate(mission) => {
             store
                 .initialize(
                     passphrase,
@@ -150,7 +150,7 @@ fn unlock_or_initialize_with(
                 .map_err(protection_error)?;
         }
         KeyProtectionStatus::AbsentVerified => {
-            return Err("KEY_PROTECTION_NOT_INITIALIZED".to_owned())
+            return Err("KEY_PROTECTION_ENVELOPE_MISSING".to_owned())
         }
         KeyProtectionStatus::Locked => {}
         KeyProtectionStatus::Unknown => return Err("KEY_PROTECTION_UNKNOWN".to_owned()),
@@ -159,6 +159,23 @@ fn unlock_or_initialize_with(
         .unlock(passphrase, mission.audit_id, mission.key_a_id)
         .map(Some)
         .map_err(protection_error)
+}
+
+/// A pre-PR6 mission is migratable only if it has no sealed `K_time` and no keyed v2
+/// credential record. A v2 record or sealed time key without its envelope means the key
+/// material is lost; initializing a new envelope would make recovery impossible.
+fn can_migrate(mission: &crate::orchestrator::MissionConfig) -> bool {
+    if mission.key_a_dir.join("aak/time_key.sealed").exists() {
+        return false;
+    }
+    let record = mission.key_a_dir.join(format!(
+        "cred_{}.rec",
+        aak_ports::hex_encode(&mission.audit_id.0)
+    ));
+    match fs::read(record) {
+        Ok(bytes) => !bytes.starts_with(b"CRE2"),
+        Err(_) => true,
+    }
 }
 
 fn with_orchestrator<T>(
@@ -538,7 +555,6 @@ mod tests {
     fn key_protection_initializes_on_create_and_unlocks_on_open() {
         let dir = temp_dir("protection_flow");
         let mission = production_mission(&dir);
-        assert!(unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, false).is_err());
         let first =
             unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, true).expect("create");
         assert!(first.is_some());
@@ -559,6 +575,36 @@ mod tests {
             .contains("WEAK_PASSPHRASE"));
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&weak);
+    }
+
+    #[test]
+    fn pre_pr6_v1_mission_migrates_but_v2_without_envelope_is_refused() {
+        let dir = temp_dir("protection_migrate");
+        let mission = production_mission(&dir);
+        let auth = aak_adapters_sim::VolumeAuthSecretAdapter::new(dir.clone());
+        auth.provision_prepared_mission(mission.audit_id)
+            .expect("v1 credential record");
+        let migrated = unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, false)
+            .expect("migrate");
+        assert!(migrated.is_some());
+        assert!(dir.join("aak/key_protection.bin").exists());
+
+        let sealed = temp_dir("protection_v2_orphan");
+        let sealed_mission = production_mission(&sealed);
+        let record = sealed.join(format!(
+            "cred_{}.rec",
+            aak_ports::hex_encode(&sealed_mission.audit_id.0)
+        ));
+        let mut bytes = vec![0u8; 156];
+        bytes[..4].copy_from_slice(b"CRE2");
+        fs::write(record, bytes).expect("orphan v2 record");
+        assert_eq!(
+            unlock_or_initialize_with(b"Correct#Horse#Battery#9", &sealed_mission, false)
+                .unwrap_err(),
+            "KEY_PROTECTION_ENVELOPE_MISSING"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&sealed);
     }
 
     #[test]

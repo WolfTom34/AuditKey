@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **497** (498 attributs `#[test]`) |
+| Tests Rust | **502** (503 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -103,7 +103,8 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Export | scellement de la graine 32 o sous `K_export` |
 | Politique | `CODE_STRENGTH_V1` + minimum dirigeant 12 en production |
 | Session PR6.1 | `submit_key_passphrase`, initialisation/déverrouillage avant ouverture, refus production sans enveloppe |
-| `check-all` | **OK** — 497 tests Rust / 498 attributs, 107 Vitest |
+| Migration PR6.2 | credentials v1 migrés à l'ouverture ; enveloppe absente + record v2/`K_time` scellée refusée |
+| `check-all` | **OK** — 502 tests Rust / 503 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR5 — remédiations EC macOS (29 novembre 2026)
@@ -123,12 +124,12 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Livrable | État |
 |---|---|
-| `R01`/`R23` SMB2 | codec `NEGOTIATE` borné, `SecurityMode` ; SMB1 refusé ; `R01` null-session non testé (`PARTIAL`) |
+| `R01`/`R23` SMB2 | `NEGOTIATE`, `SESSION_SETUP` anonyme, `TREE_CONNECT IPC$` ; SMB1 refusé ; échange incomplet = `PARTIAL` |
 | `R03` base de données | PostgreSQL `SSLRequest`, MySQL greeting, MSSQL `PRELOGIN` ; protocole obligatoire |
-| `R20` | LLMNR + NBT-NS + mDNS à nom aléatoire ; approbation séparée |
+| `R20` | LLMNR + NBT-NS + mDNS à nom aléatoire ; approbation séparée par cible, UI + backend |
 | `R24` | Wi-Fi macOS/Windows exécuté une fois sur `PC-01` ; interface réelle macOS |
 | Couverture | `R18`/`R19` hors couverture hôte ; réseau séparé |
-| Limite | câblage UI de l'approbation `R20` reporté à PR4.1 |
+| Limite | échange SMB2 malformé = `PARTIAL`, jamais converti en conformité |
 | `check-all` | **OK** — 474 tests Rust / 475 attributs, 107 Vitest |
 | `check-release` | **OK** |
 

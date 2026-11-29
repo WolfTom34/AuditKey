@@ -1,0 +1,93 @@
+# AAK — Preuves de release (PR8)
+
+Statut : gate `scripts/check-production.sh --release` fail-closed. Tant que les fichiers
+ci-dessous manquent, la release est refusée. Aucun de ces fichiers ne contient de secret,
+de certificat privé ou de code.
+
+## 1. SBOM
+
+```bash
+./scripts/generate-sbom.sh
+```
+
+Produit :
+
+- `artifacts/sbom/rust/aak-ports.cdx.json`
+- `artifacts/sbom/rust/src-tauri.cdx.json`
+- `artifacts/sbom/npm/aak-ui.cdx.json`
+
+Les SBOM sont générés avec CycloneDX 1.5. `check-production --release` exige les trois
+fichiers non vides.
+
+## 2. Acceptation macOS
+
+`inputs/acceptance/macos-27.2.1.json` :
+
+```json
+{
+  "build": "macOS 27.2.1 (26B131)",
+  "acceptedAtUtcS": 0,
+  "evidenceSha256": "64 hex characters"
+}
+```
+
+Le build doit correspondre à la référence PR0. La preuve couvre le parcours 3 → 8, la
+couverture hôte ≥ 70 %, les EC macOS qualifiées et les exports T1.1.
+
+## 3. Acceptation Windows
+
+`inputs/acceptance/windows-26h2.json` :
+
+```json
+{
+  "build": "Windows 11 26H2 26300.9974",
+  "acceptedAtUtcS": 0,
+  "evidenceSha256": "64 hex characters"
+}
+```
+
+Windows reste `TQ`/`BLOCKED` tant que ce fichier n'est pas produit sur la build exacte. Une
+build différente ne peut pas satisfaire la gate.
+
+## 4. Certificats
+
+`inputs/acceptance/certificates.json` :
+
+```json
+{
+  "apple": { "fingerprintSha256": "64 hex characters", "expiresAtUtcS": 0 },
+  "windows": { "fingerprintSha256": "64 hex characters", "expiresAtUtcS": 0 }
+}
+```
+
+Aucune clé privée, aucun `.p12`/`.pfx` : seuls le fingerprint public et l'expiration sont
+enregistrés. Les certificats et la notarisation restent externes au dépôt.
+
+## 5. CI
+
+`inputs/acceptance/ci-proof.json` :
+
+```json
+{ "runUrls": ["https://github.com/.../actions/runs/..."] }
+```
+
+La facturation GitHub Actions reste un blocage externe. La gate ne substitue pas une preuve
+locale à une exécution CI distante.
+
+## 6. Qualification EC
+
+Le profil `ProductionQualified` n'est activé que si `AAK_EC_QUALIFICATION_FILE` pointe vers
+une preuve acceptée :
+
+```json
+{
+  "accepted": true,
+  "os": "macos",
+  "remediations": ["REM01", "REM04", "REM05"],
+  "evidenceSha256": "64 hex characters"
+}
+```
+
+Pour Windows : `"os": "windows"`, remédiations `REM01/02/04/06`. Sans ce fichier, tous les
+adaptateurs réels restent `Refused`. La preuve est produite sur machine réelle jetable avec
+snapshot/rollback et compte test (H-13).

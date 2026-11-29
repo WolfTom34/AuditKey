@@ -585,6 +585,10 @@ export class CockpitApp {
         add("Approuver le plan réseau", () => void this.approveNetwork(), projection.networkPlanApproved ? "" : "selected");
         add("Lancer la phase réseau", () => void this.runNetwork(), projection.networkPlanApproved ? "selected" : "");
         add("Importer la liste de cibles", () => this.showTargetImport(), "");
+        const r20Targets = projection.targetObservations.filter((row) => row.status !== "EXCLUDED");
+        for (const row of r20Targets.slice(0, 8)) {
+          add(`R20 · ${row.ipv4}`, () => void this.approveR20(row.ipv4), "");
+        }
         if (projection.networkPairsDone > 0) {
           add("Clôturer avec couverture partielle", () => void this.closeNetworkPartial(), "");
         }
@@ -1236,6 +1240,10 @@ export class CockpitApp {
 
   private async runNetwork(): Promise<void> {
     await this.dispatch({ type: "stage6RunNetwork" });
+  }
+
+  private async approveR20(address: string): Promise<void> {
+    await this.dispatch({ type: "stage6ApproveR20Probe", address });
   }
 
   private async checkUpdates(): Promise<void> {

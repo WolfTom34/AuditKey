@@ -47,10 +47,10 @@ use aak_ports::{
     AuthorityContext, BoundedCollectorOutput, CancelToken, CapabilitySupport, CapacityCheck,
     CatalogRulesPort, CommitGateState, CommitOutcome, CredentialPresence, DataQuality,
     EcExecutionProfile, EnvironmentMode, EvidenceOrigin, ExecutionBudget, HostCollectorPort,
-    HostControlId, HostModule, KeyPort, NetControlId, NetDiscoveryOp, NetworkPort, NetworkScope,
-    NetworkTarget, OperationalKeyAId, OriginTag, PolicyParamId, PolicyPort, PortError,
-    ReconciliationReport, RemediationPort, Revision, SecretHandle, SingleUseEcApproval,
-    StoreRecoveryPort, TimePort,
+    HostControlId, HostModule, KeyPort, NetControlId, NetDiscoveryOp, NetworkPort,
+    NetworkProbeApproval, NetworkScope, NetworkTarget, OperationalKeyAId, OriginTag, PolicyParamId,
+    PolicyPort, PortError, ReconciliationReport, RemediationPort, Revision, SecretHandle,
+    SingleUseEcApproval, StoreRecoveryPort, TimePort,
 };
 
 pub mod missions;
@@ -376,6 +376,11 @@ pub enum UiEvent {
         address: String,
         /// `true` adopts the observed MAC, `false` excludes the asset.
         adopt_observed: bool,
+    },
+    /// Approve and run one separate `R20` identity probe for a declared target.
+    Stage6ApproveR20Probe {
+        /// Target IPv4 address.
+        address: String,
     },
     /// Close the network phase with explicit partial coverage.
     Stage6CloseNetworkPartial,

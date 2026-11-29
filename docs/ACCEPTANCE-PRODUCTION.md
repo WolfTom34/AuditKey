@@ -12,8 +12,8 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 1. 50 contrôles (H01–H26, R01–R24), 6 EC, 8 modules : statut + preuve ou refus motivé.
 2. Parcours 3 → 8 sur macOS 27.2.1 `26B131` et Windows 26H2 `26300.9974` ; Windows reste
    `TQ` jusqu'à build vérifiée.
-3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé, R03/R23 selon protocole ; R01
-   `NEGOTIATE` prouve SMB2 mais le null-session reste `PARTIAL` (non couvert) jusqu'à PR4.1.
+3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé et câblé par cible, R03/R23 selon
+   protocole ; R01 prouve ou refuse le null-session SMB2, l'absence de preuve reste `PARTIAL`.
 4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
 5. EC REM01–REM06 macOS/Windows ou refus documenté ; macOS `REM01/04/05` avec relecture,
    `REM02/03/06` refusés ; Windows `REM03/05` encore AM ; `SUCCESS_VERIFIED` après relecture ;

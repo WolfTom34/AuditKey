@@ -363,6 +363,11 @@ pub enum UiEventDto {
     },
     /// Run network discovery and controls.
     Stage6RunNetwork,
+    /// Approve and run one separate `R20` identity probe for a declared target.
+    Stage6ApproveR20Probe {
+        /// Target IPv4 address.
+        address: String,
+    },
     /// Exclude assets from the operational perimeter.
     Stage6ExcludeTargets {
         /// IPv4 addresses chosen by the auditor.
@@ -521,6 +526,7 @@ impl UiEventDto {
             Self::Stage6ApproveNetworkPlan => UiEvent::Stage6ApproveNetworkPlan,
             Self::Stage6ImportTargets { content } => UiEvent::Stage6ImportTargets { content },
             Self::Stage6RunNetwork => UiEvent::Stage6RunNetwork,
+            Self::Stage6ApproveR20Probe { address } => UiEvent::Stage6ApproveR20Probe { address },
             Self::Stage6ExcludeTargets { addresses } => UiEvent::Stage6ExcludeTargets { addresses },
             Self::Stage6ResolveMacConflict {
                 address,

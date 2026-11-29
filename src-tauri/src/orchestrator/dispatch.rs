@@ -320,6 +320,7 @@ impl MissionOrchestrator {
                     self.run_network()
                 }
             }
+            UiEvent::Stage6ApproveR20Probe { address } => self.run_r20_probe(&address),
             UiEvent::Stage6ExcludeTargets { addresses } => self.exclude_targets(&addresses),
             UiEvent::Stage6ResolveMacConflict {
                 address,

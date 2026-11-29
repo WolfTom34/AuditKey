@@ -5,6 +5,7 @@
 /src-ui/node_modules
 /src-tauri/gen
 /reports/generated/
+/artifacts/
 
 
 # OS and editor noise

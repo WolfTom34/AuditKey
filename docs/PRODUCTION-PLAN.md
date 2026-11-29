@@ -241,11 +241,12 @@ reste différé à PR3.1.
 **Effort** : XL.
 **Risques** : SMB2/RPC, faux positifs DB, R01 partiel, Windows sans labo.
 
-**Implémentation PR4** : `network_real/smb2.rs` (`NEGOTIATE`, `SecurityMode`), `network_real/db_handshake.rs`
+**Implémentation PR4** : `network_real/smb2.rs` (`NEGOTIATE`, `SecurityMode`, `SESSION_SETUP`
+anonyme et `TREE_CONNECT IPC$`), `network_real/db_handshake.rs`
 (PostgreSQL/MySQL/MSSQL), `R23` activé avec `R01`, `R03` activé par le service `database` et
 le champ `database_protocol`, `R20` étendu LLMNR/NBT-NS/mDNS, `R24` conservé. Limites : `R01`
-ne teste pas encore le null-session (`PARTIAL`, non couvert), et l'approbation UI séparée de
-`R20` reste à câbler en PR4.1.
+teste le null-session via `SESSION_SETUP`/`TREE_CONNECT` et distingue refus protocolaire
+prouvé et absence de preuve ; l'approbation `R20` est câblée par cible dans l'UI et le backend.
 
 ### PR5 — EC REM01–REM06 macOS/Windows
 
@@ -290,7 +291,7 @@ PR6.1 livre la session de déverrouillage : la passphrase est saisie via `SECRET
 (`submit_key_passphrase`), `create_mission` initialise l'enveloppe et `open_mission` la
 déverrouille avant toute construction de l'orchestrateur. En production, aucune mission ne
 peut être créée ou ouverte sans enveloppe déverrouillée (`KEY_PROTECTION_REQUIRED` /
-`KEY_PASSPHRASE_REQUIRED`). Le minimum de passphrase est fixé à 16 octets + `CODE_STRENGTH_V1`. Les missions de production antérieures à PR6 sans enveloppe sont refusées (`KEY_PROTECTION_NOT_INITIALIZED`) ; leur migration est un point PR6.2.
+`KEY_PASSPHRASE_REQUIRED`). Le minimum de passphrase est fixé à 16 octets + `CODE_STRENGTH_V1`. Les missions de production antérieures à PR6 avec credentials v1 sont migrées à l'ouverture ; une enveloppe absente avec un record v2 ou un `time_key.sealed` est refusée (`KEY_PROTECTION_ENVELOPE_MISSING`) pour ne jamais écraser une clé perdue.
 
 ### PR7 — Export production, ancre, T1.1, Backup B
 

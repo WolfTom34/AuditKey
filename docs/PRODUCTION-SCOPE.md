@@ -145,17 +145,17 @@ documenté ; l'anti-rollback refuse un recul.
 
 ## 11. Réseau (PR4)
 
-- `R01` : codec SMB2 `NEGOTIATE` borné. La présence SMB2 est prouvée ; l'accès null-session
-  (`SESSION_SETUP`/`TREE_CONNECT`) n'est pas testé dans cet incrément, donc `R01` reste
-  `PARTIAL` (non compté comme couvert) et n'est pas déclaré conforme.
+- `R01` : `NEGOTIATE` puis `SESSION_SETUP` anonyme borné et `TREE_CONNECT IPC$`. Un refus
+  protocolaire explicite est prouvé (`Valid`, non favorable si session acceptée) ; un échange
+  incomplet ou malformé reste `PARTIAL`/non couvert, jamais interprété comme conformité.
 - `R23` : même `NEGOTIATE`, lecture seule de `SecurityMode` (`signing_enabled`,
   `signing_required`) ; SMB1-only ⇒ `UNAVAILABLE(SMB1_ONLY)`.
 - `R03` : handshake pré-auth PostgreSQL (`SSLRequest`), MySQL/MariaDB (greeting), MSSQL
   (`PRELOGIN`) ; protocole obligatoire dans la liste de cibles ; Oracle différé ;
   MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)` ;
   protocole absent ⇒ `R03_DB_PROTOCOL_UNSPECIFIED`.
-- `R20` : probe LLMNR + NBT-NS + mDNS à nom aléatoire, sous `NetworkProbeApproval` séparée ;
-  le câblage UI de l'approbation reste à faire (PR4.1).
+- `R20` : probe LLMNR + NBT-NS + mDNS à nom aléatoire, sous `NetworkProbeApproval` séparée,
+  déclenchée par cible depuis l'UI (`Stage6ApproveR20Probe`) et exécutée hors du plan groupé.
 - `R24` : Wi-Fi macOS/Windows en lecture seule, exécuté une fois sur le poste hôte
   (`PC-01`) avant les lots de cibles ; sur macOS l'interface réelle est lue par `HST01`,
   sur Windows `netsh wlan show interfaces` ; sortie bornée.
