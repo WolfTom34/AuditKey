@@ -14,4 +14,4 @@ if [[ -z "${LLVM_PROFDATA:-}" ]] && command -v rustup >/dev/null 2>&1; then
   fi
 fi
 
-cargo llvm-cov --workspace --summary-only "$@"
+cargo llvm-cov --workspace --features test-harness --summary-only "$@"
