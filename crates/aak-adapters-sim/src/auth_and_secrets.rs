@@ -541,6 +541,31 @@ impl VolumeAuthSecretAdapter {
     }
 }
 
+impl VolumeAuthSecretAdapter {
+    /// Opens a 60-second session for an already generated 32-byte export secret.
+    ///
+    /// The secret is staged in the opaque slab and zeroized on masking; it is never returned in
+    /// a projection.
+    ///
+    /// # Errors
+    /// Returns [`PortError`] for a missing `Clé A` or a non-deliverable reference.
+    pub fn open_export_secret_session_60s_with(
+        &mut self,
+        secret: &[u8; 32],
+        published_ref: ArtifactRef,
+        now_mono_ms: u64,
+    ) -> Result<EphemeralSecretSession, PortError> {
+        if self.key_removed || published_ref.kind != ArtifactKind::DeliverablePackage {
+            return Err(PortError::CapabilityUnavailable(810));
+        }
+        let secret_handle = self.slab.stage_secret(3, 3, 2, secret)?;
+        Ok(EphemeralSecretSession {
+            secret_handle,
+            mask_deadline_mono_ms: now_mono_ms.saturating_add(EXPORT_SECRET_60S_MS),
+        })
+    }
+}
+
 impl AuthSecretPort for VolumeAuthSecretAdapter {
     fn inspect_credentials(&self, audit_id: AuditId) -> Result<CodePresenceSummary, PortError> {
         let Some(rec) = self.load_verified(audit_id)? else {
@@ -901,16 +926,9 @@ impl AuthSecretPort for VolumeAuthSecretAdapter {
         published_ref: ArtifactRef,
         now_mono_ms: u64,
     ) -> Result<EphemeralSecretSession, PortError> {
-        if self.key_removed || published_ref.kind != ArtifactKind::DeliverablePackage {
-            return Err(PortError::CapabilityUnavailable(810));
-        }
-        let mut secret_bytes = [0u8; 16];
-        getrandom::fill(&mut secret_bytes).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-        let secret_handle = self.slab.stage_secret(3, 3, 2, &secret_bytes)?;
-        Ok(EphemeralSecretSession {
-            secret_handle,
-            mask_deadline_mono_ms: now_mono_ms.saturating_add(EXPORT_SECRET_60S_MS),
-        })
+        let mut secret_bytes = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *secret_bytes).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        self.open_export_secret_session_60s_with(&secret_bytes, published_ref, now_mono_ms)
     }
 
     fn mask_and_zeroize_all_secrets(&mut self) {

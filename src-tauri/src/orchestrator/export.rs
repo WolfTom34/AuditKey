@@ -193,6 +193,50 @@ impl MissionOrchestrator {
             .signing_authority
             .verifying_key()
             .map_err(map_trust_error)?;
+        if package.descriptor.profile == aak_export::SCRYPT_PROFILE {
+            aak_export::verify_signed_statement(&package.signature, &verifying_key)
+                .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?;
+            let statement: serde_json::Value =
+                serde_json::from_str(&package.signature.statement_json)
+                    .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?;
+            if statement["object_sha256"].as_str()
+                != Some(aak_ports::hex_encode(&manifest_digest).as_str())
+                || package.descriptor.ciphertext_sha256 != sha256_digest(&package.ciphertext)
+            {
+                return Err(OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"));
+            }
+            let proof: serde_json::Value = serde_json::from_slice(
+                &fs::read(dir.join("content-proof.json"))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
+            )
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_CONTENT_PROOF_INVALID"))?;
+            if proof["content_verified"].as_bool() != Some(true)
+                || proof["entries_verified"].as_bool() != Some(true)
+                || proof["manifest_digest"].as_str()
+                    != Some(aak_ports::hex_encode(&manifest_digest).as_str())
+                || proof["ciphertext_sha256"].as_str()
+                    != Some(aak_ports::hex_encode(&package.descriptor.ciphertext_sha256).as_str())
+            {
+                return Err(OrchestratorError::Workflow("EXPORT_CONTENT_PROOF_INVALID"));
+            }
+            let signer = package
+                .signature
+                .identity
+                .as_ref()
+                .ok_or(OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?;
+            let assessment = self.trust_store.assess(signer, self.now_utc()?);
+            if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED") {
+                return Err(OrchestratorError::Workflow("EXPORT_TRUST_REJECTED"));
+            }
+            return Ok(ReaderAxes {
+                integrity: "VERIFIED",
+                identity: assessment.identity,
+                trust: assessment.trust,
+                time: assessment.time,
+                freshness: assessment.freshness,
+                disclosure: "ENCRYPTED_SECRET",
+            });
+        }
         let recipient_x25519 = self.export_test_identity()?;
         let manifest_bytes =
             aak_export::verify_package_x25519(&package, &verifying_key, &recipient_x25519)
@@ -264,7 +308,10 @@ impl MissionOrchestrator {
             if !expected.contains(&name)
                 && !matches!(
                     name.as_str(),
-                    "ciphertext.bin" | "manifest.sig.json" | "descriptor.json"
+                    "ciphertext.bin"
+                        | "manifest.sig.json"
+                        | "descriptor.json"
+                        | "content-proof.json"
                 )
             {
                 return Err(OrchestratorError::Workflow("EXPORT_UNEXPECTED_FILE"));
@@ -326,6 +373,7 @@ impl MissionOrchestrator {
             "ciphertext.bin",
             "manifest.sig.json",
             "descriptor.json",
+            "content-proof.json",
         ] {
             let bytes = fs::read(source.join(name))
                 .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
@@ -573,12 +621,16 @@ impl MissionOrchestrator {
                 now,
             )
             .map_err(map_trust_error)?;
-        let identity = self.export_test_identity()?;
-        let package = build_package_x25519_t3(
+        let mut export_secret = zeroize::Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *export_secret)
+            .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+        let passphrase = encode_passphrase(&export_secret);
+        let os_build = format!("{} {} (TEST)", std::env::consts::OS, std::env::consts::ARCH);
+        let package = build_package_scrypt_t3(
             &manifest,
             self.signing_authority.as_ref(),
-            &identity.to_public(),
-            Some(&self.recipient_identity),
+            &passphrase,
+            &os_build,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
         let publication_intent = u64::from_le_bytes(
@@ -632,18 +684,40 @@ impl MissionOrchestrator {
             None => "null".to_owned(),
         };
         let descriptor_json = format!(
-            "{{\"schema\":\"AAK-CIPHERTEXT-DESCRIPTOR-V1\",\"opaque_id\":\"{}\",\"manifest_digest\":\"{}\",\"profile\":\"{}\",\"ciphertext_sha256\":\"{}\",\"size_bytes\":{},\"signing_fingerprint\":\"{}\",\"recipient\":{}}}\n",
+            "{{\"schema\":\"AAK-CIPHERTEXT-DESCRIPTOR-V1\",\"opaque_id\":\"{}\",\"manifest_digest\":\"{}\",\"profile\":\"{}\",\"ciphertext_sha256\":\"{}\",\"size_bytes\":{},\"signing_fingerprint\":\"{}\",\"recipient_binding\":\"{}\",\"os_build\":\"{}\",\"recipient\":{}}}\n",
             package.descriptor.opaque_id,
             aak_ports::hex_encode(&package.descriptor.manifest_digest),
             package.descriptor.profile,
             aak_ports::hex_encode(&package.descriptor.ciphertext_sha256),
             package.descriptor.size_bytes,
             aak_ports::hex_encode(&package.descriptor.signing_fingerprint),
+            package.descriptor.recipient_binding,
+            package.descriptor.os_build,
             recipient_json
         );
         self.write_publication_file(
             &export_dir.join("descriptor.json"),
             descriptor_json.as_bytes(),
+            publication_intent,
+        )?;
+        // Content proof is produced before the secret is masked: decrypt in RAM, verify every
+        // entry, then persist only the digests. The secret is never written.
+        let verifying_key = self
+            .signing_authority
+            .verifying_key()
+            .map_err(map_trust_error)?;
+        let manifest_bytes = verify_package_scrypt(&package, &verifying_key, &passphrase)
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_CONTENT_UNVERIFIED"))?;
+        Self::verify_manifest_entries(&export_dir, &manifest_bytes)?;
+        let content_proof = format!(
+            "{{\"schema\":\"AAK-EXPORT-CONTENT-PROOF-V1\",\"manifest_digest\":\"{}\",\"ciphertext_sha256\":\"{}\",\"content_verified\":true,\"entries_verified\":true,\"verified_at_utc_s\":{}}}\n",
+            aak_ports::hex_encode(&package.manifest_digest),
+            aak_ports::hex_encode(&sha256_digest(&package.ciphertext)),
+            now
+        );
+        self.write_publication_file(
+            &export_dir.join("content-proof.json"),
+            content_proof.as_bytes(),
             publication_intent,
         )?;
         let plan = package.manifest_digest;
@@ -665,7 +739,7 @@ impl MissionOrchestrator {
         self.stage8.begin_export_secret_lifecycle(now_mono_ms)?;
         let session = self
             .auth
-            .open_export_secret_session_60s(deliverable.json_ref, now_mono_ms)
+            .open_export_secret_session_60s_with(&export_secret, deliverable.json_ref, now_mono_ms)
             .inspect_err(|_| {
                 self.stage8
                     .end_export_secret_session(aak_core::SecretEndReason::PublicationInterrupted);

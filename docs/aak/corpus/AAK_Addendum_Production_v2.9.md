@@ -161,4 +161,7 @@ référence G-08 n'est une gate active.
   passphrase est lue dans une variable d'environnement.
 - `Backup B` v2 : `K_B = Argon2id(passphrase_B, sel, 64 MiB, t=3, p=1)` et
   XChaCha20-Poly1305 ; manifeste signé, ancre vérifiée hors B, aucun code/credential/secret.
-- L'intégration UI/orchestrateur, la distribution d'ancre et l'acceptance restent PR7.1/PR8.
+- `stage8_publish` vérifie le contenu avant masquage, puis `content-proof.json` permet la
+  vérification d'enveloppe après masquage. `PUBLISHED_VERIFIED` exige les deux preuves.
+- L'intégration `backup_v2` dans la clôture, la distribution d'ancre et l'acceptance restent
+  PR7.2/PR8.

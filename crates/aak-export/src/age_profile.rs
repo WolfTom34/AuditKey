@@ -306,7 +306,7 @@ pub fn build_package_scrypt_t3(
     Ok(ExportPackage {
         manifest_digest: manifest.digest(),
         descriptor: CiphertextDescriptor {
-            opaque_id: "export-scrypt-1".to_owned(),
+            opaque_id: "export-test-1".to_owned(),
             manifest_digest: manifest.digest(),
             profile: SCRYPT_PROFILE.to_owned(),
             ciphertext_sha256: aak_ports::sha256_digest(&ciphertext),

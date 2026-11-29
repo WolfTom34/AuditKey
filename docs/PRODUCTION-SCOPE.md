@@ -211,8 +211,11 @@ documenté ; l'anti-rollback refuse un recul.
 - X25519 reste lisible pour l'historique, mais n'est pas émis par le nouveau chemin production.
 - `Backup B` v2 : `K_B = Argon2id(passphrase_B, sel, 64 MiB, t=3, p=1)`, XChaCha20-Poly1305,
   manifeste signé, vérification d'ancre hors B, aucun code/credential/secret. Point B `DEFERRED`.
-- Limite : l'intégration orchestrateur/UI, la distribution d'ancre et l'acceptance restent
-  PR7.1/PR8.
+- `stage8_publish` génère une passphrase 32 o, construit le paquet scrypt, vérifie le contenu
+  avant masquage, puis persiste `content-proof.json` pour la vérification d'enveloppe après
+  masquage. `PUBLISHED_VERIFIED` exige les deux preuves.
+- Limite : `backup_v2` n'est pas encore câblé dans la clôture, la distribution d'ancre et
+  l'acceptance restent PR7.2/PR8.
 
 ## 16. Gates
 

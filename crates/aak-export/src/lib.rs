@@ -476,6 +476,33 @@ pub fn verify_manifest_signature_t3(
     )
 }
 
+/// Verifies a detached signed statement without decrypting the package.
+///
+/// This is the post-mask envelope check: it proves the signer signed this exact statement,
+/// independent of the ciphertext content.
+///
+/// # Errors
+/// Returns [`ExportError::SignatureInvalid`] on a fingerprint or Ed25519 mismatch.
+pub fn verify_signed_statement(
+    artifact: &SignedArtifact,
+    verifying_key: &VerifyingKey,
+) -> Result<(), ExportError> {
+    let expected = fingerprint(verifying_key);
+    if artifact.fingerprint != expected
+        || artifact
+            .identity
+            .as_ref()
+            .is_some_and(|identity| identity.fingerprint != expected)
+    {
+        return Err(ExportError::SignatureInvalid);
+    }
+    verify_ed25519_statement(
+        &artifact.statement_json,
+        &artifact.signature_hex,
+        verifying_key,
+    )
+}
+
 /// Verifies a legacy or T3 artifact.
 ///
 /// # Errors

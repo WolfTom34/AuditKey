@@ -909,13 +909,13 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     assert!(export_dir.join("manifest.sig.json").exists());
     let descriptor =
         fs::read_to_string(export_dir.join("descriptor.json")).expect("export descriptor");
-    assert!(descriptor.contains("PK-X25519-V1"));
+    assert!(descriptor.contains("SECRET-SCRYPT-V1"));
     assert!(descriptor.contains("ciphertext_sha256"));
 
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 6);
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 7);
     assert!(orchestrator
         .config
         .key_a_dir

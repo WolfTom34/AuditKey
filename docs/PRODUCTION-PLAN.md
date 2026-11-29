@@ -306,13 +306,13 @@ peut être créée ou ouverte sans enveloppe déverrouillée (`KEY_PROTECTION_RE
 **Effort** : XL.
 **Risques** : remise humaine/faiblesse du secret, perte irrécupérable, mémoire scrypt, provisionnement ancre, protection B.
 
-**Implémentation PR7 (socle)** : `build_package_scrypt_t3` / `read_package_scrypt_t3`
-(`SECRET-SCRYPT-V1`, `recipient_binding=UNBOUND`, signature organisation, ancre T3) ; lecteur
-portable `aak-verify` (macOS/Windows, sans réseau, passphrase par variable d'environnement) ;
-`backup_v2.rs` avec `K_B = Argon2id(passphrase_B, sel, 64 MiB, t=3, p=1)`, XChaCha20-Poly1305,
-manifeste signé et vérification d'ancre hors B. Reste PR7.1 : câblage UI/orchestrateur,
-distribution d'ancre, clé organisation enveloppée par `K_enc`, remise 60/600/4200/600 et
-acceptance réelle.
+**Implémentation PR7/7.1** : `stage8_publish` construit désormais un paquet
+`SECRET-SCRYPT-V1` avec `UNBOUND`, `os_build`, signature organisation et ancre T3 ; le contenu
+est déchiffré et vérifié en RAM **avant** masquage, puis `content-proof.json` permet la
+vérification d'enveloppe après masquage. Le lecteur portable `aak-verify` est testé de bout en
+bout. `backup_v2.rs` fournit Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé et
+ancre hors B. Reste PR7.2 : câblage UI de `backup_v2`, distribution d'ancre, clé organisation
+enveloppée par `K_enc`, remise 60/600/4200/600 et acceptance réelle.
 
 ### PR8 — Release engineering et acceptance
 
