@@ -66,6 +66,7 @@ export function newMissionForm(testHarness: boolean): string {
     </div>
     <div class="field"><label for="fFreeBytes">Espace libre simulé Clé A (octets)</label><input id="fFreeBytes" type="number" value="10485760"></div>
     ${testHarness ? '<label class="choice-line" for="fBackupBRealTest"><span>Backup B réelle limitée aux données TEST (OD-12)</span><input id="fBackupBRealTest" type="checkbox"></label>' : ''}
+    <div id="missionList" class="mission-list"></div>
     <div class="form-actions"><button id="createMissionBtn" type="button">Créer la mission</button><button id="openMissionBtn" class="secondary" type="button">Ouvrir une mission existante</button></div>
   `;
 }

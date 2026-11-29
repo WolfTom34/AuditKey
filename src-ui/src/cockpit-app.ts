@@ -4,6 +4,7 @@ import type {
   ReaderAxesDto,
   SecretHandleDto,
   Stage4EventDto,
+  MissionSummaryDto,
   UiEventDto,
   UiProjectionDto
 } from "./types";
@@ -205,6 +206,10 @@ export class CockpitApp {
       "Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants. Aucun secret n’est saisi ici.";
     this.choices.innerHTML = newMissionForm(this.testHarness);
     translateDocument();
+    void this.refreshMissionList();
+    document.getElementById("fKeyADir")?.addEventListener("change", () => {
+      void this.refreshMissionList();
+    });
     const create = el<HTMLButtonElement>("createMissionBtn");
     create.addEventListener("click", () => void this.createMission());
     const open = el<HTMLButtonElement>("openMissionBtn");
@@ -214,6 +219,103 @@ export class CockpitApp {
     this.alfredNote.textContent = t("Contenu statique local, sans réseau ni secret.");
     this.selectedNode = "scope";
     this.lastPhase = null;
+  }
+
+  private async refreshMissionList(): Promise<void> {
+    const container = document.getElementById("missionList");
+    if (!container) {
+      return;
+    }
+    const keyADir = trimmedValue("fKeyADir");
+    if (!keyADir) {
+      container.innerHTML = "";
+      return;
+    }
+    try {
+      const missions = await this.bridge.listMissions(keyADir);
+      if (missions.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "hint";
+        empty.textContent = t("Aucune mission enregistrée sur Clé A.");
+        container.replaceChildren(empty);
+        return;
+      }
+      container.innerHTML = missions
+        .map(
+          (mission: MissionSummaryDto) => `
+          <div class="mission-row" data-audit="${escapeHtml(mission.auditId)}" data-asset="${escapeHtml(mission.assetId)}">
+            <span><strong>${escapeHtml(mission.displayName ?? mission.auditId.slice(0, 12))}</strong>
+            <small>${escapeHtml(mission.state)} · ${escapeHtml(mission.retentionBasis)}</small></span>
+            <button type="button" data-action="open">${t("Ouvrir")}</button>
+            <button type="button" class="secondary" data-action="archive">${t("Archiver")}</button>
+            <button type="button" class="secondary" data-action="purge">${t("Purger")}</button>
+          </div>`
+        )
+        .join("");
+      container.querySelectorAll<HTMLButtonElement>("button[data-action]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const row = button.closest<HTMLElement>(".mission-row");
+          if (!row) {
+            return;
+          }
+          const auditId = row.dataset.audit ?? "";
+          const action = button.dataset.action;
+          if (action === "open") {
+            this.openListedMission(auditId, row.dataset.asset ?? "");
+          } else if (action === "archive") {
+            void this.archiveListedMission(auditId);
+          } else if (action === "purge") {
+            void this.purgeListedMission(auditId);
+          }
+        });
+      });
+      translateDocument(container);
+    } catch (error) {
+      const failure = document.createElement("p");
+      failure.className = "hint";
+      failure.textContent = String(error);
+      container.replaceChildren(failure);
+    }
+  }
+
+  private openListedMission(auditId: string, assetId: string): void {
+    const audit = document.getElementById("fAuditId") as HTMLInputElement | null;
+    const asset = document.getElementById("fAssetId") as HTMLInputElement | null;
+    if (audit) {
+      audit.value = auditId;
+    }
+    if (asset) {
+      asset.value = assetId;
+    }
+    void this.openMission();
+  }
+
+  private async archiveListedMission(auditId: string): Promise<void> {
+    try {
+      await this.bridge.archiveMission(trimmedValue("fKeyADir"), auditId);
+      await this.refreshMissionList();
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
+  private async purgeListedMission(auditId: string): Promise<void> {
+    const secret = await this.promptCode("DIRECTOR_CODE", "Autoriser la purge de la mission");
+    if (!secret) {
+      return;
+    }
+    try {
+      const result = await this.bridge.purgeMission(
+        trimmedValue("fKeyADir"),
+        auditId,
+        secret,
+        true
+      );
+      this.trace.textContent = `Purge : ${result.status} · ${result.planDigest.slice(0, 16)}…`;
+      await this.refreshMissionList();
+    } catch (error) {
+      this.showError(String(error));
+    }
   }
 
   private missionConfigFromForm(): MissionConfigDto {

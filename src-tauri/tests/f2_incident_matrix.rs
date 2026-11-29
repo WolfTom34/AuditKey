@@ -23,6 +23,7 @@ fn config(environment: EnvironmentMode) -> MissionConfig {
         key_a_id: OperationalKeyAId([0xA1; 16]),
         asset_id: AssetId([0x42; 16]),
         key_a_dir: temp_dir("key_a"),
+        key_a_root: None,
         key_b_dir: temp_dir("key_b"),
         envelope_id_expected: "ENV-2026-001".into(),
         environment,

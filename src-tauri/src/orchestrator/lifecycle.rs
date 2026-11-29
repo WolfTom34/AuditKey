@@ -703,7 +703,7 @@ fn time_adapter(config: &MissionConfig) -> Result<RuntimeTimeAdapter, Orchestrat
             1_700_000_000,
         )))
     } else {
-        PlatformTimeAdapter::new(config.key_a_dir.clone(), EnvironmentMode::Production)
+        PlatformTimeAdapter::new(config.root_dir().to_path_buf(), EnvironmentMode::Production)
             .map(RuntimeTimeAdapter::Platform)
             .map_err(Into::into)
     }

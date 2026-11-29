@@ -62,6 +62,24 @@ export interface MissionConfigDto {
   backupBRealTest: boolean;
 }
 
+export interface MissionSummaryDto {
+  auditId: string;
+  assetId: string;
+  state: "ACTIVE" | "ARCHIVED" | "PURGED";
+  createdAtUtcS: number;
+  lastActivityUtcS: number;
+  closedAtUtcS: number | null;
+  retentionDeadlineUtcS: number;
+  retentionBasis: string;
+  displayName: string | null;
+}
+
+export interface PurgeMissionDto {
+  status: "PURGED" | "UNKNOWN" | "REFUSED";
+  planDigest: string;
+  verifiedLocations: string[];
+}
+
 export interface CoverageDto {
   numerator: number;
   denominator: number;

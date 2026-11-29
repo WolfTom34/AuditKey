@@ -6,6 +6,8 @@ import type {
   CapabilityManifestDto,
   ExportDeliveryDto,
   MissionConfigDto,
+  MissionSummaryDto,
+  PurgeMissionDto,
   ReaderAxesDto,
   SecretHandleDto,
   UiEventDto,
@@ -40,6 +42,25 @@ export class TauriBridge implements CockpitBridge {
 
   openMission(config: MissionConfigDto): Promise<UiProjectionDto> {
     return invoke<UiProjectionDto>("open_mission", { config });
+  }
+
+  listMissions(keyADir: string): Promise<MissionSummaryDto[]> {
+    return invoke<MissionSummaryDto[]>("list_missions", { request: { keyADir } });
+  }
+
+  archiveMission(keyADir: string, auditId: string): Promise<void> {
+    return invoke("archive_mission", { request: { keyADir, auditId } });
+  }
+
+  purgeMission(
+    keyADir: string,
+    auditId: string,
+    directorSecret: import("./types").SecretHandleDto,
+    confirmed: boolean
+  ): Promise<PurgeMissionDto> {
+    return invoke<PurgeMissionDto>("purge_mission", {
+      request: { keyADir, auditId, directorSecret, confirmed }
+    });
   }
 
   getProjection(): Promise<UiProjectionDto | null> {

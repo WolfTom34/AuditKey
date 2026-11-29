@@ -184,6 +184,25 @@ impl DeletionRecord {
         })
     }
 
+    /// Builds an `Unknown` record for an interrupted/uncertain purge. It is never a success.
+    ///
+    /// # Errors
+    /// Returns [`DeletionError`] if the plan is invalid or its digest fails.
+    pub fn unknown(
+        plan: &DeletionPlan,
+        actor: u8,
+        executed_at_utc_s: u64,
+    ) -> Result<Self, DeletionError> {
+        plan.validate()?;
+        Ok(Self {
+            plan_digest: plan.digest()?,
+            actor,
+            executed_at_utc_s,
+            outcome: DeletionOutcome::Unknown,
+            verified_locations: Vec::new(),
+        })
+    }
+
     /// Returns success only for a confirmed execution.
     ///
     /// # Errors

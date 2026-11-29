@@ -12,6 +12,7 @@ pub mod commands;
 pub mod f1_replay;
 pub mod h26;
 pub mod ipc_dto;
+pub mod mission_registry;
 pub mod orchestrator;
 pub mod snapshot;
 
@@ -62,6 +63,9 @@ pub fn run() -> Result<(), tauri::Error> {
         .invoke_handler(tauri::generate_handler![
             commands::create_mission,
             commands::open_mission,
+            commands::list_missions,
+            commands::archive_mission,
+            commands::purge_mission,
             commands::get_projection,
             commands::dispatch_ui_event,
             commands::submit_secret_ui,

@@ -5,6 +5,8 @@ import type {
   CapabilityManifestDto,
   ExportDeliveryDto,
   MissionConfigDto,
+  MissionSummaryDto,
+  PurgeMissionDto,
   ReaderAxesDto,
   SecretHandleDto,
   UiEventDto,
@@ -89,16 +91,57 @@ export class MockBridge implements CockpitBridge {
   }
 
   private projection: UiProjectionDto | null = null;
+  private missions: MissionSummaryDto[] = [];
   private handoverRead = false;
   private exportSecretRead = false;
 
-  async createMission(_config: MissionConfigDto): Promise<UiProjectionDto> {
+  async createMission(config: MissionConfigDto): Promise<UiProjectionDto> {
     this.projection = { ...initial(), notices: ["Mission de démonstration créée."] };
+    const now = Math.floor(Date.now() / 1000);
+    this.missions = [
+      ...this.missions.filter((mission) => mission.auditId !== config.auditId),
+      {
+        auditId: config.auditId,
+        assetId: config.assetId,
+        state: "ACTIVE",
+        createdAtUtcS: now,
+        lastActivityUtcS: now,
+        closedAtUtcS: null,
+        retentionDeadlineUtcS: now + 31_536_000,
+        retentionBasis: "LAST_ACTIVITY",
+        displayName: null
+      }
+    ];
     return this.copy();
   }
 
   async openMission(config: MissionConfigDto): Promise<UiProjectionDto> {
     return this.createMission(config);
+  }
+
+  async listMissions(_keyADir: string): Promise<MissionSummaryDto[]> {
+    return this.missions.map((mission) => ({ ...mission }));
+  }
+
+  async archiveMission(_keyADir: string, auditId: string): Promise<void> {
+    this.missions = this.missions.map((mission) =>
+      mission.auditId === auditId ? { ...mission, state: "ARCHIVED" } : mission
+    );
+  }
+
+  async purgeMission(
+    _keyADir: string,
+    auditId: string,
+    _directorSecret: import("./types").SecretHandleDto,
+    confirmed: boolean
+  ): Promise<PurgeMissionDto> {
+    if (!confirmed) {
+      return { status: "REFUSED", planDigest: "00".repeat(32), verifiedLocations: [] };
+    }
+    this.missions = this.missions.map((mission) =>
+      mission.auditId === auditId ? { ...mission, state: "PURGED" } : mission
+    );
+    return { status: "PURGED", planDigest: "11".repeat(32), verifiedLocations: [] };
   }
 
   async getProjection(): Promise<UiProjectionDto | null> {

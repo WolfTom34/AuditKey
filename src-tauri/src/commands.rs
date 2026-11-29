@@ -1,7 +1,10 @@
 //! Tauri command layer. Every command is transport glue only: it converts DTOs, locks the
 //! orchestrator, and returns a secret-free projection.
 
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
@@ -12,15 +15,24 @@ use zeroize::Zeroize;
 #[cfg(feature = "test-harness")]
 use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
-    error_text, parse_mode, parse_secret_purpose, AlfredBlockDto, AskAlfredRequest,
-    CapabilityManifestDto, ExportDeliveryDto, MissionConfigDto, ReaderAxesDto, SecretHandleDto,
-    SecretSubmissionDto, UiEventDto, UiProjectionDto,
+    error_text, hex32, parse_hex16, parse_mode, parse_secret_purpose, AlfredBlockDto,
+    ArchiveMissionRequest, AskAlfredRequest, CapabilityManifestDto, ExportDeliveryDto,
+    MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto, PurgeMissionRequest,
+    ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto, UiProjectionDto,
 };
 #[cfg(feature = "test-harness")]
 use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
+use crate::mission_registry::MissionRegistry;
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_ports::OriginTaggedEvent;
+
+fn registry_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
 
 /// Shared Tauri application state.
 #[derive(Default)]
@@ -65,7 +77,14 @@ pub fn create_mission(
     state: State<'_, AppState>,
     config: MissionConfigDto,
 ) -> Result<UiProjectionDto, String> {
-    let mission = config.into_config()?;
+    let mut mission = config.into_config()?;
+    let root = mission.key_a_dir.clone();
+    let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
+    let mission_dir = registry
+        .ensure_mission(mission.audit_id.0, mission.asset_id.0, registry_now(), None)
+        .map_err(|error| error.code().to_owned())?;
+    mission.key_a_root = Some(root);
+    mission.key_a_dir = mission_dir;
     let mut guard = state
         .orchestrator
         .lock()
@@ -92,7 +111,21 @@ pub fn open_mission(
     state: State<'_, AppState>,
     config: MissionConfigDto,
 ) -> Result<UiProjectionDto, String> {
-    let mission = config.into_config()?;
+    let mut mission = config.into_config()?;
+    let root = mission.key_a_dir.clone();
+    let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
+    let entry = registry
+        .entry(mission.audit_id.0)
+        .map_err(|error| error.code().to_owned())?;
+    if entry.state == crate::mission_registry::MissionState::Purged {
+        return Err("MISSION_PURGED".to_owned());
+    }
+    let mission_dir = registry.mission_dir(mission.audit_id.0);
+    registry
+        .touch(mission.audit_id.0, registry_now())
+        .map_err(|error| error.code().to_owned())?;
+    mission.key_a_root = Some(root);
+    mission.key_a_dir = mission_dir;
     let mut guard = state
         .orchestrator
         .lock()
@@ -107,6 +140,113 @@ pub fn open_mission(
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
     Ok(projection.into())
+}
+
+/// Lists missions stored on mounted `Clé A`.
+///
+/// # Errors
+/// Returns a message if the registry is missing or corrupt.
+#[command]
+pub fn list_missions(request: MissionListRequest) -> Result<Vec<MissionSummaryDto>, String> {
+    let registry = MissionRegistry::open(PathBuf::from(&request.key_a_dir))
+        .map_err(|error| error.code().to_owned())?;
+    let entries = registry.list().map_err(|error| error.code().to_owned())?;
+    Ok(entries.iter().map(MissionSummaryDto::from_entry).collect())
+}
+
+/// Archives a mission without deleting its directory.
+///
+/// # Errors
+/// Returns a message if the mission is active or the registry cannot be written.
+#[command]
+pub fn archive_mission(
+    state: State<'_, AppState>,
+    request: ArchiveMissionRequest,
+) -> Result<(), String> {
+    let audit = parse_hex16(&request.audit_id)?.0;
+    let guard = state
+        .orchestrator
+        .lock()
+        .map_err(|_| "orchestrator state is poisoned".to_owned())?;
+    if let Some(existing) = guard.as_ref() {
+        if existing.audit_id().0 == audit {
+            return Err("MISSION_ACTIVE".to_owned());
+        }
+    }
+    drop(guard);
+    let registry = MissionRegistry::open(PathBuf::from(&request.key_a_dir))
+        .map_err(|error| error.code().to_owned())?;
+    registry
+        .archive(audit, registry_now())
+        .map_err(|error| error.code().to_owned())
+}
+
+/// Purges a mission after Director/time/plan checks, then verifies absence and writes a
+/// `DeletionRecord` outside the deleted directory.
+///
+/// # Errors
+/// Returns a message if the mission is not open, the Director code is invalid, time is
+/// unavailable, the plan is not approved, or deletion/record verification fails.
+#[command]
+pub fn purge_mission(
+    state: State<'_, AppState>,
+    request: PurgeMissionRequest,
+) -> Result<PurgeMissionDto, String> {
+    let audit = parse_hex16(&request.audit_id)?.0;
+    let root = PathBuf::from(&request.key_a_dir);
+    let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
+    let mission_dir = registry.mission_dir(audit);
+    let mut guard = state
+        .orchestrator
+        .lock()
+        .map_err(|_| "orchestrator state is poisoned".to_owned())?;
+    let Some(existing) = guard.as_mut() else {
+        return Err("MISSION_NOT_OPEN".to_owned());
+    };
+    if existing.audit_id().0 != audit {
+        return Err("ANOTHER_MISSION_ACTIVE".to_owned());
+    }
+    let plan = existing
+        .authorize_purge(request.director_secret.into(), request.confirmed)
+        .map_err(|error| error_text(&error))?;
+    let digest = plan.digest().map_err(|error| error.code().to_owned())?;
+    *guard = None;
+    drop(guard);
+
+    let removed = fs::remove_dir_all(&mission_dir);
+    let confirmed = removed.is_ok() && !mission_dir.exists();
+    let verified = if confirmed {
+        vec![mission_dir.to_string_lossy().into_owned()]
+    } else {
+        Vec::new()
+    };
+    let record = if confirmed {
+        aak_core::DeletionRecord::confirmed(&plan, 2, plan.created_at_utc_s, verified.clone())
+    } else {
+        aak_core::DeletionRecord::unknown(&plan, 2, plan.created_at_utc_s)
+    }
+    .map_err(|error| error.code().to_owned())?;
+
+    let deletions = root.join("aak").join("deletions");
+    let record_written = fs::create_dir_all(&deletions)
+        .and_then(|()| {
+            fs::write(
+                deletions.join(format!("{}.json", aak_ports::hex_encode(&audit))),
+                serde_json::to_vec_pretty(&record).map_err(|_| std::io::Error::other("json"))?,
+            )
+        })
+        .is_ok();
+    let registry_updated = confirmed && registry.mark_purged(audit).is_ok();
+    let status = if confirmed && record_written && registry_updated {
+        "PURGED"
+    } else {
+        "UNKNOWN"
+    };
+    Ok(PurgeMissionDto {
+        status: status.to_owned(),
+        plan_digest: hex32(&digest),
+        verified_locations: verified,
+    })
 }
 
 /// Returns the current projection, or `null` before mission creation.

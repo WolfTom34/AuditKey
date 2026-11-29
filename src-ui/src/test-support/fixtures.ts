@@ -114,6 +114,13 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     runtimeProfile: vi.fn(async () => "test-harness" as const),
     createMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
     openMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
+    listMissions: vi.fn(async (_keyADir: string) => []),
+    archiveMission: vi.fn(async (_keyADir: string, _auditId: string) => undefined),
+    purgeMission: vi.fn(async () => ({
+      status: "PURGED" as const,
+      planDigest: "00".repeat(32),
+      verifiedLocations: []
+    })),
     getProjection: vi.fn(async () => null),
     dispatch: vi.fn(async () => baseProjection()),
     submitSecret: vi.fn(async () => ({ slot: 0, generation: 1, kind: 1, roleTag: 1 })),

@@ -16,6 +16,9 @@ const BRIDGE_COMMANDS = [
   "runtime_profile",
   "create_mission",
   "open_mission",
+  "list_missions",
+  "archive_mission",
+  "purge_mission",
   "get_projection",
   "dispatch_ui_event",
   "submit_secret_ui",
@@ -265,6 +268,14 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.runtimeProfile();
   await target.createMission(demoConfig);
   await target.openMission(demoConfig);
+  await target.listMissions("/Volumes/AAK-A");
+  await target.archiveMission("/Volumes/AAK-A", "11".repeat(16));
+  await target.purgeMission("/Volumes/AAK-A", "11".repeat(16), {
+    slot: 0,
+    generation: 1,
+    kind: 1,
+    roleTag: 1
+  }, true);
   await target.getProjection();
   await target.dispatch({ type: "stage8BackupAndClose" });
   await target.submitSecret("DIRECTOR_CODE", new Uint8Array([1]));

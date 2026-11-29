@@ -4,6 +4,8 @@ import type {
   ReaderAxesDto,
   CapabilityManifestDto,
   MissionConfigDto,
+  MissionSummaryDto,
+  PurgeMissionDto,
   SecretHandleDto,
   UiEventDto,
   UiProjectionDto
@@ -13,6 +15,14 @@ export interface CockpitBridge {
   runtimeProfile(): Promise<"production" | "test-harness">;
   createMission(config: MissionConfigDto): Promise<UiProjectionDto>;
   openMission(config: MissionConfigDto): Promise<UiProjectionDto>;
+  listMissions(keyADir: string): Promise<MissionSummaryDto[]>;
+  archiveMission(keyADir: string, auditId: string): Promise<void>;
+  purgeMission(
+    keyADir: string,
+    auditId: string,
+    directorSecret: SecretHandleDto,
+    confirmed: boolean
+  ): Promise<PurgeMissionDto>;
   getProjection(): Promise<UiProjectionDto | null>;
   dispatch(event: UiEventDto): Promise<UiProjectionDto>;
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;

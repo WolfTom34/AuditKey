@@ -104,6 +104,7 @@ fn config() -> MissionConfig {
         key_a_id: OperationalKeyAId([0xA1; 16]),
         asset_id: AssetId([0x42; 16]),
         key_a_dir: temp_dir("key_a"),
+        key_a_root: None,
         key_b_dir: temp_dir("key_b"),
         envelope_id_expected: "ENV-2026-001".into(),
         environment: EnvironmentMode::Test,
@@ -2652,6 +2653,47 @@ fn production_activation_is_blocked_when_time_anchor_is_tampered() {
         !has_activation_record(&orchestrator),
         "1A-07: a blocked activation must not write an activation record"
     );
+}
+
+#[test]
+fn purge_plan_requires_explicit_confirmation() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let bogus = SecretHandle {
+        slot: 0,
+        generation: 1,
+        kind: 1,
+        role_tag: 1,
+        pad: [0u8; 6],
+    };
+    assert!(matches!(
+        orchestrator.authorize_purge(bogus, false),
+        Err(OrchestratorError::Workflow("PURGE_PLAN_NOT_APPROVED"))
+    ));
+}
+
+#[test]
+fn purge_plan_requires_usable_time() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
+    mission.collector_mode = CollectorMode::Auto;
+    let key_a = mission.key_a_dir.clone();
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
+    orchestrator.time = RuntimeTimeAdapter::Platform(
+        PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
+    );
+    let bogus = SecretHandle {
+        slot: 0,
+        generation: 1,
+        kind: 1,
+        role_tag: 1,
+        pad: [0u8; 6],
+    };
+    assert!(matches!(
+        orchestrator.authorize_purge(bogus, true),
+        Err(OrchestratorError::Workflow("TIME_UNAVAILABLE"))
+    ));
 }
 
 #[test]

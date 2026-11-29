@@ -53,6 +53,7 @@ use aak_ports::{
     StoreRecoveryPort, TimePort,
 };
 
+pub mod missions;
 pub use projection::{CapabilityEntry, CapabilityManifest, UiProjection};
 
 /// One completed `EC` outcome, kept for the report and the projection.
@@ -113,8 +114,10 @@ pub struct MissionConfig {
     pub key_a_id: OperationalKeyAId,
     /// Host asset identifier for the local audit.
     pub asset_id: AssetId,
-    /// Mounted `Clé A` directory.
+    /// Mission-scoped `Clé A` directory (`aak/missions/<audit>` in layout v2).
     pub key_a_dir: std::path::PathBuf,
+    /// Mounted `Clé A` root when `key_a_dir` is a mission subdirectory.
+    pub key_a_root: Option<std::path::PathBuf>,
     /// Mounted `Clé B` directory.
     pub key_b_dir: std::path::PathBuf,
     /// Expected DocuSign Envelope ID reference.
@@ -133,6 +136,14 @@ pub struct MissionConfig {
     pub backup_b_real_test: bool,
     /// Closure profile: demo with explicit reserves, or complete with every gate passed.
     pub closure_profile: ClosureProfile,
+}
+
+impl MissionConfig {
+    /// Root directory of volume `A` (mission directory or legacy flat root).
+    #[must_use]
+    pub fn root_dir(&self) -> &std::path::Path {
+        self.key_a_root.as_deref().unwrap_or(&self.key_a_dir)
+    }
 }
 
 pub use aak_core::MissionPhase;
@@ -582,6 +593,12 @@ fn map_trust_error(error: TrustError) -> OrchestratorError {
 }
 
 impl MissionOrchestrator {
+    /// Audit identifier of the current mission.
+    #[must_use]
+    pub const fn audit_id(&self) -> AuditId {
+        self.config.audit_id
+    }
+
     /// Execution environment of the current mission.
     #[must_use]
     pub const fn environment(&self) -> EnvironmentMode {
