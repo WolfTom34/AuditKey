@@ -36,6 +36,9 @@ const ENVELOPE_LEN: usize = HEADER_LEN + WRAPPED_MK_LEN;
 const SEAL_MAGIC: &[u8; 8] = b"AAKSEAL1";
 /// Maximum sealed domain length.
 const MAX_DOMAIN_LEN: usize = 32;
+/// Minimum passphrase length for `Clé A` (PR6 engineering baseline, assessed by
+/// `CODE_STRENGTH_V1` in addition to this hard minimum).
+pub const MIN_PASSPHRASE_LENGTH: usize = 16;
 
 /// Argon2id costs persisted in the envelope.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,8 +59,8 @@ impl KeyProtectionParams {
         p_cost: 1,
     };
 
-    /// Low-cost parameters for unit tests only.
-    #[cfg(test)]
+    /// Low-cost parameters for unit/integration tests only.
+    #[cfg(any(test, feature = "test-harness"))]
     pub const TEST: Self = Self {
         m_cost_kib: 4_096,
         t_cost: 1,

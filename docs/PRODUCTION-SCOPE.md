@@ -186,9 +186,11 @@ documenté ; l'anti-rollback refuse un recul.
   une fois puis migrés, et un record v2 avec une autre clé est refusé.
 - Aucune clé, passphrase ou sous-clé n'est écrite sur l'hôte. La perte de la passphrase rend
   la mission irrécupérable : aucune récupération silencieuse.
-- Limite PR6.1 : le déverrouillage de session et l'entrée `SECRET_UI` passphrase ne sont pas
-  encore câblés ; la production refuse donc encore les opérations qui exigeraient `K_mac` /
-  `K_enc` tant que ce flux n'est pas livré.
+- Déverrouillage (PR6.1) : la passphrase est saisie dans un slab dédié
+  (`submit_key_passphrase`), puis `create_mission` initialise l'enveloppe et `open_mission` la
+  déverrouille avant de construire l'orchestrateur. En production, aucune mission n'est créée
+  ou ouverte sans enveloppe déverrouillée (`KEY_PROTECTION_REQUIRED` /
+  `KEY_PASSPHRASE_REQUIRED`). Le minimum est 16 octets + `CODE_STRENGTH_V1`. Une mission de production antérieure sans enveloppe est refusée ; sa migration reste PR6.2.
 
 ## 14. Gates
 

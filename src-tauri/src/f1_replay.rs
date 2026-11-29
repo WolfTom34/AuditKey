@@ -450,7 +450,30 @@ mod tests {
         production.network_mode = aak_core::NetworkMode::Real;
         production.collector_mode = CollectorMode::Auto;
         let key_a = production.key_a_dir.clone();
-        let mut orchestrator = MissionOrchestrator::new(production).expect("production");
+        let store =
+            aak_adapters_sim::key_a_protection::KeyProtectionStore::new(production.root_dir());
+        store
+            .initialize_with_params(
+                b"Correct#Horse#Battery#9",
+                production.audit_id,
+                production.key_a_id,
+                16,
+                aak_adapters_sim::key_a_protection::KeyProtectionParams::TEST,
+            )
+            .expect("initialize key protection");
+        let unlocked = store
+            .unlock(
+                b"Correct#Horse#Battery#9",
+                production.audit_id,
+                production.key_a_id,
+            )
+            .expect("unlock key protection");
+        let mut orchestrator = MissionOrchestrator::new_with_unlocked(
+            production,
+            aak_ports::CancelToken::new(),
+            &unlocked,
+        )
+        .expect("production");
 
         assert!(matches!(
             run_replay_with_proof(&mut orchestrator, ReplayMode::Simulated, None),

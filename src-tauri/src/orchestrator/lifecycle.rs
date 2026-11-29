@@ -19,6 +19,26 @@ impl MissionOrchestrator {
         config: MissionConfig,
         cancel: CancelToken,
     ) -> Result<Self, OrchestratorError> {
+        Self::new_internal(config, cancel, None)
+    }
+
+    /// Creates a new orchestrator with an already unlocked `Clé A` protection envelope.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or `Clé A` binding fails.
+    pub fn new_with_unlocked(
+        config: MissionConfig,
+        cancel: CancelToken,
+        unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+    ) -> Result<Self, OrchestratorError> {
+        Self::new_internal(config, cancel, Some(unlocked))
+    }
+
+    fn new_internal(
+        config: MissionConfig,
+        cancel: CancelToken,
+        unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
             return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
@@ -36,7 +56,13 @@ impl MissionOrchestrator {
             config.free_bytes_available,
             origin,
         )?;
-        let auth = VolumeAuthSecretAdapter::new(config.key_a_dir.clone());
+        let protection = require_key_protection(&config, unlocked)?;
+        let auth = match protection {
+            Some(unlocked) => {
+                VolumeAuthSecretAdapter::with_mac(config.key_a_dir.clone(), *unlocked.k_mac())
+            }
+            None => VolumeAuthSecretAdapter::new(config.key_a_dir.clone()),
+        };
         let existing = auth.inspect_credentials(config.audit_id)?;
         let fresh = existing.director == CredentialPresence::Unknown
             && existing.auditor == CredentialPresence::Unknown;
@@ -53,7 +79,7 @@ impl MissionOrchestrator {
             ));
         }
         auth.provision_prepared_mission(config.audit_id)?;
-        let time = time_adapter(&config)?;
+        let time = time_adapter(&config, protection)?;
         let setup_now = time
             .observe_qualified_time()
             .ok()
@@ -158,6 +184,26 @@ impl MissionOrchestrator {
         config: MissionConfig,
         cancel: CancelToken,
     ) -> Result<Self, OrchestratorError> {
+        Self::open_existing_internal(config, cancel, None)
+    }
+
+    /// Opens an existing mission with an already unlocked `Clé A` protection envelope.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or the snapshot is invalid.
+    pub fn open_existing_with_unlocked(
+        config: MissionConfig,
+        cancel: CancelToken,
+        unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+    ) -> Result<Self, OrchestratorError> {
+        Self::open_existing_internal(config, cancel, Some(unlocked))
+    }
+
+    fn open_existing_internal(
+        config: MissionConfig,
+        cancel: CancelToken,
+        unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
             return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
@@ -180,14 +226,20 @@ impl MissionOrchestrator {
         };
         let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
-        let auth = VolumeAuthSecretAdapter::new(config.key_a_dir.clone());
+        let protection = require_key_protection(&config, unlocked)?;
+        let auth = match protection {
+            Some(unlocked) => {
+                VolumeAuthSecretAdapter::with_mac(config.key_a_dir.clone(), *unlocked.k_mac())
+            }
+            None => VolumeAuthSecretAdapter::new(config.key_a_dir.clone()),
+        };
         let credentials = auth.inspect_credentials(config.audit_id)?;
         if credentials.director == CredentialPresence::Unknown
             || credentials.auditor == CredentialPresence::Unknown
         {
             return Err(OrchestratorError::Workflow("MISSION_CREDENTIALS_MISSING"));
         }
-        let time = time_adapter(&config)?;
+        let time = time_adapter(&config, protection)?;
         let setup_now = time
             .observe_qualified_time()
             .ok()
@@ -708,16 +760,37 @@ fn signing_setup(
         ))
     }
 }
-fn time_adapter(config: &MissionConfig) -> Result<RuntimeTimeAdapter, OrchestratorError> {
+fn require_key_protection<'a>(
+    config: &MissionConfig,
+    unlocked: Option<&'a aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+) -> Result<Option<&'a aak_adapters_sim::key_a_protection::UnlockedKeyProtection>, OrchestratorError>
+{
+    match (config.environment, unlocked) {
+        (EnvironmentMode::Production, None) => {
+            Err(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))
+        }
+        (_, unlocked) => Ok(unlocked),
+    }
+}
+
+fn time_adapter(
+    config: &MissionConfig,
+    unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+) -> Result<RuntimeTimeAdapter, OrchestratorError> {
     if config.environment == EnvironmentMode::Test {
         Ok(RuntimeTimeAdapter::Test(SimTimePolicyAdapter::new(
             EnvironmentMode::Test,
             1_700_000_000,
         )))
     } else {
-        PlatformTimeAdapter::new(config.root_dir().to_path_buf(), EnvironmentMode::Production)
-            .map(RuntimeTimeAdapter::Platform)
-            .map_err(Into::into)
+        let unlocked = unlocked.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
+        PlatformTimeAdapter::new_protected(
+            config.root_dir().to_path_buf(),
+            EnvironmentMode::Production,
+            unlocked,
+        )
+        .map(RuntimeTimeAdapter::Platform)
+        .map_err(Into::into)
     }
 }
 

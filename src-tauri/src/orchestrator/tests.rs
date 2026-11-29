@@ -752,6 +752,28 @@ fn simulated_collectors_are_refused_in_production() {
     ));
 }
 
+fn production_unlocked(
+    mission: &MissionConfig,
+) -> aak_adapters_sim::key_a_protection::UnlockedKeyProtection {
+    let store = aak_adapters_sim::key_a_protection::KeyProtectionStore::new(mission.root_dir());
+    store
+        .initialize_with_params(
+            b"Correct#Horse#Battery#9",
+            mission.audit_id,
+            mission.key_a_id,
+            16,
+            aak_adapters_sim::key_a_protection::KeyProtectionParams::TEST,
+        )
+        .expect("initialize key protection");
+    store
+        .unlock(
+            b"Correct#Horse#Battery#9",
+            mission.audit_id,
+            mission.key_a_id,
+        )
+        .expect("unlock key protection")
+}
+
 fn run_to_declarations(orchestrator: &mut MissionOrchestrator) {
     orchestrator
         .dispatch(UiEvent::Activate {
@@ -2653,8 +2675,14 @@ fn open_existing_rejects_a_snapshot_from_another_environment() {
     production.environment = EnvironmentMode::Production;
     production.network_mode = NetworkMode::Real;
     production.collector_mode = CollectorMode::Auto;
+    let unlocked = production_unlocked(&production);
     assert_eq!(
-        MissionOrchestrator::open_existing(production).err(),
+        MissionOrchestrator::open_existing_with_unlocked(
+            production,
+            CancelToken::new(),
+            &unlocked,
+        )
+        .err(),
         Some(OrchestratorError::Workflow("SNAPSHOT_ENVIRONMENT_MISMATCH"))
     );
 }
@@ -2681,13 +2709,37 @@ fn a_failed_snapshot_blocks_further_mutations_until_reopen() {
 }
 
 #[test]
+fn production_requires_unlocked_key_protection_and_writes_v2_records() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
+    mission.collector_mode = CollectorMode::Auto;
+    assert_eq!(
+        MissionOrchestrator::new(mission.clone()).err(),
+        Some(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))
+    );
+    let unlocked = production_unlocked(&mission);
+    let orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission.clone(), CancelToken::new(), &unlocked)
+            .expect("unlocked production orchestrator");
+    assert!(mission.key_a_dir.join("aak/time_key.sealed").exists());
+    assert!(!mission.key_a_dir.join("aak/time.key").exists());
+    let record =
+        fs::read(orchestrator.auth.cred_record_path(mission.audit_id)).expect("credential record");
+    assert_eq!(&record[0..4], b"CRE2");
+}
+
+#[test]
 fn production_activation_is_blocked_when_time_anchor_is_tampered() {
     let mut mission = config();
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let key_a = mission.key_a_dir.clone();
-    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    let unlocked = production_unlocked(&mission);
+    let mut orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
+            .expect("orchestrator");
     fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
     orchestrator.time = RuntimeTimeAdapter::Platform(
         PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
@@ -2729,7 +2781,10 @@ fn purge_plan_requires_usable_time() {
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let key_a = mission.key_a_dir.clone();
-    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    let unlocked = production_unlocked(&mission);
+    let mut orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
+            .expect("orchestrator");
     fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
     orchestrator.time = RuntimeTimeAdapter::Platform(
         PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
@@ -2753,7 +2808,10 @@ fn activation_guards_before_commit_refuse_any_write() {
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
-    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    let unlocked = production_unlocked(&mission);
+    let mut orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
+            .expect("orchestrator");
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Activate {
             envelope_id: "WRONG-ENVELOPE".into(),

@@ -10,7 +10,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
 use tauri::command;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(feature = "test-harness")]
 use crate::f1_replay::ReplayMode;
@@ -25,6 +25,11 @@ use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
 use crate::mission_registry::MissionRegistry;
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
+use aak_adapters_sim::key_a_protection::{
+    KeyProtectionError, KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection,
+    MIN_PASSPHRASE_LENGTH,
+};
+use aak_adapters_sim::SecretSlab4;
 use aak_ports::OriginTaggedEvent;
 
 fn registry_now() -> u64 {
@@ -41,6 +46,10 @@ pub struct AppState {
     pub orchestrator: Mutex<Option<MissionOrchestrator>>,
     /// Supervisor cancellation token shared with the running orchestrator.
     pub cancel: aak_ports::CancelToken,
+    /// Pre-mission `Clé A` passphrase slab (never mixed with mission code handles).
+    pub key_passphrase: Mutex<SecretSlab4>,
+    /// Active pre-mission passphrase handle, if one was staged.
+    pub key_passphrase_handle: Mutex<Option<aak_ports::SecretHandle>>,
 }
 
 #[cfg(feature = "test-harness")]
@@ -52,6 +61,104 @@ const RUNTIME_PROFILE: &str = "production";
 #[command]
 pub fn runtime_profile() -> &'static str {
     RUNTIME_PROFILE
+}
+
+/// Stages the `Clé A` passphrase before a mission is opened.
+///
+/// The raw bytes go to a dedicated zeroize-on-drop slab, never to the mission slab or the
+/// orchestrator. The returned handle is consumed by `create_mission` or `open_mission`.
+///
+/// # Errors
+/// Returns a message for an invalid purpose or oversized/empty passphrase.
+#[command]
+pub fn submit_key_passphrase(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<SecretHandleDto, String> {
+    let (purpose, mut secret) = parse_secret_body(request.body())?;
+    if purpose != SecretPurpose::KeyPassphrase {
+        secret.zeroize();
+        return Err("KEY_PASSPHRASE_PURPOSE_REQUIRED".to_owned());
+    }
+    let mut slab = state
+        .key_passphrase
+        .lock()
+        .map_err(|_| "key passphrase state is poisoned".to_owned())?;
+    let handle = slab
+        .stage_secret(0, 4, 1, &secret)
+        .map_err(|_| "KEY_PASSPHRASE_INVALID".to_owned())?;
+    secret.zeroize();
+    let mut active = state
+        .key_passphrase_handle
+        .lock()
+        .map_err(|_| "key passphrase handle state is poisoned".to_owned())?;
+    *active = Some(handle);
+    Ok(handle.into())
+}
+
+fn take_key_passphrase(state: &State<'_, AppState>) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+    let mut active = state
+        .key_passphrase_handle
+        .lock()
+        .map_err(|_| "key passphrase handle state is poisoned".to_owned())?;
+    let Some(handle) = active.take() else {
+        return Ok(None);
+    };
+    let mut slab = state
+        .key_passphrase
+        .lock()
+        .map_err(|_| "key passphrase state is poisoned".to_owned())?;
+    let bytes = slab
+        .read_secret_for_ui(handle)
+        .map_err(|_| "KEY_PASSPHRASE_INVALID".to_owned())?;
+    let _ = slab.zeroize_slot(handle.slot as usize);
+    Ok(Some(bytes))
+}
+
+fn protection_error(error: KeyProtectionError) -> String {
+    error.to_string()
+}
+
+/// Initializes a missing envelope or unlocks an existing one for a mission.
+fn unlock_or_initialize(
+    state: &State<'_, AppState>,
+    mission: &crate::orchestrator::MissionConfig,
+    create: bool,
+) -> Result<Option<UnlockedKeyProtection>, String> {
+    if mission.environment == aak_ports::EnvironmentMode::Test {
+        return Ok(None);
+    }
+    let passphrase = take_key_passphrase(state)?.ok_or("KEY_PASSPHRASE_REQUIRED")?;
+    unlock_or_initialize_with(&passphrase, mission, create)
+}
+
+fn unlock_or_initialize_with(
+    passphrase: &[u8],
+    mission: &crate::orchestrator::MissionConfig,
+    create: bool,
+) -> Result<Option<UnlockedKeyProtection>, String> {
+    let store = KeyProtectionStore::new(&mission.key_a_dir);
+    match store.status() {
+        KeyProtectionStatus::AbsentVerified if create => {
+            store
+                .initialize(
+                    passphrase,
+                    mission.audit_id,
+                    mission.key_a_id,
+                    MIN_PASSPHRASE_LENGTH,
+                )
+                .map_err(protection_error)?;
+        }
+        KeyProtectionStatus::AbsentVerified => {
+            return Err("KEY_PROTECTION_NOT_INITIALIZED".to_owned())
+        }
+        KeyProtectionStatus::Locked => {}
+        KeyProtectionStatus::Unknown => return Err("KEY_PROTECTION_UNKNOWN".to_owned()),
+    }
+    store
+        .unlock(passphrase, mission.audit_id, mission.key_a_id)
+        .map(Some)
+        .map_err(protection_error)
 }
 
 fn with_orchestrator<T>(
@@ -85,6 +192,7 @@ pub fn create_mission(
         .map_err(|error| error.code().to_owned())?;
     mission.key_a_root = Some(root);
     mission.key_a_dir = mission_dir;
+    let unlocked = unlock_or_initialize(&state, &mission, true)?;
     let mut guard = state
         .orchestrator
         .lock()
@@ -95,8 +203,13 @@ pub fn create_mission(
         }
     }
     state.cancel.reset();
-    let orchestrator = MissionOrchestrator::new_with_cancel(mission, state.cancel.clone())
-        .map_err(|error| error_text(&error))?;
+    let orchestrator = match unlocked.as_ref() {
+        Some(unlocked) => {
+            MissionOrchestrator::new_with_unlocked(mission, state.cancel.clone(), unlocked)
+        }
+        None => MissionOrchestrator::new_with_cancel(mission, state.cancel.clone()),
+    }
+    .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
     Ok(projection.into())
@@ -126,6 +239,7 @@ pub fn open_mission(
         .map_err(|error| error.code().to_owned())?;
     mission.key_a_root = Some(root);
     mission.key_a_dir = mission_dir;
+    let unlocked = unlock_or_initialize(&state, &mission, false)?;
     let mut guard = state
         .orchestrator
         .lock()
@@ -134,9 +248,15 @@ pub fn open_mission(
         return Err("MISSION_ALREADY_OPEN".to_owned());
     }
     state.cancel.reset();
-    let orchestrator =
-        MissionOrchestrator::open_existing_with_cancel(mission, state.cancel.clone())
-            .map_err(|error| error_text(&error))?;
+    let orchestrator = match unlocked.as_ref() {
+        Some(unlocked) => MissionOrchestrator::open_existing_with_unlocked(
+            mission,
+            state.cancel.clone(),
+            unlocked,
+        ),
+        None => MissionOrchestrator::open_existing_with_cancel(mission, state.cancel.clone()),
+    }
+    .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
     Ok(projection.into())
@@ -375,6 +495,71 @@ pub fn submit_secret_ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aak_ports::{AssetId, AuditId, OperationalKeyAId};
+    use std::path::Path;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aak_commands_{}_{}_{}",
+            std::process::id(),
+            label,
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    fn production_mission(dir: &Path) -> crate::orchestrator::MissionConfig {
+        let key_b = dir.join("b");
+        fs::create_dir_all(&key_b).expect("key b");
+        crate::orchestrator::MissionConfig {
+            audit_id: AuditId([0x11; 16]),
+            key_a_id: OperationalKeyAId([0xA1; 16]),
+            asset_id: AssetId([0x42; 16]),
+            key_a_dir: dir.to_path_buf(),
+            key_a_root: None,
+            key_b_dir: key_b,
+            envelope_id_expected: "ENV-2026-001".into(),
+            environment: aak_ports::EnvironmentMode::Production,
+            target_os: aak_ports::TargetOs::MacOs,
+            network_mode: aak_core::NetworkMode::Real,
+            collector_mode: crate::orchestrator::CollectorMode::Auto,
+            free_bytes_available: 10 * 1024 * 1024,
+            backup_b_real_test: false,
+            closure_profile: aak_core::ClosureProfile::Demo,
+        }
+    }
+
+    #[test]
+    fn key_protection_initializes_on_create_and_unlocks_on_open() {
+        let dir = temp_dir("protection_flow");
+        let mission = production_mission(&dir);
+        assert!(unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, false).is_err());
+        let first =
+            unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, true).expect("create");
+        assert!(first.is_some());
+        assert!(dir.join("aak/key_protection.bin").exists());
+        drop(first);
+        let reopened =
+            unlock_or_initialize_with(b"Correct#Horse#Battery#9", &mission, false).expect("open");
+        assert!(reopened.is_some());
+        assert!(
+            unlock_or_initialize_with(b"Wrong#Horse#Battery#9", &mission, false)
+                .unwrap_err()
+                .contains("WRONG_PASSPHRASE")
+        );
+        let weak = temp_dir("protection_weak");
+        let weak_mission = production_mission(&weak);
+        assert!(unlock_or_initialize_with(b"Ab#1", &weak_mission, true)
+            .unwrap_err()
+            .contains("WEAK_PASSPHRASE"));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&weak);
+    }
 
     #[test]
     fn raw_secret_body_parses_the_purpose_prefix() {
@@ -385,6 +570,10 @@ mod tests {
         assert_eq!(
             parse_secret_body(&InvokeBody::Raw(vec![2, b'1', b'2'])),
             Ok((SecretPurpose::AuditorCode, vec![b'1', b'2']))
+        );
+        assert_eq!(
+            parse_secret_body(&InvokeBody::Raw(vec![4, b'p', b'w'])),
+            Ok((SecretPurpose::KeyPassphrase, vec![b'p', b'w']))
         );
         assert_eq!(
             parse_secret_body(&InvokeBody::Raw(Vec::new())),
@@ -429,7 +618,10 @@ pub fn open_secret_window(
     let input_mode = mode.as_deref() == Some("input");
     let (label, title, url) = if input_mode {
         let purpose = purpose.ok_or("SECRET_INPUT_PURPOSE_REQUIRED")?;
-        if !matches!(purpose.as_str(), "DIRECTOR_CODE" | "AUDITOR_CODE") {
+        if !matches!(
+            purpose.as_str(),
+            "DIRECTOR_CODE" | "AUDITOR_CODE" | "KEY_PASSPHRASE"
+        ) {
             return Err("UNKNOWN_SECRET_PURPOSE".to_owned());
         }
         let request = request.ok_or("SECRET_INPUT_REQUEST_REQUIRED")?;
@@ -441,9 +633,14 @@ pub fn open_secret_window(
         {
             return Err("SECRET_INPUT_REQUEST_INVALID".to_owned());
         }
+        let title = if purpose == "KEY_PASSPHRASE" {
+            "Phrase de passe — Clé A"
+        } else {
+            "Saisie du code"
+        };
         (
             "secret-input",
-            "Saisie du code",
+            title,
             format!("secret.html?mode=input&purpose={purpose}&request={request}"),
         )
     } else {

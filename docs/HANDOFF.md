@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **495** (496 attributs `#[test]`) |
+| Tests Rust | **497** (498 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -102,8 +102,8 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Credentials | records v2 HMAC-SHA256, migration v1 → v2, refus d'une mauvaise clé |
 | Export | scellement de la graine 32 o sous `K_export` |
 | Politique | `CODE_STRENGTH_V1` + minimum dirigeant 12 en production |
-| Reste PR6.1 | session de déverrouillage, `SECRET_UI` passphrase, refus global avant unlock |
-| `check-all` | **OK** — 495 tests Rust / 496 attributs, 107 Vitest |
+| Session PR6.1 | `submit_key_passphrase`, initialisation/déverrouillage avant ouverture, refus production sans enveloppe |
+| `check-all` | **OK** — 497 tests Rust / 498 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR5 — remédiations EC macOS (29 novembre 2026)

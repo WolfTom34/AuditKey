@@ -129,5 +129,7 @@ référence G-08 n'est une gate active.
   suppression de la clé en clair après readback.
 - Credentials v2 HMAC-SHA256(`K_mac`) ; v1 accepté une fois puis migré ; mauvaise clé refusée.
 - La graine d'export 32 o est scellée sous `K_export` ; la remise et la signature restent PR7.
-- La session de déverrouillage, la saisie passphrase `SECRET_UI` et le refus global avant
-  déverrouillage restent à livrer en PR6.1. Aucune capacité n'est déclarée qualifiée.
+- Session PR6.1 : `submit_key_passphrase` (slab dédié), initialisation par `create_mission`,
+  déverrouillage par `open_mission` avant construction de l'orchestrateur ; aucune mission de
+  production n'est créée ou ouverte sans enveloppe déverrouillée. Minimum 16 octets +
+  `CODE_STRENGTH_V1`. Aucune capacité n'est déclarée qualifiée.

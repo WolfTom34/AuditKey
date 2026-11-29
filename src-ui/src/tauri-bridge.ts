@@ -26,6 +26,8 @@ function secretPurposeCode(purpose: string): number {
       return 2;
     case "EXPORT_SECRET":
       return 3;
+    case "KEY_PASSPHRASE":
+      return 4;
     default:
       throw new Error(`unknown secret purpose: ${purpose}`);
   }
@@ -117,6 +119,16 @@ export class TauriBridge implements CockpitBridge {
     payload[0] = secretPurposeCode(purpose);
     payload.set(bytes, 1);
     return invoke<SecretHandleDto>("submit_secret_ui", payload).finally(() => {
+      payload.fill(0);
+      bytes.fill(0);
+    });
+  }
+
+  submitKeyPassphrase(bytes: Uint8Array): Promise<SecretHandleDto> {
+    const payload = new Uint8Array(bytes.length + 1);
+    payload[0] = secretPurposeCode("KEY_PASSPHRASE");
+    payload.set(bytes, 1);
+    return invoke<SecretHandleDto>("submit_key_passphrase", payload).finally(() => {
       payload.fill(0);
       bytes.fill(0);
     });

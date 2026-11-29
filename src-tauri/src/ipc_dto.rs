@@ -1273,6 +1273,7 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
         "DIRECTOR_CODE" => Ok(SecretPurpose::DirectorCode),
         "AUDITOR_CODE" => Ok(SecretPurpose::AuditorCode),
         "EXPORT_SECRET" => Ok(SecretPurpose::ExportSecret),
+        "KEY_PASSPHRASE" => Ok(SecretPurpose::KeyPassphrase),
         other => Err(format!("unknown secret purpose: {other}")),
     }
 }

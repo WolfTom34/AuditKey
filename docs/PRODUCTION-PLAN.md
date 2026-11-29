@@ -286,8 +286,11 @@ HKDF `K_mac`/`K_enc`/`K_sign`/`K_export`, rotation de passphrase, scellement `K_
 graine d'export. `VolumeAuthSecretAdapter` écrit des records v2 HMAC-SHA256 et migre les v1 à
 la première lecture. `PlatformTimeAdapter::new_protected` scelle `time_key.sealed` et migre
 `time.key`. `OpenDirectorCodeMinimumLength` est résolu à 12 en production.
-Reste à câbler PR6.1 : session de déverrouillage, SECRET_UI passphrase, refus global des
-opérations avant déverrouillage, et qualification des paramètres de passphrase.
+PR6.1 livre la session de déverrouillage : la passphrase est saisie via `SECRET_UI`
+(`submit_key_passphrase`), `create_mission` initialise l'enveloppe et `open_mission` la
+déverrouille avant toute construction de l'orchestrateur. En production, aucune mission ne
+peut être créée ou ouverte sans enveloppe déverrouillée (`KEY_PROTECTION_REQUIRED` /
+`KEY_PASSPHRASE_REQUIRED`). Le minimum de passphrase est fixé à 16 octets + `CODE_STRENGTH_V1`. Les missions de production antérieures à PR6 sans enveloppe sont refusées (`KEY_PROTECTION_NOT_INITIALIZED`) ; leur migration est un point PR6.2.
 
 ### PR7 — Export production, ancre, T1.1, Backup B
 

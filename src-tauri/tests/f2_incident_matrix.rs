@@ -65,8 +65,27 @@ fn incident_matrix_document_lists_every_required_case() {
 
 #[test]
 fn laboratory_incidents_are_refused_in_production() {
+    let mission = config(EnvironmentMode::Production);
+    let store = aak_adapters_sim::key_a_protection::KeyProtectionStore::new(mission.root_dir());
+    store
+        .initialize_with_params(
+            b"Correct#Horse#Battery#9",
+            mission.audit_id,
+            mission.key_a_id,
+            16,
+            aak_adapters_sim::key_a_protection::KeyProtectionParams::TEST,
+        )
+        .expect("initialize key protection");
+    let unlocked = store
+        .unlock(
+            b"Correct#Horse#Battery#9",
+            mission.audit_id,
+            mission.key_a_id,
+        )
+        .expect("unlock key protection");
     let mut orchestrator =
-        MissionOrchestrator::new(config(EnvironmentMode::Production)).expect("orchestrator");
+        MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
+            .expect("orchestrator");
     assert_eq!(
         orchestrator.inject_lab_incident(LabIncidentKind::KeyRemoved),
         Err(aak_tauri::OrchestratorError::Workflow(

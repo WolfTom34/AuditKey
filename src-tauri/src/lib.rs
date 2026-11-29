@@ -69,6 +69,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::get_projection,
             commands::dispatch_ui_event,
             commands::submit_secret_ui,
+            commands::submit_key_passphrase,
             commands::open_secret_window,
             commands::read_handover_code,
             commands::read_export_secret,

@@ -10,6 +10,7 @@ fn main() {
             "get_projection",
             "dispatch_ui_event",
             "submit_secret_ui",
+            "submit_key_passphrase",
             "open_secret_window",
             "read_handover_code",
             "read_export_secret",

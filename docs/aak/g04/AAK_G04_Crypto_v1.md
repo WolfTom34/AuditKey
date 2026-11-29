@@ -103,5 +103,7 @@ Un secure element ou un jeton pourra ajouter : présence matérielle, clé non e
 - Les records de credentials v2 (`CRE2`) utilisent HMAC-SHA256(`K_mac`) ; les records v1
   (`CRED`) sont acceptés une fois puis migrés. Une clé erronée est refusée.
 - La graine de signature d'export 32 o peut être scellée sous `K_export`.
-- Reste PR6.1 : session de déverrouillage, saisie `SECRET_UI` de la passphrase, refus global
-  des opérations avant déverrouillage, et valeur de production du minimum de passphrase.
+- Session PR6.1 : la passphrase est saisie via `submit_key_passphrase` (slab dédié, zéroisé) ;
+  `create_mission` initialise l'enveloppe et `open_mission` la déverrouille avant construction
+  de l'orchestrateur. En production, une mission ne peut être créée ou ouverte sans
+  déverrouillage. Minimum : 16 octets + `CODE_STRENGTH_V1`.

@@ -263,6 +263,8 @@ pub enum SecretPurpose {
     AuditorCode = 2,
     /// Ephemeral export secret (`slot 3`).
     ExportSecret = 3,
+    /// `Clé A` passphrase, staged in the dedicated pre-mission slab.
+    KeyPassphrase = 4,
 }
 
 impl TryFrom<u8> for SecretPurpose {
@@ -273,6 +275,7 @@ impl TryFrom<u8> for SecretPurpose {
             1 => Ok(Self::DirectorCode),
             2 => Ok(Self::AuditorCode),
             3 => Ok(Self::ExportSecret),
+            4 => Ok(Self::KeyPassphrase),
             _ => Err(()),
         }
     }
@@ -651,6 +654,11 @@ impl MissionOrchestrator {
         purpose: SecretPurpose,
         raw: &[u8],
     ) -> Result<SecretHandle, OrchestratorError> {
+        if purpose == SecretPurpose::KeyPassphrase {
+            return Err(OrchestratorError::Workflow(
+                "KEY_PASSPHRASE_REQUIRES_DEDICATED_COMMAND",
+            ));
+        }
         self.ensure_commit_gate()?;
         if purpose == SecretPurpose::ExportSecret && self.export_handle.is_some() {
             return Err(OrchestratorError::Workflow(
@@ -661,6 +669,7 @@ impl MissionOrchestrator {
             SecretPurpose::DirectorCode => (0usize, 1u8, 1u8),
             SecretPurpose::AuditorCode => (1usize, 2u8, 2u8),
             SecretPurpose::ExportSecret => (3usize, 3u8, 2u8),
+            SecretPurpose::KeyPassphrase => (3usize, 4u8, 1u8),
         };
         let handle = self
             .auth
