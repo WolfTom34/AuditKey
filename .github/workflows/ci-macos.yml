@@ -29,6 +29,12 @@ jobs:
       - run: npm --prefix src-ui ci --ignore-scripts
       - run: ./scripts/check-all.sh
         shell: bash
+      - name: Install CycloneDX
+        run: cargo install cargo-cyclonedx --locked
+        shell: bash
+      - name: Generate SBOM
+        run: ./scripts/generate-sbom.sh
+        shell: bash
       - uses: taiki-e/install-action@41e135bca37b18b5a9cc134855b5b3bccbedbf26
       - run: ./scripts/coverage.sh
         shell: bash

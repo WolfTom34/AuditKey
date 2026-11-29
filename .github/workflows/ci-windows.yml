@@ -29,3 +29,9 @@ jobs:
       - run: npm --prefix src-ui ci --ignore-scripts
       - run: ./scripts/check-all.sh
         shell: bash
+      - name: Install CycloneDX
+        run: cargo install cargo-cyclonedx --locked
+        shell: bash
+      - name: Generate SBOM
+        run: ./scripts/generate-sbom.sh
+        shell: bash
