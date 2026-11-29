@@ -33,7 +33,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026 ; non remesurée depuis P58–P69) |
 | Toolchain | Rust **1.100.0** (épinglée) |
 | Dernier commit code | `6b7ca73` |
-| `./scripts/check-all.sh` | vert en local ; CI GitHub bloquée par la facturation Actions |
+| `./scripts/check-all.sh` | vert en local et en CI GitHub macOS/Windows |
 
 ### PR0 — socle de vérité production (28 novembre 2026)
 

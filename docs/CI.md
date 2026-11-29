@@ -78,3 +78,8 @@ Vérifier dans l'onglet **Actions** :
 - Les workflows macOS/Windows exécutent le script.
 - Le dépôt public permet l'exécution gratuite des workflows.
 - `scripts/check-history-secrets.sh` scanne tout l'historique avant publication.
+
+Dernière preuve CI (29 novembre 2026) :
+
+- macOS : https://github.com/WolfTom34/AuditKey/actions/runs/46272713608
+- Windows : https://github.com/WolfTom34/AuditKey/actions/runs/46272714135
