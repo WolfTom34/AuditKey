@@ -173,6 +173,78 @@ impl MissionOrchestrator {
             .collect();
         (gates, reserves)
     }
+    fn build_backup_b_v2_package(
+        &self,
+        passphrase: aak_ports::SecretHandle,
+    ) -> Result<Vec<u8>, OrchestratorError> {
+        if passphrase.slot != 3 || passphrase.kind != 5 || passphrase.role_tag != 1 {
+            return Err(OrchestratorError::Workflow("BACKUP_PASSPHRASE_INVALID"));
+        }
+        let bytes = self
+            .auth
+            .slab
+            .read_secret_for_ui(passphrase)
+            .map_err(OrchestratorError::Port)?;
+        if bytes.len() < 16 || !aak_core::code_strength::assess_code(&bytes).accepted() {
+            return Err(OrchestratorError::Workflow("BACKUP_PASSPHRASE_TOO_WEAK"));
+        }
+        let passphrase_text = zeroize::Zeroizing::new(
+            String::from_utf8(bytes.to_vec())
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_PASSPHRASE_INVALID"))?,
+        );
+        let report = self.build_report_candidate()?;
+        let export_dir = self.export_dir();
+        self.verify_export_package_at(&export_dir)?;
+        let json = fs::read(export_dir.join("report.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let markdown = fs::read(export_dir.join("report.md"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let pdf = fs::read(export_dir.join("report.pdf"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let ciphertext = fs::read(export_dir.join("ciphertext.bin"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let signature = fs::read(export_dir.join("manifest.sig.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let descriptor = fs::read(export_dir.join("descriptor.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let content_proof = fs::read(export_dir.join("content-proof.json"))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let mut snapshot_dto = self.snapshot_dto();
+        for action in &mut snapshot_dto.actions {
+            action.proposal_justification = None;
+            action.decision_justification = None;
+        }
+        let snapshot = snapshot_dto
+            .to_json()
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_SNAPSHOT_INVALID"))?;
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("report.json", &json),
+            ("report.md", &markdown),
+            ("report.pdf", &pdf),
+            ("ciphertext.bin", &ciphertext),
+            ("manifest.sig.json", &signature),
+            ("descriptor.json", &descriptor),
+            ("content-proof.json", &content_proof),
+        ];
+        if !snapshot.is_empty() {
+            files.push(("mission-snapshot.json", &snapshot));
+        }
+        let manifest = aak_export::backup_v2::new_manifest(
+            self.config.audit_id.0,
+            self.now_utc()?,
+            report.ruleset_version,
+            report.ruleset_digest,
+            report.digest(),
+        );
+        aak_export::backup_v2::build_backup_v2(
+            manifest,
+            &files,
+            self.signing_authority.as_ref(),
+            &passphrase_text,
+        )
+        .map_err(|_| OrchestratorError::Workflow("BACKUP_B_V2_INVALID"))
+    }
+
     fn build_backup_b_package(
         &self,
     ) -> Result<(Vec<u8>, aak_core::BackupManifest), OrchestratorError> {
@@ -226,7 +298,10 @@ impl MissionOrchestrator {
             .map_err(|_| OrchestratorError::Workflow("BACKUP_B_PACKAGE_INVALID"))?;
         Ok((package, manifest))
     }
-    pub(super) fn stage8_backup_and_close(&mut self) -> Result<UiProjection, OrchestratorError> {
+    pub(super) fn stage8_backup_and_close(
+        &mut self,
+        backup_passphrase: Option<aak_ports::SecretHandle>,
+    ) -> Result<UiProjection, OrchestratorError> {
         if self.phase != MissionPhase::Report {
             return Err(OrchestratorError::Workflow("STAGE8_NOT_CURRENT_PHASE"));
         }
@@ -267,7 +342,14 @@ impl MissionOrchestrator {
                 if self.config.environment != EnvironmentMode::Test {
                     return Err(OrchestratorError::Workflow("BACKUP_B_REAL_TEST_ONLY"));
                 }
-                let (package, _manifest) = self.build_backup_b_package()?;
+                let package = match backup_passphrase {
+                    Some(handle) => {
+                        let package = self.build_backup_b_v2_package(handle);
+                        let _ = self.auth.slab.zeroize_slot(3);
+                        package?
+                    }
+                    None => self.build_backup_b_package()?.0,
+                };
                 let package_sha = sha256_digest(&package);
                 let len_kb = u16::try_from(package.len().saturating_add(1023) / 1024)
                     .unwrap_or(u16::MAX)
@@ -422,7 +504,7 @@ impl MissionOrchestrator {
         self.stage8_publish()?;
         self.stage8_reveal_secret()?;
         self.stage8_close_secret()?;
-        self.stage8_backup_and_close()
+        self.stage8_backup_and_close(None)
     }
 }
 

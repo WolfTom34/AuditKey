@@ -477,6 +477,11 @@ pub enum UiEventDto {
     Stage8CloseExportSecret,
     /// Backup B and close.
     Stage8BackupAndClose,
+    /// Standalone v2 Backup B with a staged passphrase.
+    Stage8BackupAndCloseWithPassphrase {
+        /// Staged Backup B passphrase handle.
+        backup_passphrase: SecretHandleDto,
+    },
 }
 
 impl UiEventDto {
@@ -617,6 +622,11 @@ impl UiEventDto {
             Self::Stage8RevealExportSecret => UiEvent::Stage8RevealExportSecret,
             Self::Stage8CloseExportSecret => UiEvent::Stage8CloseExportSecret,
             Self::Stage8BackupAndClose => UiEvent::Stage8BackupAndClose,
+            Self::Stage8BackupAndCloseWithPassphrase { backup_passphrase } => {
+                UiEvent::Stage8BackupAndCloseWithPassphrase {
+                    backup_passphrase: backup_passphrase.into(),
+                }
+            }
         })
     }
 }
@@ -1280,6 +1290,7 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
         "AUDITOR_CODE" => Ok(SecretPurpose::AuditorCode),
         "EXPORT_SECRET" => Ok(SecretPurpose::ExportSecret),
         "KEY_PASSPHRASE" => Ok(SecretPurpose::KeyPassphrase),
+        "BACKUP_PASSPHRASE" => Ok(SecretPurpose::BackupPassphrase),
         other => Err(format!("unknown secret purpose: {other}")),
     }
 }

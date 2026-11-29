@@ -1562,6 +1562,60 @@ fn real_backup_b_test_writes_a_verified_package_and_closes() {
 }
 
 #[test]
+fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
+    use aak_export::backup_v2::{open_backup_v2, BACKUP_V2_MAGIC};
+
+    let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    orchestrator
+        .dispatch(UiEvent::Stage8CloseExportSecret)
+        .expect("secret closed");
+    let handle = orchestrator
+        .submit_secret_ui(
+            SecretPurpose::BackupPassphrase,
+            b"Correct#Backup#Passphrase#9",
+        )
+        .expect("backup passphrase");
+    orchestrator
+        .dispatch(UiEvent::Stage8BackupAndCloseWithPassphrase {
+            backup_passphrase: handle,
+        })
+        .expect("v2 backup and close");
+    assert_eq!(
+        orchestrator.projection().backup_b_state,
+        BackupBState::Verified
+    );
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Closed);
+    let package_path = fs::read_dir(&orchestrator.config.key_b_dir)
+        .expect("key B")
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.to_string_lossy().contains("backup_b_"))
+        .expect("backup package");
+    let package = fs::read(&package_path).expect("package bytes");
+    assert_eq!(&package[..8], BACKUP_V2_MAGIC);
+    let opened = open_backup_v2(
+        &package,
+        "Correct#Backup#Passphrase#9",
+        &orchestrator
+            .signing_authority
+            .verifying_key()
+            .expect("verifying key"),
+        &orchestrator.trust_store,
+        orchestrator.now_utc().expect("now"),
+    )
+    .expect("open v2 backup");
+    assert!(opened.files.iter().any(|(name, _)| name == "report.json"));
+    assert!(opened.manifest.secret_excluded);
+}
+
+#[test]
 fn runtime_capability_matrix_matches_the_p0_skeleton_for_host_controls() {
     use aak_ports::{CapabilityFunction, FunctionCapabilityManifest, TargetOs};
 

@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **507** (508 attributs `#[test]`) |
+| Tests Rust | **508** (509 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -100,10 +100,10 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Export `SECRET-SCRYPT-V1` | scrypt `N=2^18`, `UNBOUND`, `os_build`, signature organisation, ancre T3, câblé Stage 8 |
 | Vérification | contenu en RAM avant masquage ; `content-proof.json` + enveloppe après masquage |
 | Lecteur T1.1 | `aak-verify` portable, sans réseau, passphrase par variable d'environnement |
-| Backup B v2 | Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé, ancre hors B |
+| Backup B v2 | Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé, ancre hors B, câblé dans la clôture avec passphrase dédiée |
 | X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
-| Reste PR7.2 | câblage `backup_v2`, ancre distribuée, UI T1.1, remise 60/600/4200/600 |
-| `check-all` | **OK** — 507 tests Rust / 508 attributs, 107 Vitest |
+| Reste PR7.3 | ancre distribuée, clé organisation enveloppée, UI T1.1, remise 60/600/4200/600 |
+| `check-all` | **OK** — 508 tests Rust / 509 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR6 — protection logicielle `Clé A` (socle, 29 novembre 2026)

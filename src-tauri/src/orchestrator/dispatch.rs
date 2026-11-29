@@ -375,7 +375,10 @@ impl MissionOrchestrator {
             UiEvent::Stage8PublishDeliverables => self.stage8_publish(),
             UiEvent::Stage8RevealExportSecret => self.stage8_reveal_secret(),
             UiEvent::Stage8CloseExportSecret => self.stage8_close_secret(),
-            UiEvent::Stage8BackupAndClose => self.stage8_backup_and_close(),
+            UiEvent::Stage8BackupAndClose => self.stage8_backup_and_close(None),
+            UiEvent::Stage8BackupAndCloseWithPassphrase { backup_passphrase } => {
+                self.stage8_backup_and_close(Some(backup_passphrase))
+            }
             UiEvent::Stage8Finalize => self.stage8_finalize(),
             UiEvent::ReconcileDispatch => {
                 Err(OrchestratorError::Workflow("RECOVERY_HANDLED_BY_DISPATCH"))

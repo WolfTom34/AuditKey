@@ -24,7 +24,7 @@ Ces documents ne remplacent pas les copies source ; ils complètent le corpus sa
 |---|---|---|---|
 | `AAK_M01_Update_Check_Addendum_v1.md` | Addendum M01 : H01, H04-A, H02, H23, H03 ; réseau et preuves. | Travail ; OD-16. | `a415c737158272fd885f00e2c67078684974dff7954c4540254ae2be84bad21b` |
 | `AAK_Catalogue_Commandes_v2_Addendum_M01_v1.md` | Commandes read-only de disponibilité des mises à jour Windows/macOS. | Travail ; OD-16. | `032cfd2019bf175dbc1cf864502c1d1aa251c40ffabf94c4ee07386d1d4f36ff` |
-| `AAK_Addendum_Production_v2.9.md` | Amendements production : temps, rétention, Export/T1.1, Backup B, R03/R23, EC, builds, G-08 retiré. | Travail ; H-01 à H-15, EP-1–EP-5. | `679d72fcdcd7a7989e7cfd93f0845cdf6dc225e145670441b45b600f1e54fe60` |
+| `AAK_Addendum_Production_v2.9.md` | Amendements production : temps, rétention, Export/T1.1, Backup B, R03/R23, EC, builds, G-08 retiré. | Travail ; H-01 à H-15, EP-1–EP-5. | `3b771f4441d15063d826579e036744f06c32e04e087816791ec7b2db402f565d` |
 
 ## Non retenus
 - `V2 Audit/` : exclu par decision; ne pas utiliser comme reference.

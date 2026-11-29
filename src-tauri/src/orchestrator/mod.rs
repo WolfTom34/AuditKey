@@ -266,6 +266,8 @@ pub enum SecretPurpose {
     ExportSecret = 3,
     /// `Clé A` passphrase, staged in the dedicated pre-mission slab.
     KeyPassphrase = 4,
+    /// `Backup B` passphrase for the standalone v2 package.
+    BackupPassphrase = 5,
 }
 
 impl TryFrom<u8> for SecretPurpose {
@@ -277,6 +279,7 @@ impl TryFrom<u8> for SecretPurpose {
             2 => Ok(Self::AuditorCode),
             3 => Ok(Self::ExportSecret),
             4 => Ok(Self::KeyPassphrase),
+            5 => Ok(Self::BackupPassphrase),
             _ => Err(()),
         }
     }
@@ -472,6 +475,11 @@ pub enum UiEvent {
     Stage8CloseExportSecret,
     /// Stage 8 execute verified `Backup B` and close V1.
     Stage8BackupAndClose,
+    /// Stage 8 standalone v2 Backup B with a staged passphrase, then close V1.
+    Stage8BackupAndCloseWithPassphrase {
+        /// Staged Backup B passphrase handle.
+        backup_passphrase: SecretHandle,
+    },
     /// Stage 8 convenience path: publish, reveal, close secret, backup, and close.
     Stage8Finalize,
 }
@@ -671,11 +679,19 @@ impl MissionOrchestrator {
                 "EXPORT_SECRET_HANDLE_ALREADY_ACTIVE",
             ));
         }
+        if purpose == SecretPurpose::BackupPassphrase
+            && (self.export_handle.is_some() || self.stage8_view().secret_session_active)
+        {
+            return Err(OrchestratorError::Workflow(
+                "BACKUP_PASSPHRASE_EXPORT_ACTIVE",
+            ));
+        }
         let (slot, kind, role) = match purpose {
             SecretPurpose::DirectorCode => (0usize, 1u8, 1u8),
             SecretPurpose::AuditorCode => (1usize, 2u8, 2u8),
             SecretPurpose::ExportSecret => (3usize, 3u8, 2u8),
             SecretPurpose::KeyPassphrase => (3usize, 4u8, 1u8),
+            SecretPurpose::BackupPassphrase => (3usize, 5u8, 1u8),
         };
         let handle = self
             .auth

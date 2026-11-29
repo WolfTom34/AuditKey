@@ -313,4 +313,8 @@ export type UiEventDto =
   | { type: "stage8PublishDeliverables" }
   | { type: "stage8RevealExportSecret" }
   | { type: "stage8CloseExportSecret" }
-  | { type: "stage8BackupAndClose" };
+  | { type: "stage8BackupAndClose" }
+  | {
+      type: "stage8BackupAndCloseWithPassphrase";
+      backupPassphrase: import("./types").SecretHandleDto;
+    };

@@ -28,6 +28,8 @@ function secretPurposeCode(purpose: string): number {
       return 3;
     case "KEY_PASSPHRASE":
       return 4;
+    case "BACKUP_PASSPHRASE":
+      return 5;
     default:
       throw new Error(`unknown secret purpose: ${purpose}`);
   }

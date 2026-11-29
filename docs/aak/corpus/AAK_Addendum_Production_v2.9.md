@@ -163,5 +163,5 @@ référence G-08 n'est une gate active.
   XChaCha20-Poly1305 ; manifeste signé, ancre vérifiée hors B, aucun code/credential/secret.
 - `stage8_publish` vérifie le contenu avant masquage, puis `content-proof.json` permet la
   vérification d'enveloppe après masquage. `PUBLISHED_VERIFIED` exige les deux preuves.
-- L'intégration `backup_v2` dans la clôture, la distribution d'ancre et l'acceptance restent
-  PR7.2/PR8.
+- `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée et écrit le paquet v2
+  chiffré/signé ; la distribution d'ancre, l'UI T1.1 et l'acceptance restent PR7.3/PR8.
