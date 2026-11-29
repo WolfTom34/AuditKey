@@ -106,7 +106,7 @@ externe et le chiffrement de tous les livrables.
 
 Limites maintenues : chaînes JS non zeroizables, copies Tauri/webview/OS, symlinks parents hors modèle, export `TEST` (`CLEAR_REPORT`), `1A-02`, `p256`, classifieur R18, runtime Windows non exécuté, acceptance production/OD-4, CI GitHub bloquée par la facturation.
 
-**État consolidé au 29 novembre 2026** : aucun constat `[BLOCKING]`/`[CRITICAL]` connu non traité. Les constats `[IMPORTANT]` des audits P0–P3 sont corrigés ou explicitement convertis en limites assumées ci-dessus. La gate locale est verte (457 tests Rust, 458 attributs, 107 Vitest, baseline 295 fichiers historique) ; `check-release` confirme l'absence de `test-harness` et des commandes de laboratoire dans le binaire release ; `K_time` est stockée avec permissions `0600` sur `A` et protégée par une ancre HMAC, mais son enveloppe `K_enc` reste un gate PR6 ; les commits `d736715`, `33c121b`, `f1f989a` n'ont pas de preuve CI distante (facturation Actions). Aucune capacité n'est qualifiée.
+**État consolidé au 29 novembre 2026** : aucun constat `[BLOCKING]`/`[CRITICAL]` connu non traité. Les constats `[IMPORTANT]` des audits P0–P3 sont corrigés ou explicitement convertis en limites assumées ci-dessus. La gate locale est verte (464 tests Rust, 465 attributs, 107 Vitest, baseline 295 fichiers historique) ; `check-release` confirme l'absence de `test-harness` et des commandes de laboratoire dans le binaire release ; `K_time` est stockée avec permissions `0600` sur `A` et protégée par une ancre HMAC, mais son enveloppe `K_enc` reste un gate PR6 ; les commits `d736715`, `33c121b`, `f1f989a` n'ont pas de preuve CI distante (facturation Actions). Aucune capacité n'est qualifiée.
 
 ## Analyse de `RUSTSEC-2026-0387`
 

@@ -222,6 +222,12 @@ gatés par `test-harness`. Le split `aak-runtime` / `aak-test-doubles` reste en 
 **Effort** : XL.
 **Risques** : migration, destruction, verrou, snapshots.
 
+**Implémentation PR3** : `src-tauri/src/mission_registry.rs` (layout v2, index, migration
+idempotente, archive), `src-tauri/src/orchestrator/missions.rs` (autorisation de purge
+Directeur + temps + plan confiné), commandes `list_missions`/`archive_mission`/`purge_mission`,
+liste UI et rétention `LAST_ACTIVITY` + 12 mois. Le split `aak-runtime`/`aak-test-doubles`
+reste différé à PR3.1.
+
 ### PR4 — Réseau R01–R24
 
 **Objectif** : `R01`–`R24` avec preuve, verdict honnête, refus motivé (`R17` hors produit) ; R03/R23/R20/R01.

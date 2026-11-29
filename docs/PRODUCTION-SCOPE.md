@@ -126,7 +126,24 @@ Une source `Unavailable` ne vaut ni succès ni absence d'effet : les opérations
 sont bloquées et l'UI affiche la source/qualité. Un saut avant de l'UTC local est un risque
 documenté ; l'anti-rollback refuse un recul.
 
-## 10. Gates
+## 10. Layout A v2 et multi-missions (PR3)
+
+- `aak/volume.json` : métadonnées du volume.
+- `aak/index.json` : registre des missions.
+- `aak/missions/<audit-hex>/` : stockage, snapshots, preuves et exports de la mission.
+- `aak/legacy/` : fichiers plats non classifiables, conservés sans perte.
+- Migration v1→v2 idempotente : snapshots/commits/journaux plats déplacés dans la mission
+  identifiée par le snapshot ; un fichier inclassable va dans `legacy/`, jamais supprimé.
+- Une mission active à la fois ; plusieurs missions sont conservées séquentiellement.
+- `archive` ne supprime rien ; `purge` exige Directeur + temps `LocalAnchored` + plan approuvé,
+  supprime uniquement `aak/missions/<audit>/`, vérifie l'absence et écrit un
+  `DeletionRecord` hors du répertoire supprimé.
+- Rétention : 12 mois calendaires ; PR3 utilise `LAST_ACTIVITY` (base conservatrice), la base
+  `VALIDATED_AT` sera branchée avec la clôture validée.
+- Pas de legal hold en V1 ; matrice des emplacements : A, temporaires, exports, copies
+  client/B. `B` client-owned n'est jamais purgée par AAK.
+
+## 11. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

@@ -25,14 +25,14 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **457** (458 attributs `#[test]`) |
+| Tests Rust | **464** (465 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
 | Export source | `~/aak-export` — dernière mesure 313 fichiers, 5,6 Mo (24 nov. ; non régénérée depuis P58–P69) |
 | Couverture | **78,66 % lignes** (`cargo llvm-cov`, 24 nov. 2026 ; non remesurée depuis P58–P69) |
 | Toolchain | Rust **1.100.0** (épinglée) |
-| Dernier commit code | `9240a80` |
+| Dernier commit code | `6b7ca73` |
 | `./scripts/check-all.sh` | vert en local ; CI GitHub bloquée par la facturation Actions |
 
 ### PR0 — socle de vérité production (28 novembre 2026)
@@ -77,6 +77,20 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | notice source/qualité dans la projection |
 | PR6 | `K_time` non chiffrée en PR2 ; enveloppe `K_enc` requise avant release |
 | `check-all` | **OK** — 457 tests Rust / 458 attributs, 107 Vitest |
+| `check-release` | **OK** |
+
+### PR3 — multi-missions, reprise, rétention, suppression (29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| Layout `A` v2 | `aak/volume.json`, `aak/index.json`, `aak/missions/<audit>/`, `aak/legacy/` |
+| Registre | create/list/open/archive ; une mission active à la fois |
+| Migration v1→v2 | idempotente ; fichiers plats déplacés vers la mission du snapshot ; inclassables conservés dans `legacy/` |
+| Purge | Directeur + temps `LocalAnchored` + plan approuvé ; répertoire mission uniquement ; `DeletionRecord` hors répertoire |
+| Rétention | 12 mois calendaires, base `LAST_ACTIVITY` en PR3 ; `VALIDATED_AT` branché avec la clôture validée |
+| UI | liste des missions, ouvrir/archiver/purger |
+| Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
+| `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ## 3. Travaux récents (P49 → P69)

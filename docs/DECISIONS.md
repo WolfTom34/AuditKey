@@ -74,3 +74,17 @@ Les **doublures, incidents et commandes de laboratoire** sont gatés par la feat
 - `MONOTONIC_ONLY` reste utilisé pour le verrou 10 min et le secret 60 s.
 - PR2 ne chiffre pas encore `K_time` ; la release production reste gatée par PR6
   (`K_enc`). Le risque de saut avant est documenté.
+
+## 7. Décision PR3 — multi-missions
+
+Layout `A` v2 : `aak/volume.json`, `aak/index.json`, `aak/missions/<audit>/`, `aak/legacy/`.
+La migration v1→v2 déplace les fichiers plats vers la mission identifiée par le snapshot ; les
+fichiers non classifiables sont conservés dans `legacy/`. `archive` ne supprime rien ; `purge`
+exige Directeur + temps `LocalAnchored` + plan approuvé, supprime uniquement le répertoire de
+la mission, vérifie l'absence et écrit un `DeletionRecord` hors de ce répertoire. La rétention
+est de 12 mois calendaires (base `LAST_ACTIVITY` en PR3). Aucun legal hold en V1.
+
+Le split `aak-runtime` / `aak-test-doubles` est **différé à PR3.1** : les modules réels
+(stockage, auth, temps) restent dans `aak-adapters-sim`, mais les doublures/incidents/commandes
+de laboratoire sont déjà gatés par `test-harness` en PR1. Aucun code réel n'est déplacé dans
+cette phase pour ne pas mélanger le refactor de crates avec la migration de stockage.

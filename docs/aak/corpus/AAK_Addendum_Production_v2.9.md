@@ -83,3 +83,16 @@ Toute divergence est portée par le registre v2.9 et par ce document.
 G-08 est retiré. Les campagnes historiques sont remplacées par les critères de
 `docs/ACCEPTANCE-PRODUCTION.md` ; `docs/QUALIFICATION-STATUS.md` est supprimé. Aucune
 référence G-08 n'est une gate active.
+
+## 8. Multi-missions et suppression (PR3)
+
+- Layout `A` v2 : `aak/volume.json`, `aak/index.json`, `aak/missions/<audit>/`,
+  `aak/legacy/`.
+- La migration v1→v2 est idempotente : les fichiers plats identifiables par le snapshot sont
+  déplacés dans la mission ; les fichiers non classifiables restent dans `legacy/`.
+- `archive` conserve les données ; `purge` exige Directeur + temps `LocalAnchored` + plan
+  approuvé, supprime uniquement le répertoire de la mission, vérifie l'absence et écrit un
+  `DeletionRecord` hors de ce répertoire.
+- Rétention : 12 mois calendaires, base `LAST_ACTIVITY` en PR3 ; la base `VALIDATED_AT` sera
+  branchée avec la clôture validée.
+- Pas de legal hold en V1 ; `B` client-owned n'est jamais purgée par AAK.

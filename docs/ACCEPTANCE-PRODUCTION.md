@@ -31,6 +31,9 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 13. Temps plateforme : `K_time` sur `A` (`0600`), ancre HMAC `(utc, boot_id, counter)`,
     anti-rollback ; `TIME_REQUIRED` refusé si `Unavailable` ; verrou 10 min et secret 60 s en
     `MONOTONIC_ONLY` ; enveloppe `K_enc` de `K_time` avant release (PR6).
+14. Multi-missions : layout `A` v2, migration v1→v2 sans perte, registre, archive sans
+    suppression, purge confinée avec Directeur + temps + plan + `DeletionRecord`, deux missions
+    dont une purgée sans altérer l'autre, rétention 12 mois calendaires.
 
 ## 2. Matrice hôte H01–H26
 
