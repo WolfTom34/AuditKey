@@ -10,8 +10,8 @@ use aak_adapters_sim::{
 };
 use aak_collectors_real::{
     detect_target_os, reason_codes as collector_reason_codes, write_and_verify_deliverable,
-    ControlRecord, RealHostCollector, RealNetworkAdapter, RealRemediationAdapter,
-    UpdateAvailability, VerifiedDeliverable, UPDATE_CHECK_BUDGET,
+    ControlRecord, RealHostCollector, RealMacRemediationAdapter, RealNetworkAdapter,
+    RealRemediationAdapter, UpdateAvailability, VerifiedDeliverable, UPDATE_CHECK_BUDGET,
 };
 use aak_core::{
     classify_ec_verification, compute_global_host_coverage, evaluate_stage3_entry, require_ready,

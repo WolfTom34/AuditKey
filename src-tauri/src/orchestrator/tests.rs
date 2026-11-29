@@ -572,13 +572,13 @@ fn failed_rollback_keeps_the_proposal_and_clears_the_verified_bit() {
 }
 
 #[test]
-fn ec_refuses_rem03_rem05_and_unknown_codes() {
+fn ec_refuses_rem03_and_unknown_codes_on_macos() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_hosts(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage7RunBaseline)
         .expect("baseline");
-    for code in [3_u8, 5, 9] {
+    for code in [3_u8, 9] {
         assert!(matches!(
             orchestrator.dispatch(UiEvent::Stage7ProposeEc {
                 remediation: code,
@@ -592,8 +592,51 @@ fn ec_refuses_rem03_rem05_and_unknown_codes() {
 }
 
 #[test]
-fn ec_proposals_require_sid_and_rule_name_for_rem04_rem06() {
+fn rem05_is_executable_on_macos_and_refused_on_windows() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 5,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM05 on macOS");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM05");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute REM05");
+    assert!(orchestrator.projection().ec_proposal_applied);
+
+    let mut windows = config();
+    windows.target_os = aak_ports::TargetOs::Windows;
+    let mut orchestrator = MissionOrchestrator::new(windows).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 5,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        }),
+        Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))
+    ));
+}
+
+#[test]
+fn ec_proposals_require_sid_and_rule_name_for_rem04_rem06() {
+    let mut mission = config();
+    mission.target_os = aak_ports::TargetOs::Windows;
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
     run_to_hosts(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage7RunBaseline)

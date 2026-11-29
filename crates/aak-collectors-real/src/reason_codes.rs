@@ -39,6 +39,8 @@ pub const EC_PRE_STATE_UNREADABLE: u16 = 135;
 pub const EC_NO_PLAN: u16 = 136;
 /// `EC` elevation was refused or did not return an exit code.
 pub const EC_ELEVATION_REFUSED: u16 = 137;
+/// `EC` has no verifiable macOS backend for this remediation (best-effort/refusal).
+pub const EC_MACOS_NOT_VERIFIABLE: u16 = 138;
 
 /// `H10` local administrator group unreadable.
 pub const H10_ADMIN_GROUP_UNREADABLE: u16 = 1110;

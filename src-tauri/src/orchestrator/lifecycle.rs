@@ -618,18 +618,30 @@ impl MissionOrchestrator {
     }
 }
 
-/// Selects the remediation backend: laboratory double off-Windows, real lab on Windows.
+/// Selects the remediation backend: simulated by default in `TEST`, real macOS or Windows
+/// lab adapters only when `CollectorMode::Real` is explicit.
 fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
-    // `CollectorMode::Simulated` must also select the simulated EC backend on Windows; otherwise
-    // deterministic TEST workflows would execute real PowerShell remediation probes.
-    let simulated = config.environment == EnvironmentMode::Test
-        && (config.collector_mode == CollectorMode::Simulated || !cfg!(windows));
+    let simulated =
+        config.environment == EnvironmentMode::Test && config.collector_mode != CollectorMode::Real;
     if simulated {
-        Box::new(SimNetworkHostRemediationAdapter::new(
+        return Box::new(SimNetworkHostRemediationAdapter::new(
             config.environment,
             config.target_os,
             0,
-        ))
+        ));
+    }
+    if config.target_os == aak_ports::TargetOs::MacOs {
+        if config.environment == EnvironmentMode::Test {
+            Box::new(
+                RealMacRemediationAdapter::lab_unqualified()
+                    .with_environment(EnvironmentMode::Test),
+            )
+        } else {
+            Box::new(
+                RealMacRemediationAdapter::for_os(config.target_os)
+                    .with_environment(EnvironmentMode::Production),
+            )
+        }
     } else if config.environment == EnvironmentMode::Test {
         Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
     } else {
@@ -721,7 +733,11 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
     };
     match target {
         EcTargetParams::FirewallProfile { profile } => dto.profile = Some(*profile as u8),
-        EcTargetParams::DefenderRealtime | EcTargetParams::RdpDisable => {}
+        EcTargetParams::DefenderRealtime
+        | EcTargetParams::RdpDisable
+        | EcTargetParams::MacOsFirewall
+        | EcTargetParams::MacOsGuestAccount
+        | EcTargetParams::MacOsRemoteManagement => {}
         EcTargetParams::GuestAccount { sid } => dto.sid = Some(sid.clone()),
         EcTargetParams::InboundRule { rule_name } => dto.rule_name = Some(rule_name.clone()),
         EcTargetParams::SessionLock { account, timeout_s } => {
@@ -755,6 +771,9 @@ fn ec_target_from_dto(dto: &crate::snapshot::EcTargetDto) -> Option<aak_ports::E
             timeout_s: dto.timeout_s?,
         },
         6 => EcTargetParams::RdpDisable,
+        7 => EcTargetParams::MacOsFirewall,
+        8 => EcTargetParams::MacOsGuestAccount,
+        9 => EcTargetParams::MacOsRemoteManagement,
         _ => return None,
     };
     target.is_valid().then_some(target)

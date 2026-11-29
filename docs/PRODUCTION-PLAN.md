@@ -260,6 +260,13 @@ ne teste pas encore le null-session (`PARTIAL`, non couvert), et l'approbation U
 **Effort** : XL.
 **Risques** : élévation macOS, REM02/03/06 ambigus, tests destructifs.
 
+**Implémentation PR5** : adaptateur macOS `remediation_macos.rs` (`socketfilterfw` REM01,
+`sysadminctl -guestAccount` REM04, `launchctl disable com.apple.screensharing` REM05, lecture
+JSON et relecture indépendante) ; cibles `MacOsFirewall`/`MacOsGuestAccount`/
+`MacOsRemoteManagement` (kinds 7–9) ; `REM02/03/06` macOS refusés avec
+`EC_MACOS_NOT_VERIFIABLE` ; `REM03/05` Windows restent `SPECIFIED_NOT_DELIVERED`/AM.
+La production reste refusée tant que le profil qualifié n'est pas activé après acceptance.
+
 ### PR6 — Protection logicielle `Clé A` (EP-1..EP-5), 1A-02, code
 
 **Objectif** : implémenter la protection bloquante et le MAC logiciel.

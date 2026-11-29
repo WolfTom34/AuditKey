@@ -148,6 +148,12 @@ pub enum EcTargetParams {
     },
     /// REM05: disable local RDP incoming.
     RdpDisable,
+    /// REM01 on macOS: application firewall global state.
+    MacOsFirewall,
+    /// REM04 on macOS: built-in guest account.
+    MacOsGuestAccount,
+    /// REM05 on macOS: screen sharing / remote management.
+    MacOsRemoteManagement,
 }
 
 impl EcTargetParams {
@@ -161,6 +167,9 @@ impl EcTargetParams {
             Self::InboundRule { .. } => 4,
             Self::SessionLock { .. } => 5,
             Self::RdpDisable => 6,
+            Self::MacOsFirewall => 7,
+            Self::MacOsGuestAccount => 8,
+            Self::MacOsRemoteManagement => 9,
         }
     }
 
@@ -171,7 +180,11 @@ impl EcTargetParams {
         bytes.push(self.kind());
         match self {
             Self::FirewallProfile { profile } => bytes.push(*profile as u8),
-            Self::DefenderRealtime | Self::RdpDisable => {}
+            Self::DefenderRealtime
+            | Self::RdpDisable
+            | Self::MacOsFirewall
+            | Self::MacOsGuestAccount
+            | Self::MacOsRemoteManagement => {}
             Self::GuestAccount { sid } => bytes.extend_from_slice(sid.as_bytes()),
             Self::InboundRule { rule_name } => bytes.extend_from_slice(rule_name.as_bytes()),
             Self::SessionLock { account, timeout_s } => {
@@ -189,7 +202,12 @@ impl EcTargetParams {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         match self {
-            Self::FirewallProfile { .. } | Self::DefenderRealtime | Self::RdpDisable => true,
+            Self::FirewallProfile { .. }
+            | Self::DefenderRealtime
+            | Self::RdpDisable
+            | Self::MacOsFirewall
+            | Self::MacOsGuestAccount
+            | Self::MacOsRemoteManagement => true,
             Self::GuestAccount { sid } => is_guest_sid(sid),
             Self::InboundRule { rule_name } => is_safe_ec_token(rule_name),
             Self::SessionLock { account, .. } => is_safe_ec_token(account),

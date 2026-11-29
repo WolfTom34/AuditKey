@@ -161,7 +161,20 @@ documenté ; l'anti-rollback refuse un recul.
   sur Windows `netsh wlan show interfaces` ; sortie bornée.
 - `R18`/`R19` restent hors couverture hôte (couverture réseau séparée).
 
-## 12. Gates
+## 12. Remédiations EC (PR5)
+
+- macOS (H-05 A) : `REM01` via `socketfilterfw`, `REM04` via `sysadminctl -guestAccount`,
+  `REM05` via `launchctl disable system/com.apple.screensharing`. Chaque plan lit un état JSON
+  borné, applique une commande fixe, puis relit indépendamment ; l'élévation est ponctuelle
+  (`osascript ... with administrator privileges`) et aucun processus privilégié n'est maintenu.
+- macOS `REM02`/`REM03`/`REM06` : refus explicite `UNAVAILABLE(EC_MACOS_NOT_VERIFIABLE)` ;
+  aucune commande Windows n'est transposée.
+- Windows : `REM01`/`REM02`/`REM04`/`REM06` conservent leurs plans PowerShell ; `REM03`/`REM05`
+  restent `SPECIFIED_NOT_DELIVERED` (AM) jusqu'à fermeture de leurs backends exacts.
+- Les profils réels restent refusés par défaut (`EcExecutionProfile::Refused`) ; le profil
+  `LabUnqualified` est limité à `TEST` et ne vaut jamais qualification.
+
+## 13. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

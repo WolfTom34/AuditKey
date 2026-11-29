@@ -357,7 +357,7 @@ pub struct EcOutcomeDto {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcTargetDto {
-    /// Target kind code (`1..=6`).
+    /// Target kind code (`1..=9`).
     pub kind: u8,
     /// Firewall profile code for `REM01`.
     #[serde(default)]

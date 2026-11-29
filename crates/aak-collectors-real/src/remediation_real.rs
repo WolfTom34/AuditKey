@@ -289,23 +289,14 @@ impl RealRemediationAdapter {
         exit_code: i32,
         verified: bool,
     ) -> EvidenceRef {
-        let mut material = Vec::with_capacity(104);
-        material.extend_from_slice(b"AAK-EC-EVIDENCE-V1\n");
-        material.push(remediation as u8);
-        material.extend_from_slice(&target.digest());
-        material.extend_from_slice(pre_digest);
-        material.extend_from_slice(&sha256_digest(post_text.as_bytes()));
-        material.push(u8::from(verified));
-        material.extend_from_slice(&exit_code.to_be_bytes());
-        EvidenceRef {
-            sha256: sha256_digest(&material),
-            revision: 1,
-            len_kb: u16::try_from(post_text.len().saturating_add(1023) / 1024)
-                .unwrap_or(u16::MAX)
-                .max(1),
-            origin_tag: OriginTag::Real,
-            kind: ArtifactKind::HostEvidence,
-        }
+        crate::ec_exec::evidence_ref(
+            remediation,
+            target,
+            pre_digest,
+            post_text,
+            exit_code,
+            verified,
+        )
     }
 }
 
@@ -611,9 +602,12 @@ mod tests {
     }
 
     #[test]
-    fn rem03_and_rem05_have_no_declared_post_condition() {
+    fn rem03_has_no_declared_post_condition() {
         assert!(post_condition(EcRemediationId::Rem03SessionLockTimeout).is_none());
-        assert!(post_condition(EcRemediationId::Rem05DisableExposedService).is_none());
+        assert_eq!(
+            post_condition(EcRemediationId::Rem05DisableExposedService),
+            Some(("Enabled", false))
+        );
     }
 
     #[test]

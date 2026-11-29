@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **474** (475 attributs `#[test]`) |
+| Tests Rust | **481** (482 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -91,6 +91,19 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | liste des missions, ouvrir/archiver/purger |
 | Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
 | `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
+| `check-release` | **OK** |
+
+### PR5 — remédiations EC macOS (29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| `REM01` macOS | `socketfilterfw --getglobalstate` / `--setglobalstate on` / rollback `off` |
+| `REM04` macOS | `sysadminctl -guestAccount status/off/on` |
+| `REM05` macOS | `launchctl disable/enable system/com.apple.screensharing` |
+| `REM02/03/06` macOS | refus `UNAVAILABLE(EC_MACOS_NOT_VERIFIABLE)` |
+| Windows | `REM03/05` restent `SPECIFIED_NOT_DELIVERED` (AM) |
+| Profils | réel refusé par défaut ; lab `TEST` seulement ; qualification non revendiquée |
+| `check-all` | **OK** — 481 tests Rust / 482 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR4 — réseau R01–R24 (29 novembre 2026)

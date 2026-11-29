@@ -1,0 +1,576 @@
+//! Bounded macOS `EC` remediation plans and guarded adapter.
+//!
+//! H-05 option A: `REM01`, `REM04`, and `REM05` have native macOS commands and an independent
+//! readback. `REM02`, `REM03`, and `REM06` return an explicit refusal because no verifiable
+//! macOS backend is qualified. No command is inferred from a Windows plan.
+
+use crate::ec_exec::{condition_verified, evidence_ref, projected_value, rollback_verified};
+use crate::local_identity::run_bounded_command;
+use crate::reason_codes::{
+    EC_ELEVATION_REFUSED, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN, EC_PRE_STATE_DIVERGED,
+    EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED, EC_TARGET_MISMATCH, EC_UNQUALIFIED_IN_PRODUCTION,
+};
+use aak_ports::{
+    sha256_digest, ArtifactKind, BoundedCollectorOutput, CancelToken, CapabilitySupport,
+    DataQuality, EcExecutionProfile, EcRemediationId, EcTargetParams, EnvironmentMode,
+    EvidenceOrigin, EvidenceRef, ExecutionBudget, OriginTag, PortError, RemediationPort,
+    SingleUseEcApproval, TargetOs,
+};
+
+const SHELL: &str = "sh";
+const OSASCRIPT: &str = "osascript";
+const ID: &str = "id";
+const FIREWALL: &str = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+const SYSADMINCTL: &str = "sysadminctl";
+const LAUNCHCTL: &str = "launchctl";
+
+const FIREWALL_READ: &str = r#"out=$($FIREWALL --getglobalstate 2>/dev/null) || { echo '{}'; exit 1; }; case "$out" in *enabled*) printf '{"Enabled":true}\n';; *disabled*) printf '{"Enabled":false}\n';; *) echo '{}';; esac"#;
+const GUEST_READ: &str = r#"out=$($SYSADMINCTL -guestAccount status 2>&1) || { echo '{}'; exit 1; }; case "$out" in *disabled*) printf '{"Enabled":false}\n';; *enabled*) printf '{"Enabled":true}\n';; *) echo '{}';; esac"#;
+const SCREEN_SHARING_READ: &str = r#"out=$($LAUNCHCTL print-disabled system 2>/dev/null) || { echo '{}'; exit 1; }; case "$out" in *'"com.apple.screensharing" => enabled'*) printf '{"Enabled":true}\n';; *'"com.apple.screensharing" => disabled'*) printf '{"Enabled":false}\n';; *) echo '{}';; esac"#;
+
+/// Exact macOS command plan for one EC.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MacEcCommandPlan {
+    /// Remediation.
+    pub remediation: EcRemediationId,
+    /// Read the current state as a bounded JSON object.
+    pub read_script: String,
+    /// Apply the approved change.
+    pub write_script: String,
+    /// Restore the captured value.
+    pub rollback_script: String,
+}
+
+/// Builds the exact macOS plan for a supported EC and target.
+///
+/// Returns `None` for `REM02`/`REM03`/`REM06` and for Windows-shaped targets.
+#[must_use]
+pub fn plan_for_macos(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+) -> Option<MacEcCommandPlan> {
+    let read_script = match (remediation, target) {
+        (EcRemediationId::Rem01EnableFirewall, EcTargetParams::MacOsFirewall) => FIREWALL_READ,
+        (EcRemediationId::Rem04DisableGuestAccount, EcTargetParams::MacOsGuestAccount) => {
+            GUEST_READ
+        }
+        (EcRemediationId::Rem05DisableExposedService, EcTargetParams::MacOsRemoteManagement) => {
+            SCREEN_SHARING_READ
+        }
+        _ => return None,
+    };
+    let (write_script, rollback_script) = match remediation {
+        EcRemediationId::Rem01EnableFirewall => (
+            format!("{FIREWALL} --setglobalstate on"),
+            format!("{FIREWALL} --setglobalstate off"),
+        ),
+        EcRemediationId::Rem04DisableGuestAccount => (
+            format!("{SYSADMINCTL} -guestAccount off"),
+            format!("{SYSADMINCTL} -guestAccount on"),
+        ),
+        EcRemediationId::Rem05DisableExposedService => (
+            format!("{LAUNCHCTL} disable system/com.apple.screensharing"),
+            format!("{LAUNCHCTL} enable system/com.apple.screensharing"),
+        ),
+        _ => return None,
+    };
+    Some(MacEcCommandPlan {
+        remediation,
+        read_script: read_script
+            .replace("$FIREWALL", FIREWALL)
+            .replace("$SYSADMINCTL", SYSADMINCTL)
+            .replace("$LAUNCHCTL", LAUNCHCTL),
+        write_script,
+        rollback_script,
+    })
+}
+
+/// Guarded macOS EC adapter; refused until an explicit lab or qualified profile is selected.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RealMacRemediationAdapter {
+    target_os: TargetOs,
+    profile: EcExecutionProfile,
+    environment: EnvironmentMode,
+    last_target: Option<EcTargetParams>,
+}
+
+impl RealMacRemediationAdapter {
+    /// Creates a refusing adapter for the declared target OS.
+    #[must_use]
+    pub const fn for_os(target_os: TargetOs) -> Self {
+        Self {
+            target_os,
+            profile: EcExecutionProfile::Refused,
+            environment: EnvironmentMode::Production,
+            last_target: None,
+        }
+    }
+
+    /// Detects the current OS and stays refused.
+    #[must_use]
+    pub fn detect() -> Self {
+        Self::for_os(crate::local_identity::detect_target_os())
+    }
+
+    /// Lab profile: `TEST` only, single-use approval, never qualified.
+    #[must_use]
+    pub fn lab_unqualified() -> Self {
+        Self {
+            target_os: TargetOs::MacOs,
+            profile: EcExecutionProfile::LabUnqualified,
+            environment: EnvironmentMode::Test,
+            last_target: None,
+        }
+    }
+
+    /// Production profile, only after a successful lab campaign.
+    #[must_use]
+    pub fn qualified() -> Self {
+        Self {
+            target_os: TargetOs::MacOs,
+            profile: EcExecutionProfile::ProductionQualified,
+            environment: EnvironmentMode::Production,
+            last_target: None,
+        }
+    }
+
+    /// Binds the adapter to an explicit environment mode.
+    #[must_use]
+    pub const fn with_environment(mut self, environment: EnvironmentMode) -> Self {
+        self.environment = environment;
+        self
+    }
+
+    /// Whether the adapter claims a qualified backend.
+    #[must_use]
+    pub const fn is_qualified(&self) -> bool {
+        matches!(self.profile, EcExecutionProfile::ProductionQualified)
+    }
+
+    /// Current execution profile.
+    #[must_use]
+    pub const fn profile(&self) -> EcExecutionProfile {
+        self.profile
+    }
+
+    /// Declared support for `os`, independent of any runtime guard.
+    fn support_for(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport {
+        if os != TargetOs::MacOs {
+            return CapabilitySupport::NotApplicableWithReason { reason_code: 16 };
+        }
+        match remediation {
+            EcRemediationId::Rem01EnableFirewall
+            | EcRemediationId::Rem04DisableGuestAccount
+            | EcRemediationId::Rem05DisableExposedService => match self.profile {
+                EcExecutionProfile::Refused => CapabilitySupport::Unavailable {
+                    reason_code: EC_PROFILE_REFUSED,
+                },
+                EcExecutionProfile::LabUnqualified => CapabilitySupport::ImplementedUntested,
+                EcExecutionProfile::ProductionQualified => CapabilitySupport::AvailableVerified,
+            },
+            EcRemediationId::Rem02EnableRealtimeAv
+            | EcRemediationId::Rem03SessionLockTimeout
+            | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::Unavailable {
+                reason_code: EC_MACOS_NOT_VERIFIABLE,
+            },
+        }
+    }
+
+    fn guard(
+        &self,
+        approval: &SingleUseEcApproval,
+        target: &EcTargetParams,
+        current_before_digest: [u8; 32],
+    ) -> Result<(), PortError> {
+        let profile_allowed = match self.profile {
+            EcExecutionProfile::Refused => {
+                return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
+            }
+            EcExecutionProfile::LabUnqualified => {
+                self.environment == EnvironmentMode::Test && self.target_os == TargetOs::MacOs
+            }
+            EcExecutionProfile::ProductionQualified => {
+                self.environment == EnvironmentMode::Production && self.target_os == TargetOs::MacOs
+            }
+        };
+        if !profile_allowed {
+            return Err(PortError::CapabilityUnavailable(
+                EC_UNQUALIFIED_IN_PRODUCTION,
+            ));
+        }
+        if !target.is_valid()
+            || approval.consumed
+            || approval.before_state_digest != current_before_digest
+            || target.digest() != approval.target_digest
+            || target.kind() != approval.target_kind
+        {
+            return Err(PortError::CapabilityUnavailable(EC_TARGET_MISMATCH));
+        }
+        if plan_for_macos(approval.remediation, target).is_none() {
+            return Err(PortError::CapabilityUnavailable(EC_NO_PLAN));
+        }
+        Ok(())
+    }
+
+    fn run_script(
+        script: &str,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<crate::local_identity::CommandOutput, PortError> {
+        run_bounded_command(SHELL, &["-c", script], budget, cancel)
+    }
+
+    fn read_text(
+        script: &str,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<String, PortError> {
+        let output = Self::run_script(script, budget, cancel).map_err(|error| match error {
+            PortError::CapabilityUnavailable(_) => {
+                PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE)
+            }
+            other => other,
+        })?;
+        if output.status_code != Some(0) {
+            return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    fn is_elevated(budget: ExecutionBudget, cancel: &CancelToken) -> Result<bool, PortError> {
+        let output = run_bounded_command(ID, &["-u"], budget, cancel)?;
+        Ok(output.status_code == Some(0) && String::from_utf8_lossy(&output.stdout).trim() == "0")
+    }
+
+    fn apply(
+        script: &str,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<i32, PortError> {
+        if Self::is_elevated(budget, cancel)? {
+            let output = Self::run_script(script, budget, cancel)?;
+            return Ok(output.status_code.unwrap_or(-1));
+        }
+        let applescript = format!(
+            "do shell script \"{}\" with administrator privileges",
+            escape_applescript(script)
+        );
+        let output = run_bounded_command(OSASCRIPT, &["-e", &applescript], budget, cancel)?;
+        if output.status_code != Some(0) {
+            return Err(PortError::CapabilityUnavailable(EC_ELEVATION_REFUSED));
+        }
+        Ok(0)
+    }
+}
+
+/// Escapes a fixed shell script for embedding in one AppleScript string literal.
+fn escape_applescript(script: &str) -> String {
+    script.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+impl RemediationPort for RealMacRemediationAdapter {
+    fn remediation_support(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport {
+        self.support_for(remediation, os)
+    }
+
+    fn execute_ec_remediation(
+        &mut self,
+        approval: &mut SingleUseEcApproval,
+        target: &EcTargetParams,
+        current_before_digest: [u8; 32],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<EvidenceRef, PortError> {
+        self.guard(approval, target, current_before_digest)?;
+        let plan = plan_for_macos(approval.remediation, target)
+            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+        let pre_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let pre_digest = sha256_digest(pre_text.as_bytes());
+        if pre_digest != current_before_digest || pre_digest != approval.before_state_digest {
+            return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_DIVERGED));
+        }
+        approval.consumed = true;
+        self.last_target = Some(target.clone());
+        if condition_verified(approval.remediation, &pre_text) == Some(true) {
+            // Already compliant: consume the approval but perform no write.
+            return Ok(evidence_ref(
+                approval.remediation,
+                target,
+                &pre_digest,
+                &pre_text,
+                0,
+                true,
+            ));
+        }
+        let exit_code = Self::apply(&plan.write_script, budget, cancel)?;
+        let post_text = Self::read_text(&plan.read_script, budget, &CancelToken::new())?;
+        let verified = condition_verified(approval.remediation, &post_text).unwrap_or(false);
+        Ok(evidence_ref(
+            approval.remediation,
+            target,
+            &pre_digest,
+            &post_text,
+            exit_code,
+            verified,
+        ))
+    }
+
+    fn verify_remediation_independently(
+        &self,
+        remediation: EcRemediationId,
+        budget: ExecutionBudget,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        if matches!(self.profile, EcExecutionProfile::Refused) {
+            return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
+        }
+        let target = self
+            .last_target
+            .as_ref()
+            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+        let plan = plan_for_macos(remediation, target)
+            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+        let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
+        let (quality, observation_code) = match condition_verified(remediation, &text) {
+            Some(true) => (DataQuality::Valid, 1),
+            Some(false) => (DataQuality::Valid, 3),
+            None => (DataQuality::Unknown, 0),
+        };
+        Ok(BoundedCollectorOutput {
+            evidence_ref: EvidenceRef {
+                sha256: sha256_digest(text.as_bytes()),
+                revision: 1,
+                len_kb: u16::try_from(text.len().saturating_add(1023) / 1024)
+                    .unwrap_or(u16::MAX)
+                    .max(1),
+                origin_tag: OriginTag::Real,
+                kind: ArtifactKind::HostEvidence,
+            },
+            support: self.support_for(remediation, self.target_os),
+            quality,
+            origin: EvidenceOrigin::Real,
+            observation_code,
+        })
+    }
+
+    fn read_pre_state(
+        &self,
+        remediation: EcRemediationId,
+        target: &EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<([u8; 32], Vec<u8>), PortError> {
+        let plan = plan_for_macos(remediation, target)
+            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+        let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
+        Ok((sha256_digest(text.as_bytes()), text.into_bytes()))
+    }
+
+    fn rollback_ec_remediation(
+        &mut self,
+        remediation: EcRemediationId,
+        target: &EcTargetParams,
+        before_state: &[u8],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        if matches!(self.profile, EcExecutionProfile::Refused) {
+            return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
+        }
+        if self.profile == EcExecutionProfile::LabUnqualified
+            && self.environment != EnvironmentMode::Test
+        {
+            return Err(PortError::CapabilityUnavailable(
+                EC_UNQUALIFIED_IN_PRODUCTION,
+            ));
+        }
+        let before_text = std::str::from_utf8(before_state)
+            .map_err(|_| PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
+        let before_value = projected_value(remediation, before_text)
+            .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
+        let plan = plan_for_macos(remediation, target)
+            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+        let current_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let current = projected_value(remediation, &current_text)
+            .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
+        if current != before_value {
+            Self::apply(&plan.rollback_script, budget, cancel)?;
+        }
+        let after_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let (quality, observation_code) =
+            match rollback_verified(remediation, before_text, &after_text) {
+                Some(true) => (DataQuality::Valid, 1),
+                Some(false) => (DataQuality::Valid, 3),
+                None => (DataQuality::Unknown, 0),
+            };
+        Ok(BoundedCollectorOutput {
+            evidence_ref: EvidenceRef {
+                sha256: sha256_digest(after_text.as_bytes()),
+                revision: 1,
+                len_kb: u16::try_from(after_text.len().saturating_add(1023) / 1024)
+                    .unwrap_or(u16::MAX)
+                    .max(1),
+                origin_tag: OriginTag::Real,
+                kind: ArtifactKind::HostEvidence,
+            },
+            support: self.support_for(remediation, self.target_os),
+            quality,
+            origin: EvidenceOrigin::Real,
+            observation_code,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_plans_cover_only_the_three_supported_remediations() {
+        assert!(plan_for_macos(
+            EcRemediationId::Rem01EnableFirewall,
+            &EcTargetParams::MacOsFirewall
+        )
+        .is_some());
+        assert!(plan_for_macos(
+            EcRemediationId::Rem04DisableGuestAccount,
+            &EcTargetParams::MacOsGuestAccount
+        )
+        .is_some());
+        assert!(plan_for_macos(
+            EcRemediationId::Rem05DisableExposedService,
+            &EcTargetParams::MacOsRemoteManagement
+        )
+        .is_some());
+        assert!(plan_for_macos(
+            EcRemediationId::Rem02EnableRealtimeAv,
+            &EcTargetParams::MacOsFirewall
+        )
+        .is_none());
+        assert!(plan_for_macos(
+            EcRemediationId::Rem03SessionLockTimeout,
+            &EcTargetParams::MacOsGuestAccount
+        )
+        .is_none());
+        assert!(plan_for_macos(
+            EcRemediationId::Rem06RestrictInboundRule,
+            &EcTargetParams::MacOsRemoteManagement
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn macos_scripts_are_fixed_and_emit_json() {
+        let plan = plan_for_macos(
+            EcRemediationId::Rem05DisableExposedService,
+            &EcTargetParams::MacOsRemoteManagement,
+        )
+        .expect("plan");
+        assert!(plan.read_script.contains("print-disabled"));
+        assert!(plan.read_script.contains("\"Enabled\""));
+        assert!(plan
+            .write_script
+            .ends_with("disable system/com.apple.screensharing"));
+        assert!(plan
+            .rollback_script
+            .ends_with("enable system/com.apple.screensharing"));
+        assert!(!plan.write_script.contains("bash"));
+    }
+
+    #[test]
+    fn macos_support_is_honest_and_refused_by_default() {
+        let refused = RealMacRemediationAdapter::for_os(TargetOs::MacOs);
+        assert_eq!(
+            refused.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::MacOs),
+            CapabilitySupport::Unavailable {
+                reason_code: EC_PROFILE_REFUSED
+            }
+        );
+        assert_eq!(
+            refused.remediation_support(EcRemediationId::Rem02EnableRealtimeAv, TargetOs::MacOs),
+            CapabilitySupport::Unavailable {
+                reason_code: EC_MACOS_NOT_VERIFIABLE
+            }
+        );
+        assert_eq!(
+            refused.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::Windows),
+            CapabilitySupport::NotApplicableWithReason { reason_code: 16 }
+        );
+        let lab = RealMacRemediationAdapter::lab_unqualified();
+        assert_eq!(
+            lab.remediation_support(EcRemediationId::Rem05DisableExposedService, TargetOs::MacOs),
+            CapabilitySupport::ImplementedUntested
+        );
+        assert!(!lab.is_qualified());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_read_only_prestate_probes_are_available_in_lab() {
+        let adapter = RealMacRemediationAdapter::lab_unqualified();
+        let budget = ExecutionBudget {
+            timeout_ms: 5_000,
+            max_output_bytes: 65_536,
+        };
+        for (remediation, target) in [
+            (
+                EcRemediationId::Rem01EnableFirewall,
+                EcTargetParams::MacOsFirewall,
+            ),
+            (
+                EcRemediationId::Rem04DisableGuestAccount,
+                EcTargetParams::MacOsGuestAccount,
+            ),
+            (
+                EcRemediationId::Rem05DisableExposedService,
+                EcTargetParams::MacOsRemoteManagement,
+            ),
+        ] {
+            let (digest, raw) = adapter
+                .read_pre_state(remediation, &target, budget)
+                .unwrap_or_else(|error| panic!("{remediation:?}: {error:?}"));
+            assert_ne!(digest, [0u8; 32]);
+            assert!(!raw.is_empty());
+            assert!(
+                projected_value(remediation, std::str::from_utf8(&raw).expect("utf8")).is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn applescript_embedding_escapes_quotes_and_backslashes() {
+        assert_eq!(
+            escape_applescript(r#"/bin/echo "a\b""#),
+            r#"/bin/echo \"a\\b\""#
+        );
+    }
+
+    #[test]
+    fn macos_guard_refuses_a_windows_target_shape() {
+        let mut adapter = RealMacRemediationAdapter::lab_unqualified();
+        let target = EcTargetParams::FirewallProfile {
+            profile: aak_ports::FirewallProfileId::Private,
+        };
+        let approval = SingleUseEcApproval {
+            approval_id: 1,
+            audit_id: aak_ports::AuditId([1; 16]),
+            asset_id: aak_ports::AssetId([2; 16]),
+            remediation: EcRemediationId::Rem01EnableFirewall,
+            target_digest: target.digest(),
+            target_kind: target.kind(),
+            before_state_digest: [0u8; 32],
+            consumed: false,
+        };
+        assert_eq!(
+            adapter.execute_ec_remediation(
+                &mut { approval },
+                &target,
+                [0u8; 32],
+                ExecutionBudget {
+                    timeout_ms: 10,
+                    max_output_bytes: 1_024,
+                },
+                &CancelToken::default(),
+            ),
+            Err(PortError::CapabilityUnavailable(EC_NO_PLAN))
+        );
+    }
+}

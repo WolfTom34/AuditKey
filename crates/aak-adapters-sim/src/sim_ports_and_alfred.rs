@@ -439,13 +439,14 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
             return CapabilitySupport::Unavailable { reason_code: 799 };
         }
         match remediation {
-            EcRemediationId::Rem03SessionLockTimeout
-            | EcRemediationId::Rem05DisableExposedService => {
+            EcRemediationId::Rem03SessionLockTimeout => CapabilitySupport::SpecifiedNotDelivered,
+            EcRemediationId::Rem05DisableExposedService if os != TargetOs::MacOs => {
                 CapabilitySupport::SpecifiedNotDelivered
             }
             EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
+            | EcRemediationId::Rem05DisableExposedService
             | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::SimulatedTestOnly,
         }
     }

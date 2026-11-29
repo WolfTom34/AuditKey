@@ -17,7 +17,8 @@ mod m08_backup_collectors;
 pub mod network_real;
 mod probe;
 pub mod reason_codes;
-pub mod remediation_real;
+pub mod remediation_macos;
+mod remediation_real;
 pub mod rules_bridge;
 pub mod support_check;
 pub mod update_check;
@@ -40,6 +41,7 @@ pub use network_real::{
     parse_windows_neighbor_entries, parse_windows_neighbors, service_controls, ObservedNeighbor,
     RealNetworkAdapter, NETWORK_PROBE_BUDGET, SMB1_ONLY,
 };
+pub use remediation_macos::{plan_for_macos, MacEcCommandPlan, RealMacRemediationAdapter};
 pub use remediation_real::{plan_for, EcCommandPlan, RealRemediationAdapter};
 pub use rules_bridge::control_record_to_normalized_fact;
 pub use support_check::{check_os_support, SupportObservation};

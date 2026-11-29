@@ -75,6 +75,11 @@ fn resolve_program(program: &str) -> Option<String> {
         };
     }
     match program {
+        // Fixed-script remediations only: callers pass constant macOS plans, never free text.
+        "sh" => Some("/bin/sh".to_owned()),
+        "launchctl" => Some("/bin/launchctl".to_owned()),
+        "osascript" => Some("/usr/bin/osascript".to_owned()),
+        "id" => Some("/usr/bin/id".to_owned()),
         "hostname" => Some(if cfg!(windows) {
             windows_system32("hostname.exe")
         } else {

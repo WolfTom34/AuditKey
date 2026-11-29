@@ -4,7 +4,9 @@
 //! deterministic evidence digest, and the bounded elevation envelope. It never decides that a
 //! remediation succeeded — only the independent readback does.
 
-use aak_ports::{EcRemediationId, EcTargetParams};
+use aak_ports::{
+    sha256_digest, ArtifactKind, EcRemediationId, EcTargetParams, EvidenceRef, OriginTag,
+};
 
 /// PowerShell executable used by the bounded envelope.
 pub const POWERSHELL: &str = "powershell";
@@ -27,11 +29,11 @@ pub const fn post_condition(remediation: EcRemediationId) -> Option<(&'static st
         EcRemediationId::Rem01EnableFirewall => Some(("Enabled", true)),
         EcRemediationId::Rem02EnableRealtimeAv => Some(("RealTimeProtectionEnabled", true)),
         EcRemediationId::Rem04DisableGuestAccount => Some(("Enabled", false)),
-        EcRemediationId::Rem06RestrictInboundRule => Some(("Enabled", false)),
-        // REM03/REM05 have no named backend yet: no post-condition is declared.
-        EcRemediationId::Rem03SessionLockTimeout | EcRemediationId::Rem05DisableExposedService => {
-            None
+        EcRemediationId::Rem05DisableExposedService | EcRemediationId::Rem06RestrictInboundRule => {
+            Some(("Enabled", false))
         }
+        // REM03 has no named backend: no post-condition is declared.
+        EcRemediationId::Rem03SessionLockTimeout => None,
     }
 }
 
@@ -90,6 +92,35 @@ pub fn encode_powershell(script: &str) -> String {
 pub fn readback_script(remediation: EcRemediationId, target: &EcTargetParams) -> Option<String> {
     let plan = crate::remediation_real::plan_for(remediation, target)?;
     Some(plan.verify_command)
+}
+
+/// Builds the deterministic evidence reference shared by every bounded `EC` adapter.
+#[must_use]
+pub fn evidence_ref(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+    pre_digest: &[u8; 32],
+    post_text: &str,
+    exit_code: i32,
+    verified: bool,
+) -> EvidenceRef {
+    let mut material = Vec::with_capacity(104);
+    material.extend_from_slice(b"AAK-EC-EVIDENCE-V1\n");
+    material.push(remediation as u8);
+    material.extend_from_slice(&target.digest());
+    material.extend_from_slice(pre_digest);
+    material.extend_from_slice(&sha256_digest(post_text.as_bytes()));
+    material.push(u8::from(verified));
+    material.extend_from_slice(&exit_code.to_be_bytes());
+    EvidenceRef {
+        sha256: sha256_digest(&material),
+        revision: 1,
+        len_kb: u16::try_from(post_text.len().saturating_add(1023) / 1024)
+            .unwrap_or(u16::MAX)
+            .max(1),
+        origin_tag: OriginTag::Real,
+        kind: ArtifactKind::HostEvidence,
+    }
 }
 
 /// Whether a launch line proves the process already holds the administrator role.

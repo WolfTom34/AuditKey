@@ -15,7 +15,8 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé, R03/R23 selon protocole ; R01
    `NEGOTIATE` prouve SMB2 mais le null-session reste `PARTIAL` (non couvert) jusqu'à PR4.1.
 4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
-5. EC REM01–REM06 macOS/Windows ou refus documenté ; `SUCCESS_VERIFIED` après relecture ;
+5. EC REM01–REM06 macOS/Windows ou refus documenté ; macOS `REM01/04/05` avec relecture,
+   `REM02/03/06` refusés ; Windows `REM03/05` encore AM ; `SUCCESS_VERIFIED` après relecture ;
    rollback ; acceptance EC sur machine réelle jetable.
 6. Export signé/ancré, chiffré `SECRET-SCRYPT-V1`, relu ; CLI T1.1 portable `UNBOUND` ;
    cycle 60/600/4200/600 ; Backup B chiffrée standalone, écrite/relue/restaurée sans `A`,

@@ -100,7 +100,7 @@ référence G-08 n'est une gate active.
 ## 9. Réseau R01–R24 (PR4)
 
 - `R01`/`R23` : SMB2 `NEGOTIATE` borné, lecture de `SecurityMode` ; SMB1-only est refusé.
-  `R01` ne teste pas le null-session dans cet incrément et reste `PARTIAL`/`UNKNOWN`.
+  `R01` ne teste pas le null-session dans cet incrément et reste `PARTIAL` (non couvert).
 - `R03` : PostgreSQL `SSLRequest`, MySQL greeting, MSSQL `PRELOGIN` ; `database_protocol`
   obligatoire (`postgres`, `mysql`, `mssql`) ; Oracle `UNAVAILABLE(DEFERRED)` ;
   MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)`.
@@ -108,3 +108,14 @@ référence G-08 n'est une gate active.
 - `R24` : Wi-Fi macOS/Windows en lecture seule, une fois sur le poste hôte (`PC-01`) avec
   l'interface réelle macOS ; jamais généralisé à tout le Wi-Fi.
 - `R18`/`R19` restent hors couverture hôte ; la couverture réseau est séparée.
+
+## 10. Remédiations EC (PR5)
+
+- H-05 A : macOS `REM01` (`socketfilterfw`), `REM04` (`sysadminctl -guestAccount`), `REM05`
+  (`launchctl` partage d'écran) avec lecture bornée, commande fixe, relecture indépendante et
+  élévation ponctuelle. `REM02`/`REM03`/`REM06` macOS sont refusés
+  (`EC_MACOS_NOT_VERIFIABLE`) ; aucune commande Windows n'est transposée.
+- Windows : les plans `REM01`/`REM02`/`REM04`/`REM06` restent disponibles en laboratoire ;
+  `REM03`/`REM05` restent `SPECIFIED_NOT_DELIVERED` (AM) jusqu'à fermeture de leurs backends.
+- Le profil réel reste refusé par défaut ; `LabUnqualified` est limité à `TEST` et ne vaut
+  jamais qualification.

@@ -19,22 +19,42 @@ impl MissionOrchestrator {
         }
         let remediation = aak_ports::EcRemediationId::try_from(remediation)
             .map_err(|_| OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))?;
+        let support = self
+            .ec_backend
+            .remediation_support(remediation, self.config.target_os);
+        if !matches!(
+            support,
+            CapabilitySupport::AvailableVerified
+                | CapabilitySupport::ImplementedUntested
+                | CapabilitySupport::SimulatedTestOnly
+        ) {
+            return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+        }
+        let macos = self.config.target_os == aak_ports::TargetOs::MacOs;
         let target = match remediation {
             aak_ports::EcRemediationId::Rem01EnableFirewall => {
-                let profile = match profile {
-                    Some("DOMAIN") => aak_ports::FirewallProfileId::Domain,
-                    Some("PUBLIC") => aak_ports::FirewallProfileId::Public,
-                    Some("PRIVATE") | None => aak_ports::FirewallProfileId::Private,
-                    Some(_) => return Err(OrchestratorError::Workflow("EC_INVALID_PROFILE")),
-                };
-                aak_ports::EcTargetParams::FirewallProfile { profile }
+                if macos {
+                    aak_ports::EcTargetParams::MacOsFirewall
+                } else {
+                    let profile = match profile {
+                        Some("DOMAIN") => aak_ports::FirewallProfileId::Domain,
+                        Some("PUBLIC") => aak_ports::FirewallProfileId::Public,
+                        Some("PRIVATE") | None => aak_ports::FirewallProfileId::Private,
+                        Some(_) => return Err(OrchestratorError::Workflow("EC_INVALID_PROFILE")),
+                    };
+                    aak_ports::EcTargetParams::FirewallProfile { profile }
+                }
             }
             aak_ports::EcRemediationId::Rem02EnableRealtimeAv => {
                 aak_ports::EcTargetParams::DefenderRealtime
             }
             aak_ports::EcRemediationId::Rem04DisableGuestAccount => {
-                let sid = sid.ok_or(OrchestratorError::Workflow("EC_SID_REQUIRED"))?;
-                aak_ports::EcTargetParams::GuestAccount { sid: sid.into() }
+                if macos {
+                    aak_ports::EcTargetParams::MacOsGuestAccount
+                } else {
+                    let sid = sid.ok_or(OrchestratorError::Workflow("EC_SID_REQUIRED"))?;
+                    aak_ports::EcTargetParams::GuestAccount { sid: sid.into() }
+                }
             }
             aak_ports::EcRemediationId::Rem06RestrictInboundRule => {
                 let rule_name = rule_name.ok_or(OrchestratorError::Workflow("EC_RULE_REQUIRED"))?;
@@ -42,8 +62,14 @@ impl MissionOrchestrator {
                     rule_name: rule_name.into(),
                 }
             }
-            aak_ports::EcRemediationId::Rem03SessionLockTimeout
-            | aak_ports::EcRemediationId::Rem05DisableExposedService => {
+            aak_ports::EcRemediationId::Rem05DisableExposedService => {
+                if macos {
+                    aak_ports::EcTargetParams::MacOsRemoteManagement
+                } else {
+                    return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+                }
+            }
+            aak_ports::EcRemediationId::Rem03SessionLockTimeout => {
                 return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
             }
         };
