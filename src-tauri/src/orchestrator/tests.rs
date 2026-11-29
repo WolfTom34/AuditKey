@@ -915,7 +915,7 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 7);
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 8);
     assert!(orchestrator
         .config
         .key_a_dir
@@ -1148,7 +1148,7 @@ fn projection_exposes_closure_reserves_before_closure() {
 }
 
 #[test]
-fn delivery_refuses_an_unbound_recipient() {
+fn delivery_allows_the_unbound_scrypt_recipient() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_validated_report(&mut orchestrator);
     orchestrator
@@ -1157,8 +1157,10 @@ fn delivery_refuses_an_unbound_recipient() {
     assert!(orchestrator.verify_export_package().is_ok());
     orchestrator.recipient_identity.channel = aak_export::BindingChannel::ImportedFile;
     assert_eq!(
-        orchestrator.deliver_export_package(),
-        Err(OrchestratorError::Workflow("RECIPIENT_UNBOUND"))
+        orchestrator
+            .deliver_export_package()
+            .expect("scrypt delivery"),
+        8
     );
 }
 

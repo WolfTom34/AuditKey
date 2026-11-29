@@ -101,8 +101,10 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Vérification | contenu en RAM avant masquage ; `content-proof.json` + enveloppe après masquage |
 | Lecteur T1.1 | `aak-verify` portable, sans réseau, passphrase par variable d'environnement |
 | Backup B v2 | Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé, ancre hors B, câblé dans la clôture avec passphrase dédiée |
+| Clé organisation | dérivée de `K_export` (`ORGANIZATION_SOFTWARE`), ancre publique `trust-anchor.json` |
+| UI | passphrase Backup B dédiée, bouton v2, vérification T1.1 existante |
 | X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
-| Reste PR7.3 | ancre distribuée, clé organisation enveloppée, UI T1.1, remise 60/600/4200/600 |
+| Reste PR7.4 | ancrage de release, acceptance macOS/Windows, certificats, preuve T1.1 réelle |
 | `check-all` | **OK** — 508 tests Rust / 509 attributs, 107 Vitest |
 | `check-release` | **OK** |
 

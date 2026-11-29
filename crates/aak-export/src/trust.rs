@@ -48,6 +48,8 @@ pub enum SigningProfile {
     TestSoftware = 1,
     /// Secure element associated with `A` (not delivered; OD-1).
     SecureElement = 2,
+    /// Organisation software key wrapped by `Clé A` (`K_export`).
+    OrganizationSoftware = 3,
 }
 
 impl SigningProfile {
@@ -57,6 +59,7 @@ impl SigningProfile {
         match self {
             Self::TestSoftware => "TEST_SOFTWARE",
             Self::SecureElement => "SECURE_ELEMENT",
+            Self::OrganizationSoftware => "ORGANIZATION_SOFTWARE",
         }
     }
 }
@@ -113,6 +116,14 @@ impl SigningIdentity {
                 .min(expires_at_utc_s),
             status: IdentityStatus::Active,
         }
+    }
+
+    /// Builds an organisation software identity bound to `K_export`.
+    #[must_use]
+    pub fn new_organization(fingerprint: [u8; 32], issued_at_utc_s: u64, sequence: u64) -> Self {
+        let mut identity = Self::new_test(fingerprint, issued_at_utc_s, sequence);
+        identity.profile = SigningProfile::OrganizationSoftware;
+        identity
     }
 
     /// Reissues trust for the same pair without extending the key/attestation expiry.
@@ -337,6 +348,8 @@ impl TrustStore {
             "IDENTITY_EXPIRED"
         } else if now_utc_s >= identity.trust_until_utc_s {
             "TRUST_OUTDATED"
+        } else if identity.profile == SigningProfile::OrganizationSoftware {
+            "TRUSTED"
         } else {
             "TRUSTED_TEST"
         };
@@ -528,6 +541,49 @@ impl SoftwareTestSigningAuthority {
 }
 
 impl SigningAuthority for SoftwareTestSigningAuthority {
+    fn identity(&self) -> Result<&SigningIdentity, TrustError> {
+        Ok(&self.identity)
+    }
+
+    fn public_key(&self) -> Result<[u8; 32], TrustError> {
+        Ok(self.key.verifying_key().to_bytes())
+    }
+
+    fn verifying_key(&self) -> Result<VerifyingKey, TrustError> {
+        Ok(self.key.verifying_key())
+    }
+
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, TrustError> {
+        Ok(self.key.sign(message).to_bytes().to_vec())
+    }
+}
+
+/// Organisation software authority derived from the mission's `K_export`.
+pub struct SoftwareOrganizationSigningAuthority {
+    key: SigningKey,
+    identity: SigningIdentity,
+}
+
+impl SoftwareOrganizationSigningAuthority {
+    /// Builds the organisation authority from a 32-byte seed.
+    #[must_use]
+    pub fn new(seed: &[u8; 32], issued_at_utc_s: u64, sequence: u64) -> Self {
+        let key = SigningKey::from_bytes(seed);
+        let fingerprint = sha256_digest(&key.verifying_key().to_bytes());
+        Self {
+            key,
+            identity: SigningIdentity::new_organization(fingerprint, issued_at_utc_s, sequence),
+        }
+    }
+
+    /// Verifying key for verification call sites.
+    #[must_use]
+    pub fn verifying_key(&self) -> VerifyingKey {
+        self.key.verifying_key()
+    }
+}
+
+impl SigningAuthority for SoftwareOrganizationSigningAuthority {
     fn identity(&self) -> Result<&SigningIdentity, TrustError> {
         Ok(&self.identity)
     }

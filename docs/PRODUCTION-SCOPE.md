@@ -216,8 +216,11 @@ documenté ; l'anti-rollback refuse un recul.
   masquage. `PUBLISHED_VERIFIED` exige les deux preuves.
 - `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée (16 o min +
   `CODE_STRENGTH_V1`), écrit le paquet v2 chiffré/signé et restaure les fichiers sans `A`.
-- Limite : distribution d'ancre, clé organisation enveloppée, UI T1.1, remise
-  60/600/4200/600 et acceptance restent PR7.3/PR8.
+- La clé organisation est dérivée de `K_export` (profil `ORGANIZATION_SOFTWARE`), l'ancre
+  publique est écrite dans `trust-anchor.json` et l'UI propose la passphrase Backup B dédiée.
+  La livraison scrypt `UNBOUND` est distincte du binding X25519 historique.
+- Limite : ancrage de release, acceptance réelle macOS/Windows et certificats restent
+  PR7.4/PR8.
 
 ## 16. Gates
 

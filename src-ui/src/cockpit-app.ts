@@ -1019,7 +1019,8 @@ export class CockpitApp {
     if (projection.step8State === "BACKUP_PENDING") {
       this.question.textContent = t("Exécutez Backup B (réelle TEST si activée, sinon simulée), puis clôturez la mission.");
       this.help.textContent = t("Un échec ou un résultat UNKNOWN bloque la clôture ; aucun rejeu automatique.");
-      add("Backup B + clôture", () => void this.dispatch({ type: "stage8BackupAndClose" }), "selected");
+      add("Backup B v2 + clôture", () => void this.backupV2(), "selected");
+      add("Backup B simulée + clôture", () => void this.dispatch({ type: "stage8BackupAndClose" }), "");
       return;
     }
     if (projection.step8State === "CLOSURE_PENDING") {
@@ -1240,6 +1241,20 @@ export class CockpitApp {
 
   private async runNetwork(): Promise<void> {
     await this.dispatch({ type: "stage6RunNetwork" });
+  }
+
+  private async backupV2(): Promise<void> {
+    const handle = await this.bridge.promptSecret?.(
+      "BACKUP_PASSPHRASE",
+      "Phrase de passe Backup B"
+    );
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({
+      type: "stage8BackupAndCloseWithPassphrase",
+      backupPassphrase: handle
+    });
   }
 
   private async approveR20(address: string): Promise<void> {

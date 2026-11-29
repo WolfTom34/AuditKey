@@ -16,9 +16,9 @@ pub mod trust;
 
 pub use trust::{
     BindingChannel, IdentityStatus, RecipientIdentity, RecipientRole, RecipientStatus,
-    SigningAuthority, SigningIdentity, SigningProfile, SoftwareTestSigningAuthority, TrustAnchor,
-    TrustAssessment, TrustDomain, TrustError, TrustStore, UnavailableSigningAuthority,
-    SIGNING_IDENTITY_MONTHS, TRUST_HORIZON_SECONDS,
+    SigningAuthority, SigningIdentity, SigningProfile, SoftwareOrganizationSigningAuthority,
+    SoftwareTestSigningAuthority, TrustAnchor, TrustAssessment, TrustDomain, TrustError,
+    TrustStore, UnavailableSigningAuthority, SIGNING_IDENTITY_MONTHS, TRUST_HORIZON_SECONDS,
 };
 
 pub use age_profile::{

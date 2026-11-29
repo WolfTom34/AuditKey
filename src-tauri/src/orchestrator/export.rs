@@ -329,10 +329,17 @@ impl MissionOrchestrator {
         if self.stage8.view().export_state != ExportState::PublishedVerified {
             return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_NOT_PUBLISHED"));
         }
-        self.recipient_identity
-            .validate_binding()
-            .map_err(map_trust_error)?;
         let source = self.export_dir();
+        let descriptor: serde_json::Value = serde_json::from_slice(
+            &fs::read(source.join("descriptor.json"))
+                .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
+        )
+        .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?;
+        if descriptor["profile"].as_str() != Some(aak_export::SCRYPT_PROFILE) {
+            self.recipient_identity
+                .validate_binding()
+                .map_err(map_trust_error)?;
+        }
         let base = self.config.key_a_dir.join("export_delivery");
         if base.exists() {
             let metadata = fs::symlink_metadata(&base)
@@ -374,6 +381,7 @@ impl MissionOrchestrator {
             "manifest.sig.json",
             "descriptor.json",
             "content-proof.json",
+            "trust-anchor.json",
         ] {
             let bytes = fs::read(source.join(name))
                 .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
@@ -410,11 +418,6 @@ impl MissionOrchestrator {
                 &self.records,
             )?
         };
-        if self.config.environment != EnvironmentMode::Test {
-            return Err(OrchestratorError::Workflow(
-                "EXPORT_CRYPTO_NOT_QUALIFIED_FOR_PRODUCTION",
-            ));
-        }
         let report = self.build_report_candidate()?;
         if self.stage8_view().validated_report_digest != Some(report.digest()) {
             return Err(OrchestratorError::Workflow(
@@ -718,6 +721,16 @@ impl MissionOrchestrator {
         self.write_publication_file(
             &export_dir.join("content-proof.json"),
             content_proof.as_bytes(),
+            publication_intent,
+        )?;
+        let anchor = aak_export::TrustAnchor::from_identity(
+            self.signing_authority.identity().map_err(map_trust_error)?,
+        );
+        let anchor_json = serde_json::to_vec(&anchor)
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_ANCHOR_INVALID"))?;
+        self.write_publication_file(
+            &export_dir.join("trust-anchor.json"),
+            &anchor_json,
             publication_intent,
         )?;
         let plan = package.manifest_digest;

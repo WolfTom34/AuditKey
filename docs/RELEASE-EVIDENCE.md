@@ -103,6 +103,9 @@ AAK_EC_ACCEPTANCE_CONFIRM=I_UNDERSTAND ./scripts/ec-macos-acceptance.sh apply
 Le kit refuse un build/modèle différent de macOS 27.2.1 `26B131` / Mac15,6. `apply` exige la
 confirmation explicite, exécute `REM01/04/05`, vérifie, puis restaure le pré-état.
 
+Le lecteur T1.1 reçoit l'ancre publique via `--anchor` ; le paquet contient
+`trust-anchor.json` mais le lecteur ne s'auto-ancre jamais.
+
 ## 7. Dépôt public
 
 Avant le passage public : `./scripts/check-history-secrets.sh` doit être vert. Le dépôt

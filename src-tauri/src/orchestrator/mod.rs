@@ -33,8 +33,8 @@ use aak_export::{
     read_package_x25519_t3, render_report_pdf, verify_package_scrypt, BindingChannel,
     CiphertextDescriptor, ExportCategory, ExportManifest, ExportPackage, PdfSection, ReaderAxes,
     ReaderMode, ReaderRequest, RecipientIdentity, RecipientRole, RecipientStatus, SignedArtifact,
-    SigningAuthority, SoftwareTestSigningAuthority, TrustAnchor, TrustError, TrustStore,
-    UnavailableSigningAuthority,
+    SigningAuthority, SoftwareOrganizationSigningAuthority, SoftwareTestSigningAuthority,
+    TrustAnchor, TrustError, TrustStore,
 };
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};

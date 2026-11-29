@@ -312,8 +312,10 @@ est déchiffré et vérifié en RAM **avant** masquage, puis `content-proof.json
 vérification d'enveloppe après masquage. Le lecteur portable `aak-verify` est testé de bout en
 bout. `backup_v2.rs` fournit Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé et
 ancre hors B. `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée et écrit le paquet v2
-chiffré/signé. Reste PR7.3 : distribution d'ancre, clé organisation enveloppée par `K_enc`,
-UI T1.1, remise 60/600/4200/600 et acceptance réelle.
+chiffré/signé. PR7.3 ajoute la clé organisation dérivée de `K_export`, l'ancre publique
+`trust-anchor.json` dans le paquet, l'UI de passphrase Backup B et la livraison scrypt
+`UNBOUND`. Reste PR7.4 : ancrage de release, acceptance réelle macOS/Windows et
+certificats.
 
 ### PR8 — Release engineering et acceptance
 

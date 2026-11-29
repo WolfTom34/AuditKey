@@ -164,4 +164,6 @@ référence G-08 n'est une gate active.
 - `stage8_publish` vérifie le contenu avant masquage, puis `content-proof.json` permet la
   vérification d'enveloppe après masquage. `PUBLISHED_VERIFIED` exige les deux preuves.
 - `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée et écrit le paquet v2
-  chiffré/signé ; la distribution d'ancre, l'UI T1.1 et l'acceptance restent PR7.3/PR8.
+  chiffré/signé. La clé organisation est dérivée de `K_export` (`ORGANIZATION_SOFTWARE`),
+  l'ancre publique est `trust-anchor.json` et l'UI propose la passphrase v2.
+- L'ancrage de release et l'acceptance macOS/Windows restent PR7.4/PR8.

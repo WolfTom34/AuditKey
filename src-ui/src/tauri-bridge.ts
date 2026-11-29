@@ -76,7 +76,7 @@ export class TauriBridge implements CockpitBridge {
   }
 
   async promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE",
     _title: string
   ): Promise<SecretHandleDto | null> {
     const request =

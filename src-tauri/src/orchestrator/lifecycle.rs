@@ -87,7 +87,7 @@ impl MissionOrchestrator {
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
-            signing_setup(&config, setup_now)?;
+            signing_setup(&config, setup_now, protection)?;
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
         let remediation_backend = ec_backend(&config);
@@ -247,7 +247,7 @@ impl MissionOrchestrator {
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
-            signing_setup(&config, setup_now)?;
+            signing_setup(&config, setup_now, protection)?;
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
         let remediation_backend = ec_backend(&config);
@@ -771,6 +771,7 @@ fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError
 fn signing_setup(
     config: &MissionConfig,
     now_utc_s: u64,
+    unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
 ) -> Result<(Box<dyn SigningAuthority>, TrustStore, RecipientIdentity), OrchestratorError> {
     if config.environment == EnvironmentMode::Test {
         let seed = sha256_digest(&[config.audit_id.0.as_slice(), b"export-signing-test"].concat());
@@ -792,6 +793,20 @@ fn signing_setup(
         };
         Ok((Box::new(authority), trust_store, recipient))
     } else {
+        let unlocked = unlocked.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
+        let seed = sha256_digest(
+            &[
+                unlocked.k_export().as_slice(),
+                b"AAK-ORGANIZATION-SIGN-V1".as_slice(),
+            ]
+            .concat(),
+        );
+        let authority = SoftwareOrganizationSigningAuthority::new(&seed, now_utc_s.max(1), 1);
+        let identity = authority.identity().map_err(map_trust_error)?.clone();
+        let mut trust_store = TrustStore::new();
+        trust_store
+            .install_anchor(TrustAnchor::from_identity(&identity), now_utc_s.max(1))
+            .map_err(map_trust_error)?;
         let recipient = RecipientIdentity {
             fingerprint: [0u8; 32],
             role: RecipientRole::ExternalAuditor,
@@ -800,11 +815,7 @@ fn signing_setup(
             channel: BindingChannel::ImportedFile,
             status: RecipientStatus::Revoked,
         };
-        Ok((
-            Box::new(UnavailableSigningAuthority),
-            TrustStore::new(),
-            recipient,
-        ))
+        Ok((Box::new(authority), trust_store, recipient))
     }
 }
 fn require_key_protection<'a>(

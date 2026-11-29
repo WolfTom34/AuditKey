@@ -103,7 +103,7 @@ async function driveToClosure(): Promise<void> {
   modalSubmit().click();
   await flush();
   await tapChoice("Fermer et détruire le secret");
-  await tapChoice("Backup B + clôture");
+  await tapChoice("Backup B simulée + clôture");
 }
 
 beforeEach(() => {
