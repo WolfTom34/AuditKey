@@ -76,6 +76,8 @@ fn descriptor(
         ciphertext_sha256: aak_ports::sha256_digest(ciphertext),
         size_bytes: u64::try_from(ciphertext.len()).unwrap_or(u64::MAX),
         signing_fingerprint: signature.fingerprint,
+        recipient_binding: "UNBOUND".to_owned(),
+        os_build: "TEST_UNSPECIFIED".to_owned(),
     }
 }
 
@@ -281,6 +283,83 @@ pub fn read_package_x25519(
     reader_axes(request)
 }
 
+/// Builds the production `SECRET-SCRYPT-V1` package with an organisation authority.
+///
+/// # Errors
+/// Returns [`ExportError`] for an empty manifest/passphrase, authority failure, or encryption
+/// failure.
+pub fn build_package_scrypt_t3(
+    manifest: &ExportManifest,
+    authority: &dyn SigningAuthority,
+    passphrase: &str,
+    os_build: &str,
+) -> Result<ExportPackage, ExportError> {
+    if manifest.entries.is_empty() || passphrase.trim().is_empty() || os_build.trim().is_empty() {
+        return Err(ExportError::EmptyPackage);
+    }
+    let manifest_json = manifest.json();
+    let signature = sign_manifest_with_authority(manifest_json.as_bytes(), authority)
+        .map_err(|_| ExportError::TrustRejected)?;
+    let mut recipient = age::scrypt::Recipient::new(SecretString::from(passphrase.to_owned()));
+    recipient.set_work_factor(SCRYPT_LOG_N);
+    let ciphertext = encrypt_age(manifest_json.as_bytes(), &recipient)?;
+    Ok(ExportPackage {
+        manifest_digest: manifest.digest(),
+        descriptor: CiphertextDescriptor {
+            opaque_id: "export-scrypt-1".to_owned(),
+            manifest_digest: manifest.digest(),
+            profile: SCRYPT_PROFILE.to_owned(),
+            ciphertext_sha256: aak_ports::sha256_digest(&ciphertext),
+            size_bytes: u64::try_from(ciphertext.len()).unwrap_or(u64::MAX),
+            signing_fingerprint: signature.fingerprint,
+            recipient_binding: "UNBOUND".to_owned(),
+            os_build: os_build.to_owned(),
+        },
+        signature,
+        ciphertext,
+        recipient: None,
+    })
+}
+
+/// Reads a production `SECRET-SCRYPT-V1` package and returns T1.1 axes.
+///
+/// # Errors
+/// Returns [`ExportError`] for reader policy, profile mismatch, wrong secret, or trust refusal.
+pub fn read_package_scrypt_t3(
+    package: &ExportPackage,
+    verifying_key: &ed25519_dalek::VerifyingKey,
+    passphrase: &str,
+    trust_store: &TrustStore,
+    now_utc_s: u64,
+    request: ReaderRequest,
+) -> Result<ReaderAxes, ExportError> {
+    let _ = reader_axes(request)?;
+    if package.descriptor.profile != SCRYPT_PROFILE
+        || package.descriptor.recipient_binding != "UNBOUND"
+        || package.descriptor.os_build.trim().is_empty()
+    {
+        return Err(ExportError::ProfileMismatch);
+    }
+    verify_package_scrypt(package, verifying_key, passphrase)?;
+    let signer = package
+        .signature
+        .identity
+        .as_ref()
+        .ok_or(ExportError::TrustRejected)?;
+    let assessment = trust_store.assess(signer, now_utc_s);
+    if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED") {
+        return Err(ExportError::TrustRejected);
+    }
+    Ok(ReaderAxes {
+        integrity: "VERIFIED",
+        identity: assessment.identity,
+        trust: assessment.trust,
+        time: assessment.time,
+        freshness: assessment.freshness,
+        disclosure: "ENCRYPTED_SECRET",
+    })
+}
+
 /// Reads an age scrypt package and returns the T1.1 axes.
 ///
 /// # Errors
@@ -350,6 +429,52 @@ mod tests {
         assert_eq!(passphrase.len(), 43);
         assert!(!passphrase.contains('='));
         assert_eq!(encode_passphrase(&[0u8; 32]), "A".repeat(43));
+    }
+
+    #[test]
+    fn production_scrypt_t3_is_unbound_and_requires_the_secret() {
+        use crate::trust::{SoftwareTestSigningAuthority, TrustAnchor, TrustStore};
+        let authority = SoftwareTestSigningAuthority::new(&[0x44; 32], 1_700_000_000, 1);
+        let identity = authority.identity().expect("identity").clone();
+        let mut trust = TrustStore::new();
+        trust
+            .install_anchor(TrustAnchor::from_identity(&identity), 1_700_000_000)
+            .expect("anchor");
+        let package = build_package_scrypt_t3(
+            &manifest(),
+            &authority,
+            "Correct#Export#Passphrase#9",
+            "macOS 27.2.1 (26B131)",
+        )
+        .expect("package");
+        assert_eq!(package.descriptor.profile, SCRYPT_PROFILE);
+        assert_eq!(package.descriptor.recipient_binding, "UNBOUND");
+        assert_eq!(package.descriptor.os_build, "macOS 27.2.1 (26B131)");
+        let request = ReaderRequest {
+            mode: ReaderMode::ExternalSecret,
+            os_qualified: true,
+            auditor_code_present: false,
+        };
+        let axes = read_package_scrypt_t3(
+            &package,
+            &authority.verifying_key(),
+            "Correct#Export#Passphrase#9",
+            &trust,
+            1_700_000_100,
+            request,
+        )
+        .expect("read");
+        assert_eq!(axes.disclosure, "ENCRYPTED_SECRET");
+        assert_eq!(axes.trust, "TRUSTED_TEST");
+        assert!(read_package_scrypt_t3(
+            &package,
+            &authority.verifying_key(),
+            "Wrong#Export#Passphrase#9",
+            &trust,
+            1_700_000_100,
+            request,
+        )
+        .is_err());
     }
 
     #[test]

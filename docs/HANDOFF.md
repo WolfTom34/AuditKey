@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **502** (503 attributs `#[test]`) |
+| Tests Rust | **507** (508 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -91,6 +91,18 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | liste des missions, ouvrir/archiver/purger |
 | Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
 | `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
+| `check-release` | **OK** |
+
+### PR7 — export production et Backup B v2 (socle, 29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| Export `SECRET-SCRYPT-V1` | scrypt `N=2^18`, `UNBOUND`, signature organisation, ancre T3 |
+| Lecteur T1.1 | `aak-verify` portable, sans réseau, passphrase par variable d'environnement |
+| Backup B v2 | Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manifeste signé, ancre hors B |
+| X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
+| Reste PR7.1 | câblage orchestrateur/UI, ancre distribuée, remise 60/600/4200/600 |
+| `check-all` | **OK** — 507 tests Rust / 508 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR6 — protection logicielle `Clé A` (socle, 29 novembre 2026)

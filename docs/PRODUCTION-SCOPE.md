@@ -202,7 +202,19 @@ documenté ; l'anti-rollback refuse un recul.
   imprimantes, Wi-Fi d'infrastructure et actifs inconnus ne sont pas revendiqués.
 - Aucun seuil 70 % réseau ; le seuil hôte reste inchangé. Les refus/inconnus restent visibles.
 
-## 15. Gates
+## 15. Export production et Backup B v2 (socle PR7)
+
+- `SECRET-SCRYPT-V1` est le profil d'émission : scrypt `N=2^18`, `recipient_binding=UNBOUND`,
+  `os_build` explicite, signature organisation et ancre T3.
+- Le lecteur portable `aak-verify` vérifie un paquet sans réseau, sans `Clé A` et sans code
+  auditeur ; la passphrase est lue dans une variable d'environnement.
+- X25519 reste lisible pour l'historique, mais n'est pas émis par le nouveau chemin production.
+- `Backup B` v2 : `K_B = Argon2id(passphrase_B, sel, 64 MiB, t=3, p=1)`, XChaCha20-Poly1305,
+  manifeste signé, vérification d'ancre hors B, aucun code/credential/secret. Point B `DEFERRED`.
+- Limite : l'intégration orchestrateur/UI, la distribution d'ancre et l'acceptance restent
+  PR7.1/PR8.
+
+## 16. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

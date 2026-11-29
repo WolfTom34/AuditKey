@@ -151,3 +151,14 @@ référence G-08 n'est une gate active.
   imprimantes, Wi-Fi d'infrastructure et actifs inconnus ne sont pas revendiqués.
 - Aucun seuil 70 % réseau ; le seuil hôte reste inchangé. Les refus et inconnus restent
   visibles, jamais convertis en conformité.
+
+## 13. Export production et Backup B v2 (socle PR7)
+
+- `SECRET-SCRYPT-V1` est le profil d'émission : scrypt `N=2^18`, `recipient_binding=UNBOUND`,
+  `os_build` explicite, signature organisation et ancre T3. X25519 reste lisible pour
+  l'historique mais n'est plus émis.
+- Le lecteur `aak-verify` est portable macOS/Windows, sans réseau et sans `Clé A` ; la
+  passphrase est lue dans une variable d'environnement.
+- `Backup B` v2 : `K_B = Argon2id(passphrase_B, sel, 64 MiB, t=3, p=1)` et
+  XChaCha20-Poly1305 ; manifeste signé, ancre vérifiée hors B, aucun code/credential/secret.
+- L'intégration UI/orchestrateur, la distribution d'ancre et l'acceptance restent PR7.1/PR8.

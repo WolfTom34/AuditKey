@@ -48,11 +48,14 @@ dependencies = [
  "aak-core",
  "aak-ports",
  "age",
+ "argon2",
  "bech32",
  "chacha20poly1305",
  "ed25519-dalek",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

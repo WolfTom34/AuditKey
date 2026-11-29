@@ -11,6 +11,7 @@
 #![deny(missing_docs)]
 
 pub mod age_profile;
+pub mod backup_v2;
 pub mod trust;
 
 pub use trust::{
@@ -21,10 +22,10 @@ pub use trust::{
 };
 
 pub use age_profile::{
-    build_package_scrypt, build_package_x25519, build_package_x25519_t3, encode_passphrase,
-    identity_from_seed, read_package_scrypt, read_package_x25519, read_package_x25519_t3,
-    verify_package_scrypt, verify_package_x25519, x25519, SCRYPT_LOG_N, SCRYPT_PROFILE,
-    X25519_PROFILE,
+    build_package_scrypt, build_package_scrypt_t3, build_package_x25519, build_package_x25519_t3,
+    encode_passphrase, identity_from_seed, read_package_scrypt, read_package_scrypt_t3,
+    read_package_x25519, read_package_x25519_t3, verify_package_scrypt, verify_package_x25519,
+    x25519, SCRYPT_LOG_N, SCRYPT_PROFILE, X25519_PROFILE,
 };
 
 use aak_ports::{hex_decode, hex_encode, sha256_digest};
@@ -265,6 +266,10 @@ pub struct CiphertextDescriptor {
     pub size_bytes: u64,
     /// Signer fingerprint.
     pub signing_fingerprint: [u8; 32],
+    /// T1.1 recipient binding (`UNBOUND` for `SECRET-SCRYPT-V1`).
+    pub recipient_binding: String,
+    /// Exact producer OS/build, or `UNSPECIFIED` in TEST.
+    pub os_build: String,
 }
 
 /// Export package with encrypted manifest and detached signature.
@@ -351,6 +356,8 @@ pub fn build_package(
             ciphertext_sha256: sha256_digest(&ciphertext),
             size_bytes: u64::try_from(ciphertext.len()).unwrap_or(u64::MAX),
             signing_fingerprint: fingerprint(&signing_key.verifying_key()),
+            recipient_binding: "UNBOUND".to_owned(),
+            os_build: "TEST_UNSPECIFIED".to_owned(),
         },
         signature,
         ciphertext,

@@ -177,6 +177,16 @@ impl MissionOrchestrator {
                     .as_u64()
                     .ok_or(OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?,
                 signing_fingerprint,
+                recipient_binding: descriptor
+                    .get("recipient_binding")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("UNBOUND")
+                    .to_owned(),
+                os_build: descriptor
+                    .get("os_build")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("UNSPECIFIED")
+                    .to_owned(),
             },
         };
         let verifying_key = self
