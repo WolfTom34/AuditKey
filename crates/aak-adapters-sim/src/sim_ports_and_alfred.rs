@@ -322,6 +322,8 @@ impl NetworkPort for SimNetworkHostRemediationAdapter {
             hardware_id_hash: 0x1122_3344_5566_7788,
             active_mac: [0x02, 0xAA, 0x00, 0x00, 0x00, 0x01],
             active_ipv4: [192, 168, 10, 15],
+            active_interface: [0u8; 16],
+            active_interface_len: 0,
             os: self.target_os,
             origin: EvidenceOrigin::Simulated {
                 hypothesis_id: HYP_LOT_B_SIM,
@@ -397,6 +399,8 @@ impl HostCollectorPort for SimNetworkHostRemediationAdapter {
             hardware_id_hash: 0x1122_3344_5566_7788,
             active_mac: [0x02, 0xAA, 0x00, 0x00, 0x00, 0x01],
             active_ipv4: [192, 168, 10, 15],
+            active_interface: [0u8; 16],
+            active_interface_len: 0,
             os: self.target_os,
             origin: EvidenceOrigin::Simulated {
                 hypothesis_id: HYP_LOT_B_SIM,

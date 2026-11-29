@@ -7,6 +7,16 @@ const fn counts_as_covered(quality: DataQuality) -> bool {
     matches!(quality, DataQuality::Valid)
 }
 
+/// Actual host interface for local controls, or the declared-scope placeholder when unknown.
+fn host_interface_name(identity: &aak_ports::LocalHostIdentity) -> String {
+    let len = usize::from(identity.active_interface_len).min(identity.active_interface.len());
+    if len == 0 {
+        "declared-scope".to_owned()
+    } else {
+        String::from_utf8_lossy(&identity.active_interface[..len]).into_owned()
+    }
+}
+
 impl MissionOrchestrator {
     fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
         if !self.network_plan_approved {
@@ -58,8 +68,10 @@ impl MissionOrchestrator {
         if self.network_done_masks.len() < entries.len() {
             self.network_done_masks.resize(entries.len(), 0);
         }
+        let mut host_identity: Option<aak_ports::LocalHostIdentity> = None;
         if self.target_slots.is_empty() {
             let identity = self.real_network.read_local_network_context()?;
+            host_identity = Some(identity);
             let Some(slot) = self.network_soa.push_asset(
                 self.config.asset_id,
                 identity.hostname_hash,
@@ -92,8 +104,26 @@ impl MissionOrchestrator {
         }
         self.network_pass = NetworkPassState::Running;
 
+        // `R24` is bound to the local Wi-Fi context, not to a remote target. It runs once
+        // on the host asset slot (`PC-01`), before the target batches.
+        let r24_bit = 1_u32 << 23;
+        let r24_pending = self
+            .network_soa
+            .r_applicable_mask
+            .first()
+            .copied()
+            .unwrap_or(0)
+            & r24_bit
+            == 0;
+        if r24_pending && host_identity.is_none() {
+            host_identity = Some(self.real_network.read_local_network_context()?);
+        }
+        let scope_interface = host_identity.map_or_else(
+            || "declared-scope".to_owned(),
+            |identity| host_interface_name(&identity),
+        );
         let scope = NetworkScope {
-            interface: "declared-scope".into(),
+            interface: scope_interface,
             authorized_cidrs: cidrs,
             scope_version: self.stage5.scope_version,
         };
@@ -102,6 +132,47 @@ impl MissionOrchestrator {
             max_output_bytes: 65_536,
         };
         let cancel = self.cancel.clone();
+        if r24_pending {
+            let identity = match host_identity {
+                Some(identity) => identity,
+                None => self.real_network.read_local_network_context()?,
+            };
+            let host_target = NetworkTarget {
+                asset_id: self.config.asset_id,
+                ipv4: identity.active_ipv4,
+                port: None,
+                protocol: aak_ports::ServiceProtocol::Tcp,
+                database_protocol: None,
+                hostname: None,
+            };
+            let control =
+                NetControlId::new(24).ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?;
+            let evidence = self.real_network.execute_network_control_evidence_on(
+                &scope,
+                &host_target,
+                control,
+                None,
+                budget,
+                &cancel,
+            )?;
+            if !evidence.raw.is_empty() {
+                self.store.persist_network_evidence(
+                    self.config.audit_id,
+                    self.config.asset_id,
+                    control,
+                    evidence.output.origin,
+                    &evidence.raw,
+                )?;
+            }
+            if let Some(mask) = self.network_soa.r_applicable_mask.first_mut() {
+                *mask |= r24_bit;
+            }
+            if counts_as_covered(evidence.output.quality) {
+                if let Some(mask) = self.network_soa.r_covered_mask.first_mut() {
+                    *mask |= r24_bit;
+                }
+            }
+        }
         let mut processed = 0_u16;
         let mut deadline_reached = false;
 
@@ -140,6 +211,7 @@ impl MissionOrchestrator {
                     ipv4: entry.ipv4,
                     port: Some(port),
                     protocol: aak_ports::ServiceProtocol::Tcp,
+                    database_protocol: entry.database_protocol,
                     hostname: None,
                 };
                 let evidence = self.real_network.execute_network_control_evidence_on(

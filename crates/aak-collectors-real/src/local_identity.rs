@@ -381,14 +381,14 @@ fn is_physical_interface(name: &str) -> bool {
 
 /// Parses the first physical `en*` block of an `ifconfig` output and returns `(mac, optional IPv4)`.
 #[must_use]
-pub fn parse_physical_interface(text: &str) -> Option<([u8; 6], Option<[u8; 4]>)> {
+pub fn parse_physical_interface(text: &str) -> Option<(String, [u8; 6], Option<[u8; 4]>)> {
     let mut current_name = String::new();
     let mut current_mac: Option<[u8; 6]> = None;
     let mut current_ip: Option<[u8; 4]> = None;
-    let mut fallback: Option<([u8; 6], Option<[u8; 4]>)> = None;
+    let mut fallback: Option<(String, [u8; 6], Option<[u8; 4]>)> = None;
     let check_current = |name: &str, mac: Option<[u8; 6]>, ip: Option<[u8; 4]>| {
         if is_physical_interface(name) {
-            mac.map(|value| (value, ip))
+            mac.map(|value| (name.to_owned(), value, ip))
         } else {
             None
         }
@@ -396,7 +396,7 @@ pub fn parse_physical_interface(text: &str) -> Option<([u8; 6], Option<[u8; 4]>)
     for line in text.lines() {
         if !line.starts_with(char::is_whitespace) {
             if let Some(found) = check_current(&current_name, current_mac, current_ip) {
-                if found.1.is_some() {
+                if found.2.is_some() {
                     return Some(found);
                 }
                 if fallback.is_none() {
@@ -416,7 +416,7 @@ pub fn parse_physical_interface(text: &str) -> Option<([u8; 6], Option<[u8; 4]>)
         }
     }
     if let Some(found) = check_current(&current_name, current_mac, current_ip) {
-        if found.1.is_some() {
+        if found.2.is_some() {
             return Some(found);
         }
         if fallback.is_none() {
@@ -503,14 +503,20 @@ fn read_identity_macos(
         return Err(PortError::CapabilityUnavailable(13));
     }
     let ifconfig_text = stdout_text(&ifconfig);
-    let (mac, ipv4) =
+    let (interface, mac, ipv4) =
         parse_physical_interface(&ifconfig_text).ok_or(PortError::CapabilityUnavailable(13))?;
+    let mut active_interface = [0u8; 16];
+    let interface_bytes = interface.as_bytes();
+    let interface_len = interface_bytes.len().min(active_interface.len());
+    active_interface[..interface_len].copy_from_slice(&interface_bytes[..interface_len]);
 
     Ok(LocalHostIdentity {
         hostname_hash: stable_hash64(hostname_value),
         hardware_id_hash: stable_hash64(&uuid),
         active_mac: mac,
         active_ipv4: ipv4.unwrap_or([0u8; 4]),
+        active_interface,
+        active_interface_len: u8::try_from(interface_len).unwrap_or(0),
         os: TargetOs::MacOs,
         origin: EvidenceOrigin::Real,
     })
@@ -578,6 +584,8 @@ fn read_identity_windows(
         hardware_id_hash: stable_hash64(uuid),
         active_mac: mac,
         active_ipv4: ipv4.unwrap_or([0u8; 4]),
+        active_interface: [0u8; 16],
+        active_interface_len: 0,
         os: TargetOs::Windows,
         origin: EvidenceOrigin::Real,
     })
@@ -595,13 +603,15 @@ mod tests {
             Some([0x02, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E])
         );
         let ifconfig = "utun3: flags=8051<UP,POINTOPOINT,RUNNING>\n\tinet 10.8.0.2 --> 10.8.0.1\nen0: flags=8863<UP>\n\tether 02:aa:bb:cc:dd:ee\n\tinet 192.168.1.42 netmask 0xffffff00\nanpi0: flags=8863<UP>\n\tether aa:bb:cc:dd:ee:ff\n";
-        let (mac, ip) = parse_physical_interface(ifconfig).expect("en0 selected");
+        let (name, mac, ip) = parse_physical_interface(ifconfig).expect("en0 selected");
+        assert_eq!(name, "en0");
         assert_eq!(mac, [0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE]);
         assert_eq!(ip, Some([192, 168, 1, 42]));
 
         let two_interfaces = "en0: flags=8863<UP>\n\tether 02:00:00:00:00:01\nen5: flags=8863<UP>\n\tether 02:00:00:00:00:05\n\tinet 10.0.0.5 netmask 0xffffff00\n";
-        let (selected_mac, selected_ip) =
+        let (selected_name, selected_mac, selected_ip) =
             parse_physical_interface(two_interfaces).expect("en5 with IPv4 preferred");
+        assert_eq!(selected_name, "en5");
         assert_eq!(selected_mac, [0x02, 0x00, 0x00, 0x00, 0x00, 0x05]);
         assert_eq!(selected_ip, Some([10, 0, 0, 5]));
     }

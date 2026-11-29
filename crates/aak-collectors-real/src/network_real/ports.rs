@@ -187,7 +187,7 @@ impl RealNetworkAdapter {
             return Err(Self::scope_error());
         }
         match control.index() {
-            0 => return Self::smb_output(target, raw),
+            0 => return Self::smb2_output(target, raw, false),
             8 => return Self::rtsp_output(target, raw),
             9 => return Self::printer_output(target, raw),
             10 => return Self::nfs_output(target, raw),
@@ -200,13 +200,12 @@ impl RealNetworkAdapter {
             21 => return Self::segmentation_probe(target, scope, approval, budget, cancel),
             1 => return Ok(Self::unavailable(17)), // R02 no authorized credential source
             16 => return Ok(Self::unavailable(25)), // R17 out of product
-            22 => return Ok(Self::unavailable(18)), // R23 SMB signing backend absent
+            22 => return Self::smb2_output(target, raw, true),
             23 => return self.probe_r24(scope, target, budget, cancel),
             _ => {}
         }
         if control.index() == 2 {
-            // R03 expects a database protocol handshake, not HTTP; no backend exists.
-            return Ok(Self::unavailable(R03_DB_PROTOCOL_ABSENT));
+            return Self::db_output(target, raw);
         }
         if control.index() == 14 {
             return Self::http_output(target, raw);

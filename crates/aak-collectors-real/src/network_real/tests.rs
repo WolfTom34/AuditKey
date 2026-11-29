@@ -94,6 +94,7 @@ fn active_identity_probes_require_a_matching_approval() {
         ipv4: [192, 168, 50, 53],
         port: Some(53),
         protocol: ServiceProtocol::Udp,
+        database_protocol: None,
         hostname: None,
     };
     for one_based in [20u8, 21, 22] {
@@ -179,6 +180,7 @@ fn evidence_variant_keeps_the_structured_output_and_never_fabricates_raw() {
         ipv4: [192, 168, 50, 20],
         port: Some(445),
         protocol: ServiceProtocol::Tcp,
+        database_protocol: None,
         hostname: None,
     };
     let evidence = adapter
@@ -255,7 +257,10 @@ fn read_neighbors_returns_explicit_entries_or_an_empty_list() {
 
 #[test]
 fn declared_services_select_the_matching_controls() {
-    assert_eq!(service_controls(ServiceKind::Smb, &[]), vec![(1, 445)]);
+    assert_eq!(
+        service_controls(ServiceKind::Smb, &[]),
+        vec![(1, 445), (23, 445)]
+    );
     assert_eq!(
         service_controls(ServiceKind::Ssh, &[]),
         vec![(8, 22), (12, 22)]
@@ -275,7 +280,7 @@ fn declared_services_select_the_matching_controls() {
 }
 
 #[test]
-fn r03_is_unavailable_rather_than_mislabelled_as_http() {
+fn r03_without_protocol_is_unavailable_not_http() {
     let mut adapter = RealNetworkAdapter::for_os(TargetOs::MacOs);
     let scope = NetworkScope {
         interface: "en7".into(),
@@ -287,6 +292,7 @@ fn r03_is_unavailable_rather_than_mislabelled_as_http() {
         ipv4: [192, 168, 50, 20],
         port: Some(3306),
         protocol: ServiceProtocol::Tcp,
+        database_protocol: None,
         hostname: None,
     };
     let output = adapter
@@ -300,7 +306,7 @@ fn r03_is_unavailable_rather_than_mislabelled_as_http() {
         .expect("R03");
     assert!(matches!(
         output.support,
-        CapabilitySupport::Unavailable { reason_code: 26 }
+        CapabilitySupport::Unavailable { reason_code: 27 }
     ));
 }
 
@@ -340,6 +346,7 @@ fn net05_without_hostname_is_not_a_positive_observation() {
         ipv4: [192, 168, 50, 20],
         port: None,
         protocol: ServiceProtocol::Tcp,
+        database_protocol: None,
         hostname: None,
     };
     let output = adapter
@@ -370,6 +377,7 @@ fn scope_rejects_a_target_outside_the_authorized_cidr() {
         ipv4: [192, 168, 51, 20],
         port: Some(445),
         protocol: ServiceProtocol::Tcp,
+        database_protocol: None,
         hostname: None,
     };
     assert_eq!(

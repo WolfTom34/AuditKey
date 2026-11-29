@@ -4,7 +4,7 @@
 //! validated TOML list, or confirming an observed neighbour. Observation alone never includes a
 //! target, and no address is ever derived from the host.
 
-use aak_ports::{parse_mac_address, sha256_digest, Ipv4Cidr};
+use aak_ports::{parse_mac_address, sha256_digest, DatabaseProtocol, Ipv4Cidr};
 use serde::Deserialize;
 
 /// Maximum number of targets accepted in one list.
@@ -64,6 +64,8 @@ pub enum ServiceKind {
     Http = 10,
     /// TLS (`R13`, `R15`, `R16`).
     Https = 11,
+    /// Declared database service (`R03`, `OD-27`).
+    Database = 12,
 }
 
 impl ServiceKind {
@@ -82,6 +84,7 @@ impl ServiceKind {
             "printing" => Some(Self::Printing),
             "http" => Some(Self::Http),
             "https" => Some(Self::Https),
+            "database" => Some(Self::Database),
             _ => None,
         }
     }
@@ -101,6 +104,7 @@ impl ServiceKind {
             9 => Some(Self::Printing),
             10 => Some(Self::Http),
             11 => Some(Self::Https),
+            12 => Some(Self::Database),
             _ => None,
         }
     }
@@ -117,6 +121,8 @@ pub struct TargetEntry {
     pub mac: Option<[u8; 6]>,
     /// Optional declared service ports (`1..=65535`, unique, sorted).
     pub ports: Vec<u16>,
+    /// Declared database protocol for `R03`.
+    pub database_protocol: Option<DatabaseProtocol>,
     /// Declared services (`None` = no declaration, fixed catalogue ports apply).
     pub services: Vec<ServiceKind>,
     /// Optional expected OS.
@@ -154,6 +160,8 @@ pub enum TargetListError {
     InvalidExpectedOs(usize),
     /// A declared service is not in the closed vocabulary.
     InvalidService(usize),
+    /// A declared database protocol is missing, unknown, or used without `database`.
+    InvalidDatabaseProtocol(usize),
     /// The target is outside every declared CIDR.
     OutOfScope(usize),
     /// The mission declares no authorized CIDR, so no target can be validated.
@@ -175,6 +183,7 @@ impl TargetListError {
             Self::InvalidPort(_) => "TARGET_LIST_INVALID_PORT",
             Self::InvalidExpectedOs(_) => "TARGET_LIST_INVALID_EXPECTED_OS",
             Self::InvalidService(_) => "TARGET_LIST_INVALID_SERVICE",
+            Self::InvalidDatabaseProtocol(_) => "TARGET_LIST_INVALID_DATABASE_PROTOCOL",
             Self::OutOfScope(_) => "TARGET_LIST_OUT_OF_SCOPE",
             Self::NoDeclaredScope => "TARGET_LIST_NO_DECLARED_SCOPE",
         }
@@ -191,6 +200,7 @@ impl TargetListError {
             | Self::InvalidPort(index)
             | Self::InvalidExpectedOs(index)
             | Self::InvalidService(index)
+            | Self::InvalidDatabaseProtocol(index)
             | Self::OutOfScope(index) => Some(*index),
             Self::InvalidVersion(_)
             | Self::Empty
@@ -219,6 +229,8 @@ struct AssetFile {
     expected_os: Option<String>,
     #[serde(default)]
     services: Vec<String>,
+    #[serde(default)]
+    database_protocol: Option<String>,
 }
 
 /// Parses and validates a declared target list against the authorized CIDRs.
@@ -290,6 +302,17 @@ pub fn parse_target_list(text: &str, cidrs: &[Ipv4Cidr]) -> Result<TargetList, T
             }
         }
         services.sort_unstable();
+        let database_protocol = match asset.database_protocol.as_deref() {
+            None | Some("") => None,
+            Some(value) => Some(
+                DatabaseProtocol::parse(value)
+                    .ok_or(TargetListError::InvalidDatabaseProtocol(index))?,
+            ),
+        };
+        let has_database = services.contains(&ServiceKind::Database);
+        if has_database != database_protocol.is_some() {
+            return Err(TargetListError::InvalidDatabaseProtocol(index));
+        }
         if !cidrs.iter().any(|cidr| cidr.contains(octets)) {
             return Err(TargetListError::OutOfScope(index));
         }
@@ -299,6 +322,7 @@ pub fn parse_target_list(text: &str, cidrs: &[Ipv4Cidr]) -> Result<TargetList, T
             mac,
             ports,
             services,
+            database_protocol,
             expected_os,
             source: TargetSource::Declared,
         });
@@ -439,6 +463,10 @@ impl TargetList {
             {
                 return Err(TargetListError::DuplicateIpv4(index));
             }
+            let has_database = entry.services.contains(&ServiceKind::Database);
+            if has_database != entry.database_protocol.is_some() {
+                return Err(TargetListError::InvalidDatabaseProtocol(index));
+            }
         }
         Ok(Self { entries })
     }
@@ -503,7 +531,7 @@ impl TargetList {
         let mut entries: Vec<&TargetEntry> = self.entries.iter().collect();
         entries.sort_by_key(|entry| entry.ipv4);
         let mut material = Vec::with_capacity(32 + entries.len() * 48);
-        material.extend_from_slice(b"AAK-TARGET-LIST-V1\n");
+        material.extend_from_slice(b"AAK-TARGET-LIST-V2\n");
         for entry in entries {
             material.extend_from_slice(entry.label.as_bytes());
             material.push(b'|');
@@ -521,6 +549,8 @@ impl TargetList {
             for service in &entry.services {
                 material.push(*service as u8);
             }
+            material.push(b'|');
+            material.push(entry.database_protocol.map_or(0, |protocol| protocol as u8));
             material.push(b'|');
             material.push(entry.expected_os as u8);
             material.push(entry.source as u8);

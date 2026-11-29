@@ -157,8 +157,8 @@ pub fn has_nfs_export(text: &str) -> bool {
     })
 }
 
-/// `R03` has no database-protocol backend; HTTP probing would mislabel the control.
-pub const R03_DB_PROTOCOL_ABSENT: u16 = 26;
+/// SMB1-only endpoint (SMB2 negotiation impossible).
+pub const SMB1_ONLY: u16 = 28;
 
 /// Controls and ports activated by one declared service.
 ///
@@ -168,7 +168,7 @@ pub const R03_DB_PROTOCOL_ABSENT: u16 = 26;
 pub fn service_controls(service: ServiceKind, declared_ports: &[u16]) -> Vec<(u8, u16)> {
     let web_port = |default: u16| declared_ports.first().copied().unwrap_or(default);
     match service {
-        ServiceKind::Smb => vec![(1, 445)],
+        ServiceKind::Smb => vec![(1, 445), (23, 445)],
         ServiceKind::Ssh => vec![(8, 22), (12, 22)],
         ServiceKind::Rdp => vec![(4, 3389)],
         ServiceKind::Telnet => vec![(5, 23)],
@@ -185,6 +185,7 @@ pub fn service_controls(service: ServiceKind, declared_ports: &[u16]) -> Vec<(u8
             let port = web_port(443);
             vec![(13, port), (15, port), (16, port)]
         }
+        ServiceKind::Database => Vec::new(),
     }
 }
 
@@ -264,4 +265,33 @@ pub fn random_query_id() -> u16 {
         .unwrap_or_default();
     let mixed = nanos ^ (std::process::id().rotate_left(7));
     u16::try_from(mixed & 0xFFFF).unwrap_or(1)
+}
+
+/// Builds a minimal NBT-NS name query for `R20` (one random name, no answer).
+#[must_use]
+pub fn build_nbt_ns_query(id: u16, name: &str) -> Option<Vec<u8>> {
+    let mut padded = [b' '; 16];
+    let upper = name.to_ascii_uppercase();
+    if upper.is_empty() || upper.len() > 15 {
+        return None;
+    }
+    padded[..upper.len()].copy_from_slice(upper.as_bytes());
+    let mut encoded = Vec::with_capacity(32);
+    for byte in padded {
+        encoded.push(b'A' + (byte >> 4));
+        encoded.push(b'A' + (byte & 0x0F));
+    }
+    let mut packet = Vec::with_capacity(12 + 34 + 4);
+    packet.extend_from_slice(&id.to_be_bytes());
+    packet.extend_from_slice(&0x0110u16.to_be_bytes());
+    packet.extend_from_slice(&1u16.to_be_bytes());
+    packet.extend_from_slice(&0u16.to_be_bytes());
+    packet.extend_from_slice(&0u16.to_be_bytes());
+    packet.extend_from_slice(&0u16.to_be_bytes());
+    packet.push(32);
+    packet.extend_from_slice(&encoded);
+    packet.push(0);
+    packet.extend_from_slice(&0x0020u16.to_be_bytes());
+    packet.extend_from_slice(&0x0001u16.to_be_bytes());
+    Some(packet)
 }

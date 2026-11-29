@@ -96,3 +96,15 @@ référence G-08 n'est une gate active.
 - Rétention : 12 mois calendaires, base `LAST_ACTIVITY` en PR3 ; la base `VALIDATED_AT` sera
   branchée avec la clôture validée.
 - Pas de legal hold en V1 ; `B` client-owned n'est jamais purgée par AAK.
+
+## 9. Réseau R01–R24 (PR4)
+
+- `R01`/`R23` : SMB2 `NEGOTIATE` borné, lecture de `SecurityMode` ; SMB1-only est refusé.
+  `R01` ne teste pas le null-session dans cet incrément et reste `PARTIAL`/`UNKNOWN`.
+- `R03` : PostgreSQL `SSLRequest`, MySQL greeting, MSSQL `PRELOGIN` ; `database_protocol`
+  obligatoire (`postgres`, `mysql`, `mssql`) ; Oracle `UNAVAILABLE(DEFERRED)` ;
+  MongoDB/Redis/Elasticsearch `UNAVAILABLE(PROTOCOL_UNSUPPORTED)`.
+- `R20` : LLMNR + NBT-NS + mDNS à nom aléatoire sous approbation séparée.
+- `R24` : Wi-Fi macOS/Windows en lecture seule, une fois sur le poste hôte (`PC-01`) avec
+  l'interface réelle macOS ; jamais généralisé à tout le Wi-Fi.
+- `R18`/`R19` restent hors couverture hôte ; la couverture réseau est séparée.

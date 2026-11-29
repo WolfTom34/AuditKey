@@ -1,7 +1,10 @@
 //! Declared target list: bounded, validated, never inferred.
 
-use aak_core::{parse_target_list, ExpectedOs, TargetListError, TargetSource};
-use aak_ports::Ipv4Cidr;
+use aak_core::{
+    parse_target_list, ExpectedOs, ServiceKind, TargetEntry, TargetList, TargetListError,
+    TargetSource,
+};
+use aak_ports::{DatabaseProtocol, Ipv4Cidr};
 
 fn scope() -> Vec<Ipv4Cidr> {
     vec![Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")]
@@ -309,4 +312,67 @@ services = ["gopher"]
     .expect_err("unknown service");
     assert_eq!(error.code(), "TARGET_LIST_INVALID_SERVICE");
     assert_eq!(error.entry_index(), Some(0));
+}
+
+#[test]
+fn database_service_requires_a_closed_protocol() {
+    let with_protocol = r#"
+version = 1
+[[asset]]
+label = "DB"
+ipv4 = "192.168.50.40"
+ports = [5432]
+services = ["database"]
+database_protocol = "postgres"
+"#;
+    let list = parse_target_list(with_protocol, &scope()).expect("database target");
+    assert_eq!(
+        list.entries()[0].database_protocol,
+        Some(aak_ports::DatabaseProtocol::Postgres)
+    );
+
+    let without_protocol = r#"
+version = 1
+[[asset]]
+label = "DB"
+ipv4 = "192.168.50.40"
+ports = [5432]
+services = ["database"]
+"#;
+    assert_eq!(
+        parse_target_list(without_protocol, &scope()).err(),
+        Some(TargetListError::InvalidDatabaseProtocol(0))
+    );
+
+    let unknown_protocol = r#"
+version = 1
+[[asset]]
+label = "DB"
+ipv4 = "192.168.50.40"
+ports = [1521]
+services = ["database"]
+database_protocol = "oracle"
+"#;
+    assert_eq!(
+        parse_target_list(unknown_protocol, &scope()).err(),
+        Some(TargetListError::InvalidDatabaseProtocol(0))
+    );
+}
+
+#[test]
+fn from_entries_refuses_a_database_protocol_without_the_database_service() {
+    let entry = TargetEntry {
+        label: "DB".into(),
+        ipv4: [192, 168, 50, 41],
+        mac: None,
+        ports: vec![5432],
+        services: vec![ServiceKind::Https],
+        database_protocol: Some(DatabaseProtocol::Postgres),
+        expected_os: ExpectedOs::Unknown,
+        source: TargetSource::Declared,
+    };
+    assert_eq!(
+        TargetList::from_entries(vec![entry]).err(),
+        Some(TargetListError::InvalidDatabaseProtocol(0))
+    );
 }

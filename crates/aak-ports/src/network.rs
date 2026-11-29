@@ -158,6 +158,62 @@ pub enum ServiceProtocol {
     Udp = 2,
 }
 
+/// Declared database protocol for `R03` (`OD-27`).
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DatabaseProtocol {
+    /// PostgreSQL.
+    Postgres = 1,
+    /// MySQL / MariaDB.
+    MySql = 2,
+    /// Microsoft SQL Server.
+    MsSql = 3,
+}
+
+impl DatabaseProtocol {
+    /// Parses the closed target vocabulary.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "postgres" | "postgresql" => Some(Self::Postgres),
+            "mysql" | "mariadb" => Some(Self::MySql),
+            "mssql" | "sqlserver" => Some(Self::MsSql),
+            _ => None,
+        }
+    }
+
+    /// Rebuilds a protocol from a persisted code.
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Postgres),
+            2 => Some(Self::MySql),
+            3 => Some(Self::MsSql),
+            _ => None,
+        }
+    }
+
+    /// Standard TCP port for this protocol.
+    #[must_use]
+    pub const fn default_port(self) -> u16 {
+        match self {
+            Self::Postgres => 5432,
+            Self::MySql => 3306,
+            Self::MsSql => 1433,
+        }
+    }
+
+    /// Stable label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::MySql => "mysql",
+            Self::MsSql => "mssql",
+        }
+    }
+}
+
 /// One explicitly authorized network target.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct NetworkTarget {
@@ -169,6 +225,8 @@ pub struct NetworkTarget {
     pub port: Option<u16>,
     /// Transport protocol.
     pub protocol: ServiceProtocol,
+    /// Optional database protocol for `R03`.
+    pub database_protocol: Option<DatabaseProtocol>,
     /// Optional local hostname for name-resolution checks.
     pub hostname: Option<String>,
 }

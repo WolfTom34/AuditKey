@@ -384,6 +384,7 @@ fn network_pairs_follow_declared_services_or_the_catalogue() {
         mac: None,
         ports: Vec::new(),
         services: Vec::new(),
+        database_protocol: None,
         expected_os: aak_core::ExpectedOs::Unknown,
         source: aak_core::TargetSource::Declared,
     };
@@ -399,8 +400,14 @@ fn network_pairs_follow_declared_services_or_the_catalogue() {
     entry.services = vec![aak_core::ServiceKind::Smb, aak_core::ServiceKind::Https];
     assert_eq!(
         network_pairs(&entry),
-        vec![(1, 445), (13, 8443), (15, 8443), (16, 8443)]
+        vec![(1, 445), (23, 445), (13, 8443), (15, 8443), (16, 8443)]
     );
+    entry.services = vec![aak_core::ServiceKind::Database];
+    entry.database_protocol = Some(aak_ports::DatabaseProtocol::Postgres);
+    entry.ports = Vec::new();
+    assert_eq!(network_pairs(&entry), vec![(3, 5432)]);
+    entry.ports = vec![5433];
+    assert_eq!(network_pairs(&entry), vec![(3, 5433)]);
 }
 
 #[test]
@@ -417,6 +424,7 @@ fn exclusion_and_conflict_resolution_are_explicit() {
         mac: Some([1, 2, 3, 4, 5, 6]),
         ports: Vec::new(),
         services: Vec::new(),
+        database_protocol: None,
         expected_os: aak_core::ExpectedOs::Unknown,
         source: aak_core::TargetSource::Declared,
     }])

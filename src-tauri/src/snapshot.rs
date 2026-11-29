@@ -14,9 +14,9 @@ use aak_core::{
 };
 use aak_ports::{
     AccompanimentMode, ArtifactKind, ArtifactRef, AssetId, AuditId, CapabilitySupport,
-    CredentialEpoch, CredentialPresence, DataQuality, EnvironmentMode, EvidenceOrigin,
-    HostControlId, Ipv4Cidr, OperationalKeyAId, OriginTag, PendingUncertainty, Revision,
-    ScopeVersion, UncertainOperationKind,
+    CredentialEpoch, CredentialPresence, DataQuality, DatabaseProtocol, EnvironmentMode,
+    EvidenceOrigin, HostControlId, Ipv4Cidr, OperationalKeyAId, OriginTag, PendingUncertainty,
+    Revision, ScopeVersion, UncertainOperationKind,
 };
 use serde::{Deserialize, Serialize};
 
@@ -461,6 +461,9 @@ pub struct TargetEntryDto {
     /// Declared service codes.
     #[serde(default)]
     pub services: Vec<u8>,
+    /// Database protocol code (`0` none, `1` postgres, `2` mysql, `3` mssql).
+    #[serde(default)]
+    pub database_protocol: u8,
     /// Expected OS code (`0` unknown, `1` macOS, `2` Windows).
     pub expected_os: u8,
     /// Source code (`1` declared, `2` observed-confirmed).
@@ -492,6 +495,7 @@ impl From<&TargetList> for TargetListDto {
                         .iter()
                         .map(|service| *service as u8)
                         .collect(),
+                    database_protocol: entry.database_protocol.map_or(0, |protocol| protocol as u8),
                     expected_os: entry.expected_os as u8,
                     source: entry.source as u8,
                 })
@@ -526,12 +530,20 @@ impl TargetListDto {
                         .ok_or_else(|| "targetList.services invalid".to_string())?,
                 );
             }
+            let database_protocol = match entry.database_protocol {
+                0 => None,
+                code => Some(
+                    DatabaseProtocol::from_code(code)
+                        .ok_or_else(|| "targetList.databaseProtocol invalid".to_string())?,
+                ),
+            };
             entries.push(TargetEntry {
                 label: entry.label,
                 ipv4: entry.ipv4,
                 mac: entry.mac,
                 ports: entry.ports,
                 services,
+                database_protocol,
                 expected_os,
                 source,
             });
@@ -1572,6 +1584,7 @@ mod tests {
             mac: Some([0x00, 0x11, 0x32, 0xaa, 0xbb, 0xcc]),
             ports: vec![139, 445, 2049],
             services: vec![aak_core::ServiceKind::Smb, aak_core::ServiceKind::Nfs],
+            database_protocol: None,
             expected_os: ExpectedOs::Unknown,
             source: TargetSource::Declared,
         }
@@ -1585,6 +1598,23 @@ mod tests {
         let restored = restored.into_state().expect("state");
         assert_eq!(restored, list);
         assert_eq!(restored.digest(), list.digest());
+    }
+
+    #[test]
+    fn target_list_dto_round_trips_a_database_protocol() {
+        let mut database = entry();
+        database.services = vec![aak_core::ServiceKind::Database];
+        database.ports = vec![5432];
+        database.database_protocol = Some(DatabaseProtocol::Postgres);
+        let list = TargetList::from_entries(vec![database]).expect("list");
+        let json = serde_json::to_string(&TargetListDto::from(&list)).expect("json");
+        let restored: TargetListDto = serde_json::from_str(&json).expect("dto");
+        let restored = restored.into_state().expect("state");
+        assert_eq!(restored, list);
+
+        let mut dto = TargetListDto::from(&list);
+        dto.entries[0].database_protocol = 9;
+        assert!(dto.into_state().is_err());
     }
 
     #[test]

@@ -292,6 +292,7 @@ impl MissionOrchestrator {
                         mac: Some(mac),
                         ports: Vec::new(),
                         services: Vec::new(),
+                        database_protocol: None,
                         expected_os: aak_core::ExpectedOs::Unknown,
                         source: aak_core::TargetSource::ObservedConfirmed,
                     })

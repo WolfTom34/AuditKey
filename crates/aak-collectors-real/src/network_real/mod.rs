@@ -18,6 +18,9 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
+pub mod db_handshake;
+pub mod smb2;
+
 /// Budget for NET02/NET06 probes.
 pub const NETWORK_PROBE_BUDGET: ExecutionBudget = ExecutionBudget {
     timeout_ms: 5_000,
@@ -389,32 +392,39 @@ impl RealNetworkAdapter {
         Ok(Self::raw_output(1, &output.stdout))
     }
 
-    fn smb_output(
+    fn smb2_output(
+        target: &NetworkTarget,
+        raw: &mut Vec<u8>,
+        signing_only: bool,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        match smb2::probe(target, Duration::from_millis(1_500))? {
+            smb2::SmbProbe::Smb2(negotiate) => {
+                raw.extend_from_slice(&negotiate.raw);
+                if signing_only {
+                    let code = if negotiate.signing_required { 1 } else { 2 };
+                    Ok(Self::observed(code, DataQuality::Valid, &negotiate.raw))
+                } else {
+                    // `NEGOTIATE` proves SMB2 presence only; null-session access is not tested.
+                    Ok(Self::raw_output(1, &negotiate.raw))
+                }
+            }
+            smb2::SmbProbe::Smb1 => Ok(Self::unavailable(SMB1_ONLY)),
+            smb2::SmbProbe::NotSmb => Ok(Self::unavailable(13)),
+        }
+    }
+
+    fn db_output(
         target: &NetworkTarget,
         raw: &mut Vec<u8>,
     ) -> Result<BoundedCollectorOutput, PortError> {
-        if target.protocol != ServiceProtocol::Tcp || target.port != Some(445) {
-            return Ok(Self::unavailable(13));
+        match db_handshake::probe(target, Duration::from_millis(1_500)) {
+            Ok(handshake) => {
+                raw.extend_from_slice(&handshake.raw);
+                Ok(Self::raw_output(1, &handshake.raw))
+            }
+            Err(PortError::CapabilityUnavailable(code)) => Ok(Self::unavailable(code)),
+            Err(error) => Err(error),
         }
-        let address = Ipv4Addr::from(target.ipv4).to_string();
-        let Some(output) = run_probe(
-            "smbutil",
-            &["view", "-N", &format!("//{address}")],
-            NETWORK_PROBE_BUDGET,
-            &CancelToken::default(),
-        )?
-        else {
-            return Ok(Self::unavailable(13));
-        };
-        raw.extend_from_slice(&output.stdout);
-        if output.status_code != Some(0) {
-            return Ok(Self::unavailable(13));
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        if !has_smb_share(&text) {
-            return Ok(Self::raw_output(2, &output.stdout));
-        }
-        Ok(Self::raw_output(1, &output.stdout))
     }
 
     fn rtsp_output(
@@ -627,6 +637,35 @@ impl RealNetworkAdapter {
         approval.scope_version == scope.scope_version
     }
 
+    /// Sends one bounded UDP query and returns the first response from `target`.
+    fn udp_query_from_target(
+        packet: &[u8],
+        destination: SocketAddr,
+        target: &NetworkTarget,
+        timeout: Duration,
+        cancel: &CancelToken,
+    ) -> Result<Option<Vec<u8>>, PortError> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+            .map_err(|_| PortError::CapabilityUnavailable(21))?;
+        let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
+        socket
+            .send_to(packet, destination)
+            .map_err(|_| PortError::CapabilityUnavailable(21))?;
+        let deadline = Instant::now() + timeout;
+        let mut payload = [0u8; 1_024];
+        while Instant::now() < deadline {
+            if cancel.is_cancelled() {
+                return Err(PortError::CancelledBySupervisor);
+            }
+            if let Ok((read, source)) = socket.recv_from(&mut payload) {
+                if source.ip() == Ipv4Addr::from(target.ipv4) {
+                    return Ok(Some(payload[..read].to_vec()));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// `R20`: one random-name LLMNR query; never answers, never poisons.
     fn identity_probe(
         target: &NetworkTarget,
@@ -649,30 +688,43 @@ impl RealNetworkAdapter {
             return Err(PortError::BudgetExceeded);
         }
         let id = random_query_id();
-        let name = format!("aak-{id:08x}");
-        let Some(query) = build_dns_query(id, &name) else {
+        let timeout = Duration::from_millis(u64::from(budget.timeout_ms.min(2_000)));
+        let llmnr_name = format!("aak-{id:08x}");
+        let mdns_name = format!("aak-{id:08x}.local");
+        let nbt_name = format!("AAK{id:08X}");
+        let Some(llmnr) = build_dns_query(id, &llmnr_name) else {
             return Ok(Self::unavailable(19));
         };
-        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
-            .map_err(|_| PortError::CapabilityUnavailable(21))?;
-        let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
-        socket
-            .send_to(&query, (Ipv4Addr::new(224, 0, 0, 252), 5355))
-            .map_err(|_| PortError::CapabilityUnavailable(21))?;
-        let deadline =
-            Instant::now() + Duration::from_millis(u64::from(budget.timeout_ms.min(2_000)));
-        let mut payload = [0u8; 1_024];
-        while Instant::now() < deadline {
-            if cancel.is_cancelled() {
-                return Err(PortError::CancelledBySupervisor);
+        let Some(mdns) = build_dns_query(id, &mdns_name) else {
+            return Ok(Self::unavailable(19));
+        };
+        let Some(nbt) = build_nbt_ns_query(id, &nbt_name) else {
+            return Ok(Self::unavailable(19));
+        };
+        let deadline = Instant::now() + timeout;
+        for (packet, destination) in [
+            (
+                llmnr,
+                SocketAddr::from((Ipv4Addr::new(224, 0, 0, 252), 5355)),
+            ),
+            (
+                mdns,
+                SocketAddr::from((Ipv4Addr::new(224, 0, 0, 251), 5353)),
+            ),
+            (
+                nbt,
+                SocketAddr::from((Ipv4Addr::new(255, 255, 255, 255), 137)),
+            ),
+        ] {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
             }
-            if let Ok((read, source)) = socket.recv_from(&mut payload) {
-                if source.ip() == Ipv4Addr::from(target.ipv4)
-                    && dns_answer_count(&payload[..read]).is_some_and(|count| count > 0)
-                {
-                    raw.extend_from_slice(&payload[..read]);
-                    return Ok(Self::observed(1, DataQuality::Valid, &payload[..read]));
-                }
+            if let Some(payload) =
+                Self::udp_query_from_target(&packet, destination, target, remaining, cancel)?
+            {
+                raw.extend_from_slice(&payload);
+                return Ok(Self::observed(1, DataQuality::Valid, &payload));
             }
         }
         Ok(Self::observed(2, DataQuality::Unknown, &[]))

@@ -241,6 +241,12 @@ reste différé à PR3.1.
 **Effort** : XL.
 **Risques** : SMB2/RPC, faux positifs DB, R01 partiel, Windows sans labo.
 
+**Implémentation PR4** : `network_real/smb2.rs` (`NEGOTIATE`, `SecurityMode`), `network_real/db_handshake.rs`
+(PostgreSQL/MySQL/MSSQL), `R23` activé avec `R01`, `R03` activé par le service `database` et
+le champ `database_protocol`, `R20` étendu LLMNR/NBT-NS/mDNS, `R24` conservé. Limites : `R01`
+ne teste pas encore le null-session (`PARTIAL`, non couvert), et l'approbation UI séparée de
+`R20` reste à câbler en PR4.1.
+
 ### PR5 — EC REM01–REM06 macOS/Windows
 
 **Objectif** : statuer et automatiser les 6 EC sur les deux OS quand le mécanisme est vérifiable, avec pré-état, approbation unique, relecture, rollback, preuve ; `REM02/03/06` macOS best-effort/refus.

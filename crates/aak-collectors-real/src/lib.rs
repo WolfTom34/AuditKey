@@ -33,11 +33,12 @@ pub use m01_to_m03_collectors::{
     parse_bde_protection, parse_filevault_status, parse_netsh_firewall, parse_socketfilter_state,
     RawCollectorOutput, RealHostCollector,
 };
+pub use network_real::db_handshake::R03_DB_PROTOCOL_UNSPECIFIED;
 pub use network_real::{
     build_dns_query, classify_port, dns_answer_count, is_ssdp_datagram, parse_arp_entries,
     parse_arp_neighbors, parse_mac_address, parse_macos_gateway, parse_windows_gateway,
     parse_windows_neighbor_entries, parse_windows_neighbors, service_controls, ObservedNeighbor,
-    RealNetworkAdapter, NETWORK_PROBE_BUDGET, R03_DB_PROTOCOL_ABSENT,
+    RealNetworkAdapter, NETWORK_PROBE_BUDGET, SMB1_ONLY,
 };
 pub use remediation_real::{plan_for, EcCommandPlan, RealRemediationAdapter};
 pub use rules_bridge::control_record_to_normalized_fact;
@@ -125,7 +126,8 @@ mod tests {
             Some([0x02, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e])
         );
         assert_eq!(parse_first_ipv4(ifconfig), Some([10, 8, 0, 2]));
-        let (mac, ip) = parse_physical_interface(ifconfig).expect("en0");
+        let (name, mac, ip) = parse_physical_interface(ifconfig).expect("en0");
+        assert_eq!(name, "en0");
         assert_eq!(mac, [0x02, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]);
         assert_eq!(ip, Some([192, 168, 1, 42]));
 
@@ -314,6 +316,8 @@ mod tests {
         assert_ne!(identity.hostname_hash, 0);
         assert_ne!(identity.hardware_id_hash, 0);
         assert_ne!(identity.active_mac, [0u8; 6]);
+        assert!(identity.active_interface_len >= 2);
+        assert_eq!(&identity.active_interface[..2], b"en");
         assert_eq!(identity.os, TargetOs::MacOs);
         assert_eq!(identity.origin, EvidenceOrigin::Real);
 

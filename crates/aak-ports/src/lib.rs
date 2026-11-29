@@ -456,6 +456,10 @@ pub struct LocalHostIdentity {
     pub active_mac: [u8; 6],
     /// Active IPv4 address in network byte order.
     pub active_ipv4: [u8; 4],
+    /// Active interface name bytes (ASCII, zero-padded; empty when unknown).
+    pub active_interface: [u8; 16],
+    /// Number of valid bytes in `active_interface`.
+    pub active_interface_len: u8,
     /// Detected operating system family.
     pub os: TargetOs,
     /// Provenance of the identity read.

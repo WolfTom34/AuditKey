@@ -169,6 +169,22 @@ fn network_pairs(entry: &aak_core::TargetEntry) -> Vec<(u8, u16)> {
     }
     let mut pairs: Vec<(u8, u16)> = Vec::new();
     for service in &entry.services {
+        if *service == aak_core::ServiceKind::Database {
+            let port = entry
+                .ports
+                .first()
+                .copied()
+                .or_else(|| {
+                    entry
+                        .database_protocol
+                        .map(|protocol| protocol.default_port())
+                })
+                .unwrap_or(0);
+            if port != 0 && !pairs.iter().any(|existing| existing.0 == 3) {
+                pairs.push((3, port));
+            }
+            continue;
+        }
         for pair in aak_collectors_real::service_controls(*service, &entry.ports) {
             if !pairs.iter().any(|existing| existing.0 == pair.0) {
                 pairs.push(pair);

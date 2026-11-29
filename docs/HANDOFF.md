@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **464** (465 attributs `#[test]`) |
+| Tests Rust | **474** (475 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -91,6 +91,19 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | liste des missions, ouvrir/archiver/purger |
 | Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
 | `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
+| `check-release` | **OK** |
+
+### PR4 — réseau R01–R24 (29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| `R01`/`R23` SMB2 | codec `NEGOTIATE` borné, `SecurityMode` ; SMB1 refusé ; `R01` null-session non testé (`PARTIAL`) |
+| `R03` base de données | PostgreSQL `SSLRequest`, MySQL greeting, MSSQL `PRELOGIN` ; protocole obligatoire |
+| `R20` | LLMNR + NBT-NS + mDNS à nom aléatoire ; approbation séparée |
+| `R24` | Wi-Fi macOS/Windows exécuté une fois sur `PC-01` ; interface réelle macOS |
+| Couverture | `R18`/`R19` hors couverture hôte ; réseau séparé |
+| Limite | câblage UI de l'approbation `R20` reporté à PR4.1 |
+| `check-all` | **OK** — 474 tests Rust / 475 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ## 3. Travaux récents (P49 → P69)
