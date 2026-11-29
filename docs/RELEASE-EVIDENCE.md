@@ -71,8 +71,8 @@ enregistrés. Les certificats et la notarisation restent externes au dépôt.
 { "runUrls": ["https://github.com/.../actions/runs/..."] }
 ```
 
-La facturation GitHub Actions reste un blocage externe. La gate ne substitue pas une preuve
-locale à une exécution CI distante.
+Le dépôt est public : les workflows GitHub Actions sont gratuits. La preuve CI reste
+obligatoire ; une exécution locale ne la remplace pas.
 
 ## 6. Qualification EC
 
@@ -91,3 +91,18 @@ une preuve acceptée :
 Pour Windows : `"os": "windows"`, remédiations `REM01/02/04/06`. Sans ce fichier, tous les
 adaptateurs réels restent `Refused`. La preuve est produite sur machine réelle jetable avec
 snapshot/rollback et compte test (H-13).
+
+Kit macOS :
+
+```bash
+./scripts/ec-macos-acceptance.sh pre-state   # lecture seule
+AAK_EC_ACCEPTANCE_CONFIRM=I_UNDERSTAND ./scripts/ec-macos-acceptance.sh apply
+```
+
+Le kit refuse un build/modèle différent de macOS 27.2.1 `26B131` / Mac15,6. `apply` exige la
+confirmation explicite, exécute `REM01/04/05`, vérifie, puis restaure le pré-état.
+
+## 7. Dépôt public
+
+Avant le passage public : `./scripts/check-history-secrets.sh` doit être vert. Le dépôt
+`WolfTom34/AuditKey` est public ; les workflows CI peuvent produire `ci-proof.json`.

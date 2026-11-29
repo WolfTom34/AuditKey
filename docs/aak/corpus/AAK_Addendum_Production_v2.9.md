@@ -141,3 +141,13 @@ référence G-08 n'est une gate active.
   macOS/Windows, certificats et preuve CI.
 - Qualification EC : `AAK_EC_QUALIFICATION_FILE` requis pour `ProductionQualified` ; sans
   preuve, tous les adaptateurs réels restent refusés. Aucune capacité n'est déclarée qualifiée.
+
+## 12. Petit LAN OD-4 minimal (PR8)
+
+- Le laboratoire OD-4 complet est retiré ; `od4-lab-minimal.toml` décrit un switch isolé sans
+  WAN, le Mac de référence, une machine Windows 26H2 x64 et un hôte Linux
+  Samba/PostgreSQL/MySQL/responders. Une imprimante réseau est optionnelle.
+- La couverture réseau est `BEST_EFFORT` avec réserves explicites : NAS Synology, quatre
+  imprimantes, Wi-Fi d'infrastructure et actifs inconnus ne sont pas revendiqués.
+- Aucun seuil 70 % réseau ; le seuil hôte reste inchangé. Les refus et inconnus restent
+  visibles, jamais convertis en conformité.

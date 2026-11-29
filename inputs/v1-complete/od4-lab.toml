@@ -1,10 +1,11 @@
+# RETIRED: full OD-4 laboratory replaced by od4-lab-minimal.toml (AAK-LAB-MINIMAL-01).
 # AAK — OD-4 : laboratoire isolé de qualification V1 complète
 # Référence : OD-4 / OD-15, 16 novembre 2026.
 # Aucun secret. Les credentials sont référencés par un coffre, jamais recopiés.
 
 [reference]
 lab_id = "AAK-LAB-ISOLATED-01"
-status = "PLANNED"                                                                 # passer à READY après installation et vérification physique
+status = "RETIRED"                                                                 # passer à READY après installation et vérification physique
 isolated = true
 internet_access = false
 dhcp = "static"

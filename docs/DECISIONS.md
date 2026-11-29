@@ -31,6 +31,7 @@ les décisions V1–V9/A1–A7.
 | EP-1–EP-5 | Protection logicielle `Clé A` (passphrase + Argon2id, RAM-only, MAC logiciel) ; implémentation PR6/PR7, validation PR8. | Validée |
 | OPEN-CREDENTIALS / `CODE_STRENGTH_V1` | Minimum du code dirigeant fixé à **12** en production (format CSPRNG 12 caractères, règles de classes/séquences/mots faibles inchangées). | Validée PR6 |
 | PR6 passphrase | Minimum de passphrase fixé à **16 octets** et `CODE_STRENGTH_V1` obligatoire ; valeur d'ingénierie PR6, révisable sur décision explicite. | Validée PR6.1 |
+| OD-4 minimal | Le laboratoire complet (NAS, quatre imprimantes) est retiré ; petit LAN isolé, couverture réseau `BEST_EFFORT` avec réserves, pas de seuil réseau. | Validée PR8 |
 
 ## 2. Décisions de release
 

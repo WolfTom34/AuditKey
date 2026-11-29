@@ -29,7 +29,7 @@ source_ref = "..."
 
 Champs obligatoires : version, build, modèle/VM, architecture, référence de preuve. Les valeurs 25H2/23H2 sont refusées comme référence de qualification.
 
-## 3. `od4-lab.toml`
+## 3. `od4-lab-minimal.toml`
 
 ```toml
 lab_id = "..."

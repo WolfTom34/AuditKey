@@ -1,0 +1,2 @@
+# Synthetic high-entropy token used by the leak scanner's own unit test.
+d736715c0763e15506aaf02b849d8c68474baea8:crates/aak-core/src/leak_scan.rs:generic-api-key:105

@@ -71,3 +71,10 @@ Vérifier dans l'onglet **Actions** :
 - Windows : WebView2 et Build Tools (les runners GitHub les fournissent).
 - Aucun secret de mission n'est requis : les tests utilisent `TEST` et des répertoires
   temporaires.
+
+## SBOM et dépôt public (PR8)
+
+- `scripts/generate-sbom.sh` produit les CycloneDX Rust/npm.
+- Les workflows macOS/Windows exécutent le script.
+- Le dépôt public permet l'exécution gratuite des workflows.
+- `scripts/check-history-secrets.sh` scanne tout l'historique avant publication.

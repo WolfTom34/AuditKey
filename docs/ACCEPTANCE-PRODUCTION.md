@@ -14,6 +14,8 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
    `TQ` jusqu'à build vérifiée.
 3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé et câblé par cible, R03/R23 selon
    protocole ; R01 prouve ou refuse le null-session SMB2, l'absence de preuve reste `PARTIAL`.
+   Le petit LAN OD-4 minimal couvre SMB/DB/R20/R23 ; NAS, imprimantes et Wi-Fi
+   d'infrastructure restent `BEST_EFFORT` avec réserves signées.
 4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
 5. EC REM01–REM06 macOS/Windows ou refus documenté ; macOS `REM01/04/05` avec relecture,
    `REM02/03/06` refusés ; Windows `REM03/05` encore AM ; `SUCCESS_VERIFIED` après relecture ;

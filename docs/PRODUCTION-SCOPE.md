@@ -192,7 +192,17 @@ documenté ; l'anti-rollback refuse un recul.
   ou ouverte sans enveloppe déverrouillée (`KEY_PROTECTION_REQUIRED` /
   `KEY_PASSPHRASE_REQUIRED`). Le minimum est 16 octets + `CODE_STRENGTH_V1`. Une mission de production antérieure sans enveloppe est refusée ; sa migration reste PR6.2.
 
-## 14. Gates
+## 14. Petit LAN isolé OD-4 minimal (PR8)
+
+- Le laboratoire OD-4 complet est retiré (`od4-lab.toml` → `RETIRED`).
+- `od4-lab-minimal.toml` (`AAK-LAB-MINIMAL-01`) décrit un switch isolé, sans WAN, avec le
+  Mac de référence, une machine Windows 26H2 x64 et un hôte Linux (Samba/PostgreSQL/MySQL/
+  responders LLMNR/NBT-NS/mDNS). Une imprimante réseau est optionnelle.
+- La couverture réseau est **BEST_EFFORT** avec réserves explicites : NAS Synology, quatre
+  imprimantes, Wi-Fi d'infrastructure et actifs inconnus ne sont pas revendiqués.
+- Aucun seuil 70 % réseau ; le seuil hôte reste inchangé. Les refus/inconnus restent visibles.
+
+## 15. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

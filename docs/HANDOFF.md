@@ -15,7 +15,7 @@ reconstituer l'historique de la session précédente (5 002 messages, ~26 Mo).
 | Réseau réel | implémenté, `TEST` uniquement, aucun test live |
 | EC `REM01/02` | interface complète ; `REM04/06` moteur seulement |
 | Windows 11 26H2 | référence figée, build `26300.9974` **non vérifiée** sur le matériel cible |
-| Labo OD-4 | `PLANNED`, non installé |
+| Labo OD-4 | retiré ; `AAK-LAB-MINIMAL-01` `PLANNED`, couverture réseau `BEST_EFFORT` |
 | Clôture `COMPLETE` | impossible avant Phases 3 à 7 |
 
 Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
@@ -345,7 +345,7 @@ Phases 3 à 7 du plan : labo OD-4, Windows 26H2, D6, acceptance production, F1/F
 Tout est bloqué par le matériel et la facturation CI, pas par le code :
 - CI GitHub Actions : jobs non démarrés (`payments failed / spending limit`) ; aucune preuve distante pour `d736715`, `33c121b`, `f1f989a` ;
 - P67 : test Windows reparse compilé, runtime réel non exécuté ;
-- labo OD-4 et Windows 11 26H2 `26300.9974` non disponibles.
+- petit LAN OD-4 minimal et Windows 11 26H2 `26300.9974` non disponibles.
 
 État détaillé et prérequis : `docs/ACCEPTANCE-PRODUCTION.md`. Aucune acceptance n'est déclarée `PASS`/`QUALIFIED`.
 

@@ -1,0 +1,84 @@
+# AAK — OD-4 minimal isolated LAN (replaces the full OD-4 laboratory).
+# No secrets. Credentials are referenced by a vault, never copied here.
+
+[reference]
+lab_id = "AAK-LAB-MINIMAL-01"
+status = "PLANNED"
+isolated = true
+internet_access = false
+dhcp = "static"
+subnets = ["192.168.50.0/24"]
+gateway = "NONE_SWITCH_ONLY"
+dns = "NONE"
+ntp = "HOST_LOCAL_ONLY"
+credentials_ref = "vault://aak-lab/minimal"
+elevation_model = "windows_local_admin_uac; macos_admin_sudo"
+snapshot_rollback = true
+rollback_method = "apfs_snapshot_or_time_machine_macos; windows_system_image"
+evidence_path = "reports/production"
+network_coverage = "BEST_EFFORT_WITH_EXPLICIT_RESERVES"
+
+[windows_acceptance]
+lab = "MINIMAL_ISOLATED_LAN"
+ci = "VM_CI_OFF_LAN"
+network = "REAL_X64_MACHINE_OR_X64_VM_ON_ISOLATED_LAN"
+r20 = "MINIMAL_LAN_OR_TQ_WITH_SIGNED_RESERVE"
+ec = "DISPOSABLE_REAL_MACHINE"
+rollback = "SNAPSHOT_VM_OR_MACHINE_IMAGE"
+
+[network]
+switch_model = "ISOLATED_SWITCH_TO_CONFIRM"
+router_model = "NONE_OR_WAN_DISCONNECTED"
+router_wan = "PHYSICALLY_DISCONNECTED"
+wifi = "DISABLED_ON_AUDIT_HOST"
+dhcp_server = "DISABLED"
+management_ip = "NONE"
+span_port = "OPTIONAL"
+
+[[assets]]
+name = "mac15,6"
+role = "AUDIT_HOST_MACOS_AND_EC_TARGET"
+ip = "192.168.50.10"
+os = "macOS 27.2.1 (26B131)"
+services = ["SSH_OPTIONAL"]
+
+[[assets]]
+name = "qct1250"
+role = "WINDOWS_ACCEPTANCE_AND_NETWORK_TARGET"
+ip = "192.168.50.20"
+os = "Windows 11 26H2 Pro x64 build 26300.9974"
+services = ["SMB", "RDP", "MSSQL"]
+
+[[assets]]
+name = "linux-mini"
+role = "NETWORK_TARGET"
+ip = "192.168.50.30"
+os = "Linux minimal test host"
+services = ["SMB_SAMBA", "POSTGRESQL", "MYSQL", "LLMNR_NBTNS_MDNS_RESPONDER"]
+
+[services]
+smb = "samba_test_share_or_windows_share"
+postgres = "postgresql_test_instance"
+mysql = "mysql_test_instance"
+mssql = "windows_sql_server_test_instance"
+rdp = "windows_rdp_test"
+printing = "OPTIONAL_SINGLE_NETWORK_PRINTER"
+
+[reserves]
+synology_nas = "NOT_INSTALLED_BEST_EFFORT"
+four_printers = "NOT_INSTALLED_BEST_EFFORT"
+real_wifi_infrastructure = "NOT_CLAIMED"
+unknown_network_assets = "NOT_CLAIMED"
+network_threshold = "NO_70_PERCENT_NETWORK_THRESHOLD"
+
+[isolation_checks]
+internet_ping = "MUST_FAIL"
+external_dns = "MUST_FAIL"
+default_route = "NONE"
+wan_link = "MUST_BE_DOWN"
+wifi = "MUST_BE_DISABLED"
+
+[rollback]
+windows_image = "system_image_or_vm_snapshot"
+macos_image = "apfs_snapshot_or_time_machine"
+linux_image = "vm_snapshot"
