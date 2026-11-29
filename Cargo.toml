@@ -18,8 +18,10 @@ authors = ["Alliance Audit Key Engineering"]
 
 [workspace.dependencies]
 argon2 = "0.5"
+chacha20poly1305 = "0.10"
 fs2 = "0.4"
 getrandom = "0.3"
+hkdf = "0.12"
 hmac = "0.12"
 libc = "0.2"
 sha2 = "0.10"

@@ -6,6 +6,7 @@
 #![deny(missing_docs)]
 
 pub mod auth_and_secrets;
+pub mod key_a_protection;
 pub mod platform_time;
 pub mod sim_ports_and_alfred;
 pub mod volume_store_and_key;
@@ -13,8 +14,8 @@ pub mod volume_store_and_key;
 pub use aak_ports::sha256_digest;
 pub use auth_and_secrets::{
     SecretSlab4, VolumeAuthSecretAdapter, AUDITOR_VALIDITY_72H_SECONDS,
-    CREDENTIAL_RECORD_INTEGRITY, EXPORT_SECRET_60S_MS, KEY_A_ATTESTATION_STATUS,
-    KEY_A_HARDWARE_STATUS, KEY_A_PROTECTION_PROFILE, SECRET_SLAB_SLOTS,
+    CREDENTIAL_RECORD_INTEGRITY, CREDENTIAL_RECORD_INTEGRITY_V2, EXPORT_SECRET_60S_MS,
+    KEY_A_ATTESTATION_STATUS, KEY_A_HARDWARE_STATUS, KEY_A_PROTECTION_PROFILE, SECRET_SLAB_SLOTS,
 };
 pub use platform_time::{PlatformTimeAdapter, RuntimeTimeAdapter};
 pub use sim_ports_and_alfred::{

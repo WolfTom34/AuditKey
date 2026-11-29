@@ -1,6 +1,6 @@
 # AAK G-04 — Crypto interne et matériel
 
-Version : 1.0 — 10 novembre 2026
+Version : 1.1 — 29 novembre 2026
 Statut : profil logiciel V1 décidé (OD-1) ; matériel spécifié mais non livré ; aucune attestation revendiquée.
 Périmètre : Clé A, codes dirigeant/auditeur, secret d'export, intégrité locale, récupération.
 
@@ -24,12 +24,13 @@ La Clé A est un volume monté contenant un manifeste d'identité, un record de 
 |---|---|---|
 | Vérificateur de code | Argon2id, 64 MiB, t=3, p=1, sel aléatoire par mission | Coût mémoire/CPU ; non FIPS ; non mesuré side-channel |
 | Encodage des codes | Base32 Crockford, 12 caractères | Lisibilité humaine, pas un secret de haute entropie |
-| Intégrité locale | SHA-256 non clé (record, commit, snapshot) | Tamper-evident seulement ; un acteur avec écriture sur A peut recalculer |
+| Intégrité locale | SHA-256 non clé (commit, snapshot) ; credentials v2 HMAC-SHA256(`K_mac`) | Le commit/snapshot restent tamper-evident seulement ; les credentials v2 sont keyés |
 | Aléa | `getrandom` OS | Dépend de l'OS hôte |
 | Domaine dirigeant | `DIRECTOR-V1` | Séparation de domaine fixe |
 | Domaine auditeur | époque de délégation (`credential_epoch`) | Renouvellement = nouvelle époque |
 | Secret d'export | 60 s, slab 4 slots, zeroize | Cycle complet Export v2 en E5 |
 | Signature d'export | non livrée en V1 limitée | Ed25519 logiciel `TEST` prévu en E4 |
+| Protection `Clé A` | `KEK = Argon2id(passphrase, sel, 64 MiB, t=3, p=1)` ; `MK` 32 o ; enveloppe XChaCha20-Poly1305 ; HKDF `K_mac`/`K_enc`/`K_sign`/`K_export` | Coût Argon2id, perte de passphrase, pas de récupération |
 
 Invariants :
 - aucun code brut, hash OS ou secret d'export dans les snapshots, journaux, rapports ou `Backup B` ;
@@ -44,7 +45,7 @@ Invariants :
 |---|---|---|
 | Copie du volume A | Record Argon2id + journal | Pas de chiffrement de volume intégral ; un attaquant peut copier les fichiers |
 | Vol de A | Codes Argon2id, 3 échecs, 72 h | Pas de secure element ; pas d'attestation de présence |
-| Écriture malveillante sur A | SHA-256 détecte la corruption accidentelle | MAC non clé : un acteur avec écriture peut forger un record/commit |
+| Écriture malveillante sur A | Credentials v2 keyés HMAC ; commits/snapshots SHA-256 | Un acteur avec écriture peut encore forger les commits/snapshots non keyés |
 | Malware hôte | Mémoire zeroizée, aucun secret sérialisé | Un malware avec contrôle du processus peut capturer les saisies |
 | Force brute hors ligne | Argon2id 64 MiB/t=3 | Aucune qualification de résistance physique |
 | Perte de A | Arrêt sûr, reprise seulement depuis le dernier état confirmé | Pas de récupération de la mission perdue |
@@ -91,3 +92,16 @@ Un secure element ou un jeton pourra ajouter : présence matérielle, clé non e
 - `docs/aak/corpus/mise-a-jour-section-25-authentification-permissions.md`.
 - `crates/aak-adapters-sim/src/auth_and_secrets.rs`.
 - `crates/aak-core/src/stage8_report_and_closure.rs`.
+
+
+## 8. Protection logicielle livrée en PR6 (socle)
+
+- Enveloppe `aak/key_protection.bin` : magic `AAKKP001`, version 1, coûts Argon2, `audit_id`,
+  `key_a_id`, sel, nonce et `MK` chiffrée. L'en-tête complet est l'AAD AEAD.
+- `K_time` est scellée sous `K_enc` dans `aak/time_key.sealed` ; la migration supprime
+  `aak/time.key` après readback vérifié.
+- Les records de credentials v2 (`CRE2`) utilisent HMAC-SHA256(`K_mac`) ; les records v1
+  (`CRED`) sont acceptés une fois puis migrés. Une clé erronée est refusée.
+- La graine de signature d'export 32 o peut être scellée sous `K_export`.
+- Reste PR6.1 : session de déverrouillage, saisie `SECRET_UI` de la passphrase, refus global
+  des opérations avant déverrouillage, et valeur de production du minimum de passphrase.

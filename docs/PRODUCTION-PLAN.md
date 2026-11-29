@@ -280,6 +280,15 @@ La production reste refusée tant que le profil qualifié n'est pas activé apr�
 **Effort** : L.
 **Risques** : UX passphrase, performance, perte, wrapping export.
 
+**Implémentation PR6 (socle)** : `key_a_protection.rs` avec `KEK = Argon2id(passphrase, sel,
+64 MiB, t=3, p=1)`, `MK` aléatoire, enveloppe XChaCha20-Poly1305 liée à `audit_id`/`key_a_id`,
+HKDF `K_mac`/`K_enc`/`K_sign`/`K_export`, rotation de passphrase, scellement `K_time` et
+graine d'export. `VolumeAuthSecretAdapter` écrit des records v2 HMAC-SHA256 et migre les v1 à
+la première lecture. `PlatformTimeAdapter::new_protected` scelle `time_key.sealed` et migre
+`time.key`. `OpenDirectorCodeMinimumLength` est résolu à 12 en production.
+Reste à câbler PR6.1 : session de déverrouillage, SECRET_UI passphrase, refus global des
+opérations avant déverrouillage, et qualification des paramètres de passphrase.
+
 ### PR7 — Export production, ancre, T1.1, Backup B
 
 **Objectif** : export signé/chiffré/ancré, T1.1, Backup B réelle.

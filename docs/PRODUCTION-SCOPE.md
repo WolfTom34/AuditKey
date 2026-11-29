@@ -174,7 +174,23 @@ documenté ; l'anti-rollback refuse un recul.
 - Les profils réels restent refusés par défaut (`EcExecutionProfile::Refused`) ; le profil
   `LabUnqualified` est limité à `TEST` et ne vaut jamais qualification.
 
-## 13. Gates
+## 13. Protection logicielle de `Clé A` (PR6)
+
+- `KEK = Argon2id(passphrase, sel 16 o, 64 MiB, t=3, p=1)` ; `MK` aléatoire 32 o enveloppée
+  par XChaCha20-Poly1305. L'en-tête (magic, version, coûts Argon2, `audit_id`, `key_a_id`,
+  sel, nonce) est l'AAD : toute modification est refusée.
+- HKDF-SHA256 dérive `K_mac`, `K_enc`, `K_sign`, `K_export` avec séparation de domaine.
+- `K_time` est scellée sous `K_enc` (`time_key.sealed`) ; la migration depuis `time.key`
+  supprime la clé en clair après readback vérifié.
+- Les records de credentials v2 utilisent HMAC-SHA256(`K_mac`) ; les records v1 sont acceptés
+  une fois puis migrés, et un record v2 avec une autre clé est refusé.
+- Aucune clé, passphrase ou sous-clé n'est écrite sur l'hôte. La perte de la passphrase rend
+  la mission irrécupérable : aucune récupération silencieuse.
+- Limite PR6.1 : le déverrouillage de session et l'entrée `SECRET_UI` passphrase ne sont pas
+  encore câblés ; la production refuse donc encore les opérations qui exigeraient `K_mac` /
+  `K_enc` tant que ce flux n'est pas livré.
+
+## 14. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`

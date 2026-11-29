@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **481** (482 attributs `#[test]`) |
+| Tests Rust | **495** (496 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -75,7 +75,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Anti-rollback | UTC en recul, ancre altérée ou absente ⇒ `Unavailable` |
 | Gates | `TIME_REQUIRED` (activation, 72 h, rétention, preuves, clôture) ; `MONOTONIC_ONLY` (10 min, 60 s) |
 | UI | notice source/qualité dans la projection |
-| PR6 | `K_time` non chiffrée en PR2 ; enveloppe `K_enc` requise avant release |
+| PR6 | enveloppe `K_enc` livrée (`time_key.sealed`) ; migration et déverrouillage de session en PR6.1 |
 | `check-all` | **OK** — 457 tests Rust / 458 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
@@ -91,6 +91,19 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | liste des missions, ouvrir/archiver/purger |
 | Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
 | `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
+| `check-release` | **OK** |
+
+### PR6 — protection logicielle `Clé A` (socle, 29 novembre 2026)
+
+| Livrable | État |
+|---|---|
+| Hiérarchie | Argon2id `KEK`, `MK` 32 o, XChaCha20-Poly1305, HKDF `K_mac`/`K_enc`/`K_sign`/`K_export` |
+| `K_time` | scellement `time_key.sealed`, migration `time.key` sans clé en clair résiduelle |
+| Credentials | records v2 HMAC-SHA256, migration v1 → v2, refus d'une mauvaise clé |
+| Export | scellement de la graine 32 o sous `K_export` |
+| Politique | `CODE_STRENGTH_V1` + minimum dirigeant 12 en production |
+| Reste PR6.1 | session de déverrouillage, `SECRET_UI` passphrase, refus global avant unlock |
+| `check-all` | **OK** — 495 tests Rust / 496 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR5 — remédiations EC macOS (29 novembre 2026)

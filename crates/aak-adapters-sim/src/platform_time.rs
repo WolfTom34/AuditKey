@@ -18,9 +18,11 @@ use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
+use crate::key_a_protection::UnlockedKeyProtection;
 use crate::sim_ports_and_alfred::SimTimePolicyAdapter;
 
 const KEY_FILE: &str = "time.key";
+const SEALED_KEY_FILE: &str = "time_key.sealed";
 const ANCHOR_FILE: &str = "time_anchor.bin";
 const ANCHOR_MAGIC: &[u8; 8] = b"AAKTIME1";
 const ANCHOR_LEN: usize = 8 + 8 + 8 + 16 + 32;
@@ -112,6 +114,68 @@ impl PlatformTimeAdapter {
         let aak_dir = key_a_dir.join("aak");
         fs::create_dir_all(&aak_dir).map_err(|_| PortError::IntegrityOrStorageFailure)?;
         let (key, key_created) = load_or_create_key(&aak_dir)?;
+        Self::from_key(key_a_dir, environment, key, key_created)
+    }
+
+    /// Creates the adapter with `K_time` sealed under `K_enc` (PR6).
+    ///
+    /// A legacy plaintext `time.key` is migrated once and removed after the sealed file is
+    /// verified. The raw key never remains on `Clé A` after a successful migration.
+    ///
+    /// # Errors
+    /// Returns [`PortError::IntegrityOrStorageFailure`] if the sealed key cannot be opened or
+    /// written, or [`PortError::KeyAAbsentOrInvalid`] if `Clé A` is not mounted.
+    pub fn new_protected(
+        key_a_dir: PathBuf,
+        environment: EnvironmentMode,
+        unlocked: &UnlockedKeyProtection,
+    ) -> Result<Self, PortError> {
+        if !key_a_dir.is_dir() {
+            return Err(PortError::KeyAAbsentOrInvalid);
+        }
+        let aak_dir = key_a_dir.join("aak");
+        fs::create_dir_all(&aak_dir).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+        let sealed_path = aak_dir.join(SEALED_KEY_FILE);
+        let legacy_path = aak_dir.join(KEY_FILE);
+        let (key, key_created) = if sealed_path.exists() {
+            let sealed =
+                fs::read(&sealed_path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            let key = unlocked
+                .open_time_key(&sealed)
+                .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            (key, false)
+        } else if legacy_path.exists() {
+            let legacy =
+                fs::read(&legacy_path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            if legacy.len() != KEY_LEN {
+                return Err(PortError::IntegrityOrStorageFailure);
+            }
+            let mut key = Zeroizing::new([0u8; KEY_LEN]);
+            key.copy_from_slice(&legacy);
+            let sealed = unlocked
+                .seal_time_key(&key)
+                .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            write_private_file(&sealed_path, &sealed)?;
+            fs::remove_file(&legacy_path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            (key, false)
+        } else {
+            let mut key = Zeroizing::new([0u8; KEY_LEN]);
+            getrandom::fill(&mut *key).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            let sealed = unlocked
+                .seal_time_key(&key)
+                .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            write_private_file(&sealed_path, &sealed)?;
+            (key, true)
+        };
+        Self::from_key(key_a_dir, environment, key, key_created)
+    }
+
+    fn from_key(
+        key_a_dir: PathBuf,
+        environment: EnvironmentMode,
+        key: Zeroizing<[u8; KEY_LEN]>,
+        key_created: bool,
+    ) -> Result<Self, PortError> {
         let mut boot_id = [0u8; 16];
         getrandom::fill(&mut boot_id).map_err(|_| PortError::IntegrityOrStorageFailure)?;
         Ok(Self {
@@ -197,6 +261,31 @@ fn unavailable(utc_seconds: u64) -> QualifiedTimestamp {
         confidence: TimeConfidence::Unavailable,
         origin: EvidenceOrigin::Real,
     }
+}
+
+fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), PortError> {
+    let tmp = path.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&tmp)
+        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    drop(file);
+    fs::rename(&tmp, path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    let readback = fs::read(path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
+    if readback != bytes {
+        return Err(PortError::IntegrityOrStorageFailure);
+    }
+    Ok(())
 }
 
 fn load_or_create_key(aak_dir: &Path) -> Result<(Zeroizing<[u8; KEY_LEN]>, bool), PortError> {
@@ -351,6 +440,85 @@ mod tests {
         let observed = second.observe_qualified_time().expect("time");
         assert_eq!(observed.confidence, TimeConfidence::Unavailable);
         assert!(!observed.is_usable());
+    }
+
+    fn unlocked(dir: &Path) -> crate::key_a_protection::UnlockedKeyProtection {
+        let store = crate::key_a_protection::KeyProtectionStore::new(dir);
+        store
+            .initialize_with_params(
+                b"Correct#Horse#Battery#9",
+                aak_ports::AuditId([0x31; 16]),
+                aak_ports::OperationalKeyAId([0x32; 16]),
+                16,
+                crate::key_a_protection::KeyProtectionParams::TEST,
+            )
+            .expect("initialize protection");
+        store
+            .unlock(
+                b"Correct#Horse#Battery#9",
+                aak_ports::AuditId([0x31; 16]),
+                aak_ports::OperationalKeyAId([0x32; 16]),
+            )
+            .expect("unlock protection")
+    }
+
+    #[test]
+    fn protected_time_key_is_sealed_and_reloads() {
+        let dir = temp_dir("protected_time");
+        let unlocked = unlocked(&dir);
+        let adapter =
+            PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
+                .expect("protected adapter");
+        assert_eq!(
+            adapter.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::LocalAnchored
+        );
+        assert!(dir.join("aak/time_key.sealed").exists());
+        assert!(!dir.join("aak/time.key").exists());
+        let reloaded =
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked)
+                .expect("reload");
+        assert_eq!(
+            reloaded.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::LocalAnchored
+        );
+    }
+
+    #[test]
+    fn a_legacy_plaintext_time_key_is_migrated_and_removed() {
+        let dir = temp_dir("time_migration");
+        let legacy = PlatformTimeAdapter::new(dir.clone(), EnvironmentMode::Production)
+            .expect("legacy adapter");
+        legacy.observe_qualified_time().expect("legacy time");
+        assert!(dir.join("aak/time.key").exists());
+
+        let unlocked = unlocked(&dir);
+        let protected =
+            PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
+                .expect("migrate");
+        assert!(dir.join("aak/time_key.sealed").exists());
+        assert!(!dir.join("aak/time.key").exists());
+        assert_eq!(
+            protected.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::LocalAnchored
+        );
+    }
+
+    #[test]
+    fn a_tampered_sealed_time_key_is_refused() {
+        let dir = temp_dir("sealed_tamper");
+        let unlocked = unlocked(&dir);
+        PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
+            .expect("adapter");
+        let path = dir.join("aak/time_key.sealed");
+        let mut bytes = fs::read(&path).expect("sealed");
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        fs::write(&path, bytes).expect("tamper");
+        assert_eq!(
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked).err(),
+            Some(PortError::IntegrityOrStorageFailure)
+        );
     }
 
     #[cfg(unix)]

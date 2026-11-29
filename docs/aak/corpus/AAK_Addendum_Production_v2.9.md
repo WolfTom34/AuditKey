@@ -119,3 +119,15 @@ référence G-08 n'est une gate active.
   `REM03`/`REM05` restent `SPECIFIED_NOT_DELIVERED` (AM) jusqu'à fermeture de leurs backends.
 - Le profil réel reste refusé par défaut ; `LabUnqualified` est limité à `TEST` et ne vaut
   jamais qualification.
+
+## 11. Protection logicielle `Clé A` (PR6, socle)
+
+- `KEK = Argon2id(passphrase, sel 16 o, 64 MiB, t=3, p=1)` ; `MK` aléatoire 32 o enveloppée
+  par XChaCha20-Poly1305 ; l'en-tête (coûts, `audit_id`, `key_a_id`, sel, nonce) est l'AAD.
+- HKDF-SHA256 : `K_mac`, `K_enc`, `K_sign`, `K_export`, avec domaines distincts.
+- `K_time` scellée sous `K_enc` (`aak/time_key.sealed`) ; migration de `aak/time.key` avec
+  suppression de la clé en clair après readback.
+- Credentials v2 HMAC-SHA256(`K_mac`) ; v1 accepté une fois puis migré ; mauvaise clé refusée.
+- La graine d'export 32 o est scellée sous `K_export` ; la remise et la signature restent PR7.
+- La session de déverrouillage, la saisie passphrase `SECRET_UI` et le refus global avant
+  déverrouillage restent à livrer en PR6.1. Aucune capacité n'est déclarée qualifiée.

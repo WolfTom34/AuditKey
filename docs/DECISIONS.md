@@ -29,6 +29,8 @@ les décisions V1–V9/A1–A7.
 | H-14 | `R01` : session/tree d'abord, SRVSVC ensuite. | **Ratifiée PR0** |
 | H-15 | Rétention/purge sur `A` seulement ; `B` client-owned. | Validée |
 | EP-1–EP-5 | Protection logicielle `Clé A` (passphrase + Argon2id, RAM-only, MAC logiciel) ; implémentation PR6/PR7, validation PR8. | Validée |
+| OPEN-CREDENTIALS / `CODE_STRENGTH_V1` | Minimum du code dirigeant fixé à **12** en production (format CSPRNG 12 caractères, règles de classes/séquences/mots faibles inchangées). | Validée PR6 |
+| PR6 passphrase | Minimum de passphrase non inventé : la valeur de production reste à trancher ; le socle accepte un minimum explicite fourni par l'appelant et les tests utilisent 16. | Ouverte |
 
 ## 2. Décisions de release
 

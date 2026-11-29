@@ -120,7 +120,15 @@ impl PolicyPort for SimTimePolicyAdapter {
 
     fn evaluate_param(&self, param: PolicyParamId) -> PolicyEvaluation<u64> {
         if self.mode == EnvironmentMode::Production {
-            return PolicyEvaluation::PolicyUnresolved { param };
+            // `OPEN-CREDENTIALS` fixes 12 characters for generated credentials; the Director
+            // code minimum is the same production minimum, still assessed by
+            // `CODE_STRENGTH_V1` for classes, sequences, and weak words.
+            return match param {
+                PolicyParamId::OpenDirectorCodeMinimumLength => {
+                    PolicyEvaluation::ProductionResolved(12)
+                }
+                _ => PolicyEvaluation::PolicyUnresolved { param },
+            };
         }
         let (hyp, val) = match param {
             PolicyParamId::Q012SecureHardwareComponent => ("HYP-Q012-HOST-CLOCK", 1),

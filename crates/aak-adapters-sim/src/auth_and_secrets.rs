@@ -16,11 +16,13 @@ pub const KEY_A_HARDWARE_STATUS: &str = "SPECIFIED_NOT_DELIVERED";
 /// No hardware attestation, TPM binding, or secure-element claim is made.
 pub const KEY_A_ATTESTATION_STATUS: &str = "NOT_CLAIMED";
 
-/// Credential-record integrity is tamper-evident only; it is not a keyed authenticity proof.
+/// Legacy credential-record integrity (v1): unkeyed SHA-256, tamper-evident only.
 ///
 /// A malicious actor with write access to `Clé A` could recompute the unkeyed SHA-256. Production
-/// authenticity requires a keyed MAC or a secure element (OD-1 / 1A-02).
+/// authenticity requires the keyed v2 record derived from `K_mac` (1A-02).
 pub const CREDENTIAL_RECORD_INTEGRITY: &str = "SHA256_UNKEYED_TAMPER_EVIDENT_ONLY";
+/// Keyed credential-record integrity (v2, 1A-02).
+pub const CREDENTIAL_RECORD_INTEGRITY_V2: &str = "HMAC_SHA256_KEYED_V2";
 
 use aak_ports::{
     hex_encode, sha256_digest, ArtifactKind, ArtifactRef, AuditId, AuditorCodeIssuance,
@@ -30,6 +32,8 @@ use aak_ports::{
 };
 use argon2::{Algorithm, Argon2, Params, Version};
 use core::fmt;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::fs;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -318,14 +322,11 @@ impl PersistedCredRecord {
         }
     }
 
-    /// Serializes the record with an unkeyed SHA-256 trailer.
-    ///
-    /// Limitation (1A-02): this detects accidental corruption and unsophisticated edits, but it is
-    /// not an authenticity proof against an actor who can write to `Clé A`. The limitation is
-    /// exposed through [`VolumeAuthSecretAdapter::credential_record_integrity_status`].
-    fn to_bytes(self) -> [u8; 156] {
+    /// Serializes the record with a keyed HMAC-SHA256 trailer when `k_mac` is present, or the
+    /// legacy unkeyed SHA-256 trailer otherwise.
+    fn to_bytes(self, k_mac: Option<&[u8; 32]>) -> [u8; 156] {
         let mut buf = [0u8; 156];
-        buf[0..4].copy_from_slice(b"CRED");
+        buf[0..4].copy_from_slice(if k_mac.is_some() { b"CRE2" } else { b"CRED" });
         buf[4..20].copy_from_slice(&self.audit_id.0);
         buf[20] = u8::from(self.director_present);
         buf[21] = self.director_failures;
@@ -337,19 +338,35 @@ impl PersistedCredRecord {
         buf[44..60].copy_from_slice(&self.salt);
         buf[60..92].copy_from_slice(&self.director_verifier);
         buf[92..124].copy_from_slice(&self.auditor_verifier);
-        let mac = sha256_digest(&buf[0..124]);
+        let mac = match k_mac {
+            Some(key) => hmac_sha256(key, &buf[0..124]),
+            None => sha256_digest(&buf[0..124]),
+        };
         buf[124..156].copy_from_slice(&mac);
         buf
     }
 
-    fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() != 156 || &bytes[0..4] != b"CRED" {
+    /// Parses a v1 (`CRED`) or v2 (`CRE2`) record. Returns the record and whether it is legacy.
+    fn from_bytes(bytes: &[u8], k_mac: Option<&[u8; 32]>) -> Option<(Self, bool)> {
+        if bytes.len() != 156 {
             return None;
         }
-        let mac = sha256_digest(&bytes[0..124]);
-        if bytes[124..156] != mac {
-            return None;
-        }
+        let legacy = match &bytes[0..4] {
+            b"CRED" => {
+                if sha256_digest(&bytes[0..124]) != bytes[124..156] {
+                    return None;
+                }
+                true
+            }
+            b"CRE2" => {
+                let key = k_mac?;
+                if hmac_sha256(key, &bytes[0..124]) != bytes[124..156] {
+                    return None;
+                }
+                false
+            }
+            _ => return None,
+        };
         let mut audit_id = [0u8; 16];
         audit_id.copy_from_slice(&bytes[4..20]);
         let credential_epoch = u32::from_le_bytes(bytes[24..28].try_into().ok()?);
@@ -361,20 +378,29 @@ impl PersistedCredRecord {
         director_verifier.copy_from_slice(&bytes[60..92]);
         let mut auditor_verifier = [0u8; 32];
         auditor_verifier.copy_from_slice(&bytes[92..124]);
-        Some(Self {
-            audit_id: AuditId(audit_id),
-            director_present: bytes[20] != 0,
-            director_failures: bytes[21],
-            auditor_present: bytes[22] != 0,
-            auditor_failures: bytes[23],
-            credential_epoch,
-            auditor_first_used_utc_s,
-            auditor_expires_utc_s,
-            salt,
-            director_verifier,
-            auditor_verifier,
-        })
+        Some((
+            Self {
+                audit_id: AuditId(audit_id),
+                director_present: bytes[20] != 0,
+                director_failures: bytes[21],
+                auditor_present: bytes[22] != 0,
+                auditor_failures: bytes[23],
+                credential_epoch,
+                auditor_first_used_utc_s,
+                auditor_expires_utc_s,
+                salt,
+                director_verifier,
+                auditor_verifier,
+            },
+            legacy,
+        ))
     }
+}
+
+fn hmac_sha256(key: &[u8; 32], data: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("fixed HMAC key length");
+    mac.update(data);
+    mac.finalize().into_bytes().into()
 }
 
 /// Persistent credential verifier and opaque secret slab bound to `Clé A`.
@@ -383,6 +409,8 @@ pub struct VolumeAuthSecretAdapter {
     key_a_dir: PathBuf,
     /// Opaque 4-slot secret slab for `SECRET_UI`.
     pub slab: SecretSlab4,
+    /// Optional `K_mac` enabling keyed credential records (v2, 1A-02).
+    k_mac: Option<Zeroizing<[u8; 32]>>,
     /// Whether `Clé A` is currently simulated as unplugged.
     pub key_removed: bool,
 }
@@ -394,8 +422,26 @@ impl VolumeAuthSecretAdapter {
         Self {
             key_a_dir,
             slab: SecretSlab4::new(),
+            k_mac: None,
             key_removed: false,
         }
+    }
+
+    /// Creates an adapter whose credential records are authenticated with `K_mac` (v2).
+    #[must_use]
+    pub fn with_mac(key_a_dir: PathBuf, k_mac: [u8; 32]) -> Self {
+        Self {
+            key_a_dir,
+            slab: SecretSlab4::new(),
+            k_mac: Some(Zeroizing::new(k_mac)),
+            key_removed: false,
+        }
+    }
+
+    /// Whether this adapter writes keyed v2 credential records.
+    #[must_use]
+    pub fn uses_keyed_records(&self) -> bool {
+        self.k_mac.is_some()
     }
 
     /// Returns the path of the credential verifier file on `Clé A`.
@@ -423,7 +469,7 @@ impl VolumeAuthSecretAdapter {
         }
         let mut rec = PersistedCredRecord::empty(audit_id);
         getrandom::fill(&mut rec.salt).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-        write_fsync_and_verify(&path, &rec.to_bytes()).map(|_| ())
+        write_fsync_and_verify(&path, &rec.to_bytes(self.k_mac.as_deref())).map(|_| ())
     }
 
     fn load_verified(&self, audit_id: AuditId) -> Result<Option<PersistedCredRecord>, PortError> {
@@ -438,10 +484,18 @@ impl VolumeAuthSecretAdapter {
             return Err(PortError::IntegrityOrStorageFailure);
         }
         let bytes = fs::read(&path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-        let rec =
-            PersistedCredRecord::from_bytes(&bytes).ok_or(PortError::IntegrityOrStorageFailure)?;
+        let (rec, legacy) = PersistedCredRecord::from_bytes(&bytes, self.k_mac.as_deref())
+            .ok_or(PortError::IntegrityOrStorageFailure)?;
         if rec.audit_id != audit_id {
             return Err(PortError::IntegrityOrStorageFailure);
+        }
+        if legacy && self.k_mac.is_some() {
+            // One-way migration on first load: a v1 record is accepted once, then rewritten as
+            // v2. A failed migration is an integrity failure, never a silent v1 continuation.
+            self.save_record(rec)?;
+            return self
+                .load_verified(audit_id)
+                .and_then(|maybe| maybe.ok_or(PortError::IntegrityOrStorageFailure).map(Some));
         }
         Ok(Some(rec))
     }
@@ -451,7 +505,7 @@ impl VolumeAuthSecretAdapter {
             return Err(PortError::KeyAAbsentOrInvalid);
         }
         let path = self.cred_record_path(rec.audit_id);
-        write_fsync_and_verify(&path, &rec.to_bytes()).map(|_| ())
+        write_fsync_and_verify(&path, &rec.to_bytes(self.k_mac.as_deref())).map(|_| ())
     }
 
     /// Stages a Director code in slot 0 and returns its opaque handle.
@@ -478,8 +532,12 @@ impl VolumeAuthSecretAdapter {
 
     /// Returns the explicit credential-record integrity limitation (1A-02).
     #[must_use]
-    pub const fn credential_record_integrity_status(&self) -> &'static str {
-        CREDENTIAL_RECORD_INTEGRITY
+    pub fn credential_record_integrity_status(&self) -> &'static str {
+        if self.k_mac.is_some() {
+            CREDENTIAL_RECORD_INTEGRITY_V2
+        } else {
+            CREDENTIAL_RECORD_INTEGRITY
+        }
     }
 }
 

@@ -855,9 +855,7 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     let time_pol_prod = SimTimePolicyAdapter::new(EnvironmentMode::Production, 1_700_000_000);
     assert_eq!(
         time_pol_prod.evaluate_param(PolicyParamId::OpenDirectorCodeMinimumLength),
-        PolicyEvaluation::PolicyUnresolved {
-            param: PolicyParamId::OpenDirectorCodeMinimumLength,
-        }
+        PolicyEvaluation::ProductionResolved(12)
     );
     assert_eq!(
         time_pol_prod.evaluate_param(PolicyParamId::Open72hExpirationStartAnchor),
@@ -1498,4 +1496,92 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
     );
 
     let _ = fs::remove_dir_all(&key_a);
+}
+
+#[test]
+fn keyed_credential_records_are_v2_and_reject_tampering() {
+    let key_a = temp_vol_dir("credential_v2_tamper");
+    let audit_id = AuditId([0xD1; 16]);
+    let auth = VolumeAuthSecretAdapter::with_mac(key_a.clone(), [0x5A; 32]);
+    auth.provision_prepared_mission(audit_id)
+        .expect("provision v2 record");
+    assert!(auth.uses_keyed_records());
+    assert_eq!(
+        auth.credential_record_integrity_status(),
+        CREDENTIAL_RECORD_INTEGRITY_V2
+    );
+    let path = auth.cred_record_path(audit_id);
+    let bytes = fs::read(&path).expect("read v2 record");
+    assert_eq!(&bytes[0..4], b"CRE2");
+    assert_eq!(
+        auth.inspect_credentials(audit_id)
+            .expect("inspect v2")
+            .director,
+        CredentialPresence::AbsentVerified
+    );
+
+    let mut tampered = bytes;
+    tampered[21] ^= 0x01;
+    fs::write(&path, &tampered).expect("tamper v2 record");
+    assert_eq!(
+        auth.inspect_credentials(audit_id),
+        Err(PortError::IntegrityOrStorageFailure)
+    );
+    let _ = fs::remove_dir_all(&key_a);
+}
+
+#[test]
+fn a_v1_record_is_migrated_once_and_then_requires_the_key() {
+    let key_a = temp_vol_dir("credential_v1_migration");
+    let audit_id = AuditId([0xD2; 16]);
+    let legacy = VolumeAuthSecretAdapter::new(key_a.clone());
+    legacy
+        .provision_prepared_mission(audit_id)
+        .expect("provision v1 record");
+    assert_eq!(
+        fs::read(legacy.cred_record_path(audit_id)).expect("v1")[0..4],
+        *b"CRED"
+    );
+
+    let keyed = VolumeAuthSecretAdapter::with_mac(key_a.clone(), [0x6B; 32]);
+    assert_eq!(
+        keyed
+            .inspect_credentials(audit_id)
+            .expect("migrate on read")
+            .director,
+        CredentialPresence::AbsentVerified
+    );
+    assert_eq!(
+        fs::read(keyed.cred_record_path(audit_id)).expect("v2")[0..4],
+        *b"CRE2"
+    );
+    assert_eq!(
+        keyed
+            .inspect_credentials(audit_id)
+            .expect("v2 read")
+            .auditor,
+        CredentialPresence::AbsentVerified
+    );
+
+    let wrong_key = VolumeAuthSecretAdapter::with_mac(key_a.clone(), [0x7C; 32]);
+    assert_eq!(
+        wrong_key.inspect_credentials(audit_id),
+        Err(PortError::IntegrityOrStorageFailure)
+    );
+    let _ = fs::remove_dir_all(&key_a);
+}
+
+#[test]
+fn production_resolves_the_director_code_minimum_but_not_open_parameters() {
+    let policy = SimTimePolicyAdapter::new(EnvironmentMode::Production, 0);
+    assert_eq!(
+        policy.evaluate_param(PolicyParamId::OpenDirectorCodeMinimumLength),
+        PolicyEvaluation::ProductionResolved(12)
+    );
+    assert_eq!(
+        policy.evaluate_param(PolicyParamId::Q012SecureHardwareComponent),
+        PolicyEvaluation::PolicyUnresolved {
+            param: PolicyParamId::Q012SecureHardwareComponent
+        }
+    );
 }
