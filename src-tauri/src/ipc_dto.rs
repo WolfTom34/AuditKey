@@ -76,6 +76,9 @@ pub struct MissionConfigDto {
     pub environment: String,
     /// `MACOS`, `WINDOWS`, or `OTHER`.
     pub target_os: String,
+    /// Exact reference build (optional in TEST, required for production export).
+    #[serde(default)]
+    pub target_build: Option<String>,
     /// `SIMULATED` (default) or `REAL` — real is `TEST` only.
     #[serde(default = "default_network_mode")]
     pub network_mode: String,
@@ -131,6 +134,9 @@ impl MissionConfigDto {
             envelope_id_expected: self.envelope_id,
             environment: parse_environment(&self.environment)?,
             target_os: parse_target_os(&self.target_os)?,
+            target_build: self
+                .target_build
+                .unwrap_or_else(|| "TEST_UNSPECIFIED".to_owned()),
             network_mode: parse_network_mode(&self.network_mode)?,
             collector_mode: parse_collector_mode(&self.collector_mode)?,
             free_bytes_available: self.free_bytes,
@@ -1120,7 +1126,7 @@ pub struct SecretSubmissionDto {
 }
 
 /// T1.1 reader axes DTO.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderAxesDto {
     /// Integrity result.
@@ -1135,6 +1141,12 @@ pub struct ReaderAxesDto {
     pub freshness: &'static str,
     /// Disclosure profile.
     pub disclosure: &'static str,
+    /// Recipient binding.
+    pub recipient_binding: String,
+    /// Exact producer OS/build.
+    pub os_build: String,
+    /// Encryption profile.
+    pub encryption_profile: String,
 }
 
 impl From<aak_export::ReaderAxes> for ReaderAxesDto {
@@ -1146,6 +1158,9 @@ impl From<aak_export::ReaderAxes> for ReaderAxesDto {
             time: value.time,
             freshness: value.freshness,
             disclosure: value.disclosure,
+            recipient_binding: value.recipient_binding,
+            os_build: value.os_build,
+            encryption_profile: value.encryption_profile,
         }
     }
 }

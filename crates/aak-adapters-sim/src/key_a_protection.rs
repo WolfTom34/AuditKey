@@ -848,6 +848,35 @@ mod tests {
         assert_eq!(fs::read(store.path()).expect("read"), first);
     }
 
+    #[test]
+    fn organization_seed_is_sealed_loaded_and_rotated() {
+        let dir = temp_dir("org_seed");
+        let (audit, key) = ids();
+        let store = KeyProtectionStore::new(&dir);
+        store
+            .initialize_with_params(strong(), audit, key, 16, KeyProtectionParams::TEST)
+            .expect("initialize");
+        let unlocked = store.unlock(strong(), audit, key).expect("unlock");
+        let vault = OrganizationKeyVault::new(&dir);
+        let first = vault.load_or_create(&unlocked).expect("create");
+        assert_ne!(*first, [0u8; 32]);
+        let loaded = vault.load_or_create(&unlocked).expect("load");
+        assert_eq!(*first, *loaded);
+        let rotated = vault.rotate(&unlocked).expect("rotate");
+        assert_ne!(*first, *rotated);
+        assert_eq!(*vault.load_or_create(&unlocked).expect("reload"), *rotated);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.join("aak/org_signing.seed"))
+                .expect("metadata")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn envelope_file_is_private() {
@@ -864,5 +893,88 @@ mod tests {
             .mode()
             & 0o777;
         assert_eq!(mode, 0o600);
+    }
+}
+
+/// Organisation signing seed sealed under `K_enc` (`aak/org_signing.seed`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OrganizationKeyVault {
+    path: PathBuf,
+}
+
+impl OrganizationKeyVault {
+    /// Creates the vault path under `key_a_dir/aak/org_signing.seed`.
+    #[must_use]
+    pub fn new(key_a_dir: &Path) -> Self {
+        Self {
+            path: key_a_dir.join("aak").join("org_signing.seed"),
+        }
+    }
+
+    /// Loads the sealed seed or creates it once with a fresh 32-byte value.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError`] if the envelope cannot be opened or written.
+    pub fn load_or_create(
+        &self,
+        unlocked: &UnlockedKeyProtection,
+    ) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+        if self.path.exists() {
+            let sealed = fs::read(&self.path).map_err(|_| KeyProtectionError::Storage)?;
+            let bytes = unlocked.open_bytes(b"org-signing-seed", &sealed)?;
+            if bytes.len() != 32 {
+                return Err(KeyProtectionError::InvalidFormat);
+            }
+            let mut seed = Zeroizing::new([0u8; 32]);
+            seed.copy_from_slice(&bytes);
+            return Ok(seed);
+        }
+        let mut seed = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *seed).map_err(|_| KeyProtectionError::Storage)?;
+        let sealed = unlocked.seal_bytes(b"org-signing-seed", &*seed)?;
+        self.write(&sealed)?;
+        Ok(seed)
+    }
+
+    /// Replaces the organisation seed with a fresh value.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError`] if the sealed file cannot be written.
+    pub fn rotate(
+        &self,
+        unlocked: &UnlockedKeyProtection,
+    ) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+        let mut seed = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *seed).map_err(|_| KeyProtectionError::Storage)?;
+        let sealed = unlocked.seal_bytes(b"org-signing-seed", &*seed)?;
+        self.write(&sealed)?;
+        Ok(seed)
+    }
+
+    fn write(&self, bytes: &[u8]) -> Result<(), KeyProtectionError> {
+        let parent = self.path.parent().ok_or(KeyProtectionError::Storage)?;
+        fs::create_dir_all(parent).map_err(|_| KeyProtectionError::Storage)?;
+        let tmp = self.path.with_extension("tmp");
+        let _ = fs::remove_file(&tmp);
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&tmp)
+            .map_err(|_| KeyProtectionError::Storage)?;
+        file.write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .map_err(|_| KeyProtectionError::Storage)?;
+        drop(file);
+        fs::rename(&tmp, &self.path).map_err(|_| KeyProtectionError::Storage)?;
+        let readback = fs::read(&self.path).map_err(|_| KeyProtectionError::Storage)?;
+        if readback != bytes {
+            return Err(KeyProtectionError::Storage);
+        }
+        Ok(())
     }
 }

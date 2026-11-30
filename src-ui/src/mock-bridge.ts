@@ -455,7 +455,10 @@ export class MockBridge implements CockpitBridge {
       trust: "NOT_QUALIFIED",
       time: "NOT_VERIFIED",
       freshness: "UNKNOWN",
-      disclosure: "CLEAR_REPORT"
+      disclosure: "CLEAR_REPORT",
+      recipientBinding: "UNBOUND",
+      osBuild: "TEST macOS",
+      encryptionProfile: "SECRET-SCRYPT-V1"
     };
   }
 

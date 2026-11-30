@@ -127,6 +127,8 @@ pub struct MissionConfig {
     pub environment: EnvironmentMode,
     /// Target OS for collectors and capability matrix.
     pub target_os: aak_ports::TargetOs,
+    /// Exact reference build for the target OS (production export requires it).
+    pub target_build: String,
     /// Network backend: laboratory double (default) or real bounded adapter (`TEST` only).
     pub network_mode: NetworkMode,
     /// Host collector selection: auto, simulated, or real.

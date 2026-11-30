@@ -543,6 +543,7 @@ mod tests {
             envelope_id_expected: "ENV-2026-001".into(),
             environment: aak_ports::EnvironmentMode::Production,
             target_os: aak_ports::TargetOs::MacOs,
+            target_build: "TEST macOS".to_owned(),
             network_mode: aak_core::NetworkMode::Real,
             collector_mode: crate::orchestrator::CollectorMode::Auto,
             free_bytes_available: 10 * 1024 * 1024,

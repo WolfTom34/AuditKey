@@ -603,7 +603,7 @@ pub struct ReaderRequest {
 }
 
 /// T1.1 axes, displayed separately.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ReaderAxes {
     /// Integrity result.
     pub integrity: &'static str,
@@ -617,6 +617,12 @@ pub struct ReaderAxes {
     pub freshness: &'static str,
     /// Disclosure/profile.
     pub disclosure: &'static str,
+    /// Recipient binding (`UNBOUND` for `SECRET-SCRYPT-V1`).
+    pub recipient_binding: String,
+    /// Exact producer OS/build.
+    pub os_build: String,
+    /// Encryption profile label.
+    pub encryption_profile: String,
 }
 
 /// Verifies a package and returns the T1.1 axes.
@@ -647,6 +653,9 @@ pub fn read_package(
         time: "NOT_VERIFIED",
         freshness: "UNKNOWN",
         disclosure: "CLEAR_REPORT",
+        recipient_binding: "UNBOUND".to_owned(),
+        os_build: "UNSPECIFIED".to_owned(),
+        encryption_profile: "CLEAR".to_owned(),
     })
 }
 

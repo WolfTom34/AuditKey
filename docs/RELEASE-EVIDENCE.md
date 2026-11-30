@@ -73,7 +73,7 @@ enregistrés. Les certificats et la notarisation restent externes au dépôt.
 
 Le dépôt est public : les workflows GitHub Actions sont gratuits. La preuve CI reste
 obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
-`inputs/acceptance/ci-proof.json` (runs macOS `46303106118`, Windows `46303106070`).
+`inputs/acceptance/ci-proof.json` (runs macOS `46387354001`, Windows `46387354015`).
 
 ## 6. Qualification EC
 
@@ -133,4 +133,5 @@ Produit après `scripts/verify-signatures.sh` sur les binaires signés/notariés
 ## 10. Manifest de release
 
 `scripts/build-release.sh` produit `artifacts/release/manifest.json` et `SHA256SUMS`.
+`scripts/package-release.sh` produit les bundles et `artifacts/release/bundles/manifest.json`.
 `check-production --release` vérifie leur présence et l’intégrité des SBOM.

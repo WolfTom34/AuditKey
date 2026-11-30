@@ -142,7 +142,10 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
       trust: "NOT_QUALIFIED",
       time: "NOT_VERIFIED",
       freshness: "UNKNOWN",
-      disclosure: "CLEAR_REPORT"
+      disclosure: "CLEAR_REPORT",
+      recipientBinding: "UNBOUND",
+      osBuild: "TEST macOS",
+      encryptionProfile: "SECRET-SCRYPT-V1"
     })),
     deliverExportPackage: vi.fn(async () => ({
       status: "DELIVERED_TEST_LOCAL",

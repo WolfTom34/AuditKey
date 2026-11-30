@@ -56,6 +56,7 @@ if [[ "$mode" == "--release" ]]; then
   need artifacts/sbom/SHA256SUMS
   need artifacts/release/manifest.json
   need artifacts/release/SHA256SUMS
+  need artifacts/release/bundles/manifest.json
   need inputs/acceptance/macos-27.2.1.json
   need inputs/acceptance/windows-26h2.json
   need inputs/acceptance/certificates.json

@@ -28,6 +28,7 @@ fn config(environment: EnvironmentMode) -> MissionConfig {
         envelope_id_expected: "ENV-2026-001".into(),
         environment,
         target_os: TargetOs::MacOs,
+        target_build: "TEST macOS".to_owned(),
         network_mode: if environment == EnvironmentMode::Test {
             aak_core::NetworkMode::Simulated
         } else {

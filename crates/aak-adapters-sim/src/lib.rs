@@ -7,6 +7,7 @@
 
 pub mod auth_and_secrets;
 pub mod key_a_protection;
+pub use key_a_protection::OrganizationKeyVault;
 pub mod platform_time;
 pub mod sim_ports_and_alfred;
 pub mod volume_store_and_key;

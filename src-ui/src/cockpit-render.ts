@@ -60,6 +60,7 @@ export function newMissionForm(testHarness: boolean): string {
     <div class="field-row">
       <div class="field"><label for="fEnvironment">Environnement</label><select id="fEnvironment">${testHarness ? '<option value="TEST">TEST</option>' : ''}<option value="PRODUCTION">PRODUCTION</option></select></div>
       <div class="field"><label for="fTargetOs">OS cible</label><select id="fTargetOs"><option value="MACOS">macOS</option><option value="WINDOWS">Windows</option><option value="OTHER">Autre</option></select></div>
+      <div class="field"><label for="fTargetBuild">Build de référence</label><input id="fTargetBuild" placeholder="macOS 27.2.1 (26B131)"></div>
     </div>
     <div class="field-row">
       <div class="field"><label for="fNetworkMode">Réseau</label><select id="fNetworkMode">${testHarness ? '<option value="SIMULATED">Simulé (TEST)</option>' : ''}<option value="REAL">Réel borné</option></select></div>

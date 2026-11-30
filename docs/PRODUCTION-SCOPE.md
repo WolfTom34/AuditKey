@@ -234,6 +234,11 @@ documenté ; l'anti-rollback refuse un recul.
   macOS/Windows, certificats, preuve de signature et preuve CI ; puis `check-all` et
   `check-release`.
 - `pin-release-anchor.sh` extrait l'ancre publique ; le lecteur T1.1 ne s'auto-ancre jamais.
+- `package-release.sh` produit les bundles Tauri DMG/MSI/NSIS ; `verify-signatures.sh` les
+  vérifie aussi.
+- La clé organisation est un seed séparé scellé sous `K_enc` (`aak/org_signing.seed`), avec
+  rotation explicite.
+- L'export production exige un `target_build` exact ; `TEST_UNSPECIFIED` est refusé.
 
 ## 17. Gates
 

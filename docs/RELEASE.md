@@ -17,6 +17,12 @@ est vert sur les preuves réelles.
 - `artifacts/release/bin/aak-verify` (CLI T1.1) ;
 - `artifacts/release/manifest.json` et `SHA256SUMS`.
 
+`package-release.sh` produit ensuite les bundles Tauri :
+
+- macOS : `.dmg` ;
+- Windows : `.msi` et `-setup.exe` NSIS ;
+- `artifacts/release/bundles/manifest.json`.
+
 ## 2. Signer et notariser
 
 - macOS : Developer ID Application, hardened runtime, notarisation `notarytool`, staple.

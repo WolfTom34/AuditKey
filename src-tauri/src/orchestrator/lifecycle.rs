@@ -794,13 +794,9 @@ fn signing_setup(
         Ok((Box::new(authority), trust_store, recipient))
     } else {
         let unlocked = unlocked.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
-        let seed = sha256_digest(
-            &[
-                unlocked.k_export().as_slice(),
-                b"AAK-ORGANIZATION-SIGN-V1".as_slice(),
-            ]
-            .concat(),
-        );
+        let seed = aak_adapters_sim::OrganizationKeyVault::new(config.root_dir())
+            .load_or_create(unlocked)
+            .map_err(|_| OrchestratorError::Workflow("ORG_SIGNING_KEY_UNAVAILABLE"))?;
         let authority = SoftwareOrganizationSigningAuthority::new(&seed, now_utc_s.max(1), 1);
         let identity = authority.identity().map_err(map_trust_error)?.clone();
         let mut trust_store = TrustStore::new();

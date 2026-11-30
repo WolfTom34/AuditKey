@@ -235,6 +235,9 @@ impl MissionOrchestrator {
                 time: assessment.time,
                 freshness: assessment.freshness,
                 disclosure: "ENCRYPTED_SECRET",
+                recipient_binding: package.descriptor.recipient_binding.clone(),
+                os_build: package.descriptor.os_build.clone(),
+                encryption_profile: package.descriptor.profile.clone(),
             });
         }
         let recipient_x25519 = self.export_test_identity()?;

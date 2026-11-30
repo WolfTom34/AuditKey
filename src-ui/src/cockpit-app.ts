@@ -328,6 +328,7 @@ export class CockpitApp {
       envelopeId: value("fEnvelope"),
       environment: value("fEnvironment") as MissionConfigDto["environment"],
       targetOs: value("fTargetOs") as MissionConfigDto["targetOs"],
+      targetBuild: trimmedValue("fTargetBuild") || undefined,
       networkMode: value("fNetworkMode") as MissionConfigDto["networkMode"],
       freeBytes: Number(value("fFreeBytes")),
       backupBRealTest: this.testHarness ? checked("fBackupBRealTest") : false
@@ -1399,7 +1400,7 @@ export class CockpitApp {
     try {
       const axes: ReaderAxesDto = await this.bridge.verifyExportAxes();
       this.trace.textContent =
-        `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure}`;
+        `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure} · binding=${axes.recipientBinding} · build=${axes.osBuild} · profil=${axes.encryptionProfile}`;
     } catch (error) {
       this.showError(String(error));
     }

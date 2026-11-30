@@ -57,6 +57,7 @@ export interface MissionConfigDto {
   envelopeId: string;
   environment: "TEST" | "PRODUCTION";
   targetOs: "MACOS" | "WINDOWS" | "OTHER";
+  targetBuild?: string;
   networkMode: "SIMULATED" | "REAL";
   freeBytes: number;
   backupBRealTest: boolean;
@@ -221,6 +222,9 @@ export interface ReaderAxesDto {
   time: string;
   freshness: string;
   disclosure: string;
+  recipientBinding: string;
+  osBuild: string;
+  encryptionProfile: string;
 }
 
 export interface ExportDeliveryDto {

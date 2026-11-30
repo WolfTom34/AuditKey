@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **508** (509 attributs `#[test]`) |
+| Tests Rust | **509** (510 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -106,8 +106,9 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
 | PR7.4 | runbook, pin d'ancre, contrôle build Windows exact, test anti-auto-ancre T1.1 |
 | PR8 socle | build-release, SBOM + hashes, verify-signatures, gate release fail-closed |
+| PR8.1 | build exact, clé organisation scellée, champs T1.1 UI, bundles DMG/MSI/NSIS |
 | Reste acceptance | macOS/Windows réels, certificats, preuve de signature, preuve T1.1 |
-| `check-all` | **OK** — 508 tests Rust / 509 attributs, 107 Vitest |
+| `check-all` | **OK** — 509 tests Rust / 510 attributs, 107 Vitest |
 | `check-release` | **OK** |
 
 ### PR6 — protection logicielle `Clé A` (socle, 29 novembre 2026)

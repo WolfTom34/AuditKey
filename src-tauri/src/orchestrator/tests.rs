@@ -109,6 +109,7 @@ fn config() -> MissionConfig {
         envelope_id_expected: "ENV-2026-001".into(),
         environment: EnvironmentMode::Test,
         target_os: aak_ports::TargetOs::MacOs,
+        target_build: "TEST macOS".to_owned(),
         network_mode: NetworkMode::Simulated,
         collector_mode: CollectorMode::Simulated,
         free_bytes_available: 10 * 1024 * 1024,

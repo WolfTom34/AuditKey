@@ -335,8 +335,10 @@ anti-auto-ancre. Reste PR8 : acceptance réelle macOS/Windows et certificats.
 `generate-sbom.sh` (SBOM + `SHA256SUMS`), `verify-signatures.sh` (codesign/spctl ou
 signtool, fail-closed), `pin-release-anchor.sh`, `check-production.sh --release` exigeant
 SBOM, manifest release, acceptances, certificats, preuve de signature et preuve CI.
-`docs/RELEASE.md` et `docs/ACCEPTANCE-RUNBOOK.md` documentent la cérémonie. Les preuves
-réelles macOS/Windows et les certificats restent externes.
+`docs/RELEASE.md` et `docs/ACCEPTANCE-RUNBOOK.md` documentent la cérémonie. PR8.1 ajoute le
+build de référence exact, la clé organisation scellée sous `K_enc`, les champs T1.1 dans
+l'UI et `package-release.sh` (DMG/MSI/NSIS). Les preuves réelles macOS/Windows et les
+certificats restent externes.
 
 ---
 

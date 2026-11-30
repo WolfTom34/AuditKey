@@ -170,6 +170,9 @@ pub fn read_package_x25519_t3(
         time: assessment.time,
         freshness: assessment.freshness,
         disclosure: "CLEAR_REPORT",
+        recipient_binding: package.descriptor.recipient_binding.clone(),
+        os_build: package.descriptor.os_build.clone(),
+        encryption_profile: package.descriptor.profile.clone(),
     })
 }
 
@@ -266,6 +269,9 @@ fn reader_axes(request: ReaderRequest) -> Result<ReaderAxes, ExportError> {
         time: "NOT_VERIFIED",
         freshness: "UNKNOWN",
         disclosure: "CLEAR_REPORT",
+        recipient_binding: "UNBOUND".to_owned(),
+        os_build: "UNSPECIFIED".to_owned(),
+        encryption_profile: "CLEAR".to_owned(),
     })
 }
 
@@ -357,6 +363,9 @@ pub fn read_package_scrypt_t3(
         time: assessment.time,
         freshness: assessment.freshness,
         disclosure: "ENCRYPTED_SECRET",
+        recipient_binding: package.descriptor.recipient_binding.clone(),
+        os_build: package.descriptor.os_build.clone(),
+        encryption_profile: package.descriptor.profile.clone(),
     })
 }
 
