@@ -1,8 +1,8 @@
 //! F2: the incident matrix is complete and laboratory incidents are TEST-only.
 
-use aak_adapters_sim::LabIncidentKind;
 use aak_ports::{AssetId, AuditId, EnvironmentMode, OperationalKeyAId, TargetOs};
 use aak_tauri::{MissionConfig, MissionOrchestrator};
+use aak_test_doubles::LabIncidentKind;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

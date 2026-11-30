@@ -2,13 +2,13 @@
 //!
 //! No DTO ever carries raw secret bytes. `SecretHandleDto` is an opaque capability descriptor.
 
-#[cfg(feature = "test-harness")]
-use aak_adapters_sim::LabIncidentKind;
 use aak_core::{
     AuditorDesignationKind, BackupBState, ClosureGate, ExportState, GateStatus, GlobalHostCoverage,
     HandoverStatus, PerceivedRiskLevel, ReportState, Stage4Event, Stage4Section, Step8State,
 };
 use aak_ports::{AccompanimentMode, CapabilitySupport, EnvironmentMode, SecretHandle, TargetOs};
+#[cfg(feature = "test-harness")]
+use aak_test_doubles::LabIncidentKind;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "test-harness")]

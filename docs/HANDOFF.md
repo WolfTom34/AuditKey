@@ -89,7 +89,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Purge | Directeur + temps `LocalAnchored` + plan approuvé ; répertoire mission uniquement ; `DeletionRecord` hors répertoire |
 | Rétention | 12 mois calendaires, base `LAST_ACTIVITY` en PR3 ; `VALIDATED_AT` branché avec la clôture validée |
 | UI | liste des missions, ouvrir/archiver/purger |
-| Split crates | différé à PR3.1 ; les doublures restent gatées par `test-harness` |
+| Split crates | phase 1 : `aak-test-doubles` (incidents) exclu de la release ; doubles réseau/rémédiation en PR3.1b |
 | `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
 | `check-release` | **OK** |
 

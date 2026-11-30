@@ -10,6 +10,10 @@ if cargo tree -e features -p aak-tauri --no-default-features | grep -q 'test-har
   echo "check-release: FAILED (test-harness feature in release graph)" >&2
   exit 1
 fi
+if cargo tree -p aak-tauri --no-default-features | grep -q 'aak-test-doubles'; then
+  echo "check-release: FAILED (aak-test-doubles in release graph)" >&2
+  exit 1
+fi
 
 bin="target/release/aak-tauri"
 if [[ ! -f "$bin" ]]; then

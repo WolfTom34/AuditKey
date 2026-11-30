@@ -192,7 +192,9 @@ Un build hors matrice est `UNSUPPORTED_BUILD` avec motif. PR0 fige les **builds 
 
 **Décision PR1** : `aak-adapters-sim` reste une dépendance de production car elle porte le
 stockage réel et l'horloge hôte ; les doublures, incidents et commandes de laboratoire sont
-gatés par `test-harness`. Le split `aak-runtime` / `aak-test-doubles` reste en PR3.
+gatés par `test-harness`. Le split `aak-runtime` / `aak-test-doubles` démarre en PR3.1 : `aak-test-doubles` porte le
+vocabulaire d'incidents et reste hors du graphe release ; les doubles réseau/rémédiation
+restent dans le runtime tant qu'ils implémentent les ports (PR3.1b).
 
 ### PR2 — Temps plateforme
 

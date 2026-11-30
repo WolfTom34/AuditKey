@@ -1,8 +1,6 @@
 //! `MissionOrchestrator` — unified state across Stages 3 to 8, bounded adapters, supervisor
 //! signals, and secret-safe UI projections.
 
-#[cfg(feature = "test-harness")]
-use aak_adapters_sim::LabIncidentKind;
 use aak_adapters_sim::{
     sha256_digest, DeterministicCatalogRulesAdapter, MountedVolumeAdapter, PlatformTimeAdapter,
     RuntimeTimeAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
@@ -36,6 +34,8 @@ use aak_export::{
     SigningAuthority, SoftwareOrganizationSigningAuthority, SoftwareTestSigningAuthority,
     TrustAnchor, TrustError, TrustStore,
 };
+#[cfg(feature = "test-harness")]
+use aak_test_doubles::LabIncidentKind;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use zeroize::Zeroizing;

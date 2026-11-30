@@ -4,6 +4,7 @@ members = [
   "crates/aak-ports",
   "crates/aak-core",
   "crates/aak-adapters-sim",
+  "crates/aak-test-doubles",
   "crates/aak-collectors-real",
   "crates/aak-export",
   "crates/aak-testkit",

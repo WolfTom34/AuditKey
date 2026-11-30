@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [features]
 default = []
-test-harness = ["aak-adapters-sim/test-harness"]
+test-harness = ["aak-adapters-sim/test-harness", "dep:aak-test-doubles"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -26,6 +26,7 @@ tauri-build = { version = "2", features = [] }
 aak-ports = { path = "../crates/aak-ports" }
 aak-core = { path = "../crates/aak-core" }
 aak-adapters-sim = { path = "../crates/aak-adapters-sim" }
+aak-test-doubles = { path = "../crates/aak-test-doubles", optional = true }
 aak-collectors-real = { path = "../crates/aak-collectors-real" }
 aak-export = { path = "../crates/aak-export" }
 tauri = { version = "2", features = [] }

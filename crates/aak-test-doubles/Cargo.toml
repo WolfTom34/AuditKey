@@ -1,0 +1,11 @@
+[package]
+name = "aak-test-doubles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Test-only fault vocabulary and doubles for Alliance Audit Key"
+
+[features]
+default = []
+test-harness = []
