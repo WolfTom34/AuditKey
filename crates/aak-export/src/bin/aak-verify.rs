@@ -157,6 +157,9 @@ fn run() -> Result<(), String> {
             "time": axes.time,
             "freshness": axes.freshness,
             "disclosure": axes.disclosure,
+            "recipientBinding": package.descriptor.recipient_binding,
+            "osBuild": package.descriptor.os_build,
+            "encryptionProfile": package.descriptor.profile,
             "verifyingKey": hex_encode(&key_bytes),
         })
     );

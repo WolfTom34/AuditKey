@@ -110,3 +110,9 @@ Le lecteur T1.1 reçoit l'ancre publique via `--anchor` ; le paquet contient
 
 Avant le passage public : `./scripts/check-history-secrets.sh` doit être vert. Le dépôt
 `WolfTom34/AuditKey` est public ; les workflows CI peuvent produire `ci-proof.json`.
+
+## 8. Ancre de release
+
+`./scripts/pin-release-anchor.sh <package-dir> artifacts/release` copie l'ancre publique
+et son SHA-256. Le paquet contient `trust-anchor.json` pour distribution, mais le lecteur
+exige toujours `--anchor` : aucune auto-ancre.

@@ -314,8 +314,9 @@ bout. `backup_v2.rs` fournit Argon2id 64 MiB/t=3/p=1 + XChaCha20-Poly1305, manif
 ancre hors B. `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée et écrit le paquet v2
 chiffré/signé. PR7.3 ajoute la clé organisation dérivée de `K_export`, l'ancre publique
 `trust-anchor.json` dans le paquet, l'UI de passphrase Backup B et la livraison scrypt
-`UNBOUND`. Reste PR7.4 : ancrage de release, acceptance réelle macOS/Windows et
-certificats.
+`UNBOUND`. PR7.4 ajoute le runbook d'acceptance, le pin d'ancre de release
+(`scripts/pin-release-anchor.sh`), le contrôle de build Windows exact et la preuve T1.1
+anti-auto-ancre. Reste PR8 : acceptance réelle macOS/Windows et certificats.
 
 ### PR8 — Release engineering et acceptance
 

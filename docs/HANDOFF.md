@@ -104,7 +104,8 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Clé organisation | dérivée de `K_export` (`ORGANIZATION_SOFTWARE`), ancre publique `trust-anchor.json` |
 | UI | passphrase Backup B dédiée, bouton v2, vérification T1.1 existante |
 | X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
-| Reste PR7.4 | ancrage de release, acceptance macOS/Windows, certificats, preuve T1.1 réelle |
+| PR7.4 | runbook, pin d'ancre, contrôle build Windows exact, test anti-auto-ancre T1.1 |
+| Reste PR8 | acceptance macOS/Windows, certificats, preuve T1.1 réelle |
 | `check-all` | **OK** — 508 tests Rust / 509 attributs, 107 Vitest |
 | `check-release` | **OK** |
 

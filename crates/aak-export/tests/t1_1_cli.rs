@@ -61,6 +61,15 @@ fn portable_reader_verifies_a_scrypt_package_and_rejects_a_wrong_secret() {
     .expect("signature");
     let anchor_path = dir.join("anchor.json");
     std::fs::write(&anchor_path, serde_json::to_vec(&anchor).expect("anchor")).expect("anchor");
+    // A package-local anchor must never be trusted implicitly. Write a hostile self-anchor;
+    // the reader must still use the externally supplied `--anchor`.
+    let attacker = SoftwareTestSigningAuthority::new(&[0x55; 32], 1_700_000_000, 1);
+    let attacker_anchor = TrustAnchor::from_identity(attacker.identity().expect("attacker"));
+    std::fs::write(
+        dir.join("trust-anchor.json"),
+        serde_json::to_vec(&attacker_anchor).expect("attacker anchor"),
+    )
+    .expect("package anchor");
 
     let run = |passphrase: &str| {
         Command::new(env!("CARGO_BIN_EXE_aak-verify"))
@@ -94,5 +103,29 @@ fn portable_reader_verifies_a_scrypt_package_and_rejects_a_wrong_secret() {
     );
     let wrong = run("Wrong#Export#Passphrase#9");
     assert!(!wrong.status.success());
+    // Supplying the attacker anchor must fail: the package is signed by the real authority.
+    let attacker_anchor_path = dir.join("attacker-anchor.json");
+    std::fs::write(
+        &attacker_anchor_path,
+        serde_json::to_vec(&attacker_anchor).expect("attacker anchor"),
+    )
+    .expect("attacker anchor");
+    let rejected = Command::new(env!("CARGO_BIN_EXE_aak-verify"))
+        .args([
+            "--dir",
+            dir.to_str().expect("dir utf8"),
+            "--anchor",
+            attacker_anchor_path.to_str().expect("attacker utf8"),
+            "--verifying-key",
+            &hex_encode(&authority.verifying_key().to_bytes()),
+            "--now",
+            "1700000100",
+            "--passphrase-env",
+            "AAK_TEST_EXPORT_PASSPHRASE",
+        ])
+        .env("AAK_TEST_EXPORT_PASSPHRASE", "Correct#Export#Passphrase#9")
+        .output()
+        .expect("run attacker reader");
+    assert!(!rejected.status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }

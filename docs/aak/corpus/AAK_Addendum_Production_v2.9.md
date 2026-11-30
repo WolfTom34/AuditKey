@@ -166,4 +166,5 @@ référence G-08 n'est une gate active.
 - `stage8_backup_and_close` accepte une passphrase `Backup B` dédiée et écrit le paquet v2
   chiffré/signé. La clé organisation est dérivée de `K_export` (`ORGANIZATION_SOFTWARE`),
   l'ancre publique est `trust-anchor.json` et l'UI propose la passphrase v2.
-- L'ancrage de release et l'acceptance macOS/Windows restent PR7.4/PR8.
+- PR7.4 : runbook d'acceptance, pin d'ancre de release, contrôle du build Windows exact et
+  test anti-auto-ancre T1.1. L'acceptance réelle macOS/Windows et les certificats restent PR8.

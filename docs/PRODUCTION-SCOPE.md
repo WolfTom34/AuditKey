@@ -219,8 +219,9 @@ documenté ; l'anti-rollback refuse un recul.
 - La clé organisation est dérivée de `K_export` (profil `ORGANIZATION_SOFTWARE`), l'ancre
   publique est écrite dans `trust-anchor.json` et l'UI propose la passphrase Backup B dédiée.
   La livraison scrypt `UNBOUND` est distincte du binding X25519 historique.
-- Limite : ancrage de release, acceptance réelle macOS/Windows et certificats restent
-  PR7.4/PR8.
+- L'ancre publique est extraite du paquet par `pin-release-anchor.sh` ; le lecteur exige
+  toujours `--anchor` et refuse une auto-ancre du paquet.
+- Limite : acceptance réelle macOS/Windows et certificats restent PR8.
 
 ## 16. Gates
 
