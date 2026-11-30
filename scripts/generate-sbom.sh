@@ -19,6 +19,16 @@ done < <(find crates src-tauri -maxdepth 2 -name 'aak-rust.cdx.json.json' -print
 echo "== npm cyclonedx"
 (cd src-ui && npx --yes @cyclonedx/cyclonedx-npm --package-lock-only --output-format JSON -o "$out_abs/npm/aak-ui.cdx.json")
 
+python3 - "$out" <<'PY'
+import hashlib, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+lines = []
+for path in sorted(out.rglob("*.cdx.json")):
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    lines.append(f"{digest}  {path.relative_to(out)}")
+(out / "SHA256SUMS").write_text("\n".join(lines) + "\n")
+PY
+
 test -s "$out/rust/aak-ports.cdx.json"
 test -s "$out/rust/src-tauri.cdx.json"
 test -s "$out/npm/aak-ui.cdx.json"

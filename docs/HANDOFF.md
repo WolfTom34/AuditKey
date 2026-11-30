@@ -105,7 +105,8 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | UI | passphrase Backup B dédiée, bouton v2, vérification T1.1 existante |
 | X25519 | lecture historique conservée ; pas d'émission par le nouveau chemin |
 | PR7.4 | runbook, pin d'ancre, contrôle build Windows exact, test anti-auto-ancre T1.1 |
-| Reste PR8 | acceptance macOS/Windows, certificats, preuve T1.1 réelle |
+| PR8 socle | build-release, SBOM + hashes, verify-signatures, gate release fail-closed |
+| Reste acceptance | macOS/Windows réels, certificats, preuve de signature, preuve T1.1 |
 | `check-all` | **OK** — 508 tests Rust / 509 attributs, 107 Vitest |
 | `check-release` | **OK** |
 

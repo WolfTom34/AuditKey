@@ -53,10 +53,14 @@ if [[ "$mode" == "--release" ]]; then
   need artifacts/sbom/rust/aak-ports.cdx.json
   need artifacts/sbom/rust/src-tauri.cdx.json
   need artifacts/sbom/npm/aak-ui.cdx.json
+  need artifacts/sbom/SHA256SUMS
+  need artifacts/release/manifest.json
+  need artifacts/release/SHA256SUMS
   need inputs/acceptance/macos-27.2.1.json
   need inputs/acceptance/windows-26h2.json
   need inputs/acceptance/certificates.json
   need inputs/acceptance/ci-proof.json
+  need inputs/acceptance/signature-proof.json
   if [[ "$fail" -eq 0 ]]; then
     python3 - <<'PY'
 import json
@@ -71,11 +75,15 @@ mac = load("inputs/acceptance/macos-27.2.1.json")
 win = load("inputs/acceptance/windows-26h2.json")
 certs = load("inputs/acceptance/certificates.json")
 ci = load("inputs/acceptance/ci-proof.json")
+signatures = load("inputs/acceptance/signature-proof.json")
+release = load("artifacts/release/manifest.json")
 for label, data, keys in [
     ("macos", mac, ("build", "acceptedAtUtcS", "evidenceSha256")),
     ("windows", win, ("build", "acceptedAtUtcS", "evidenceSha256")),
     ("certificates", certs, ("apple", "windows")),
     ("ci", ci, ("runUrls",)),
+    ("signatures", signatures, ("macos", "windows")),
+    ("release", release, ("files",)),
 ]:
     for key in keys:
         assert data.get(key), f"{label}: missing {key}"
@@ -84,6 +92,10 @@ for provider in ("apple", "windows"):
     assert certs[provider].get("fingerprintSha256"), f"{provider}: missing fingerprint"
     assert certs[provider].get("expiresAtUtcS"), f"{provider}: missing expiry"
 assert ci["runUrls"], "CI proof must list run URLs"
+for platform in ("macos", "windows"):
+    assert signatures[platform].get("fingerprintSha256"), f"signatures.{platform} missing fingerprint"
+    assert signatures[platform].get("verified") is True, f"signatures.{platform} not verified"
+assert release["files"], "release manifest has no files"
 print("check-production: acceptance evidence OK")
 PY
   fi

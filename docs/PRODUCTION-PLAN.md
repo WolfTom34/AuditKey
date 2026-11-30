@@ -331,6 +331,13 @@ anti-auto-ancre. Reste PR8 : acceptance réelle macOS/Windows et certificats.
 **Effort** : L.
 **Risques** : certificats/notarisation, facturation CI, icône/identité, acceptance hardware.
 
+**Implémentation PR8 (socle)** : `build-release.sh` (binaires + manifest/SHA-256),
+`generate-sbom.sh` (SBOM + `SHA256SUMS`), `verify-signatures.sh` (codesign/spctl ou
+signtool, fail-closed), `pin-release-anchor.sh`, `check-production.sh --release` exigeant
+SBOM, manifest release, acceptances, certificats, preuve de signature et preuve CI.
+`docs/RELEASE.md` et `docs/ACCEPTANCE-RUNBOOK.md` documentent la cérémonie. Les preuves
+réelles macOS/Windows et les certificats restent externes.
+
 ---
 
 ## 5. Tracks transverses

@@ -116,3 +116,21 @@ Avant le passage public : `./scripts/check-history-secrets.sh` doit être vert. 
 `./scripts/pin-release-anchor.sh <package-dir> artifacts/release` copie l'ancre publique
 et son SHA-256. Le paquet contient `trust-anchor.json` pour distribution, mais le lecteur
 exige toujours `--anchor` : aucune auto-ancre.
+
+## 9. Preuve de signature
+
+`inputs/acceptance/signature-proof.json` :
+
+```json
+{
+  "macos": { "fingerprintSha256": "64 hex", "verified": true },
+  "windows": { "fingerprintSha256": "64 hex", "verified": true }
+}
+```
+
+Produit après `scripts/verify-signatures.sh` sur les binaires signés/notariés.
+
+## 10. Manifest de release
+
+`scripts/build-release.sh` produit `artifacts/release/manifest.json` et `SHA256SUMS`.
+`check-production --release` vérifie leur présence et l’intégrité des SBOM.

@@ -168,3 +168,13 @@ référence G-08 n'est une gate active.
   l'ancre publique est `trust-anchor.json` et l'UI propose la passphrase v2.
 - PR7.4 : runbook d'acceptance, pin d'ancre de release, contrôle du build Windows exact et
   test anti-auto-ancre T1.1. L'acceptance réelle macOS/Windows et les certificats restent PR8.
+
+## 14. Release engineering (PR8, socle)
+
+- `build-release.sh` produit les binaires release, `manifest.json` et `SHA256SUMS`.
+- `generate-sbom.sh` produit les SBOM CycloneDX et leurs hashes.
+- `verify-signatures.sh` vérifie codesign/spctl ou signtool et refuse un binaire non signé.
+- `check-production.sh --release` est fail-closed sur SBOM, manifest release, acceptances
+  macOS/Windows, certificats, preuve de signature et preuve CI.
+- `pin-release-anchor.sh` distribue l'ancre publique ; le lecteur T1.1 exige `--anchor`.
+- Les preuves réelles macOS/Windows et les certificats restent externes.

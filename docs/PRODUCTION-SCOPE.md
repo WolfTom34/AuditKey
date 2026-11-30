@@ -223,7 +223,19 @@ documenté ; l'anti-rollback refuse un recul.
   toujours `--anchor` et refuse une auto-ancre du paquet.
 - Limite : acceptance réelle macOS/Windows et certificats restent PR8.
 
-## 16. Gates
+## 16. Release engineering (PR8)
+
+- `build-release.sh` produit les binaires release et `artifacts/release/manifest.json` +
+  `SHA256SUMS`.
+- `generate-sbom.sh` produit les SBOM CycloneDX et `artifacts/sbom/SHA256SUMS`.
+- `verify-signatures.sh` vérifie codesign/spctl (macOS) ou signtool (Windows) et échoue si un
+  binaire n'est pas signé/notarié.
+- `check-production.sh --release` exige SBOM + hashes, manifest release + hashes, acceptances
+  macOS/Windows, certificats, preuve de signature et preuve CI ; puis `check-all` et
+  `check-release`.
+- `pin-release-anchor.sh` extrait l'ancre publique ; le lecteur T1.1 ne s'auto-ancre jamais.
+
+## 17. Gates
 
 - `check-all` reste la gate active jusqu'à PR8.
 - `scripts/check-production.sh` est le squelette de la gate production ; il est en `--dry-run`
