@@ -83,3 +83,16 @@ Dernière preuve CI (29 novembre 2026) :
 
 - macOS : https://github.com/WolfTom34/AuditKey/actions/runs/46387354001
 - Windows : https://github.com/WolfTom34/AuditKey/actions/runs/46387354015
+
+## Workflow de release
+
+La branche locale `release-workflow` contient `.github/workflows/release.yml` et les étapes
+SBOM des workflows CI. Elle nécessite le scope `workflow` :
+
+```bash
+gh auth refresh -h github.com -s workflow
+git push origin release-workflow:main
+```
+
+Le workflow release est fail-closed : il exige les acceptances, certificats, preuve de
+signature et preuve CI avant `check-production --release`.
