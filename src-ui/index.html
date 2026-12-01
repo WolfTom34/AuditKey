@@ -17,11 +17,13 @@
     </div>
     <section class="progress">
       <span class="eyebrow">Parcours d’audit</span>
-      <strong id="phaseNo">— / 06</strong>
+      <strong id="phaseNo">— / 05</strong>
       <p id="phaseText">Créez une mission pour ouvrir le cockpit.</p>
       <div class="top-badges" style="margin-top:10px">
         <span class="badge" id="originBadge">HORS MISSION</span>
         <span class="badge" id="sessionBadge">SESSION</span>
+        <span class="badge" id="coverageBadge">COUVERTURE —</span>
+        <button class="badge" id="detailsBtn" type="button">Détails</button>
       </div>
       <div class="notices" id="notices" aria-live="polite"></div>
     </section>
@@ -71,6 +73,7 @@
     </section>
     <section class="helper">
       <h3>Comprendre l’étape</h3>
+      <label class="lang" for="alfredMode"><span>Niveau</span><select id="alfredMode" aria-label="Niveau d’explication"><option value="PAS_A_PAS">Pas à pas</option><option value="COMPRENDRE" selected>Comprendre</option><option value="DETAILS">Détails</option></select></label>
       <p id="alfredMessage">Alfred explique le cadre, les limites et les choix possibles.</p>
       <small id="alfredNote">Le contenu reste statique, hors-ligne, sans accès aux secrets.</small>
     </section>

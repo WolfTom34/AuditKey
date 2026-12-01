@@ -17,13 +17,13 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| R1a-01 | Navigation 5 phases | R0 |
+| R1a-01 | Navigation 5 phases | R0 — **fait** |
 | R1a-02 | Résumé commande/entreprise | D2 |
-| R1a-03 | Masquage des codes internes | R1a-01 |
-| R1a-04 | Alfred 3 niveaux modifiable | R1a-01 |
-| R1a-05 | Bandeaux `SIMULATED`/`UNKNOWN`/couverture | R1a-01 |
+| R1a-03 | Masquage des codes internes | R1a-01 — **fait** |
+| R1a-04 | Alfred 3 niveaux modifiable | R1a-01 — **fait** |
+| R1a-05 | Bandeaux `SIMULATED`/`UNKNOWN`/couverture | R1a-01 — **partiel** |
 | R1a-06 | Accessibilité de base | R1a-01 |
-| R1a-07 | Tests UI/i18n | R1a-01 |
+| R1a-07 | Tests UI/i18n | R1a-01 — **fait** |
 
 ## R1b — Habillage V24.6.4
 

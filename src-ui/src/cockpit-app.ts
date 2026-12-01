@@ -11,8 +11,9 @@ import type {
 import { SecretUi } from "./secret-ui";
 import { IncidentConsole } from "./incidents";
 import { getLanguage, t, translateDocument } from "./i18n";
+import { applyDisplayMode } from "./display-mode";
 import {
-  STEPS,
+  PHASES,
   NODE_DETAILS,
   originLabel,
   phaseIndex,
@@ -50,6 +51,7 @@ export class CockpitApp {
   private readonly phaseText = el<HTMLElement>("phaseText");
   private readonly originBadge = el<HTMLElement>("originBadge");
   private readonly sessionBadge = el<HTMLElement>("sessionBadge");
+  private readonly coverageBadge = el<HTMLElement>("coverageBadge");
   private readonly notices = el<HTMLElement>("notices");
   private readonly mapTitle = el<HTMLElement>("mapTitle");
   private readonly mapText = el<HTMLElement>("mapText");
@@ -83,6 +85,8 @@ export class CockpitApp {
   private selectedNode = "scope";
   private lastPhase: string | null = null;
   private testHarness = false;
+  private detailsMode = false;
+  private alfredMode: "PAS_A_PAS" | "COMPRENDRE" | "DETAILS" = "COMPRENDRE";
 
   constructor(private readonly bridge: CockpitBridge) {
     this.secretUi = new SecretUi(bridge);
@@ -106,6 +110,15 @@ export class CockpitApp {
     });
     el<HTMLButtonElement>("toggleMap").addEventListener("click", () => {
       el<HTMLDivElement>("stage").classList.toggle("map-paused");
+    });
+    el<HTMLButtonElement>("detailsBtn").addEventListener("click", () => {
+      this.detailsMode = !this.detailsMode;
+      this.refreshLanguage();
+    });
+    el<HTMLSelectElement>("alfredMode").addEventListener("change", () => {
+      const value = el<HTMLSelectElement>("alfredMode").value;
+      this.alfredMode = value === "PAS_A_PAS" || value === "DETAILS" ? value : "COMPRENDRE";
+      void this.loadAlfred(true);
     });
     el<HTMLButtonElement>("sendContext").addEventListener("click", () => {
       const detail = NODE_DETAILS[this.selectedNode];
@@ -167,8 +180,12 @@ export class CockpitApp {
     }
     const projection = this.projection;
     const index = phaseIndex(projection);
-    this.phaseNo.textContent = `${STEPS[index]?.number ?? "06"} / 06`;
-    this.phaseText.textContent = STEPS[index]?.text ?? "Mission close.";
+    this.phaseNo.textContent = `${PHASES[index]?.number ?? "05"} / 05`;
+    el<HTMLButtonElement>("detailsBtn").textContent = this.detailsMode
+      ? t("Masquer les détails")
+      : t("Détails");
+    el<HTMLSelectElement>("alfredMode").value = this.alfredMode;
+    this.phaseText.textContent = PHASES[index]?.text ?? "Mission close.";
     const origin = originLabel(projection);
     this.originBadge.textContent = origin.label;
     this.originBadge.className = `badge ${origin.simulated ? "sim" : "real"}`;
@@ -176,25 +193,33 @@ export class CockpitApp {
       ? "SESSION VERROUILLÉE"
       : projection.actor;
     this.sessionBadge.className = `badge ${projection.sessionLocked ? "lock" : ""}`;
+    this.coverageBadge.textContent = `${t("COUVERTURE")} ${projection.hostCoverage.numerator}/${projection.hostCoverage.denominator}`;
+    this.coverageBadge.className = `badge ${projection.hostCoverage.thresholdMet ? "real" : "sim"}`;
     this.renderSteps(index);
     this.renderNotices();
     this.renderMap(projection);
     this.whatDecide.textContent = decisionText(projection);
     this.renderTui(projection);
     translateDocument();
+    applyDisplayMode(document.body, this.detailsMode);
   }
 
   private renderNewMission(): void {
     this.projection = null;
-    this.phaseNo.textContent = t("— / 06");
+    this.phaseNo.textContent = t("— / 05");
     this.phaseText.textContent = t("Créez une mission pour ouvrir le cockpit.");
     this.originBadge.textContent = t("HORS MISSION");
     this.originBadge.className = "badge";
     this.sessionBadge.textContent = t("SESSION");
     this.sessionBadge.className = "badge";
-    this.steps.innerHTML = STEPS.map(
+    this.coverageBadge.textContent = t("COUVERTURE —");
+    this.coverageBadge.className = "badge";
+    el<HTMLButtonElement>("detailsBtn").textContent = this.detailsMode
+      ? t("Masquer les détails")
+      : t("Détails");
+    this.steps.innerHTML = PHASES.map(
       (step) =>
-        `<button class="step" type="button" disabled><span class="num">${step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span></button>`
+        `<button class="step ${PHASES.indexOf(step) === PHASES.length - 1 ? "future" : ""}" type="button" disabled><span class="num">${step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span></button>`
     ).join("");
     this.renderNotices();
     this.mapStatus.textContent = t("En attente de mission");
@@ -210,14 +235,14 @@ export class CockpitApp {
       "Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants. Aucun secret n’est saisi ici.";
     this.choices.innerHTML = newMissionForm(this.testHarness);
     translateDocument();
+    applyDisplayMode(document.body, this.detailsMode);
     void this.refreshMissionList();
-    document.getElementById("fKeyADir")?.addEventListener("change", () => {
-      void this.refreshMissionList();
-    });
-    const create = el<HTMLButtonElement>("createMissionBtn");
-    create.addEventListener("click", () => void this.createMission());
-    const open = el<HTMLButtonElement>("openMissionBtn");
-    open.addEventListener("click", () => void this.openMission());
+    const keyADir = document.getElementById("fKeyADir");
+    if (keyADir) {
+      keyADir.onchange = () => void this.refreshMissionList();
+    }
+    el<HTMLButtonElement>("createMissionBtn").onclick = () => void this.createMission();
+    el<HTMLButtonElement>("openMissionBtn").onclick = () => void this.openMission();
     this.trace.textContent = t("Aucune action technique engagée.");
     this.alfredMessage.textContent = t("Alfred présente le cadre avant l’activation.");
     this.alfredNote.textContent = t("Contenu statique local, sans réseau ni secret.");
@@ -365,10 +390,11 @@ export class CockpitApp {
 
   private renderSteps(active: number): void {
     this.steps.innerHTML = "";
-    STEPS.forEach((step, index) => {
+    PHASES.forEach((step, index) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `step ${index < active ? "done" : index === active ? "active" : ""}`;
+      const future = index === PHASES.length - 1 ? "future" : "";
+      button.className = `step ${index < active ? "done" : index === active ? "active" : ""} ${future}`;
       button.innerHTML = `<span class="num">${index < active ? "✓" : step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span>`;
       button.addEventListener("click", () => this.showLimits());
       this.steps.appendChild(button);
@@ -408,7 +434,7 @@ export class CockpitApp {
         ? `Clôturée · ${closurePassed}/${closureGates.length} gates`
         : `${projection.exportState} / ${projection.backupBState} · ${closurePassed}/${closureGates.length} gates`
     );
-    this.mapStatus.textContent = `Étape ${STEPS[phaseIndex(projection)]?.number ?? "06"} · ${projection.actor}`;
+    this.mapStatus.textContent = `Phase ${PHASES[phaseIndex(projection)]?.number ?? "05"} · ${projection.actor}`;
     this.mapTitle.textContent =
       projection.phase === "CLOSED" ? "Mission close — lecture seule" : "Toile de mission";
     this.mapText.textContent =
@@ -443,8 +469,7 @@ export class CockpitApp {
     }
     const token = ++this.alfredToken;
     const contentId = alfredContent(this.projection);
-    const mode =
-      this.projection.accompanimentMode === "NONE" ? "COMPRENDRE" : this.projection.accompanimentMode;
+    const mode = this.alfredMode;
     try {
       const block = await this.bridge.askAlfred(contentId, mode);
       if (token !== this.alfredToken) {
@@ -727,7 +752,7 @@ export class CockpitApp {
     _addAction: (label: string, handler: () => void, secondary?: boolean) => HTMLButtonElement,
     projection: UiProjectionDto
   ): void {
-    setHeader("Déclarations", "D01 → D07 dans l’ordre strict.", "DÉCLARATIONS · 05", "En cours");
+    setHeader("Déclarations", "Les déclarations s’enchaînent dans l’ordre strict.", "DÉCLARATIONS · 05", "En cours");
     const timeline = [
       ["D01", projection.stage5D01Done],
       ["D02", projection.stage5D02Done],
@@ -743,29 +768,29 @@ export class CockpitApp {
       .join("")}</div>`;
 
     if (!projection.stage5D01Done) {
-      this.question.textContent = t("D01 — Quel est le risque perçu avant toute restitution technique ?");
+      this.question.textContent = t("Quel est le risque perçu avant toute restitution technique ?");
       this.help.textContent = t("Le risque perçu est déclaratif et ne remplace pas les constats techniques.");
       this.choices.innerHTML += `<div class="field"><label for="riskLevel">Risque perçu</label><select id="riskLevel">
         <option value="FAIBLE">Faible</option><option value="MODERE" selected>Modéré</option>
         <option value="ELEVE">Élevé</option><option value="TRES_ELEVE">Très élevé</option>
         <option value="NE_SAIT_PAS">Je ne sais pas l’évaluer</option></select></div>`;
-      add("Enregistrer D01", () => void this.dispatch({ type: "stage5D01", risk: value("riskLevel") }), "selected");
+      add("Enregistrer le risque perçu", () => void this.dispatch({ type: "stage5D01", risk: value("riskLevel") }), "selected");
       return;
     }
     if (!projection.stage5D02Done) {
-      this.question.textContent = t("D02 — Qui réalise l’audit opérationnel ?");
+      this.question.textContent = t("Qui réalise l’audit opérationnel ?");
       this.help.textContent = t("Même en cumul SELF, le rôle DIRECTOR ne remplace jamais le rôle AUDITOR.");
       this.choices.innerHTML += `<div class="field"><label for="designation">Désignation</label><select id="designation">
         <option value="OTHER" selected>Autre personne</option><option value="SELF">Le dirigeant lui-même</option></select></div>`;
-      add("Enregistrer D02", () => void this.dispatch({ type: "stage5D02", designation: value("designation") }), "selected");
+      add("Enregistrer la désignation", () => void this.dispatch({ type: "stage5D02", designation: value("designation") }), "selected");
       return;
     }
     if (!projection.stage5D03Done) {
-      this.question.textContent = t("D03 — Le périmètre est-il cohérent et le BYOD exclu par défaut ?");
+      this.question.textContent = t("Le périmètre est-il cohérent et le BYOD exclu par défaut ?");
       this.help.textContent = t("Toute contradiction ou BYOD non autorisé bloque la déclaration.");
       this.choices.innerHTML += `<label class="choice-line" for="scopeContradiction"><span>Contradiction de périmètre</span><input id="scopeContradiction" type="checkbox"></label>
         <label class="choice-line" for="scopeByod"><span>Inclure des appareils personnels (BYOD)</span><input id="scopeByod" type="checkbox"></label>`;
-      add("Enregistrer D03", () => void this.dispatch({
+      add("Confirmer le périmètre", () => void this.dispatch({
         type: "stage5D03",
         hasContradiction: checked("scopeContradiction"),
         includeByod: checked("scopeByod")
@@ -773,26 +798,26 @@ export class CockpitApp {
       return;
     }
     if (!projection.stage5D04Done) {
-      this.question.textContent = t("D04 — Créez le code dirigeant dans SECRET_UI.");
+      this.question.textContent = t("Créez le code dirigeant dans la fenêtre sécurisée.");
       this.help.textContent = t("Le code n’est jamais affiché dans l’état applicatif, les logs ou Alfred.");
       add("Saisir le code dirigeant", () => void this.createDirectorCode(), "selected");
       return;
     }
     if (!projection.stage5D05Done) {
-      this.question.textContent = t("D05 — Confirmez-vous la information signée du personnel avec le code dirigeant ?");
+      this.question.textContent = t("Confirmez-vous l’information signée du personnel avec le code dirigeant ?");
       this.help.textContent = t("Une réponse négative ou incertaine bloque la suite.");
       this.choices.innerHTML += `<label class="choice-line" for="infoConfirmed"><span>Information confirmée</span><input id="infoConfirmed" type="checkbox"></label>`;
-      add("Enregistrer D05", () => void this.dispatch({ type: "stage5D05", confirmed: checked("infoConfirmed") }), "selected");
+      add("Confirmer l’information", () => void this.dispatch({ type: "stage5D05", confirmed: checked("infoConfirmed") }), "selected");
       return;
     }
     if (!projection.stage5D06Issued) {
-      this.question.textContent = t("D06 — Générez le code auditeur 72 h.");
+      this.question.textContent = t("Générez le code auditeur 72 h.");
       this.help.textContent = t("La durée est fixe et rattachée à l’époque de délégation.");
       add("Générer le code auditeur", () => void this.dispatch({ type: "stage5D06IssueAuditor" }), "selected");
       return;
     }
     if (!projection.stage5D06HandedOver) {
-      this.question.textContent = t("D06 — Déclarez la remise séparée du code auditeur.");
+      this.question.textContent = t("Déclarez la remise séparée du code auditeur.");
       this.help.textContent = t("Le code est lu une seule fois par le dirigeant, puis remis hors canal.");
       this.choices.innerHTML += `<div class="field"><label for="handoverMode">Remise</label><select id="handoverMode">
         <option value="DECLARED_DELIVERED" selected>Remis à un autre auditeur</option>
@@ -806,7 +831,7 @@ export class CockpitApp {
       return;
     }
     if (!projection.stage5D07Done) {
-      this.question.textContent = t("D07 — L’auditeur saisit le code reçu et confirme son entrée.");
+      this.question.textContent = t("L’auditeur saisit le code reçu et confirme son entrée.");
       this.help.textContent = t("Le code auditeur ne déverrouille pas le verrou d’inactivité.");
       add("Saisir le code auditeur", () => void this.auditorEntry(), "selected");
       add("Renouveler le code auditeur", () => void this.renewAuditorCode());

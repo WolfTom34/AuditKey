@@ -21,13 +21,12 @@ import {
 } from "./test-support/fixtures";
 import type { UiEventDto, UiProjectionDto } from "./types";
 
-const STEPS = [
-  { number: "01", title: "Activation" },
-  { number: "02", title: "Présentation" },
-  { number: "03", title: "Déclarations" },
-  { number: "04", title: "Réseau" },
-  { number: "05", title: "Postes" },
-  { number: "06", title: "Rapport & clôture" }
+const PHASES = [
+  { number: "01", title: "Préparer" },
+  { number: "02", title: "Explorer" },
+  { number: "03", title: "Auditer" },
+  { number: "04", title: "Restituer" },
+  { number: "05", title: "Suivre" }
 ];
 
 const SECRETS = ["ENV-2026-001", "Dir#2026", "12345678", "EXPORT-SECRET-DEMO"];
@@ -74,13 +73,13 @@ async function driveToDeclarations(): Promise<void> {
 /** Walks the whole demo flow to a closed mission. */
 async function driveToClosure(): Promise<void> {
   await driveToDeclarations();
-  await tapChoice("Enregistrer D01");
-  await tapChoice("Enregistrer D02");
-  await tapChoice("Enregistrer D03");
+  await tapChoice("Enregistrer le risque perçu");
+  await tapChoice("Enregistrer la désignation");
+  await tapChoice("Confirmer le périmètre");
   await tapChoice("Saisir le code dirigeant");
   await submitSecretCode("Dir#2026");
   setChecked("infoConfirmed", true);
-  await tapChoice("Enregistrer D05");
+  await tapChoice("Confirmer l’information");
   await tapChoice("Générer le code auditeur");
   await tapChoice("Afficher le code auditeur");
   expect(text("secretValue")).toBe("12345678");
@@ -116,16 +115,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("CockpitApp — six-stage rail", () => {
-  it("renders the six AAK stages before any mission", async () => {
+describe("CockpitApp — five-phase rail", () => {
+  it("renders the five V3 phases before any mission", async () => {
     await startCockpit(makeBridge());
 
     const steps = stepButtons();
-    expect(steps).toHaveLength(6);
+    expect(steps).toHaveLength(5);
     expect(steps.map((step) => step.querySelector(".num")?.textContent)).toEqual(
-      STEPS.map((step) => step.number)
+      PHASES.map((step) => step.number)
     );
-    for (const step of STEPS) {
+    for (const step of PHASES) {
       expect(steps.some((node) => node.textContent?.includes(step.title))).toBe(true);
     }
   });
@@ -134,7 +133,7 @@ describe("CockpitApp — six-stage rail", () => {
     await startCockpit(makeBridge());
 
     expect(stepButtons().every((step) => step.disabled)).toBe(true);
-    expect(text("phaseNo")).toBe("— / 06");
+    expect(text("phaseNo")).toBe("— / 05");
     expect(text("originBadge")).toBe("HORS MISSION");
     expect(document.getElementById("createMissionBtn")).not.toBeNull();
   });
@@ -202,14 +201,27 @@ describe("CockpitApp — mission creation and activation", () => {
     setLanguage("fr");
   });
 
+  it("renders the V3 phases and status badges in English", async () => {
+    setLanguage("en");
+    await startCockpit(new MockBridge());
+
+    await tapId("createMissionBtn");
+    await flush();
+
+    expect(stepButtons()[0]?.textContent).toContain("Prepare");
+    expect(text("phaseText")).toContain("Order, company");
+    expect(text("coverageBadge")).toBe("COVERAGE 0/0");
+    setLanguage("fr");
+  });
+
   it("opens on stage 01 with the simulated badge once the mission exists", async () => {
     await startCockpit(new MockBridge());
 
     await tapId("createMissionBtn");
 
-    expect(text("phaseNo")).toBe("01 / 06");
-    expect(text("originBadge")).toBe("SIMULATED (TEST)");
-    expect(stepButtons()).toHaveLength(6);
+    expect(text("phaseNo")).toBe("01 / 05");
+    expect(text("originBadge")).toBe("Simulé (TEST)");
+    expect(stepButtons()).toHaveLength(5);
     expect(stepButtons().filter((step) => step.className.includes("active"))).toHaveLength(1);
     expect(stepButtons()[0]?.className).toContain("active");
     expect(document.getElementById("notices")?.textContent).toContain(
@@ -230,22 +242,57 @@ describe("CockpitApp — mission creation and activation", () => {
       type: "activate",
       envelopeId: "  ENV-2026-001  "
     });
-    expect(text("phaseNo")).toBe("02 / 06");
+    expect(text("phaseNo")).toBe("01 / 05");
     expect(text("sessionBadge")).toBe("BOOTSTRAP");
     expect(document.getElementById("activationEnvelope")).toBeNull();
-    expect(stepButtons()[0]?.className).toContain("done");
-    expect(stepButtons()[1]?.className).toContain("active");
+    expect(stepButtons()[0]?.className).toContain("active");
+    expect(stepButtons()[1]?.className).not.toContain("active");
   });
 
   it("keeps the rail explanatory: clicking a stage never navigates or mutates", async () => {
     await startCockpit(new MockBridge());
     await tapId("createMissionBtn");
 
-    stepButtons()[5]?.click();
+    stepButtons()[4]?.click();
     await flush();
 
-    expect(text("phaseNo")).toBe("01 / 06");
+    expect(text("phaseNo")).toBe("01 / 05");
     expect(text("help")).toContain("Limite : démonstrateur V0 hors-ligne");
+  });
+
+  it("shows the host coverage ratio in the status bar", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            hostCoverage: {
+              numerator: 22,
+              denominator: 25,
+              scopeIntegrityValid: true,
+              thresholdMet: true,
+              provenUnfavorableCount: 2
+            }
+          })
+        )
+      })
+    );
+
+    expect(text("coverageBadge")).toBe("COUVERTURE 22/25");
+    expect(classes("coverageBadge")).toContain("real");
+  });
+
+  it("changes the Alfred level without mutating mission state", async () => {
+    const bridge = makeBridge();
+    await startCockpit(bridge);
+    await tapId("createMissionBtn");
+
+    const select = document.getElementById("alfredMode") as HTMLSelectElement;
+    select.value = "PAS_A_PAS";
+    select.dispatchEvent(new Event("change"));
+    await flush();
+
+    expect(bridge.askAlfred).toHaveBeenLastCalledWith(expect.any(String), "PAS_A_PAS");
+    expect(bridge.dispatch).not.toHaveBeenCalled();
   });
 
   it("renders a recoverable error when mission creation is refused", async () => {
@@ -287,23 +334,40 @@ describe("CockpitApp — declarations order and secret isolation", () => {
     const firstLabels = Array.from(
       document.querySelectorAll<HTMLButtonElement>("#choices button")
     ).map((button) => button.textContent);
-    expect(firstLabels).toContain("Enregistrer D01");
-    expect(firstLabels).not.toContain("Enregistrer D02");
-    expect(text("question")).toContain("D01");
+    expect(firstLabels).toContain("Enregistrer le risque perçu");
+    expect(firstLabels).not.toContain("Enregistrer la désignation");
+    expect(text("question")).toContain("risque perçu");
+    expect(text("question")).not.toContain("D01");
 
-    await tapChoice("Enregistrer D01");
+    await tapChoice("Enregistrer le risque perçu");
 
-    expect(text("question")).toContain("D02");
-    expect(text("question")).not.toContain("D03");
-    expect(document.querySelector("#choices .timeline .ok")?.textContent).toContain("D01");
+    expect(text("question")).toContain("audit opérationnel");
+    expect(text("question")).not.toContain("périmètre");
+    expect(document.querySelector("#choices .timeline .ok")?.textContent).toContain("Risque perçu");
+  });
+
+  it("hides internal declaration codes by default and reveals them in details mode", async () => {
+    await startCockpit(new MockBridge());
+    await driveToDeclarations();
+
+    expect(visibleText()).not.toMatch(/\bD0[1-7]\b/);
+    expect(text("question")).toContain("risque perçu");
+
+    await tapId("detailsBtn");
+    expect(visibleText()).toContain("D01");
+    expect(text("detailsBtn")).toBe("Masquer les détails");
+
+    await tapId("detailsBtn");
+    expect(visibleText()).not.toMatch(/\bD0[1-7]\b/);
+    expect(text("detailsBtn")).toBe("Détails");
   });
 
   it("stages the director code through SECRET_UI and keeps it out of the DOM", async () => {
     await startCockpit(new MockBridge());
     await driveToDeclarations();
-    await tapChoice("Enregistrer D01");
-    await tapChoice("Enregistrer D02");
-    await tapChoice("Enregistrer D03");
+    await tapChoice("Enregistrer le risque perçu");
+    await tapChoice("Enregistrer la désignation");
+    await tapChoice("Confirmer le périmètre");
 
     await tapChoice("Saisir le code dirigeant");
     expect(classes("secretModal")).not.toContain("hidden");
@@ -320,13 +384,13 @@ describe("CockpitApp — declarations order and secret isolation", () => {
   it("never displays the auditor code outside SECRET_UI", async () => {
     await startCockpit(new MockBridge());
     await driveToDeclarations();
-    await tapChoice("Enregistrer D01");
-    await tapChoice("Enregistrer D02");
-    await tapChoice("Enregistrer D03");
+    await tapChoice("Enregistrer le risque perçu");
+    await tapChoice("Enregistrer la désignation");
+    await tapChoice("Confirmer le périmètre");
     await tapChoice("Saisir le code dirigeant");
     await submitSecretCode("Dir#2026");
     setChecked("infoConfirmed", true);
-    await tapChoice("Enregistrer D05");
+    await tapChoice("Confirmer l’information");
     await tapChoice("Générer le code auditeur");
 
     expect(markup()).not.toContain("12345678");
@@ -671,26 +735,26 @@ describe("CockpitApp — report and closure", () => {
     expect(text("nodeClosure")).toContain("1/2");
   });
 
-  it("walks stages 03 → 06 and closes without leaking any identifier or code", async () => {
+  it("walks phases 01 → 04 and closes without leaking any identifier or code", async () => {
     await startCockpit(new MockBridge());
 
     await driveToClosure();
 
-    expect(text("phaseNo")).toBe("06 / 06");
+    expect(text("phaseNo")).toBe("04 / 05");
     expect(text("mapTitle")).toBe("Mission close — lecture seule");
     expect(text("mapText")).toContain("Aucune mutation");
     expect(text("terminalState")).toBe("Close");
     expect(text("question")).toContain("close");
     expect(text("help")).toContain("Le suivi interactif post-audit (étape 9) est hors V1.");
-    expect(text("nodeClosure")).toContain("SIMULATED");
+    expect(text("nodeClosure")).toContain("Simulé");
     expect(classes("secretModal")).toContain("hidden");
     expect(text("secretBody")).toBe("");
     expect(document.querySelectorAll("#choices button")).toHaveLength(0);
 
-    expect(stepButtons()).toHaveLength(6);
-    expect(stepButtons().filter((step) => step.className.includes("done"))).toHaveLength(5);
-    expect(stepButtons()[5]?.className).toContain("active");
-    expect(stepButtons()[5]?.textContent).toContain("Rapport & clôture");
+    expect(stepButtons()).toHaveLength(5);
+    expect(stepButtons().filter((step) => step.className.includes("done"))).toHaveLength(3);
+    expect(stepButtons()[3]?.className).toContain("active");
+    expect(stepButtons()[3]?.textContent).toContain("Restituer");
   });
 
   it("leaves no mission identifier, code or export secret in the closed DOM", async () => {
@@ -707,13 +771,13 @@ describe("CockpitApp — report and closure", () => {
   it("degrades gracefully when the export secret was already consumed", async () => {
     await startCockpit(new MockBridge());
     await driveToDeclarations();
-    await tapChoice("Enregistrer D01");
-    await tapChoice("Enregistrer D02");
-    await tapChoice("Enregistrer D03");
+    await tapChoice("Enregistrer le risque perçu");
+    await tapChoice("Enregistrer la désignation");
+    await tapChoice("Confirmer le périmètre");
     await tapChoice("Saisir le code dirigeant");
     await submitSecretCode("Dir#2026");
     setChecked("infoConfirmed", true);
-    await tapChoice("Enregistrer D05");
+    await tapChoice("Confirmer l’information");
     await tapChoice("Générer le code auditeur");
     await tapChoice("Déclarer la remise");
     await tapChoice("Saisir le code auditeur");
@@ -844,7 +908,7 @@ describe("CockpitApp — report and closure", () => {
 
     expect(document.getElementById("h26BackupRef")).toBeNull();
     expect(text("help")).toContain("aucune restauration");
-    expect(text("trace")).toContain("DÉCLARATIF_SANS_VERDICT");
+    expect(text("trace")).toContain("Déclaratif sans verdict");
   });
 
   it("proposes REM01, REM04 and REM06 with the expected targets", async () => {

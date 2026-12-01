@@ -1,13 +1,12 @@
 import type { CapabilityManifestDto, UiProjectionDto } from "./types";
 import { escapeHtml } from "./dom";
 
-export const STEPS = [
-  { phase: "ACTIVATION", number: "01", title: "Activation", text: "Clé A, Envelope ID et cadre local." },
-  { phase: "PRESENTATION", number: "02", title: "Présentation", text: "S01–S07 et mode d’accompagnement." },
-  { phase: "DECLARATIONS", number: "03", title: "Déclarations", text: "D01–D07, rôles et périmètre." },
-  { phase: "NETWORK", number: "04", title: "Réseau", text: "Plan approuvé, découverte et contrôles." },
-  { phase: "HOSTS", number: "05", title: "Postes", text: "Baseline M01–M08, H01–H26." },
-  { phase: "REPORT", number: "06", title: "Rapport & clôture", text: "70 %, livrables, secret, Backup B." }
+export const PHASES = [
+  { phase: "PREPARE", number: "01", title: "Préparer", text: "Commande, entreprise, auditeur et activation." },
+  { phase: "EXPLORE", number: "02", title: "Explorer", text: "Parc déclaré, scan et carte." },
+  { phase: "AUDIT", number: "03", title: "Auditer", text: "Bilan des postes, module par module." },
+  { phase: "RESTITUTE", number: "04", title: "Restituer", text: "Rapport, PDF et décisions." },
+  { phase: "FOLLOW", number: "05", title: "Suivre", text: "Suivi et nouvel audit (P2)." }
 ] as const;
 
 export const NODE_DETAILS: Record<string, { name: string; text: string; origin: string; trust: string; action: string }> = {
@@ -66,18 +65,16 @@ export function originLabel(projection: UiProjectionDto): { label: string; simul
 export function phaseIndex(projection: UiProjectionDto): number {
   switch (projection.phase) {
     case "ACTIVATION":
-      return 0;
     case "PRESENTATION":
-      return 1;
     case "DECLARATIONS":
-      return 2;
+      return 0;
     case "NETWORK":
-      return 3;
+      return 1;
     case "HOSTS":
-      return 4;
+      return 2;
     case "REPORT":
     case "CLOSED":
-      return 5;
+      return 3;
     default:
       return 0;
   }

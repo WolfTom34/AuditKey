@@ -58,6 +58,18 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 - Split `aak-test-doubles` hors release.
 - CI macOS/Windows verte.
 
-## 5. Règle d'actualisation
+## 5. État R1a — socle fonctionnel
+
+| Ticket | État | Preuve |
+|---|---|---|
+| R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué P2 |
+| R1a-02 Résumé commande/entreprise | **ABSENT** | dépend de la structure R1a-01 |
+| R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
+| R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |
+| R1a-05 Bandeaux d'état | **PARTIEL** | origine, session et couverture présents ; `UNKNOWN` reste dans les notices |
+| R1a-06 Accessibilité de base | **EN COURS** | clavier/ARIA à auditer |
+| R1a-07 Tests UI/i18n | **OK** | 112 tests Vitest, FR/EN sur rail et badges |
+
+## 6. Règle d'actualisation
 
 Toute modification du code produit doit mettre à jour cette matrice dans le même commit.
