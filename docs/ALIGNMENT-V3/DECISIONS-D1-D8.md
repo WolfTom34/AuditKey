@@ -24,3 +24,7 @@ Référence : `AAK-Alignement-V3-Plan-Robuste-2026-12-01.md`.
 
 Toute modification de D1–D8 passe par un avenant daté dans ce fichier, avec impact sur
 `TICKETS-R1-R6.md` et `ACCEPTANCE-PILOTE.md`.
+
+## Avenants
+
+Les décisions D9–D12 sont consignées dans `DECISIONS-D9-D12.md`.
