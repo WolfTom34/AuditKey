@@ -114,7 +114,7 @@ button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:2p
   opacity: 0.7;
 }
 
-.step.future{opacity:.55}.step.future .num{border-style:dashed}#detailsBtn{cursor:pointer}
+.step.future{background:rgba(255,255,255,.015)}.step.future .num{border-style:dashed}.step.future h3:after{content:" · P2";font-size:9px;color:var(--muted);font-weight:400}#detailsBtn{cursor:pointer}
 
 /* R1a-06 — keyboard focus for every interactive control */
 a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
