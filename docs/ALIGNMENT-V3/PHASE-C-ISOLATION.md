@@ -22,7 +22,8 @@ R6 n'est pas une campagne concurrente. C'est un **profil d'acceptance** :
 1. Profil C : sécurité, 1 poste, réseau, EC, export, Backup B.
 2. Profil Pilote : 3 postes, parc/carte, rapport 9 sections, UX.
 
-Même build, mêmes machines, mêmes certificats, même rapport.
+Le profil C utilise le build gelé `7e3170d`. Le profil pilote utilisera le build V3
+ultérieur ; l'écart et la régression ciblée sont définis au §6.
 
 ## 4. Modifications interdites dans C
 

@@ -12,6 +12,10 @@ sécurité/acceptance.
 | `TICKETS-R1-R6.md` | Backlog séquencé et dépendances |
 | `PHASE-C-ISOLATION.md` | Règles de séparation avec la Phase C |
 | `ACCESSIBILITY-R1A.md` | Périmètre accessibilité automatisé et vérifications manuelles |
+| `DECISIONS-D9-D12.md` | Commande signée, C0/C1, R2, R4/R5 |
+| `R2-HOST-SESSION.md` | Blueprint multi-postes |
+| `R4-DECISIONS.md` | Décisions Corriger / Plus tard / Ne pas corriger |
+| `R5-REPORT.md` | Structure figée des 9 sections |
 
 ## Règles
 
