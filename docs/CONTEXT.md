@@ -557,3 +557,74 @@ Les décisions produit sont consolidées dans `docs/aak/AAK_Decisions_2026-11-05
 La V1 limitée conserve Backup B `SIMULATED` et le secret d’export à 60 s. La V1 complète vise en plus : Backup B réelle limitée aux données `TEST` (point B `DEFERRED`, OD-12), cycle Export v2 complet (60 s / 600 s / 4200 s, Q9 précisée en v2.1), interface bilingue FR/EN (OD-9), livrables en français (OD-13), parcours V3 (OD-6), 50 contrôles R-01–R-24 + H-01–H-26 couverts par G-01, toutes les EC REM-01–REM-06 visées (OD-7 ; REM-03/REM-05 après fermeture de leurs backends), lecteur-vérificateur T1.1 en E4 (OD-11) et IA locale supervisée si le modèle final est qualifié (OD-8).
 
 Il ne reste pas de décision produit ouverte pour la V1 limitée. Les points suivants sont des travaux, inputs ou qualifications tracés : G-01 (registre des 50 contrôles → règles/faits/preuves/priorités), G-02 (adaptateurs multi-OS et tests Windows 26H2/macOS 27.2), G-03 (persistance/récupération), G-04 (crypto/matériel), G-05 (budget de finalisation), G-06 (rétention), G-07 (matrice de traçabilité), G-08 retiré (acceptance production), ainsi que les corrections 1A (snapshot payload, record de credentials, Backup B, secret d’export, UI recovery, `Partial`→`Incomplet`, activation avant gardes). Voir le registre des écarts de `AAK_Decisions_2026-11-05.md` v2.1.
+
+## 8. R2 — Extension audit multi-postes (1 décembre 2026)
+
+Status: **Validated** (extension R2 ; le socle §1–§7 reste `Validated`).
+
+### 8.1 Business problem
+
+Le pilote P1 doit auditer **au moins trois postes** dans une même mission. Le démonstrateur
+actuel audite un seul poste local par mission et refuse une seconde baseline. Sans extension
+multi-postes, R3 (parc/carte), R4 (bilan par poste), R5 (rapport 3 postes) et R6 (essai réel)
+ne peuvent pas être livrés.
+
+### 8.2 Users / actors
+
+- **Auditeur** : inclut les postes, lance la baseline, revoit les modules, enregistre les
+  décisions, passe la clé d'un poste à l'autre.
+- **Dirigeant** : valide les décisions sensibles, les réserves et le rapport final.
+- **Superviseur** : surveille la présence de `Clé A`, l'inactivité et l'arrêt sûr.
+- **Clé A** : stocke l'état de mission, les baselines, les preuves et les décisions.
+
+### 8.3 Usage sequence
+
+1. La mission est ouverte et le périmètre est déclaré.
+2. L'auditeur inclut les postes du périmètre, avec identité confirmée.
+3. Pour chaque poste, dans l'ordre choisi :
+   1. la clé est présentée sur le poste ;
+   2. l'auditeur s'authentifie et vérifie l'identité locale ;
+   3. la baseline H01–H26 est collectée puis clôturée ;
+   4. les 8 modules sont revus ;
+   5. les décisions `Corriger` / `Plus tard` / `Ne pas corriger` sont enregistrées ;
+   6. le poste reçoit son statut.
+4. La clé est retirée proprement ; la reprise se fait sur le poste suivant.
+5. La couverture globale est agrégée ; le rapport est préparé puis validé par le dirigeant.
+
+### 8.4 Data lifecycle
+
+- **Création** : inclusion d'un poste → `HostSession` avec `asset_id`, slot, état initial.
+- **Transformation** : baseline → preuves → constats ; modules → décisions ; EC → vérification.
+- **Stockage** : un enregistrement par poste sur `Clé A` ; baseline immuable après clôture.
+- **Agrégation** : couverture globale des postes inclus ; réseau calculé séparément.
+- **Suppression** : purge de mission selon la rétention ; Backup B conservée séparément.
+
+### 8.5 Constraints
+
+- Un seul poste actif à la fois ; pas de baseline parallèle.
+- 64 postes inclus maximum (limite existante).
+- Aucun rejeu après `UNKNOWN` ; aucune réécriture de baseline clôturée.
+- Aucune collecte distante ; la clé est présentée sur chaque poste.
+- Aucun secret dans les enregistrements de poste, les logs ou le rapport.
+- Seuil de couverture global 70 % ; pas de seuil par poste.
+- `O05` reste `POLICY_UNRESOLVED` : `Complet` n'est pas revendiqué.
+- H23 reste hors produit ; le réseau ne compense jamais l'hôte.
+
+### 8.6 Explicit out-of-scope
+
+- Audit distant ou agent persistant sur les postes.
+- Baseline parallèle sur plusieurs postes.
+- Ré-audit d'un poste dans la même mission avec écrasement de baseline.
+- Seuil de couverture par poste.
+- Carte/parc R3, UI modules R4, rapport 9 sections R5 : chantiers séparés.
+- Remédiation automatique non qualifiée.
+
+### 8.7 Open questions / hypothèses
+
+- **H26 par poste** : hypothèse retenue — une déclaration H26 par poste, avant clôture de sa
+  baseline. À valider.
+- **Exclusion après inclusion** : hypothèse — événement explicite avec motif et réserve ;
+  jamais de suppression silencieuse. À valider.
+- **Ré-audit** : hypothèse — nouvelle mission ou nouvel audit explicite ; pas d'écrasement.
+- **Passage de clé** : l'app guide le retrait/rebranchement ; aucun secret persistant.
+- **Identité locale** : `asset_id` + nom d'usage ; vérification avant baseline.
