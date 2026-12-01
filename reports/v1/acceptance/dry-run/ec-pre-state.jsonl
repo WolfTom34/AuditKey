@@ -1,0 +1,3 @@
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem01EnableFirewall"}
+{"before":"{\"Enabled\":false}","beforeSha256":"fb93a9e022dd8c388e7fa5ffd4cf559d37e71906cd9ecf2c15fc0016f79d3aba","remediation":"Rem04DisableGuestAccount"}
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem05DisableExposedService"}

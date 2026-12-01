@@ -1,0 +1,11 @@
+check-all=0
+check-production-dry-run=0
+check-production-release=1
+check-release=0
+build-release=0
+generate-sbom=0
+package-release=0
+ec-pre-state=0
+check-history-secrets=0
+check-production-release-after=1
+C0_DRY_RUN_DONE
