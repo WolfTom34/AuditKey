@@ -194,9 +194,9 @@ export class CockpitApp {
     const projection = this.projection;
     const index = phaseIndex(projection);
     this.phaseNo.textContent = `${PHASES[index]?.number ?? "05"} / 05`;
-    el<HTMLButtonElement>("detailsBtn").textContent = this.detailsMode
-      ? t("Masquer les détails")
-      : t("Détails");
+    const details = el<HTMLButtonElement>("detailsBtn");
+    details.textContent = this.detailsMode ? t("Masquer les détails") : t("Détails");
+    details.setAttribute("aria-pressed", String(this.detailsMode));
     el<HTMLSelectElement>("alfredMode").value = this.alfredMode;
     this.phaseText.textContent = PHASES[index]?.text ?? "Mission close.";
     const origin = originLabel(projection);
@@ -227,9 +227,9 @@ export class CockpitApp {
     this.sessionBadge.className = "badge";
     this.coverageBadge.textContent = t("COUVERTURE —");
     this.coverageBadge.className = "badge";
-    el<HTMLButtonElement>("detailsBtn").textContent = this.detailsMode
-      ? t("Masquer les détails")
-      : t("Détails");
+    const details = el<HTMLButtonElement>("detailsBtn");
+    details.textContent = this.detailsMode ? t("Masquer les détails") : t("Détails");
+    details.setAttribute("aria-pressed", String(this.detailsMode));
     this.steps.innerHTML = PHASES.map(
       (step) =>
         `<button class="step ${PHASES.indexOf(step) === PHASES.length - 1 ? "future" : ""}" type="button" disabled><span class="num">${step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span></button>`

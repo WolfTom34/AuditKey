@@ -352,14 +352,17 @@ describe("CockpitApp — declarations order and secret isolation", () => {
 
     expect(visibleText()).not.toMatch(/\bD0[1-7]\b/);
     expect(text("question")).toContain("risque perçu");
+    expect(document.getElementById("detailsBtn")?.getAttribute("aria-pressed")).toBe("false");
 
     await tapId("detailsBtn");
     expect(visibleText()).toContain("D01");
     expect(text("detailsBtn")).toBe("Masquer les détails");
+    expect(document.getElementById("detailsBtn")?.getAttribute("aria-pressed")).toBe("true");
 
     await tapId("detailsBtn");
     expect(visibleText()).not.toMatch(/\bD0[1-7]\b/);
     expect(text("detailsBtn")).toBe("Détails");
+    expect(document.getElementById("detailsBtn")?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("stages the director code through SECRET_UI and keeps it out of the DOM", async () => {
