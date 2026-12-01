@@ -37,7 +37,17 @@ Même build, mêmes machines, mêmes certificats, même rapport.
 - R1a structure UX, sans changement de preuve.
 - Corrections de bugs sans impact sur les preuves, sur branche dédiée et avec revue.
 
-## 6. Bascule
+## 6. C0 / C1 et écart de build
+
+- **C0** : préparation de la Phase C, sans acceptance. Le candidat reste `7e3170d`.
+- **C1** : acceptance sur les machines de référence, avec tag `v1.0-rc` sur le commit de build.
+- Le build C1 ne contient pas l'alignement V3 ni l'import de commande.
+- Le build pilote ultérieur contient R1a et O2. La règle « même build » est remplacée par :
+  rapport C sur le build gelé, rapport pilote sur le build V3, régression sécurité ciblée
+  sur le delta (UI, schéma de mission, import de commande).
+- Aucun fichier d'acceptance n'est produit hors des machines de référence.
+
+## 7. Bascule
 
 Après acceptance C + pilote :
 
