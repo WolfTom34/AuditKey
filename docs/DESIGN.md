@@ -1522,7 +1522,7 @@ Source: `docs/CONTEXT.md` §8 (Validated), `docs/ALIGNMENT-V3/R2-HOST-SESSION.md
 D03 scope + R19 confirmed hosts
         │
         ▼
-include_host(asset_id, display_name, identity_proof)
+include_host(asset_id, display_name, included_at_utc_s)
         │
         ▼
 HostSessionRegistry (slot 0..63)
@@ -1543,7 +1543,7 @@ modules M01..M08 ──► dispositions
 decision (Corriger / Plus tard / Ne pas corriger)
         │
         ▼
-host status (À terminer | Complet) + reserve
+host status (Undetermined | ATerminer | Complet) + reserve
         │
         ▼
 global coverage ──► ReportCandidate + ReportPresentation
@@ -1595,6 +1595,7 @@ struct HostSessionRecord {
 
 struct HostSessionRegistry {
     sessions: Vec<HostSessionRecord>,   // index = slot
+    state: [HostSessionState; 64],
     record_start: [u16; 64],
     record_len: [u8; 64],
     active: Option<u16>,
@@ -1638,9 +1639,8 @@ record_control(slot, control, output):
   if state[slot] != BaselineOpen -> Err(BASELINE_NOT_OPEN)
   if coverage.baseline_state[slot] == ClosedVerified -> Err(BASELINE_IMMUTABLE)
   coverage.record_baseline_control(slot, ...)
-  records.push(ControlRecord { asset_id, control, ... })
-  if record_len[slot] == 0 { record_start[slot] = records.len() - 1 }
-  record_len[slot] += 1
+  note_control_record(slot, records.len())  // validate first
+  records.push(ControlRecord { asset_id, control, ... })  // infallible
 
 close_baseline(slot):
   if active != Some(slot) -> Err(HOST_NOT_ACTIVE)
@@ -1652,10 +1652,14 @@ close_baseline(slot):
 
 finish_host(slot):
   if state[slot] != ModulesOpen -> Err(INVALID_HOST_STATE)
-  if COMPLETENESS_POLICY_RESOLVED && all_required_modules_done(slot) {
-     status = Complet
+  if has_unknown_effects_or_writes -> Err(UNKNOWN_WRITES_OR_EFFECTS_PENDING)
+  if !COMPLETENESS_POLICY_RESOLVED {
+      // UI/report map Undetermined to "À terminer — profil non arbitré" + O05.
+      status = Undetermined
+  } else if all_applicable_covered(slot) && modules_done(slot) {
+      status = Complet
   } else {
-     status = ATerminer with O05 reserve
+      status = ATerminer
   }
   state[slot] = Closed
 ```
@@ -1703,7 +1707,19 @@ dans la boucle de collecte.
 | Ajouter le poste uniquement dans le rapport | Décisions non attribuables, perte de traçabilité | Audit |
 | Garder `AcceptationDeRisque` dirigeant seul | Contredit D12 | Produit |
 
-### R2.8 Risks
+### R2.8 Restore boundary (R2-2)
+
+Le registre doit être reconstructible depuis le snapshot sans rejouer les transitions
+publiques :
+
+- `restore_session(record, state, span, records_len)` vérifie `slot == sessions.len()`,
+  `slot < 64`, `len <= 26`, `start + len <= records_len`, cohérence `Closed`/`closed_at`.
+- `restore_active(slot)` vérifie qu’un seul slot `BaselineOpen` correspond à `active`.
+- `validate_lockstep(coverage)` est déjà livré en R2-1 ; R2-2 le réutilise après restauration.
+- Le snapshot v4→v5 doit valider `HostSoaDto::into_state` : `included_count <= 64`,
+  `sessions.len()`, spans et unicité du host actif.
+
+### R2.9 Risks
 
 - Migration de snapshot : perte de baseline si mal ordonnée ; deux points de crash à tester.
 - Retrait de clé pendant une baseline : arrêt sûr, reprise sans rejeu.

@@ -25,6 +25,7 @@ pub mod stage3_activation;
 pub mod stage4_and_5;
 pub mod stage6_network;
 pub mod stage7_hosts;
+pub mod stage7_sessions;
 pub mod stage8_report_and_closure;
 pub mod support;
 pub mod target_list;
@@ -98,6 +99,7 @@ pub use stage7_hosts::{
     EcAdmissibilityGuards, HostCoverageSoA, HostPostStatus, RemediationLifecycleStatus,
     Stage7Error, ALL_26_HOST_CONTROLS_MASK, MAX_INCLUDED_HOSTS,
 };
+pub use stage7_sessions::{HostSessionRecord, HostSessionRegistry, HostSessionState};
 pub use stage8_report_and_closure::{
     compute_global_host_coverage, BackupBOutcome, BackupBState, DirectorValidationDecision,
     ExportState, GlobalHostCoverage, PrepareReportOutcome, ReconcileOutcome, ReconciliationProof,

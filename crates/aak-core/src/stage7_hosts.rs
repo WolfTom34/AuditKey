@@ -62,6 +62,26 @@ pub enum Stage7Error {
     EcAdmissibilityRefused,
     /// Host summary or transition blocked due to pending `UNKNOWN` writes or unresolved effects.
     UnknownWritesOrEffectsPending,
+    /// The 64-host capacity is exhausted.
+    HostCapacity,
+    /// The same asset is already included in the mission.
+    HostAlreadyIncluded,
+    /// The display name is empty, exceeds 120 characters, or contains control/bidi characters.
+    HostNameInvalid,
+    /// Another host already has an open baseline.
+    BaselineAlreadyOpen,
+    /// The requested host is not the active baseline host.
+    HostNotActive,
+    /// The host session is not in the state required by the transition.
+    InvalidHostState,
+    /// The baseline is not open for this host.
+    BaselineNotOpen,
+    /// The baseline is not closed yet.
+    BaselineNotClosed,
+    /// A host would exceed the 26-control record span bound.
+    RecordSpanOverflow,
+    /// The coverage SoA and the session registry are not in lockstep.
+    HostRegistryInconsistent,
 }
 
 /// Structure of Arrays (SoA) tracking baseline coverage, findings, and `EC` verification across
