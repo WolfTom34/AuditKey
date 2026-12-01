@@ -1,6 +1,7 @@
 import type { CockpitBridge } from "./bridge";
 import { t, translateDocument } from "./i18n";
 import type { SecretHandleDto } from "./types";
+import { DialogFocus } from "./dialog-focus";
 
 const encoder = new TextEncoder();
 
@@ -19,17 +20,18 @@ export class SecretUi {
   private readonly body = el<HTMLDivElement>("secretBody");
   private readonly submit = el<HTMLButtonElement>("secretSubmit");
   private readonly cancel = el<HTMLButtonElement>("secretCancel");
+  private readonly focus = new DialogFocus(this.modal);
   private resolver: ((value: SecretHandleDto | null) => void) | null = null;
   private countdownTimer: number | null = null;
   private handoverTimer: number | null = null;
-  private previouslyFocused: HTMLElement | null = null;
 
   constructor(private readonly bridge: CockpitBridge) {
     this.cancel.addEventListener("click", () => this.close(null));
     document.addEventListener("keydown", (event) => {
-      if (this.modal.classList.contains("hidden")) {
+      if (!this.focus.isOpen) {
         return;
       }
+      this.focus.trap(event);
       if (event.key === "Escape") {
         this.close(null);
       }
@@ -50,7 +52,7 @@ export class SecretUi {
     this.body.innerHTML = `
       <div class="field">
         <label for="secretInput">Code</label>
-        <input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" data-1p-ignore data-lpignore="true">
+        <input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-describedby="secretHelp" data-1p-ignore data-lpignore="true">
       </div>
       <div class="danger">Après 3 échecs consécutifs, le code est bloqué.</div>
     `;
@@ -162,18 +164,14 @@ export class SecretUi {
   }
 
   private open(): void {
-    this.previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    this.modal.classList.remove("hidden");
+    this.focus.open();
   }
 
   private close(handle: SecretHandleDto | null): void {
     this.clearTimer();
-    this.modal.classList.add("hidden");
+    this.focus.close();
     this.body.innerHTML = "";
     this.submit.onclick = null;
-    this.previouslyFocused?.focus();
-    this.previouslyFocused = null;
     const resolver = this.resolver;
     this.resolver = null;
     if (resolver) {

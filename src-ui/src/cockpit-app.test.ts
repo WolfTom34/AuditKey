@@ -713,6 +713,55 @@ describe("CockpitApp — capability manifest", () => {
   });
 });
 
+describe("CockpitApp — keyboard and ARIA", () => {
+  it("marks the active phase and the selected map node", async () => {
+    await startCockpit(new MockBridge());
+    await tapId("createMissionBtn");
+
+    expect(stepButtons()[0]?.getAttribute("aria-current")).toBe("step");
+    expect(stepButtons()[1]?.getAttribute("aria-current")).toBeNull();
+
+    const network = document.querySelector<HTMLButtonElement>('.story-node[data-node="network"]');
+    const scope = document.querySelector<HTMLButtonElement>('.story-node[data-node="scope"]');
+    network?.click();
+    expect(network?.getAttribute("aria-pressed")).toBe("true");
+    expect(scope?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("exposes the map toggle state and announces errors", async () => {
+    const bridge = makeBridge({
+      createMission: vi.fn(async () => {
+        throw new Error("volume not mounted");
+      })
+    });
+    await startCockpit(bridge);
+
+    const toggle = document.getElementById("toggleMap") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+
+    await tapId("createMissionBtn");
+    const error = document.querySelector("#notices .notice.error");
+    expect(error?.getAttribute("role")).toBe("alert");
+    expect(error?.getAttribute("aria-atomic")).toBe("true");
+  });
+
+  it("moves focus into the capability drawer and restores it on close", async () => {
+    await startCockpit(new MockBridge());
+    const trigger = document.getElementById("capabilityBtn") as HTMLButtonElement;
+    trigger.focus();
+
+    await tapId("capabilityBtn");
+    expect(classes("capabilityDrawer")).not.toContain("hidden");
+    expect(document.activeElement?.id).toBe("capabilityClose");
+
+    (document.getElementById("capabilityClose") as HTMLButtonElement).click();
+    expect(classes("capabilityDrawer")).toContain("hidden");
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
 describe("CockpitApp — report and closure", () => {
   it("shows the persisted closure record and its gate progress", async () => {
     const current = baseProjection({

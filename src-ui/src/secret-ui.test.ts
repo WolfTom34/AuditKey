@@ -177,6 +177,37 @@ describe("SecretUi.promptCode — code entry", () => {
   });
 });
 
+describe("SecretUi.promptCode — keyboard focus", () => {
+  it("traps Tab, closes on Escape and restores the trigger", async () => {
+    const trigger = document.createElement("button");
+    trigger.id = "secretTrigger";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const prompt = secretUi.promptCode("DIRECTOR_CODE", "Créer le code dirigeant");
+    await flush();
+
+    expect(document.activeElement?.id).toBe("secretInput");
+
+    submit().focus();
+    modal().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(document.activeElement?.id).toBe("secretInput");
+
+    input()!.focus();
+    modal().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true })
+    );
+    expect(document.activeElement?.id).toBe("secretSubmit");
+
+    modal().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flush();
+
+    await expect(prompt).resolves.toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(modal().hasAttribute("tabindex")).toBe(true);
+  });
+});
+
 describe("SecretUi.promptCode — dismissal and failure", () => {
   it("resolves null and hides the modal when cancelled", async () => {
     const prompt = secretUi.promptCode("AUDITOR_CODE", "Saisir le code auditeur");

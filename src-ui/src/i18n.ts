@@ -13,6 +13,8 @@ export const messages: Record<string, string> = {
   "Alliance Audit Key": "Alliance Audit Key",
   "Cockpit local · étapes 3 → 8": "Local cockpit · stages 3 → 8",
   "Parcours d’audit": "Audit path",
+  "Phases du parcours": "Audit phases",
+  "Décisions disponibles": "Available decisions",
   "Préparer": "Prepare",
   "Explorer": "Explore",
   "Auditer": "Audit",

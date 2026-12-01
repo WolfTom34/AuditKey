@@ -104,6 +104,24 @@ describe("IncidentConsole — laboratory surface", () => {
     expect(isOpen()).toBe(true);
   });
 
+  it("traps Tab and restores the trigger on close", () => {
+    const trigger = document.createElement("button");
+    trigger.id = "incidentTrigger";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    incidentConsole.show();
+    expect(document.activeElement?.id).toBe("incidentClose");
+
+    const all = buttons();
+    all[all.length - 1]!.focus();
+    drawer().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(document.activeElement?.id).toBe("incidentClose");
+
+    drawer().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("closes on the explicit close button and on Escape", () => {
     incidentConsole.show();
     (document.getElementById("incidentClose") as HTMLButtonElement).click();

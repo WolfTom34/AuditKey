@@ -12,6 +12,7 @@ import { SecretUi } from "./secret-ui";
 import { IncidentConsole } from "./incidents";
 import { getLanguage, t, translateDocument } from "./i18n";
 import { applyDisplayMode } from "./display-mode";
+import { DialogFocus } from "./dialog-focus";
 import {
   PHASES,
   NODE_DETAILS,
@@ -75,6 +76,7 @@ export class CockpitApp {
   private readonly trace = el<HTMLElement>("trace");
   private readonly saveBtn = el<HTMLButtonElement>("saveBtn");
   private readonly backLink = el<HTMLAnchorElement>("backLink");
+  private readonly capabilityFocus = new DialogFocus(el<HTMLDivElement>("capabilityDrawer"));
   private readonly secretUi: SecretUi;
   private readonly incidents: IncidentConsole;
   private projection: UiProjectionDto | null = null;
@@ -106,10 +108,21 @@ export class CockpitApp {
     el<HTMLButtonElement>("capabilityBtn").addEventListener("click", () => void this.showCapabilities());
     el<HTMLButtonElement>("incidentBtn").addEventListener("click", () => this.incidents.show());
     el<HTMLButtonElement>("capabilityClose").addEventListener("click", () => {
-      el<HTMLDivElement>("capabilityDrawer").classList.add("hidden");
+      this.capabilityFocus.close();
     });
-    el<HTMLButtonElement>("toggleMap").addEventListener("click", () => {
-      el<HTMLDivElement>("stage").classList.toggle("map-paused");
+    document.addEventListener("keydown", (event) => {
+      if (!this.capabilityFocus.isOpen) {
+        return;
+      }
+      this.capabilityFocus.trap(event);
+      if (event.key === "Escape") {
+        this.capabilityFocus.close();
+      }
+    });
+    const toggleMap = el<HTMLButtonElement>("toggleMap");
+    toggleMap.addEventListener("click", () => {
+      const paused = el<HTMLDivElement>("stage").classList.toggle("map-paused");
+      toggleMap.setAttribute("aria-pressed", String(paused));
     });
     el<HTMLButtonElement>("detailsBtn").addEventListener("click", () => {
       this.detailsMode = !this.detailsMode;
@@ -395,6 +408,9 @@ export class CockpitApp {
       button.type = "button";
       const future = index === PHASES.length - 1 ? "future" : "";
       button.className = `step ${index < active ? "done" : index === active ? "active" : ""} ${future}`;
+      if (index === active) {
+        button.setAttribute("aria-current", "step");
+      }
       button.innerHTML = `<span class="num">${index < active ? "✓" : step.number}</span><span><h3>${step.title}</h3><p>${step.text}</p></span>`;
       button.addEventListener("click", () => this.showLimits());
       this.steps.appendChild(button);
@@ -408,10 +424,10 @@ export class CockpitApp {
     }
     this.notices.innerHTML = notices
       .slice(0, 6)
-      .map(
-        (notice, index) =>
-          `<div class="notice ${index === 0 && this.error ? "error" : ""}">${escapeHtml(notice)}</div>`
-      )
+      .map((notice, index) => {
+        const isError = index === 0 && this.error !== null;
+        return `<div class="notice ${isError ? "error" : ""}"${isError ? ' role="alert" aria-atomic="true"' : ""}>${escapeHtml(notice)}</div>`;
+      })
       .join("");
   }
 
@@ -459,7 +475,9 @@ export class CockpitApp {
     this.detailTrust.textContent = detail.trust;
     this.detailAction.textContent = detail.action;
     document.querySelectorAll<HTMLButtonElement>(".story-node").forEach((node) => {
-      node.classList.toggle("active", node.dataset.node === name);
+      const selected = node.dataset.node === name;
+      node.classList.toggle("active", selected);
+      node.setAttribute("aria-pressed", String(selected));
     });
   }
 
@@ -493,6 +511,7 @@ export class CockpitApp {
 
   private renderTui(projection: UiProjectionDto): void {
     this.choices.innerHTML = "";
+    this.choices.setAttribute("aria-busy", String(this.busy));
     const add = (label: string, handler: () => void, className = ""): HTMLButtonElement => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1414,6 +1433,10 @@ export class CockpitApp {
     }
     this.busy = true;
     this.error = null;
+    this.choices.setAttribute("aria-busy", "true");
+    this.choices.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+      button.disabled = true;
+    });
     const request = ++this.projectionRequest;
     try {
       const projection = await this.bridge.dispatch(event);
@@ -1476,7 +1499,7 @@ export class CockpitApp {
     try {
       const manifest = await this.bridge.capabilityManifest();
       el<HTMLDivElement>("capabilityBody").innerHTML = capabilityTable(manifest);
-      el<HTMLDivElement>("capabilityDrawer").classList.remove("hidden");
+      this.capabilityFocus.open(el<HTMLButtonElement>("capabilityClose"));
       translateDocument();
     } catch (error) {
       this.showError(String(error));

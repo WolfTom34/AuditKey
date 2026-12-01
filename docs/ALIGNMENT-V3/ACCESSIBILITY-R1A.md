@@ -1,0 +1,38 @@
+# R1a-06 — Accessibilité de base
+
+Statut : **automatisé OK**, vérification manuelle VoiceOver/NVDA à compléter.
+Périmètre : UI seule. Aucun changement de schéma, de preuve ou d’export.
+
+## 1. Livré
+
+| Sujet | Mise en œuvre |
+|---|---|
+| Focus des modales | `DialogFocus` : focus initial, cycle Tab/Shift+Tab, `Escape`, retour au déclencheur |
+| `SECRET_UI` | dialogue `aria-modal`, aide `aria-live`, champ associé à l’aide |
+| Incidents | dialogue, focus sur « Fermer », focus trap, retour au déclencheur |
+| Capacités | dialogue, focus sur « Fermer », focus trap, retour au déclencheur |
+| Rail 5 phases | `aria-current="step"` sur la phase active |
+| Carte | `aria-pressed` sur les nœuds, région de détail `aria-live` |
+| Carte | `aria-pressed` sur « Toile active » |
+| Notices | erreur en `role="alert"` + `aria-atomic` |
+| TUI | `aria-busy` sur les décisions pendant un appel |
+| Clavier | `:focus-visible` sur boutons, liens, champs, sélecteurs |
+| Mouvement | `prefers-reduced-motion` déjà actif |
+| Langue | `lang` mis à jour par le sélecteur FR/EN |
+
+## 2. Tests automatisés
+
+- `secret-ui.test.ts` : focus initial, Tab, Shift+Tab, `Escape`, retour au déclencheur.
+- `incidents.test.ts` : focus trap et retour au déclencheur.
+- `cockpit-app.test.ts` : `aria-current`, `aria-pressed`, `role="alert"`, focus du manifeste de capacités.
+- Suite complète : **117 tests Vitest**.
+
+## 3. Vérifications manuelles restantes
+
+- [ ] VoiceOver macOS : parcours 3 → 8, rail, modales, carte, notices.
+- [ ] NVDA Windows : même parcours sur la build `26300.9974`.
+- [ ] Zoom 200 % et 400 % : absence de scroll horizontal, contenu lisible.
+- [ ] Contraste WCAG AA : badges, textes secondaires, états désactivés.
+- [ ] Navigation clavier seule sur le parcours complet.
+
+Ces vérifications ne bloquent pas R1a ; elles sont requises avant la démonstration pilote.

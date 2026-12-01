@@ -67,8 +67,8 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |
 | R1a-05 Bandeaux d'état | **PARTIEL** | origine, session et couverture présents ; `UNKNOWN` reste dans les notices |
-| R1a-06 Accessibilité de base | **EN COURS** | clavier/ARIA à auditer |
-| R1a-07 Tests UI/i18n | **OK** | 112 tests Vitest, FR/EN sur rail et badges |
+| R1a-06 Accessibilité de base | **OK (automatisé)** | focus trap, ARIA, `aria-current`, `aria-pressed`, `role="alert"` ; VoiceOver/NVDA à faire |
+| R1a-07 Tests UI/i18n | **OK** | 117 tests Vitest, FR/EN sur rail et badges |
 
 ## 6. Règle d'actualisation
 

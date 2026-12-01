@@ -11,6 +11,7 @@ sécurité/acceptance.
 | `ACCEPTANCE-PILOTE.md` | Critères de sortie du pilote P1 |
 | `TICKETS-R1-R6.md` | Backlog séquencé et dépendances |
 | `PHASE-C-ISOLATION.md` | Règles de séparation avec la Phase C |
+| `ACCESSIBILITY-R1A.md` | Périmètre accessibilité automatisé et vérifications manuelles |
 
 ## Règles
 

@@ -2,6 +2,7 @@ import type { CockpitBridge } from "./bridge";
 import { escapeHtml } from "./dom";
 import { t, translateDocument } from "./i18n";
 import type { UiProjectionDto } from "./types";
+import { DialogFocus } from "./dialog-focus";
 
 const INCIDENTS: Array<{ kind: string; label: string; hint: string }> = [
   { kind: "KEY_REMOVED", label: "KEY_REMOVED", hint: "Retrait de Clé A, arrêt sûr." },
@@ -24,6 +25,7 @@ export class IncidentConsole {
   private readonly drawer = el<HTMLDivElement>("incidentDrawer");
   private readonly grid = el<HTMLDivElement>("incidentGrid");
   private readonly closeButton = el<HTMLButtonElement>("incidentClose");
+  private readonly focus = new DialogFocus(this.drawer);
 
   constructor(
     private readonly bridge: CockpitBridge,
@@ -32,7 +34,11 @@ export class IncidentConsole {
   ) {
     this.closeButton.addEventListener("click", () => this.hide());
     document.addEventListener("keydown", (event) => {
-      if (!this.drawer.classList.contains("hidden") && event.key === "Escape") {
+      if (!this.focus.isOpen) {
+        return;
+      }
+      this.focus.trap(event);
+      if (event.key === "Escape") {
         this.hide();
       }
     });
@@ -60,11 +66,10 @@ export class IncidentConsole {
   }
 
   show(): void {
-    this.drawer.classList.remove("hidden");
-    this.closeButton.focus();
+    this.focus.open(this.closeButton);
   }
 
   hide(): void {
-    this.drawer.classList.add("hidden");
+    this.focus.close();
   }
 }

@@ -27,7 +27,7 @@
       </div>
       <div class="notices" id="notices" aria-live="polite"></div>
     </section>
-    <nav class="steps" id="steps" aria-label="Étapes du parcours"></nav>
+    <nav class="steps" id="steps" aria-label="Phases du parcours"></nav>
     <div class="local">Traitement local · Clé A / Clé B · aucun appel Internet</div>
   </aside>
 
@@ -38,11 +38,11 @@
         <h2 id="mapTitle">Toile de mission</h2>
         <p id="mapText">Le cockpit affiche uniquement l’état réellement retourné par le noyau.</p>
       </div>
-      <span class="status" id="mapStatus">En attente de mission</span>
+      <span class="status" id="mapStatus" role="status" aria-live="polite">En attente de mission</span>
     </header>
     <div class="map-toggle">
       <p id="mapHint">Sélectionnez un nœud pour lire son état. La carte ne crée aucune preuve.</p>
-      <button id="toggleMap" type="button">Toile active</button>
+      <button id="toggleMap" type="button" aria-pressed="false">Toile active</button>
     </div>
     <div class="stage v19" id="stage">
       <div class="story-canvas" id="storyCanvas">
@@ -57,7 +57,7 @@
         <button class="story-node report node" data-node="report" type="button"><b>Couverture & rapport</b><small id="nodeReport">0 / 0</small><span class="tag">Seuil 70 %</span></button>
         <button class="story-node closure node" data-node="closure" type="button"><b>Livrables & clôture</b><small id="nodeClosure">Non publié</small><span class="tag">V1</span></button>
       </div>
-      <div class="detail" id="detail">
+      <div class="detail" id="detail" role="region" aria-labelledby="detailName" aria-live="polite">
         <h4 id="detailName">Périmètre déclaré</h4>
         <p id="detailText">Le périmètre est déclaré en étape 5 avant toute observation.</p>
         <div class="meta"><span id="detailOrigin">Origine · déclarative</span><span id="detailTrust">Confiance · à établir</span><span id="detailAction">Action · compléter D03</span></div>
@@ -97,7 +97,7 @@
         <span class="kicker">QUESTION ACTIVE</span>
         <div class="question" id="question" aria-live="polite">Créez une mission locale pour ouvrir le parcours.</div>
         <div class="help" id="help" aria-live="polite">Les chemins Clé A / Clé B doivent pointer vers des dossiers montés existants.</div>
-        <div class="choices" id="choices"></div>
+        <div class="choices" id="choices" role="group" aria-label="Décisions disponibles"></div>
         <div class="trace" id="trace">Aucune action technique engagée.</div>
       </div>
       <footer class="tui-foot"><a href="#" id="backLink">Voir les limites de l’étape</a><button class="save" id="saveBtn" type="button">Actualiser</button></footer>
@@ -108,7 +108,7 @@
 <div id="secretModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="secretTitle" aria-describedby="secretHelp">
   <div class="modal">
     <h2 id="secretTitle">SECRET_UI</h2>
-    <p id="secretHelp">Saisie isolée. Les valeurs ne sont jamais conservées dans l’état applicatif, les logs ou Alfred.</p>
+    <p id="secretHelp" aria-live="polite">Saisie isolée. Les valeurs ne sont jamais conservées dans l’état applicatif, les logs ou Alfred.</p>
     <div id="secretBody"></div>
     <div class="form-actions"><button class="secondary" id="secretCancel" type="button">Fermer</button><button id="secretSubmit" type="button">Valider</button></div>
   </div>
