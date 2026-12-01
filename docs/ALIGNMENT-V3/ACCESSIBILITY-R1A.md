@@ -27,7 +27,24 @@ Périmètre : UI seule. Aucun changement de schéma, de preuve ou d’export.
 - `cockpit-app.test.ts` : `aria-current`, `aria-pressed`, `role="alert"`, focus du manifeste de capacités.
 - Suite complète : **117 tests Vitest**.
 
-## 3. Vérifications manuelles restantes
+## 3. Contrastes calculés
+
+Ratios sur les fonds `#071019`, `#0f1822` et `#09111a` :
+
+| Élément | Couleur | Ratio minimal |
+|---|---|---|
+| Texte principal | `#eef5ff` | 16,3:1 |
+| Texte secondaire | `#97a9bc` | 7,4:1 |
+| Aide TUI | `#c8d8e9` | 12,3:1 |
+| Trace | `#bbcbdf` | 10,8:1 |
+| Cyan | `#97ebff` | 13,3:1 |
+| Vert | `#7fd8b4` | 10,6:1 |
+| Ambre | `#efcb93` | 11,6:1 |
+| Rose | `#d9a8ff` | 9,4:1 |
+
+Tous les couples dépassent le seuil WCAG AA de 4,5:1 pour le texte normal.
+
+## 4. Vérifications manuelles restantes
 
 - [ ] VoiceOver macOS : parcours 3 → 8, rail, modales, carte, notices.
 - [ ] NVDA Windows : même parcours sur la build `26300.9974`.
