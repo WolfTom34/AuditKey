@@ -96,7 +96,17 @@ référence, avec les certificats et la signature.
 | Parcours GUI 3 → 8 sur machine de référence | à exécuter en C1 |
 | `inputs/acceptance/*.json` | non produits, volontairement |
 
-## 6. Conclusion
+## 6. Points d’attention
+
+- Le SBOM couvre tout le workspace et inclut `aak-test-doubles` ; le graphe du binaire release
+  ne l’inclut pas (`check-release=OK`). À clarifier avant C1 si le SBOM de release doit être
+  restreint au graphe release.
+- Le DMG et les binaires sont non signés : la preuve de signature reste à produire.
+- Le pré-état EC montre le partage d’écran activé sur la machine de travail ; aucune
+  remédiation n’a été exécutée.
+- `cargo audit` conserve deux avertissements « unmaintained » déjà autorisés.
+
+## 7. Conclusion
 
 Le dry-run C0 est **vert** pour tout ce qui peut être vérifié sans les machines et certificats
 de référence : gate de développement, build release sans `test-harness`, SBOM, bundle DMG,
@@ -105,7 +115,7 @@ lecture EC en pré-état, scan secrets et historique.
 La Phase C1 reste **bloquée** par le deuxième Mac, Windows, les certificats et les preuves
 externes. Aucun tag, aucune acceptance et aucune donnée simulée n’ont été produits.
 
-## 7. Fichiers de preuve locaux
+## 8. Fichiers de preuve locaux
 
 - `environment.txt`, `exit-codes.txt`
 - `check-all.log`, `check-production-*.log`
