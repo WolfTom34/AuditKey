@@ -229,7 +229,7 @@ temps, policy et Alfred.
 idempotente, archive), `src-tauri/src/orchestrator/missions.rs` (autorisation de purge
 Directeur + temps + plan confiné), commandes `list_missions`/`archive_mission`/`purge_mission`,
 liste UI et rétention `LAST_ACTIVITY` + 12 mois. Le split `aak-runtime`/`aak-test-doubles`
-reste différé à PR3.1.
+est livré en PR3.1 (`aak-test-doubles` hors runtime release).
 
 ### PR4 — Réseau R01–R24
 
