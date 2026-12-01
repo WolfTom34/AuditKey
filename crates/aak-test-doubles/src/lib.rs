@@ -28,3 +28,18 @@ pub enum LabIncidentKind {
     /// Forces `Clé B` backup verification failure (`BACKUP_B_FAILED`).
     BackupBFailed = 6,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incident_discriminants_are_stable() {
+        assert_eq!(LabIncidentKind::KeyRemoved as u8, 1);
+        assert_eq!(LabIncidentKind::CommitUnknown as u8, 2);
+        assert_eq!(LabIncidentKind::Inactivity10m as u8, 3);
+        assert_eq!(LabIncidentKind::NetworkRefused as u8, 4);
+        assert_eq!(LabIncidentKind::ElevationRefused as u8, 5);
+        assert_eq!(LabIncidentKind::BackupBFailed as u8, 6);
+    }
+}

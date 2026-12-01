@@ -199,7 +199,7 @@ Exécuté le 28 novembre 2026 :
 | `cargo test -p aak-core --test g07_requirement_links` | **4/4 OK** — 161 exigences, `AP-01` |
 | `cargo test -p aak-collectors-real --test acceptance_production` | **4/4 OK** |
 | `./scripts/check-capabilities.sh` | **OK** — 136 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
-| `./scripts/check-production.sh --dry-run` | **SKELETON_OK** — `check-all` reste la gate active |
+| `./scripts/check-production.sh --dry-run` | **SKELETON_OK** — `check-all` reste la gate de développement ; `--release` est fail-closed |
 | `cargo fmt --all -- --check` | **OK** |
 
 Le build Windows 26H2 et l'acceptance matérielle restent `TQ`/`BLOCKED` ; ces résultats sont

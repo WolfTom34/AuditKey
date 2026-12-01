@@ -25,7 +25,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 
 | Élément | Valeur |
 |---|---|
-| Tests Rust | **509** (510 attributs `#[test]`) |
+| Tests Rust | **510** (511 attributs `#[test]`) |
 | Tests Vitest | **107** |
 | Baseline | **295 fichiers** |
 | G-07 | **161 exigences** — 69 `IMPLEMENTED`, 62 `PARTIAL`, 17 `DECIDED`, 13 `DEFERRED` |
@@ -46,9 +46,9 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | G-08 | retiré ; `QUALIFICATION-STATUS.md`, gabarits et test G-08 supprimés ; `AP-01` dans G-07 |
 | Manifeste v2 | métadonnées `builds`/`families`/`refusalCodes` ; `schemaVersion` 1 conservé |
 | `inputs/v1-complete/od3-builds.toml` | références + catalogue + acceptance ; Windows `TQ_BLOCKED` |
-| `scripts/check-production.sh` | squelette `--dry-run` ; `check-all` reste actif |
-| `check-all` | **OK** (453 tests Rust, 454 attributs, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés) |
-| `check-production --dry-run` | **SKELETON_OK** |
+| `scripts/check-production.sh` | `--dry-run` pour le développement ; `--release` fail-closed sur les preuves |
+| `check-all` | **OK** (453 tests Rust, 454 attributs, 108 Vitest, npm audit 0, cargo audit 2 warnings autorisés) |
+| `check-production --dry-run` | **SKELETON_OK** ; `--release` `RELEASE_BLOCKED` tant que les preuves manquent |
 | G-07 / acceptance | tests verts ; 161 exigences, `AP-01` |
 
 ### PR1 — `test-harness` et binaire production (29 novembre 2026)
@@ -62,7 +62,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | DTO production | `MissionConfigDto::into_config` refuse TEST, réseau simulé, collecteurs simulés et Backup B TEST hors feature |
 | ACL Tauri | Permissions de test retirées du profil par défaut ; `check-tauri-permissions.sh` adapté |
 | Release scan | `scripts/check-release.sh` : build release sans feature, `cargo tree` sans `test-harness`, aucun symbole de test |
-| `check-all` | **OK** — 453 tests Rust / 454 attributs au moment de PR1, 107 Vitest, npm audit 0, cargo audit 2 warnings autorisés |
+| `check-all` | **OK** — 453 tests Rust / 454 attributs au moment de PR1, 108 Vitest, npm audit 0, cargo audit 2 warnings autorisés |
 | `check-release` | **OK** — binaire release sans `run_f1_replay`, `F1_REPLAY`, `LAB_INCIDENTS_TEST_ONLY`, `inject_lab_incident` |
 
 ### PR2 — temps plateforme (29 novembre 2026)
@@ -76,7 +76,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Gates | `TIME_REQUIRED` (activation, 72 h, rétention, preuves, clôture) ; `MONOTONIC_ONLY` (10 min, 60 s) |
 | UI | notice source/qualité dans la projection |
 | PR6 | enveloppe `K_enc` livrée (`time_key.sealed`) ; migration et déverrouillage de session en PR6.1 |
-| `check-all` | **OK** — 457 tests Rust / 458 attributs, 107 Vitest |
+| `check-all` | **OK** — 457 tests Rust / 458 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ### PR3 — multi-missions, reprise, rétention, suppression (29 novembre 2026)
@@ -90,7 +90,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Rétention | 12 mois calendaires, base `LAST_ACTIVITY` en PR3 ; `VALIDATED_AT` branché avec la clôture validée |
 | UI | liste des missions, ouvrir/archiver/purger |
 | Split crates | `aak-test-doubles` (incidents + doubles réseau/host/rémédiation) exclu de la release ; runtime sans dépendance test |
-| `check-all` | **OK** — 464 tests Rust / 465 attributs, 107 Vitest |
+| `check-all` | **OK** — 464 tests Rust / 465 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ### PR7 — export production et Backup B v2 (socle, 29 novembre 2026)
@@ -108,7 +108,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | PR8 socle | build-release, SBOM + hashes, verify-signatures, gate release fail-closed |
 | PR8.1 | build exact, clé organisation scellée, champs T1.1 UI, bundles DMG/MSI/NSIS |
 | Reste acceptance | macOS/Windows réels, certificats, preuve de signature, preuve T1.1 |
-| `check-all` | **OK** — 509 tests Rust / 510 attributs, 107 Vitest |
+| `check-all` | **OK** — 510 tests Rust / 511 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ### PR6 — protection logicielle `Clé A` (socle, 29 novembre 2026)
@@ -122,7 +122,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | Politique | `CODE_STRENGTH_V1` + minimum dirigeant 12 en production |
 | Session PR6.1 | `submit_key_passphrase`, initialisation/déverrouillage avant ouverture, refus production sans enveloppe |
 | Migration PR6.2 | credentials v1 migrés à l'ouverture ; enveloppe absente + record v2/`K_time` scellée refusée |
-| `check-all` | **OK** — 502 tests Rust / 503 attributs, 107 Vitest |
+| `check-all` | **OK** — 502 tests Rust / 503 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ### PR5 — remédiations EC macOS (29 novembre 2026)
@@ -135,7 +135,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | `REM02/03/06` macOS | refus `UNAVAILABLE(EC_MACOS_NOT_VERIFIABLE)` |
 | Windows | `REM03/05` restent `SPECIFIED_NOT_DELIVERED` (AM) |
 | Profils | réel refusé par défaut ; lab `TEST` seulement ; qualification non revendiquée |
-| `check-all` | **OK** — 481 tests Rust / 482 attributs, 107 Vitest |
+| `check-all` | **OK** — 481 tests Rust / 482 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ### PR4 — réseau R01–R24 (29 novembre 2026)
@@ -148,7 +148,7 @@ Aucune capacité n'est `TESTED_ON_IDENTIFIED_CONFIG`. Le manifeste
 | `R24` | Wi-Fi macOS/Windows exécuté une fois sur `PC-01` ; interface réelle macOS |
 | Couverture | `R18`/`R19` hors couverture hôte ; réseau séparé |
 | Limite | échange SMB2 malformé = `PARTIAL`, jamais converti en conformité |
-| `check-all` | **OK** — 474 tests Rust / 475 attributs, 107 Vitest |
+| `check-all` | **OK** — 474 tests Rust / 475 attributs, 108 Vitest |
 | `check-release` | **OK** |
 
 ## 3. Travaux récents (P49 → P69)

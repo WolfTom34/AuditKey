@@ -1,6 +1,6 @@
 //! `aak-adapters-sim` — Lot B/C transactional volume store (`Clé A` / `Clé B`), opaque 4-slot
-//! generational secret slab, laboratory `TEST` doubles, static offline Alfred catalog, and
-//! incident injector for Alliance Audit Key.
+//! generational secret slab, platform time, policy, and static offline Alfred catalog for
+//! Alliance Audit Key. Test-only incidents and simulated network doubles live in `aak-test-doubles`.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

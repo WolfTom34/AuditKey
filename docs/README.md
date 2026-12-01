@@ -119,3 +119,9 @@ architecture fonctionnelle, Export v2, référence générale.
 | `../reports/v1/acceptance/E7-cloture.md` | gates de clôture |
 | `../reports/v1/acceptance/F2-incidents.md` | matrice d'incidents |
 | `../reports/v1/acceptance/F3-bilan.md` | bilan de faisabilité |
+
+## Release
+
+- `RELEASE.md` — runbook de build, signature, packaging et gate.
+- `ACCEPTANCE-RUNBOOK.md` — procédure macOS/Windows/certificats.
+- `RELEASE-EVIDENCE.md` — fichiers de preuve attendus.

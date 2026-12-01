@@ -40,6 +40,10 @@ import {
 
 
 
+export function formatReaderAxes(axes: ReaderAxesDto): string {
+  return `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure} · binding=${axes.recipientBinding} · build=${axes.osBuild} · profil=${axes.encryptionProfile}`;
+}
+
 export class CockpitApp {
   private readonly steps = el<HTMLElement>("steps");
   private readonly phaseNo = el<HTMLElement>("phaseNo");
@@ -1399,8 +1403,7 @@ export class CockpitApp {
   private async verifyExportAxes(): Promise<void> {
     try {
       const axes: ReaderAxesDto = await this.bridge.verifyExportAxes();
-      this.trace.textContent =
-        `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure} · binding=${axes.recipientBinding} · build=${axes.osBuild} · profil=${axes.encryptionProfile}`;
+      this.trace.textContent = formatReaderAxes(axes);
     } catch (error) {
       this.showError(String(error));
     }

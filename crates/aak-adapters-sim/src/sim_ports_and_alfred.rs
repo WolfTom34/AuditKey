@@ -1,5 +1,6 @@
-//! Laboratory `TEST` doubles for `TimePort`, `PolicyPort`, `CatalogRulesPort`, `NetworkPort`,
-//! `HostCollectorPort`, `RemediationPort`, and offline static `AlfredLocalPort`.
+//! Policy, catalog rules, and offline static `AlfredLocalPort` for the runtime.
+//!
+//! Simulated network/host/remediation doubles live in `aak-test-doubles`.
 //!
 //! Invariants enforced:
 //! - Every simulated observation or artifact carries `EvidenceOrigin::Simulated { hypothesis_id }`.

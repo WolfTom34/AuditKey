@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Lot B/C transactional volume store (Clé A/B), opaque 4-slot secret slab, TEST doubles, static Alfred catalog, and incident injector for Alliance Audit Key"
+description = "AAK runtime: transactional volume store, secret slab, platform time, policy, and static Alfred catalog"
 
 [features]
 default = []

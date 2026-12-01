@@ -1,4 +1,4 @@
-# AAK — Dépendances (23 novembre 2026)
+# AAK — Dépendances (1er décembre 2026)
 
 Objet : consigner l'état des dépendances directes et des versions dupliquées après le lot 7.
 
@@ -32,14 +32,22 @@ Ces doublons sont **transitifs** et ne peuvent pas être supprimés par un simpl
 `cargo update` ou un `[patch]` sans casser une dépendance amont. Ils sont conservés et
 surveillés via `cargo audit` (deux avis RustSec acceptés/documentés dans `SECURITY.md`).
 
-## Feature `sim`
+## Runtime et doubles de test
 
-Aucune feature `sim` n'est introduite : les doublures `aak-adapters-sim` sont utilisées par
-le binaire de production pour le mode `TEST` (refus explicite en `PRODUCTION`) et par le
-harnais F1. Les rendre optionnelles exigerait de cfg-gater l'orchestrateur et les collecteurs,
-ce qui changerait la surface de production pour un gain de taille non démontré. Décision :
-conserver la dépendance, documenter le choix, réévaluer si un binaire `PRODUCTION` sans
-doublures devient une exigence.
+`aak-adapters-sim` est le runtime : volume, credentials, `K_time`, policy et Alfred statique.
+Les incidents et les doubles réseau/host/rémédiation sont dans `aak-test-doubles`, dépendance
+optionnelle `test-harness` de `src-tauri`. Le graphe release est vérifié sans
+`aak-test-doubles` ; le champ réseau simulé de l'orchestrateur est cfg-gated.
+
+## Avis `RUSTSEC-2026-0620` — `curve25519-dalek 4.1.3`
+
+- Chemin : `age 0.12.1` → `x25519-dalek 2.0.1` → `curve25519-dalek 4.1.3`.
+- Correctif amont : `curve25519-dalek >= 5.1.0`.
+- `x25519-dalek 3` utilise la nouvelle API, mais `age 0.12.1` épingle encore `x25519-dalek 2`.
+- Aucune version compatible d’`age` n’existe à ce jour.
+- Mitigation : X25519 n’est plus émis ; la lecture historique est limitée aux paquets
+  approuvés. Aucun patch vendorisé n’est appliqué sans ADR.
+- Décision : ignorer explicitement dans `.cargo/audit.toml`, réévaluer à chaque montée d’`age`.
 
 ## Vérification
 
