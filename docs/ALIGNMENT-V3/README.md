@@ -1,0 +1,28 @@
+# AAK — Alignement V3
+
+Ce dossier porte le chantier produit/UX **Alignement V3**, séparé de la Phase C
+sécurité/acceptance.
+
+| Document | Objet |
+|---|---|
+| `DECISIONS-D1-D8.md` | Journal des décisions validées le 1er décembre 2026 |
+| `MATRICE-V3-CODE.md` | État V3 ↔ code au HEAD `7e3170d` |
+| `CONTRAT-UX-PROVISOIRE.md` | 5 phases, 10 écrans, états et règles d'affichage |
+| `ACCEPTANCE-PILOTE.md` | Critères de sortie du pilote P1 |
+| `TICKETS-R1-R6.md` | Backlog séquencé et dépendances |
+| `PHASE-C-ISOLATION.md` | Règles de séparation avec la Phase C |
+
+## Règles
+
+- Aucun code produit n'est modifié avant validation R0.
+- La maquette V24.6.4 n'est pas encore disponible ; le contrat UX provisoire s'appuie sur
+  V3 et l'annexe de la revue.
+- R1 est scindé en R1a (fonctionnel) et R1b (habillage V24.6.4).
+- La Phase C reste en attente ; aucun tag de release n'est créé.
+
+## Référence
+
+- Plan robuste : `/Users/tomwolf/.opencode/plan/AAK-Alignement-V3-Plan-Robuste-2026-12-01.md`
+- Parcours : `docs/aak/corpus/AAK_Parcours_Utilisateur_v3.md`
+- Revue : `revue-code-AuditKey-V1.1.26-11-2026.md`
+- Code : `7e3170d`

@@ -125,3 +125,13 @@ architecture fonctionnelle, Export v2, référence générale.
 - `RELEASE.md` — runbook de build, signature, packaging et gate.
 - `ACCEPTANCE-RUNBOOK.md` — procédure macOS/Windows/certificats.
 - `RELEASE-EVIDENCE.md` — fichiers de preuve attendus.
+
+## Alignement V3
+
+- `ALIGNMENT-V3/README.md` — index du chantier produit/UX.
+- `ALIGNMENT-V3/DECISIONS-D1-D8.md` — décisions validées.
+- `ALIGNMENT-V3/MATRICE-V3-CODE.md` — état V3 ↔ code.
+- `ALIGNMENT-V3/CONTRAT-UX-PROVISOIRE.md` — 5 phases, 10 écrans.
+- `ALIGNMENT-V3/ACCEPTANCE-PILOTE.md` — critères du pilote.
+- `ALIGNMENT-V3/TICKETS-R1-R6.md` — backlog.
+- `ALIGNMENT-V3/PHASE-C-ISOLATION.md` — séparation avec la Phase C.

@@ -1,0 +1,63 @@
+# Matrice V3 ↔ code — HEAD `7e3170d`
+
+Statut : R0, lecture seule. Aucune exécution, aucune acceptance.
+Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent mais incomplet ;
+**ABSENT** = non livré ; **DÉCISION** = dépend d'un arbitrage.
+
+## 1. Parcours V3
+
+| Étape V3 | Attendu | Code au HEAD | Statut | Cible |
+|---|---|---|---|---|
+| 1. Commande | Commande, signature, dossier, documents | Démarrage à l'activation ; pas de fiche commande | **ABSENT** | R1a résumé lecture seule (D2) |
+| 2. Préparation | Information personnel, périmètre, BYOD | D05 + D03 | **PARTIEL** | R1a |
+| 3. Activation | Clé, Envelope ID, session | Envelope ID + code dirigeant | **OK** | Conservé (D5) |
+| 4. Présentation | Déroulé, rôles, 3 niveaux | S01–S07, 3 modes | **PARTIEL** | R1a textes + niveau modifiable |
+| 5. Déclarations | Entreprise, auditeur, périmètre, codes | D01–D07 ; périmètre TOML | **PARTIEL** | R1a fiche entreprise/auditeur |
+| 6. Phase 1 réseau | Parc par pièce, scan, carte | Boutons de confirmation, pas de carte | **ABSENT** | R3 |
+| 7. Phase 2 postes | Multi-postes, 8 modules, décisions | Mono-poste, baseline en un clic | **ABSENT** | R2 + R4 |
+| 8. Phase 3 rapport | 9 sections, PDF, validation | PDF 7 sections techniques | **PARTIEL** | R5 |
+| 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | P2 |
+
+## 2. Écrans V24.6.4
+
+| Écran | Code | Statut | Cible |
+|---|---|---|---|
+| Préparer · Votre commande | Formulaire technique | **ABSENT** | R1a |
+| Préparer · Activer la clé | Envelope ID + D05 | **PARTIEL** | R1a |
+| Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | R1a |
+| Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | R1a |
+| Explorer · Déclarer le parc | D03 + import TOML | **PARTIEL** | R3 |
+| Explorer · Scan / Votre parc | Toile fixe, boutons | **ABSENT** | R3 |
+| Auditer · Audit des postes | Mono-poste | **ABSENT** | R2 |
+| Auditer · Bilan du poste | Baseline en un clic | **ABSENT** | R4 |
+| Restituer · Clôturer / Rapport | 8 boutons, PDF technique | **PARTIEL** | R5 |
+| Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | P2 |
+| Licence expirée | Absent | **DÉCISION** | D4/P2 |
+
+## 3. Écarts techniques à traiter hors UX
+
+| Sujet | État | Cible |
+|---|---|---|
+| Multi-postes | Bloqué par `BASELINE_ALREADY_STARTED` | R2 |
+| Carte / pièces | Modèle absent | R3 |
+| Rapport narratif | `ReportCandidate` sans entreprise/postes/ressenti | R5 |
+| Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | P2.2 |
+| Licence 365 j | Absente | D4/P2.1 |
+| `requires_license_purchase` | Toujours faux | P2.6 |
+| R02/H11/R10/R24 | Sans règle | P2.3 |
+| H23 | Hors produit | Décision |
+| H04-A UX | Helper borné, pas d'annonce/acceptation | P2.5 |
+| Rétention 12 mois | Purge réelle, automatisation à vérifier | P2.7 |
+| Windows réel | Non exécuté | R6/Phase C |
+| Chiffrement au repos | Non livré | P2.2 |
+
+## 4. Points déjà avancés depuis la revue
+
+- Mode PRODUCTION : chemin réseau réel et export scrypt existants, non qualifiés.
+- Backup B v2, T1.1, purge réelle avec `DeletionRecord`.
+- Split `aak-test-doubles` hors release.
+- CI macOS/Windows verte.
+
+## 5. Règle d'actualisation
+
+Toute modification du code produit doit mettre à jour cette matrice dans le même commit.

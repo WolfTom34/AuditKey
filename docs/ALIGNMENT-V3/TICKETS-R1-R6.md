@@ -1,0 +1,99 @@
+# Backlog Alignement V3 — R0 à R6 et P2
+
+Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
+
+## R0 — Cadrage
+
+| ID | Tâche | Sortie |
+|---|---|---|
+| R0-01 | Journal D1–D8 | `DECISIONS-D1-D8.md` |
+| R0-02 | Matrice V3 ↔ code | `MATRICE-V3-CODE.md` |
+| R0-03 | Contrat UX provisoire | `CONTRAT-UX-PROVISOIRE.md` |
+| R0-04 | Acceptance pilote | `ACCEPTANCE-PILOTE.md` |
+| R0-05 | Isolation Phase C | `PHASE-C-ISOLATION.md` |
+| R0-06 | Référence UI | V24.6.4 ou R1b différé |
+
+## R1a — Socle fonctionnel
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R1a-01 | Navigation 5 phases | R0 |
+| R1a-02 | Résumé commande/entreprise | D2 |
+| R1a-03 | Masquage des codes internes | R1a-01 |
+| R1a-04 | Alfred 3 niveaux modifiable | R1a-01 |
+| R1a-05 | Bandeaux `SIMULATED`/`UNKNOWN`/couverture | R1a-01 |
+| R1a-06 | Accessibilité de base | R1a-01 |
+| R1a-07 | Tests UI/i18n | R1a-01 |
+
+## R1b — Habillage V24.6.4
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R1b-01 | Design system | V24.6.4 |
+| R1b-02 | Application aux 10 écrans | R1a |
+| R1b-03 | Validation visuelle | R1b-02 |
+
+## R2 — Multi-postes
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R2-01 | `HostSession` state machine | R0 |
+| R2-02 | Baseline par poste | R2-01 |
+| R2-03 | Liste/statuts des postes | R2-02 |
+| R2-04 | Agrégation couverture | R2-02 |
+| R2-05 | Reprise/retrait clé | R2-01 |
+| R2-06 | Tests 3 postes | R2-05 |
+
+## R3 — Parc et carte
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R3-01 | Modèle pièce/appareil | R2 |
+| R3-02 | États déclaré/observé/confirmé | R3-01 |
+| R3-03 | Carte et renommage | R3-01 |
+| R3-04 | Glisser-déposer | R3-03 |
+| R3-05 | Écarts déclaré/observé | R3-02 |
+| R3-06 | Rapprochement MAC/nom/série | R3-02 |
+
+## R4 — Bilan module par module
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R4-01 | Mapping 26 contrôles → 8 modules | R2 |
+| R4-02 | Corriger / Plus tard / Ne pas corriger | R4-01 |
+| R4-03 | Aide Alfred par constat critique | R4-02 |
+| R4-04 | Traçabilité décisions | R4-02 |
+| R4-05 | Statut poste | R4-04 |
+
+## R5 — Rapport 9 sections
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R5-01 | `ReportPresentation` | R2–R4 |
+| R5-02 | 9 sections | R5-01 |
+| R5-03 | Version interne / partageable | R5-01 |
+| R5-04 | Aperçu avant export | R5-02 |
+| R5-05 | PDF après code dirigeant | R5-02 |
+| R5-06 | Tests expurgation | R5-03 |
+
+## R6 — Essai réel
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| R6-01 | Campagne 3 postes | R1–R5 |
+| R6-02 | Captures/journaux/PDF | R6-01 |
+| R6-03 | Preuves d'acceptance | R6-01 |
+| R6-04 | Profil PRODUCTION | Phase C |
+
+## P2 — V3 complète
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| P2-01 | Étape 9 | R6 |
+| P2-02 | Licence 365 j | D4 |
+| P2-03 | Chiffrement au repos | R6 |
+| P2-04 | R02/H11/R10/R24 | R6 |
+| P2-05 | Alfred complet | R1 |
+| P2-06 | H04-A UX | R1 |
+| P2-07 | Licence à acheter | P2-02 |
+| P2-08 | Rétention 12 mois | R6 |
