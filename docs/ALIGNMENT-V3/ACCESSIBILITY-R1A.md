@@ -25,7 +25,7 @@ Périmètre : UI seule. Aucun changement de schéma, de preuve ou d’export.
 - `secret-ui.test.ts` : focus initial, Tab, Shift+Tab, `Escape`, retour au déclencheur.
 - `incidents.test.ts` : focus trap et retour au déclencheur.
 - `cockpit-app.test.ts` : `aria-current`, `aria-pressed`, `role="alert"`, focus du manifeste de capacités.
-- Suite complète : **117 tests Vitest**.
+- Suite complète : **119 tests Vitest**.
 
 ## 3. Contrastes calculés
 

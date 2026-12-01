@@ -765,6 +765,49 @@ describe("CockpitApp — keyboard and ARIA", () => {
   });
 });
 
+describe("CockpitApp — status banners", () => {
+  it("surfaces recovery, coverage, reserves, H26 and policy status", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            recoveryRequired: true,
+            hostOnlyPath: true,
+            h26DeclarationPresent: true,
+            hostIncluded: 1,
+            closureReserves: [801],
+            hostCoverage: {
+              numerator: 10,
+              denominator: 25,
+              scopeIntegrityValid: true,
+              thresholdMet: false,
+              provenUnfavorableCount: 1
+            }
+          })
+        )
+      })
+    );
+
+    const labels = Array.from(
+      document.querySelectorAll("#statusBanners .status-chip")
+    ).map((node) => node.textContent?.trim());
+    expect(labels).toContain("RÉCONCILIATION REQUISE");
+    expect(labels).toContain("POSTE SEUL — RÉSERVE RÉSEAU");
+    expect(labels).toContain("SEUIL 70 % NON ATTEINT");
+    expect(labels).toContain("RÉSERVES 1");
+    expect(labels).toContain("TEST DE RESTAURATION DÉCLARATIF — SANS VERDICT");
+    expect(labels).toContain("PROFIL DE COMPLÉTUDE NON ARBITRÉ");
+  });
+
+  it("keeps the banner area empty for a nominal empty mission", async () => {
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => baseProjection()) })
+    );
+
+    expect(document.querySelectorAll("#statusBanners .status-chip")).toHaveLength(0);
+  });
+});
+
 describe("CockpitApp — report and closure", () => {
   it("shows the persisted closure record and its gate progress", async () => {
     const current = baseProjection({

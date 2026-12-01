@@ -1,6 +1,12 @@
 import type { CapabilityManifestDto, UiProjectionDto } from "./types";
 import { escapeHtml } from "./dom";
 
+/**
+ * Product decision D11: the host completeness profile (`O05`) remains unresolved.
+ * `Complet` cannot be asserted until this flag is changed by an explicit policy.
+ */
+export const COMPLETENESS_POLICY_RESOLVED = false;
+
 export const PHASES = [
   { phase: "PREPARE", number: "01", title: "Préparer", text: "Commande, entreprise, auditeur et activation." },
   { phase: "EXPLORE", number: "02", title: "Explorer", text: "Parc déclaré, scan et carte." },

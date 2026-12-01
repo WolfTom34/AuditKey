@@ -1,4 +1,4 @@
-# Matrice V3 ↔ code — HEAD `7e3170d`
+# Matrice V3 ↔ code — candidat C `7e3170d`, branche V3
 
 Statut : R0, lecture seule. Aucune exécution, aucune acceptance.
 Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent mais incomplet ;
@@ -63,13 +63,22 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Ticket | État | Preuve |
 |---|---|---|
 | R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué P2 |
-| R1a-02 Résumé commande/entreprise | **ABSENT** | dépend de la structure R1a-01 |
+| R1a-02 Résumé commande/entreprise | **ABSENT** | dépend de O0/O2 ; blueprint UI à figer |
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |
-| R1a-05 Bandeaux d'état | **PARTIEL** | origine, session et couverture présents ; `UNKNOWN` reste dans les notices |
+| R1a-05 Bandeaux d'état | **OK** | `statusBanners` : réconciliation, poste seul, seuil 70 %, réserves, H26 déclaratif, profil non arbitré |
 | R1a-06 Accessibilité de base | **OK (automatisé)** | focus trap, ARIA, `aria-current`, `aria-pressed`, `role="alert"` ; VoiceOver/NVDA à faire |
-| R1a-07 Tests UI/i18n | **OK** | 117 tests Vitest, FR/EN sur rail et badges |
+| R1a-07 Tests UI/i18n | **OK** | 119 tests Vitest, FR/EN sur rail, badges et bandeaux |
 
-## 6. Règle d'actualisation
+## 6. R2/R4/R5 — conception
+
+| Élément | État |
+|---|---|
+| R2 `HostSession` | **Blueprint validé** (`R2-HOST-SESSION.md`) ; code à venir après `/r-ctx` |
+| R4 décisions | **Validé** (`R4-DECISIONS.md`) |
+| R5 9 sections | **Figé** (`R5-REPORT.md`) |
+| O0 commande signée | **En attente** du format de signature Alliance |
+
+## 7. Règle d'actualisation
 
 Toute modification du code produit doit mettre à jour cette matrice dans le même commit.

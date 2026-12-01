@@ -21,7 +21,8 @@ import {
   defaultNode,
   alfredContent,
   decisionText,
-  capabilityTable
+  capabilityTable,
+  COMPLETENESS_POLICY_RESOLVED
 } from "./cockpit-data";
 import {
   el,
@@ -53,6 +54,7 @@ export class CockpitApp {
   private readonly originBadge = el<HTMLElement>("originBadge");
   private readonly sessionBadge = el<HTMLElement>("sessionBadge");
   private readonly coverageBadge = el<HTMLElement>("coverageBadge");
+  private readonly statusBanners = el<HTMLElement>("statusBanners");
   private readonly notices = el<HTMLElement>("notices");
   private readonly mapTitle = el<HTMLElement>("mapTitle");
   private readonly mapText = el<HTMLElement>("mapText");
@@ -209,6 +211,7 @@ export class CockpitApp {
     this.coverageBadge.textContent = `${t("COUVERTURE")} ${projection.hostCoverage.numerator}/${projection.hostCoverage.denominator}`;
     this.coverageBadge.className = `badge ${projection.hostCoverage.thresholdMet ? "real" : "sim"}`;
     this.renderSteps(index);
+    this.renderStatusBanners(projection);
     this.renderNotices();
     this.renderMap(projection);
     this.whatDecide.textContent = decisionText(projection);
@@ -227,6 +230,7 @@ export class CockpitApp {
     this.sessionBadge.className = "badge";
     this.coverageBadge.textContent = t("COUVERTURE —");
     this.coverageBadge.className = "badge";
+    this.statusBanners.innerHTML = "";
     const details = el<HTMLButtonElement>("detailsBtn");
     details.textContent = this.detailsMode ? t("Masquer les détails") : t("Détails");
     details.setAttribute("aria-pressed", String(this.detailsMode));
@@ -415,6 +419,35 @@ export class CockpitApp {
       button.addEventListener("click", () => this.showLimits());
       this.steps.appendChild(button);
     });
+  }
+
+  private renderStatusBanners(projection: UiProjectionDto): void {
+    const chips: string[] = [];
+    const add = (label: string, kind: "warn" | "lock" | "info"): void => {
+      chips.push(`<span class="status-chip ${kind}">${escapeHtml(t(label))}</span>`);
+    };
+    if (projection.recoveryRequired) {
+      add("RÉCONCILIATION REQUISE", "lock");
+    }
+    if (projection.hostOnlyPath) {
+      add("POSTE SEUL — RÉSERVE RÉSEAU", "warn");
+    }
+    if (projection.hostCoverage.denominator > 0 && !projection.hostCoverage.thresholdMet) {
+      add("SEUIL 70 % NON ATTEINT", "warn");
+    }
+    const reserves = projection.closureReserves?.length ?? 0;
+    if (reserves > 0) {
+      chips.push(
+        `<span class="status-chip warn">${escapeHtml(t("RÉSERVES"))} ${reserves}</span>`
+      );
+    }
+    if (projection.h26DeclarationPresent) {
+      add("TEST DE RESTAURATION DÉCLARATIF — SANS VERDICT", "info");
+    }
+    if (projection.hostIncluded > 0 && !COMPLETENESS_POLICY_RESOLVED) {
+      add("PROFIL DE COMPLÉTUDE NON ARBITRÉ", "warn");
+    }
+    this.statusBanners.innerHTML = chips.join("");
   }
 
   private renderNotices(): void {
