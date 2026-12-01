@@ -1510,3 +1510,206 @@ P1 review hardening:
 5. **Risk 5 — Leakage of `SIMULATED` Doubles into `PRODUCTION` Mode**
    - **Mechanism**: A `TEST` double for a collector or remediation could accidentally be invoked when running in `EnvironmentMode::Production`.
    - **Mitigation**: Structural check in `CommitWithGuardsAndReadback` and `HostCoverageSoA`: every `BoundedCollectorOutput` and `ArtifactRef` carries a non-optional `EvidenceOrigin` tag (`Real` vs `Simulated { hypothesis_id }`). In `EnvironmentMode::Production`, any `Simulated` bit in `origin_sim_mask` or any `PolicyEvaluation::TestHypothesis` triggers an immediate hard abort (`SimulatedDataForbiddenInProduction`).
+
+## R2 — Extension audit multi-postes (2 décembre 2026)
+
+Status: **Validated** (extension R2 ; le design §1–§7 reste `Validated`).
+Source: `docs/CONTEXT.md` §8 (Validated), `docs/ALIGNMENT-V3/R2-HOST-SESSION.md`.
+
+### R2.1 Data flow
+
+```text
+D03 scope + R19 confirmed hosts
+        │
+        ▼
+include_host(asset_id, display_name, identity_proof)
+        │
+        ▼
+HostSessionRegistry (slot 0..63)
+        │  active_host = Some(slot)
+        ▼
+open_baseline(slot) ──► HostCoverageSoA[slot] (masks)
+        │
+        ▼
+26 controls ──► ControlRecord (flat Vec) ──► evidence refs
+        │
+        ▼
+close_baseline(slot) ──► BaselineStatus::ClosedVerified
+        │
+        ▼
+modules M01..M08 ──► dispositions
+        │
+        ▼
+decision (Corriger / Plus tard / Ne pas corriger)
+        │
+        ▼
+host status (À terminer | Complet) + reserve
+        │
+        ▼
+global coverage ──► ReportCandidate + ReportPresentation
+```
+
+### R2.2 DOD layout (hot/cold split)
+
+**Hot** (per control, 64 slots max):
+
+- `HostCoverageSoA` inchangé : 2 560 octets, 40 lignes de cache, masques contigus.
+- `active_host: Option<u16>`.
+- `record_start: [u16; 64]`, `record_len: [u8; 64]` : plage des `ControlRecord`
+  du poste dans le Vec plat (26 max par poste).
+- `host_state: [HostSessionState; 64]` : état compact par slot.
+
+**Cold** (hors boucle de collecte) :
+
+- `records: Vec<ControlRecord>` plat, append-only, une plage contiguë par poste.
+- `host_sessions: Vec<HostSessionRecord>` : `asset_id`, `slot`, `display_name`,
+  `included_at_utc_s`, `closed_at_utc_s`, `status`.
+- `h26_declarations: Vec<Option<H26Entry>>` (une par slot).
+- `update_checks: Vec<Option<UpdateAvailability>>` (une par slot).
+- `baseline_deliverables: Vec<Option<VerifiedDeliverable>>` (une par slot).
+- `actions: Vec<ActionRecord>` global, avec `host_asset_id` optionnel.
+
+Justification : la collecte itère sur les masques SoA ; les détails (preuves, H26,
+mises à jour, livrables) sont consultés après la collecte et ne doivent pas polluer
+les lignes de cache chaudes.
+
+### R2.3 Candidate structures
+
+```text
+enum HostSessionState {
+    Included,        // 0
+    BaselineOpen,    // 1
+    BaselineClosed,  // 2
+    ModulesOpen,     // 3
+    Closed,          // 4
+}
+
+struct HostSessionRecord {
+    asset_id: AssetId,
+    slot: u16,
+    display_name: String,       // borné, 1..=120
+    included_at_utc_s: u64,
+    closed_at_utc_s: Option<u64>,
+    status: HostPostStatus,     // Undetermined | ATerminer | Complet
+}
+
+struct HostSessionRegistry {
+    sessions: Vec<HostSessionRecord>,   // index = slot
+    record_start: [u16; 64],
+    record_len: [u8; 64],
+    active: Option<u16>,
+}
+
+struct HostAudit {
+    registry: HostSessionRegistry,
+    coverage: HostCoverageSoA,
+    records: Vec<ControlRecord>,
+    h26: Vec<Option<H26Entry>>,
+    updates: Vec<Option<UpdateAvailability>>,
+    deliverables: Vec<Option<VerifiedDeliverable>>,
+}
+```
+
+Signatures (pseudocode, pas du code final) :
+
+```text
+include_host(asset_id, display_name, identity) -> Result<u16, Stage7Error>
+open_baseline(slot) -> Result<(), Stage7Error>
+record_control(slot, control, output, finding) -> Result<(), Stage7Error>
+close_baseline(slot) -> Result<ArtifactRef, Stage7Error>
+review_module(slot, module, disposition) -> Result<(), Stage7Error>
+record_decision(slot, rule_id, decision, actor, justification) -> Result<u32, ActionError>
+finish_host(slot) -> Result<HostPostStatus, Stage7Error>
+aggregate_coverage() -> GlobalHostCoverage
+```
+
+### R2.4 Pseudocode
+
+```text
+open_baseline(slot):
+  if active is Some(_) -> Err(BASELINE_ALREADY_OPEN)
+  if state[slot] != Included -> Err(INVALID_HOST_STATE)
+  if key_a_status != PresentAndVerified -> Err(KEY_A_REQUIRED)
+  state[slot] = BaselineOpen
+  active = Some(slot)
+
+record_control(slot, control, output):
+  if active != Some(slot) -> Err(HOST_NOT_ACTIVE)
+  if state[slot] != BaselineOpen -> Err(BASELINE_NOT_OPEN)
+  if coverage.baseline_state[slot] == ClosedVerified -> Err(BASELINE_IMMUTABLE)
+  coverage.record_baseline_control(slot, ...)
+  records.push(ControlRecord { asset_id, control, ... })
+  if record_len[slot] == 0 { record_start[slot] = records.len() - 1 }
+  record_len[slot] += 1
+
+close_baseline(slot):
+  if active != Some(slot) -> Err(HOST_NOT_ACTIVE)
+  if !baseline_close_guard(slot) -> Err(BASELINE_CLOSE_GUARD_FAILED)
+  state[slot] = BaselineClosed
+  coverage.baseline_state[slot] = ClosedVerified
+  active = None
+  persist_baseline_deliverable(slot)
+
+finish_host(slot):
+  if state[slot] != ModulesOpen -> Err(INVALID_HOST_STATE)
+  if COMPLETENESS_POLICY_RESOLVED && all_required_modules_done(slot) {
+     status = Complet
+  } else {
+     status = ATerminer with O05 reserve
+  }
+  state[slot] = Closed
+```
+
+### R2.5 DSA analysis
+
+| Opération | Complexité | Mémoire |
+|---|---|---|
+| Include host | O(1) | 1 slot |
+| Open/close baseline | O(1) | 0 |
+| Record control | O(1) amorti (Vec) | 1 record |
+| Aggregate coverage | O(64 × 26) = O(1) borné | 0 |
+| Host iteration | O(included_count) | 0 |
+| Report host list | O(included_count) | 0 |
+
+Le SoA existant reste la structure chaude. Le Vec plat + plages évite 64 allocations
+de Vec et garde l’ordre déterministe. Les structures froides ne sont jamais touchées
+dans la boucle de collecte.
+
+### R2.6 Impacts de contrat
+
+- **`ControlRecord`** : déjà porteur de `asset_id` ; la plage par slot suffit.
+- **`ActionRecord`** : ajouter `host_asset_id: Option<[u8; 16]>` pour attribuer une
+  décision à un poste (R4/R5). Champ `serde(default)` pour compatibilité.
+- **`ReportFinding`** : ajouter `host_asset_id: Option<[u8; 16]>` ou `host_slot`
+  pour le rapport multi-postes.
+- **`ReportCandidate`** : `host_included` existe ; les constats doivent porter le poste.
+- **H26** : une déclaration par poste, avant clôture de sa baseline.
+- **Update check** : un résultat H04-A par poste.
+- **Snapshot** : schéma v5, migration v4→v5 ; les champs actuels `host_slot`,
+  `h26_declaration`, `records` restent lisibles.
+- **R4 / risque** : `ActionKind::AcceptationDeRisque` est aujourd’hui réservé au
+  dirigeant (`RiskAcceptanceDirectorOnly`). D12 autorise auditeur **ou** dirigeant ;
+  il faut modifier cette garde, exiger une justification et faire valider les réserves
+  par le dirigeant au rapport. **Revue Security obligatoire.**
+
+### R2.7 Rejected alternatives
+
+| Alternative | Rejet | Prix |
+|---|---|---|
+| `HashMap<AssetId, HostSession>` | Ordre non déterministe, allocations, sérialisation instable |— |
+| `Vec<Vec<ControlRecord>>` par poste | 64 allocations, fragmentation | Mémoire et cache |
+| Dupliquer `HostCoverageSoA` par poste | 64 × 2 560 octets inutiles | Mémoire |
+| Garder `records` sans plage | Filtrage O(n) par poste | CPU rapport |
+| Ajouter le poste uniquement dans le rapport | Décisions non attribuables, perte de traçabilité | Audit |
+| Garder `AcceptationDeRisque` dirigeant seul | Contredit D12 | Produit |
+
+### R2.8 Risks
+
+- Migration de snapshot : perte de baseline si mal ordonnée ; deux points de crash à tester.
+- Retrait de clé pendant une baseline : arrêt sûr, reprise sans rejeu.
+- Contamination croisée : vérifier `asset_id` + slot à chaque écriture.
+- H26/update check par poste : ne pas réutiliser la valeur du poste précédent.
+- Risque sécurité : élargir `AcceptationDeRisque` à l’auditeur ; revue Security et
+  validation dirigeant obligatoires.
+- Rapport : constats/actions sans poste seraient inexploitables ; le champ d’attribution
+  doit être ajouté avant R5.
