@@ -80,3 +80,17 @@ macOS/Windows, certificats, preuve de signature, preuve CI, puis `check-all` et
 - conserver les artefacts, SBOM, manifest, hashes et preuves signées ;
 - ne jamais inclure `test-harness`, codes, credentials, secret d'export ou clé privée ;
 - aucune mise à jour automatique.
+
+## Installation locale de développement
+
+Après un build local :
+
+```bash
+./scripts/package-release.sh --install-local
+```
+
+L’app est copiée vers `~/Applications/Alliance Audit Key (DEV).app`. Elle est signée ad-hoc,
+non notariée, et ne doit jamais être distribuée. Le script refuse de remplacer une app en
+cours d’exécution. `--install-system` cible `/Applications` si le dossier est inscriptible.
+
+Cette installation n’est jamais utilisée par le workflow de release.

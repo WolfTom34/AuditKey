@@ -3,12 +3,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+install_local=false
+install_system=false
+out=""
+for arg in "$@"; do
+  case "$arg" in
+    --install-local) install_local=true ;;
+    --install-system) install_system=true ;;
+    --*) echo "usage: package-release.sh [output-dir] [--install-local|--install-system]" >&2; exit 2 ;;
+    *) out="$arg" ;;
+  esac
+done
+out="${out:-artifacts/release/bundles}"
+
 if ! cargo tauri --version >/dev/null 2>&1; then
   echo "MISSING: cargo tauri (install with: cargo install tauri-cli --locked)" >&2
   exit 2
 fi
 
-out="${1:-artifacts/release/bundles}"
 rm -rf "$out"
 mkdir -p "$out"
 
@@ -44,3 +56,11 @@ if not files:
 (out / "manifest.json").write_text(json.dumps({"schema": "AAK-RELEASE-BUNDLES-V1", "files": files}, indent=2) + "\n")
 print(f"bundles={len(files)} dir={out}")
 PY
+
+if $install_local || $install_system; then
+  flags=()
+  if $install_system; then
+    flags+=(--system)
+  fi
+  ./scripts/install-local-app.sh ${flags[@]+"${flags[@]}"}
+fi
