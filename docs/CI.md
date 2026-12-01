@@ -81,8 +81,8 @@ Vérifier dans l'onglet **Actions** :
 
 Dernière preuve CI (29 novembre 2026) :
 
-- macOS : https://github.com/WolfTom34/AuditKey/actions/runs/46404898687
-- Windows : https://github.com/WolfTom34/AuditKey/actions/runs/46404898777
+- macOS : https://github.com/WolfTom34/AuditKey/actions/runs/46609210922
+- Windows : https://github.com/WolfTom34/AuditKey/actions/runs/46609210825
 
 ## Workflow de release
 
