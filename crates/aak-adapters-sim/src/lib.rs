@@ -20,10 +20,12 @@ pub use auth_and_secrets::{
 };
 pub use platform_time::{PlatformTimeAdapter, RuntimeTimeAdapter};
 pub use sim_ports_and_alfred::{
-    DeterministicCatalogRulesAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
-    StaticAlfredLocalAdapter, HYP_LOT_B_SIM,
+    DeterministicCatalogRulesAdapter, SimTimePolicyAdapter, StaticAlfredLocalAdapter, HYP_LOT_B_SIM,
 };
 pub use volume_store_and_key::{BackupBVerification, IncidentControl, MountedVolumeAdapter};
+
+#[cfg(test)]
+pub use aak_test_doubles::SimNetworkHostRemediationAdapter;
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

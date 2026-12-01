@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "aak-core",
  "aak-ports",
+ "aak-test-doubles",
  "argon2",
  "chacha20poly1305",
  "fs2",
@@ -26,6 +27,7 @@ dependencies = [
  "aak-adapters-sim",
  "aak-core",
  "aak-ports",
+ "aak-test-doubles",
  "serde",
  "serde_json",
  "toml 0.8.2",
@@ -87,6 +89,9 @@ dependencies = [
 [[package]]
 name = "aak-test-doubles"
 version = "0.1.0"
+dependencies = [
+ "aak-ports",
+]
 
 [[package]]
 name = "aak-testkit"

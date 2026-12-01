@@ -317,7 +317,16 @@ impl MissionOrchestrator {
                 if self.config.network_mode == NetworkMode::Real {
                     self.run_network_real()
                 } else {
-                    self.run_network()
+                    #[cfg(feature = "test-harness")]
+                    {
+                        self.run_network()
+                    }
+                    #[cfg(not(feature = "test-harness"))]
+                    {
+                        Err(OrchestratorError::Workflow(
+                            "NETWORK_SIMULATED_FEATURE_REQUIRED",
+                        ))
+                    }
                 }
             }
             UiEvent::Stage6ApproveR20Probe { address } => self.run_r20_probe(&address),

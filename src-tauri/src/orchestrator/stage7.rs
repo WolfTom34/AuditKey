@@ -121,6 +121,7 @@ impl MissionOrchestrator {
         if self.host_slot.is_some() || !self.records.is_empty() {
             return Err(OrchestratorError::Workflow("BASELINE_ALREADY_STARTED"));
         }
+        #[cfg(feature = "test-harness")]
         if self.network.elevation_refused {
             return Err(OrchestratorError::Workflow("ELEVATION_REFUSED"));
         }
@@ -201,8 +202,16 @@ impl MissionOrchestrator {
                     Err(error) => return Err(OrchestratorError::Port(error)),
                 }
             } else {
-                self.network
-                    .collect_host_control(control, false, budget, &cancel)?
+                #[cfg(feature = "test-harness")]
+                {
+                    self.network
+                        .collect_host_control(control, false, budget, &cancel)?
+                }
+                #[cfg(not(feature = "test-harness"))]
+                {
+                    let _ = (control, budget, &cancel);
+                    unavailable_output(collector_reason_codes::UNSUPPORTED_CONTROL)
+                }
             };
             module_bytes = module_bytes
                 .saturating_add(u64::from(output.evidence_ref.len_kb).saturating_mul(1024));

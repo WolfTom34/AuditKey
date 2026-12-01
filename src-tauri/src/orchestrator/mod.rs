@@ -3,14 +3,14 @@
 
 use aak_adapters_sim::{
     sha256_digest, DeterministicCatalogRulesAdapter, MountedVolumeAdapter, PlatformTimeAdapter,
-    RuntimeTimeAdapter, SimNetworkHostRemediationAdapter, SimTimePolicyAdapter,
-    StaticAlfredLocalAdapter, VolumeAuthSecretAdapter,
+    RuntimeTimeAdapter, SimTimePolicyAdapter, StaticAlfredLocalAdapter, VolumeAuthSecretAdapter,
 };
 use aak_collectors_real::{
     detect_target_os, reason_codes as collector_reason_codes, write_and_verify_deliverable,
     ControlRecord, RealHostCollector, RealMacRemediationAdapter, RealNetworkAdapter,
     RealRemediationAdapter, UpdateAvailability, VerifiedDeliverable, UPDATE_CHECK_BUDGET,
 };
+#[allow(unused_imports)]
 use aak_core::{
     classify_ec_verification, compute_global_host_coverage, evaluate_stage3_entry, require_ready,
     require_transition, ActionExecutionMode, ActionKind, ActionMode, ActionRecord, ActivationState,
@@ -35,7 +35,7 @@ use aak_export::{
     TrustAnchor, TrustError, TrustStore,
 };
 #[cfg(feature = "test-harness")]
-use aak_test_doubles::LabIncidentKind;
+use aak_test_doubles::{LabIncidentKind, SimNetworkHostRemediationAdapter};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use zeroize::Zeroizing;
@@ -43,15 +43,17 @@ use zeroize::Zeroizing;
 use crate::h26::{H26Declaration, H26DeclarationInput};
 use crate::snapshot::{phase_code, phase_from_code, SnapshotDto};
 
+#[cfg(feature = "test-harness")]
+use aak_ports::NetDiscoveryOp;
 use aak_ports::{
     AccompanimentMode, ArtifactKind, ArtifactRef, AssetId, AuditId, AuthSecretPort,
     AuthorityContext, BoundedCollectorOutput, CancelToken, CapabilitySupport, CapacityCheck,
     CatalogRulesPort, CommitGateState, CommitOutcome, CredentialPresence, DataQuality,
     EcExecutionProfile, EnvironmentMode, EvidenceOrigin, ExecutionBudget, HostCollectorPort,
-    HostControlId, HostModule, KeyPort, NetControlId, NetDiscoveryOp, NetworkPort,
-    NetworkProbeApproval, NetworkScope, NetworkTarget, OperationalKeyAId, OriginTag, PolicyParamId,
-    PolicyPort, PortError, ReconciliationReport, RemediationPort, Revision, SecretHandle,
-    SingleUseEcApproval, StoreRecoveryPort, TimePort,
+    HostControlId, HostModule, KeyPort, NetControlId, NetworkPort, NetworkProbeApproval,
+    NetworkScope, NetworkTarget, OperationalKeyAId, OriginTag, PolicyParamId, PolicyPort,
+    PortError, ReconciliationReport, RemediationPort, Revision, SecretHandle, SingleUseEcApproval,
+    StoreRecoveryPort, TimePort,
 };
 
 pub mod missions;
@@ -564,6 +566,7 @@ pub struct MissionOrchestrator {
     store: MountedVolumeAdapter,
     auth: VolumeAuthSecretAdapter,
     time: RuntimeTimeAdapter,
+    #[cfg(feature = "test-harness")]
     network: SimNetworkHostRemediationAdapter,
     real_host: RealHostCollector,
     rules: DeterministicCatalogRulesAdapter,

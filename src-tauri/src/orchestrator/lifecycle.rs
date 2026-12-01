@@ -88,6 +88,7 @@ impl MissionOrchestrator {
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
             signing_setup(&config, setup_now, protection)?;
+        #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
         let remediation_backend = ec_backend(&config);
@@ -107,6 +108,7 @@ impl MissionOrchestrator {
             store,
             auth,
             time,
+            #[cfg(feature = "test-harness")]
             network,
             real_host,
             rules,
@@ -248,6 +250,7 @@ impl MissionOrchestrator {
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
             signing_setup(&config, setup_now, protection)?;
+        #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
         let remediation_backend = ec_backend(&config);
@@ -489,6 +492,7 @@ impl MissionOrchestrator {
             store,
             auth,
             time,
+            #[cfg(feature = "test-harness")]
             network,
             real_host,
             rules,
@@ -676,6 +680,7 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
     let simulated =
         config.environment == EnvironmentMode::Test && config.collector_mode != CollectorMode::Real;
     if simulated {
+        #[cfg(feature = "test-harness")]
         return Box::new(SimNetworkHostRemediationAdapter::new(
             config.environment,
             config.target_os,

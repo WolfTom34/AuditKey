@@ -537,6 +537,7 @@ impl MissionOrchestrator {
         }
         Ok(self.projection())
     }
+    #[cfg(feature = "test-harness")]
     pub(super) fn run_network(&mut self) -> Result<UiProjection, OrchestratorError> {
         let actor = self.auditor()?;
         if self.phase != MissionPhase::Network {

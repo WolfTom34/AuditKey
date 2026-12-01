@@ -32,7 +32,7 @@ les décisions V1–V9/A1–A7.
 | OPEN-CREDENTIALS / `CODE_STRENGTH_V1` | Minimum du code dirigeant fixé à **12** en production (format CSPRNG 12 caractères, règles de classes/séquences/mots faibles inchangées). | Validée PR6 |
 | PR6 passphrase | Minimum de passphrase fixé à **16 octets** et `CODE_STRENGTH_V1` obligatoire ; valeur d'ingénierie PR6, révisable sur décision explicite. | Validée PR6.1 |
 | OD-4 minimal | Le laboratoire complet (NAS, quatre imprimantes) est retiré ; petit LAN isolé, couverture réseau `BEST_EFFORT` avec réserves, pas de seuil réseau. | Validée PR8 |
-| PR3.1 minimal | `aak-test-doubles` porte le vocabulaire d'incidents de laboratoire, dépendance optionnelle `test-harness` ; le graphe release l'exclut. Les doubles réseau/rémédiation restent dans le runtime tant qu'ils implémentent les ports ; split complet en PR3.1b. | Validée PR8 |
+| PR3.1 minimal | `aak-test-doubles` porte le vocabulaire d'incidents et les doubles réseau/host/rémédiation ; dépendance optionnelle `test-harness`, absente du graphe release. Le runtime garde volume/auth/time/policy/Alfred. | Validée PR8 |
 
 ## 2. Décisions de release
 

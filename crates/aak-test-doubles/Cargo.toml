@@ -6,6 +6,9 @@ license.workspace = true
 authors.workspace = true
 description = "Test-only fault vocabulary and doubles for Alliance Audit Key"
 
+[dependencies]
+aak-ports = { path = "../aak-ports" }
+
 [features]
 default = []
 test-harness = []

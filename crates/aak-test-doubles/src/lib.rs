@@ -7,6 +7,10 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod sim_network;
+
+pub use sim_network::{SimNetworkHostRemediationAdapter, HYP_LOT_B_SIM};
+
 /// Laboratory incidents injectable through the incident console.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

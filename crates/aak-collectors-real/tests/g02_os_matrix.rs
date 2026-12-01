@@ -1,12 +1,12 @@
 //! G-02: every host/network/remediation adapter declares an explicit OS status; no untested
 //! adapter claims `AVAILABLE_VERIFIED`.
 
-use aak_adapters_sim::SimNetworkHostRemediationAdapter;
 use aak_collectors_real::RealHostCollector;
 use aak_ports::{
     CancelToken, CapabilitySupport, EcRemediationId, EnvironmentMode, ExecutionBudget,
     HostCollectorPort, HostControlId, PortError, RemediationPort, TargetOs,
 };
+use aak_test_doubles::SimNetworkHostRemediationAdapter;
 
 const BUDGET: ExecutionBudget = ExecutionBudget {
     timeout_ms: 2_000,
