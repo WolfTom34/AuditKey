@@ -1,4 +1,4 @@
-# Backlog Alignement V3 — R0 à R6 et P2
+# Backlog Alignement V3 — R0 à R6 et POST-PILOTE
 
 Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 
@@ -85,15 +85,15 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R6-03 | Preuves d'acceptance | R6-01 |
 | R6-04 | Profil PRODUCTION | Phase C |
 
-## P2 — V3 complète
+## POST-PILOTE — V3 complète
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| P2-01 | Étape 9 | R6 |
-| P2-02 | Licence 365 j | D4 |
-| P2-03 | Chiffrement au repos | R6 |
-| P2-04 | R02/H11/R10/R24 | R6 |
-| P2-05 | Alfred complet | R1 |
-| P2-06 | H04-A UX | R1 |
-| P2-07 | Licence à acheter | P2-02 |
-| P2-08 | Rétention 12 mois | R6 |
+| POST-PILOTE-01 | Étape 9 | R6 |
+| POST-PILOTE-02 | Licence 365 j | D4 |
+| POST-PILOTE-03 | Chiffrement au repos | R6 |
+| POST-PILOTE-04 | R02/H11/R10/R24 | R6 |
+| POST-PILOTE-05 | Alfred complet | R1 |
+| POST-PILOTE-06 | H04-A UX | R1 |
+| POST-PILOTE-07 | Licence à acheter | POST-PILOTE-02 |
+| POST-PILOTE-08 | Rétention 12 mois | R6 |

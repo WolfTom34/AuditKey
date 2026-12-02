@@ -7,7 +7,7 @@ Statut : R0. La Phase C n'est pas lancée.
 | Train | Branche / commit | Contenu | Règle |
 |---|---|---|---|
 | **C** | `main` figé sur le commit d'acceptance | Sécurité, acceptance, certificats, release | Aucune modification UX/backend avant capture des preuves |
-| **V3** | `feature/alignement-v3` | R0 → R6, P2 | Merge interdit dans C avant acceptance |
+| **V3** | `feature/alignement-v3` | R0 → R6, POST-PILOTE | Merge interdit dans C avant acceptance |
 
 ## 2. Gel
 
@@ -29,7 +29,7 @@ ultérieur ; l'écart et la régression ciblée sont définis au §6.
 
 - R2 multi-postes.
 - R5 rapport/PDF.
-- P2 chiffrement au repos.
+- POST-PILOTE chiffrement au repos.
 - Tout changement de schéma de mission ou d'export.
 
 ## 5. Modifications autorisées avant C

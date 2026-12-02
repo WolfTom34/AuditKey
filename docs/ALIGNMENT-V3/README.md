@@ -17,6 +17,9 @@ sécurité/acceptance.
 | `R4-DECISIONS.md` | Décisions Corriger / Plus tard / Ne pas corriger |
 | `R5-REPORT.md` | Structure figée des 9 sections |
 | `R3-PARC.md` | Blueprint pièces, appareils et carte |
+| `ORDER-FILE-CONTRACT.md` | O0 — contrat provisoire de la commande signée |
+| `R4-UI-PLAN.md` | R4-UI — bilan du poste module par module |
+| `R6-PILOT-RUNBOOK.md` | R6 — runbook du pilote 3 postes |
 
 ## Règles
 

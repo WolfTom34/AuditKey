@@ -16,7 +16,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | 6. Phase 1 réseau | Parc par pièce, scan, carte | Boutons de confirmation, pas de carte | **ABSENT** | R3 |
 | 7. Phase 2 postes | Multi-postes, 8 modules, décisions | Mono-poste, baseline en un clic | **ABSENT** | R2 + R4 |
 | 8. Phase 3 rapport | 9 sections, PDF, validation | PDF 7 sections techniques | **PARTIEL** | R5 |
-| 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | P2 |
+| 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | POST-PILOTE |
 
 ## 2. Écrans V24.6.4
 
@@ -31,8 +31,8 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Auditer · Audit des postes | Mono-poste | **ABSENT** | R2 |
 | Auditer · Bilan du poste | Baseline en un clic | **ABSENT** | R4 |
 | Restituer · Clôturer / Rapport | 8 boutons, PDF technique | **PARTIEL** | R5 |
-| Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | P2 |
-| Licence expirée | Absent | **DÉCISION** | D4/P2 |
+| Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | POST-PILOTE |
+| Licence expirée | Absent | **DÉCISION** | D4/POST-PILOTE |
 
 ## 3. Écarts techniques à traiter hors UX
 
@@ -41,15 +41,15 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Multi-postes | Bloqué par `BASELINE_ALREADY_STARTED` | R2 |
 | Carte / pièces | Modèle absent | R3 |
 | Rapport narratif | `ReportCandidate` sans entreprise/postes/ressenti | R5 |
-| Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | P2.2 |
-| Licence 365 j | Absente | D4/P2.1 |
-| `requires_license_purchase` | Toujours faux | P2.6 |
-| R02/H11/R10/R24 | Sans règle | P2.3 |
+| Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | POST-PILOTE-03 |
+| Licence 365 j | Absente | D4/POST-PILOTE-02 |
+| `requires_license_purchase` | Toujours faux | POST-PILOTE-07 |
+| R02/H11/R10/R24 | Sans règle | POST-PILOTE-04 |
 | H23 | Hors produit | Décision |
-| H04-A UX | Helper borné, pas d'annonce/acceptation | P2.5 |
-| Rétention 12 mois | Purge réelle, automatisation à vérifier | P2.7 |
+| H04-A UX | Helper borné, pas d'annonce/acceptation | POST-PILOTE-06 |
+| Rétention 12 mois | Purge réelle, automatisation à vérifier | POST-PILOTE-08 |
 | Windows réel | Non exécuté | R6/Phase C |
-| Chiffrement au repos | Non livré | P2.2 |
+| Chiffrement au repos | Non livré | POST-PILOTE-03 |
 
 ## 4. Points déjà avancés depuis la revue
 
@@ -62,7 +62,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Ticket | État | Preuve |
 |---|---|---|
-| R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué P2 |
+| R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué POST-PILOTE |
 | R1a-02 Résumé commande/entreprise | **ABSENT** | dépend de O0/O2 ; blueprint UI à figer |
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |

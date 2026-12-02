@@ -11,7 +11,7 @@ Source : parcours V3, annexe de la revue, décisions D1–D8.
 | 02 Explorer | Auditeur | Connexion auditeur · Déclarer le parc · Scan réseau · Votre parc |
 | 03 Auditer | Auditeur | Audit des postes · Bilan du poste |
 | 04 Restituer | Dirigeant + auditeur | Clôturer l'audit · Rapport |
-| 05 Suivre | Dirigeant + auditeur | Tableau de suivi · Nouvel audit (P2) |
+| 05 Suivre | Dirigeant + auditeur | Tableau de suivi · Nouvel audit (POST-PILOTE) |
 
 ## 2. Règles d'affichage
 
