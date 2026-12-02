@@ -16,6 +16,7 @@ sécurité/acceptance.
 | `R2-HOST-SESSION.md` | Blueprint multi-postes |
 | `R4-DECISIONS.md` | Décisions Corriger / Plus tard / Ne pas corriger |
 | `R5-REPORT.md` | Structure figée des 9 sections |
+| `R3-PARC.md` | Blueprint pièces, appareils et carte |
 
 ## Règles
 
