@@ -374,6 +374,12 @@ impl MissionOrchestrator {
             } => self.stage7_include_host(asset_id, &display_name),
             UiEvent::Stage7CheckUpdates => self.stage7_check_updates(),
             UiEvent::Stage7RunBaseline => self.run_host_baseline(),
+            UiEvent::Stage7RecordDecision {
+                slot,
+                rule_id,
+                decision,
+                justification,
+            } => self.record_host_decision(slot, rule_id, &decision, justification.as_deref()),
             UiEvent::Stage7ProposeEc {
                 remediation,
                 profile,

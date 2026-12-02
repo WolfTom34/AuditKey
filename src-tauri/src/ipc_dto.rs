@@ -667,9 +667,11 @@ impl From<GlobalHostCoverage> for CoverageDto {
 }
 
 /// One report finding exposed to the action-plan UI.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingDto {
+    /// Host asset attributed to the finding, as hex.
+    pub host_asset_id: Option<String>,
     /// G-01 rule identifier.
     pub rule_id: u16,
     /// Host control code.
@@ -685,6 +687,7 @@ pub struct FindingDto {
 impl From<aak_core::ReportFinding> for FindingDto {
     fn from(value: aak_core::ReportFinding) -> Self {
         Self {
+            host_asset_id: value.host_asset_id.map(|host| aak_ports::hex_encode(&host)),
             rule_id: value.rule_id,
             control_code: value.control_code,
             priority_code: value.priority_code,

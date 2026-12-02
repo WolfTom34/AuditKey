@@ -466,6 +466,17 @@ pub enum UiEvent {
     Stage7CheckUpdates,
     /// Run the local host baseline `M01..M08`.
     Stage7RunBaseline,
+    /// Record a per-host module decision (`FIX_NOW`, `LATER`, `DO_NOT_FIX`).
+    Stage7RecordDecision {
+        /// Host slot.
+        slot: u16,
+        /// G-01 rule identifier.
+        rule_id: u16,
+        /// Decision token.
+        decision: String,
+        /// Mandatory justification for `LATER` / `DO_NOT_FIX`.
+        justification: Option<String>,
+    },
     /// Propose one `EC` remediation and read its pre-state.
     Stage7ProposeEc {
         /// Remediation code (`1`, `2`, `4`, `6`).
@@ -1160,6 +1171,7 @@ mod export;
 
 mod ec;
 
+mod host_review;
 mod parc;
 mod presentation;
 mod stage7;

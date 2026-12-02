@@ -1439,6 +1439,48 @@ fn actions_refuse_ec_without_adapter_and_unknown_findings() {
 }
 
 #[test]
+fn host_decision_is_attributed_to_the_host() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let slot = orchestrator.host_sessions.sessions()[0].slot;
+    let asset = orchestrator.host_sessions.sessions()[0].asset_id;
+    let rule_id = first_finding_rule(&orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RecordDecision {
+            slot,
+            rule_id,
+            decision: "FIX_NOW".to_owned(),
+            justification: None,
+        })
+        .expect("decision");
+    let action = orchestrator
+        .projection()
+        .actions
+        .last()
+        .expect("action")
+        .clone();
+    assert_eq!(action.host_asset_id, Some(asset.0));
+    assert_eq!(action.status, ActionBusinessState::Approuvee);
+}
+
+#[test]
+fn host_do_not_fix_requires_justification() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let slot = orchestrator.host_sessions.sessions()[0].slot;
+    let rule_id = first_finding_rule(&orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage7RecordDecision {
+            slot,
+            rule_id,
+            decision: "DO_NOT_FIX".to_owned(),
+            justification: None,
+        }),
+        Err(OrchestratorError::Workflow("ACTION_JUSTIFICATION_REQUIRED"))
+    );
+}
+
+#[test]
 fn report_presentation_has_nine_sections_and_a_shareable_variant() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_report(&mut orchestrator);

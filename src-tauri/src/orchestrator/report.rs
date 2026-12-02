@@ -71,7 +71,7 @@ impl MissionOrchestrator {
             self.actions.iter().map(ReportAction::from).collect(),
         ))
     }
-    fn actor_code(&self) -> Result<u8, OrchestratorError> {
+    pub(super) fn actor_code(&self) -> Result<u8, OrchestratorError> {
         match self.actor {
             Some(AuthorityContext::Auditor { .. }) => Ok(1),
             Some(AuthorityContext::Director { .. }) => Ok(2),

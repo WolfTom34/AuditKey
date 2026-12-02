@@ -856,6 +856,53 @@ describe("CockpitApp — parc map", () => {
     expect(text("choices")).toContain("À qualifier");
   });
 
+  it("records a per-host decision with the host slot", async () => {
+    const current = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      hostIncluded: 1,
+      hostSessions: [
+        {
+          slot: 0,
+          assetId: "11".repeat(16),
+          displayName: "Poste A",
+          state: "CLOSED",
+          status: "UNDETERMINED",
+          recordLen: 26
+        }
+      ],
+      findings: [
+        {
+          hostAssetId: "11".repeat(16),
+          ruleId: 105,
+          controlCode: 5,
+          priorityCode: 1,
+          covered: true,
+          unfavorable: true
+        }
+      ]
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => current),
+      dispatch: vi.fn(async () => current)
+    });
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+
+    expect(text("choices")).toContain("Bilan de Poste A");
+    expect(text("choices")).toContain("Module 2");
+    (document.querySelector('[data-host-decision="FIX_NOW"]') as HTMLButtonElement).click();
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7RecordDecision",
+      slot: 0,
+      ruleId: 105,
+      decision: "FIX_NOW",
+      justification: undefined
+    });
+  });
+
   it("dispatches room, device and confirmation actions", async () => {
     const current = baseProjection({
       phase: "NETWORK",

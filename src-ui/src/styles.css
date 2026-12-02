@@ -132,3 +132,6 @@ a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,
 
 /* R5 — report preview */
 .report-preview{display:grid;gap:6px;margin-bottom:8px;max-height:280px;overflow:auto}.report-section{padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.report-section h4{font-size:10px;margin:0 0 4px;color:#dff9ff}.report-section p{font-size:9px;line-height:1.45;color:#c8d8e9;margin:0}
+
+/* R4 — host module review */
+.host-review{display:grid;gap:6px;margin-bottom:8px}.host-review h4{font-size:11px;margin:0 0 4px}.host-module{display:grid;gap:5px;padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.host-module strong{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#cfe1f3}.host-finding{display:grid;gap:4px;font-size:9px;color:#dce8f7}.host-finding input{font-size:9px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:#0b141d;color:var(--text)}.decision-actions{display:flex;gap:4px;flex-wrap:wrap}.decision-actions button{font-size:8px;padding:3px 6px;border-radius:5px;border:1px solid rgba(151,235,255,.22);background:rgba(151,235,255,.06);color:#dff9ff}

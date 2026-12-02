@@ -62,6 +62,17 @@ function parcStateLabel(state: string): string {
   }
 }
 
+function hostModuleForControl(controlCode: number): number {
+  if (controlCode <= 4) return 1;
+  if (controlCode <= 7) return 2;
+  if (controlCode <= 9) return 3;
+  if (controlCode <= 15) return 4;
+  if (controlCode <= 18) return 5;
+  if (controlCode <= 21) return 6;
+  if (controlCode <= 24) return 7;
+  return 8;
+}
+
 function hostStateLabel(state: string): string {
   switch (state) {
     case "INCLUDED":
@@ -754,13 +765,14 @@ export class CockpitApp {
         return;
       case "HOSTS":
         setHeader("Audit des postes", "Un poste à la fois, baseline puis bilan.", "POSTES · 07", "En attente");
-        this.choices.innerHTML = this.hostListMarkup(projection) + `
+        this.choices.innerHTML = this.hostListMarkup(projection) + this.hostReviewMarkup(projection) + `
           <div class="field"><label for="hostAssetId">Identifiant du poste</label>
           <input id="hostAssetId" maxlength="32" spellcheck="false" placeholder="32 caractères hexadécimaux"></div>
           <div class="field"><label for="hostDisplayName">Nom du poste</label>
           <input id="hostDisplayName" maxlength="120" spellcheck="false" placeholder="Poste comptabilité"></div>
           <button id="includeHostBtn" type="button">Inclure le poste</button>`;
         el<HTMLButtonElement>("includeHostBtn").addEventListener("click", () => void this.includeHost());
+        this.bindHostReview(projection);
         if (projection.h26DeclarationPresent) {
           this.question.textContent = t("Déclaration H26 enregistrée. Lancez la collecte locale en lecture seule.");
           this.help.textContent =
@@ -1435,6 +1447,76 @@ export class CockpitApp {
       return;
     }
     await this.dispatch({ type: "stage7IncludeHost", assetId, displayName });
+  }
+
+  private hostReviewMarkup(projection: UiProjectionDto): string {
+    const host = projection.hostSessions[projection.hostSessions.length - 1];
+    if (!host) {
+      return "";
+    }
+    const findings = projection.findings.filter(
+      (finding) => finding.hostAssetId === host.assetId
+    );
+    const modules = Array.from({ length: 8 }, (_, index) => index + 1)
+      .map((module) => {
+        const moduleFindings = findings.filter(
+          (finding) => hostModuleForControl(finding.controlCode) === module
+        );
+        const rows = moduleFindings
+          .map((finding) => {
+            const action = projection.actions.find(
+              (candidate) =>
+                candidate.hostAssetId === host.assetId &&
+                candidate.findingRuleIds.includes(finding.ruleId)
+            );
+            const status = action ? ` · ${action.status}` : "";
+            return `<div class="host-finding">
+              <span>H${String(finding.controlCode).padStart(2, "0")} · règle ${finding.ruleId} · P${finding.priorityCode}${finding.unfavorable ? " · défavorable" : ""}${status}</span>
+              <input id="decisionJustification-${finding.ruleId}" maxlength="512" placeholder="Justification si report/refus">
+              <span class="decision-actions">
+                <button type="button" data-host-decision="FIX_NOW" data-slot="${host.slot}" data-rule="${finding.ruleId}">Corriger</button>
+                <button type="button" data-host-decision="LATER" data-slot="${host.slot}" data-rule="${finding.ruleId}">Plus tard</button>
+                <button type="button" data-host-decision="DO_NOT_FIX" data-slot="${host.slot}" data-rule="${finding.ruleId}">Ne pas corriger</button>
+              </span>
+            </div>`;
+          })
+          .join("");
+        return `<div class="host-module"><strong>Module ${module}</strong>${rows || '<span class="pending">Aucun constat.</span>'}</div>`;
+      })
+      .join("");
+    return `<div class="host-review"><h4>Bilan de ${escapeHtml(host.displayName)}</h4>${modules}</div>`;
+  }
+
+  private bindHostReview(projection: UiProjectionDto): void {
+    void projection;
+    document.querySelectorAll<HTMLButtonElement>("[data-host-decision]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const slot = Number(button.dataset.slot);
+        const ruleId = Number(button.dataset.rule);
+        const decision = button.dataset.hostDecision as
+          | "FIX_NOW"
+          | "LATER"
+          | "DO_NOT_FIX"
+          | undefined;
+        if (!Number.isFinite(slot) || !Number.isFinite(ruleId) || !decision) {
+          return;
+        }
+        const justification =
+          (document.getElementById(`decisionJustification-${ruleId}`) as HTMLInputElement | null)
+            ?.value.trim() ?? "";
+        if ((decision === "LATER" || decision === "DO_NOT_FIX") && !justification) {
+          this.showError("Une justification est requise pour reporter ou ne pas corriger.");
+          return;
+        }
+        void this.dispatch({
+          type: "stage7RecordDecision",
+          slot,
+          ruleId,
+          decision,
+          justification: justification || undefined
+        });
+      });
+    });
   }
 
   private parcMarkup(projection: UiProjectionDto): string {

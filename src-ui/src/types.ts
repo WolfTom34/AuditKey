@@ -90,6 +90,7 @@ export interface CoverageDto {
 }
 
 export interface FindingDto {
+  hostAssetId?: string | null;
   ruleId: number;
   controlCode: number;
   priorityCode: number;
@@ -343,6 +344,13 @@ export type UiEventDto =
       scope: string;
     }
   | { type: "stage7IncludeHost"; assetId: string; displayName: string }
+  | {
+      type: "stage7RecordDecision";
+      slot: number;
+      ruleId: number;
+      decision: "FIX_NOW" | "LATER" | "DO_NOT_FIX";
+      justification?: string;
+    }
   | { type: "stage7CheckUpdates" }
   | { type: "stage7RunBaseline" }
   | {

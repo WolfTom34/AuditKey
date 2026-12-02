@@ -11,16 +11,27 @@ Statut : **à implémenter**. Dépend de R2 et des événements de disposition d
 - Statut du poste : `À terminer — O05` ou `Complet` si O05 résolu.
 - Alfred explique les constats critiques, sans décider.
 
-## Événements requis
+## Événements
 
 ```text
-Stage7ReviewModule { slot, module, disposition }
-Stage7RecordDecision { slot, rule_id, decision, justification }
+Stage7RecordDecision { slot, rule_id, decision, justification }   // implémenté
+Stage7ReviewModule { slot, module, disposition }                   // à faire
 ```
+
+## État
+
+- Liste des 8 modules et constats : **fait**.
+- Décisions `Corriger` / `Plus tard` / `Ne pas corriger` : **fait**.
+- Justification obligatoire : **fait**.
+- Attribution au poste : **fait**.
+- Réserve `Plus tard` / `Ne pas corriger` : **fait** (via R2-5).
+- `Stage7ReviewModule` persistant : **à faire**.
+- Alfred par constat critique : **à faire**.
 
 ## Tests
 
-- 8 modules, décisions tracées.
-- `Ne pas corriger` crée une réserve.
-- Un poste ne peut pas être `Complet` avec un module sans disposition.
+- Décision attribuée au bon poste.
+- `Ne pas corriger` sans justification refusé.
+- `Ne pas corriger` avec justification crée une réserve.
+- 8 modules affichés.
 - Aucun code interne aux niveaux 1–2.

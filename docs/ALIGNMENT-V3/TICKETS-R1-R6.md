@@ -59,11 +59,11 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| R4-01 | Mapping 26 contrôles → 8 modules | R2 |
-| R4-02 | Corriger / Plus tard / Ne pas corriger | R4-01 |
-| R4-03 | Aide Alfred par constat critique | R4-02 |
-| R4-04 | Traçabilité décisions | R4-02 |
-| R4-05 | Statut poste | R4-04 |
+| R4-01 | Mapping 26 contrôles → 8 modules | R2 — **fait** |
+| R4-02 | Corriger / Plus tard / Ne pas corriger | R4-01 — **fait** |
+| R4-03 | Aide Alfred par constat critique | R4-02 — **à faire** |
+| R4-04 | Traçabilité décisions | R4-02 — **fait** |
+| R4-05 | Statut poste | R4-04 — **fait** |
 
 ## R5 — Rapport 9 sections
 
