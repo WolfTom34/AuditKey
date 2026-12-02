@@ -25,6 +25,7 @@ sécurité/acceptance.
 | `key-ceremony.md` | Cérémonie, rotation, révocation |
 | `test-vectors/` | Vecteurs valide, altéré, clé inconnue |
 | `DECISIONS-D13.md` | Politique de signature Alliance |
+| `O2-PRODUCTION-CHECKLIST.md` | Passage de la clé TEST à la clé PRODUCTION |
 
 ## Règles
 

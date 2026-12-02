@@ -189,15 +189,26 @@ pub fn load_order(
             "Profil de signature non supporté.",
         );
     }
-    let (key_hex, key_production) = match signature_file.key_id.as_str() {
-        TEST_ORDER_KEY_ID => (TEST_ORDER_KEY_HEX, false),
-        _ => {
-            return if production {
-                OrderState::status(OrderStatus::ProductionKeyMissing, "Clé PRODUCTION absente.")
-            } else {
-                OrderState::status(OrderStatus::UnknownKey, "key_id inconnu.")
+    let (key_hex, key_production) = if signature_file.key_id == TEST_ORDER_KEY_ID {
+        (TEST_ORDER_KEY_HEX, false)
+    } else if !crate::order_keys::PRODUCTION_ORDER_KEY_ID.is_empty()
+        && signature_file.key_id == crate::order_keys::PRODUCTION_ORDER_KEY_ID
+    {
+        match crate::order_keys::PRODUCTION_ORDER_KEY_HEX {
+            Some(hex) => (hex, true),
+            None => {
+                return OrderState::status(
+                    OrderStatus::ProductionKeyMissing,
+                    "Clé PRODUCTION absente.",
+                )
             }
         }
+    } else {
+        return if production {
+            OrderState::status(OrderStatus::ProductionKeyMissing, "Clé PRODUCTION absente.")
+        } else {
+            OrderState::status(OrderStatus::UnknownKey, "key_id inconnu.")
+        };
     };
     if production && !key_production {
         return OrderState::status(

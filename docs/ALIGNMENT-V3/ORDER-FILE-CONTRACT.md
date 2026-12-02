@@ -61,7 +61,7 @@ Alliance dès qu'un exemple signé sera fourni.
 |---|---|---|
 | O0-01 | Contrat de fichier | **fait (provisoire)** |
 | O0-02 | Format de signature Alliance | **fait pour TEST** (Ed25519) ; PROD à confirmer |
-| O0-03 | Clé publique / rotation | **clé TEST épinglée** ; PROD en attente |
+| O0-03 | Clé publique / rotation | **clé TEST épinglée** ; provisionnement PROD prêt (`scripts/provision-order-key.sh`) |
 | O2-01 | Parseur + vérificateur | **fait** avec la clé TEST ; PROD refusée sans clé |
 | O2-02 | Snapshot `OrderRecapState` | non nécessaire V1 : re-vérification à l'ouverture |
 | O2-03 | Garde d'activation | **fait** : invalide/bloqué, absent bloqué en PROD |
