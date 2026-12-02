@@ -25,13 +25,24 @@ est vert sur les preuves réelles.
 
 ## 2. Signer et notariser
 
-- macOS : Developer ID Application, hardened runtime, notarisation `notarytool`, staple.
-- Windows : Authenticode OV/EV, horodatage.
+- macOS :
+
+```bash
+APPLE_SIGN_IDENTITY="Developer ID Application: …" \
+NOTARY_PROFILE="aak-notary" \
+./scripts/sign-macos.sh
+```
+
+- Windows :
+
+```powershell
+.\scripts\sign-windows.ps1 -Thumbprint <CERT_SHA1>
+```
 
 Puis :
 
 ```bash
-./scripts/verify-signatures.sh
+./scripts/verify-signatures.sh --proof inputs/acceptance/signature-proof.json
 ```
 
 Le script échoue si un binaire n'est pas signé/notarié. Aucune clé privée n'entre dans le
