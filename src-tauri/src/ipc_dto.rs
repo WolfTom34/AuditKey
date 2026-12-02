@@ -16,7 +16,8 @@ use crate::f1_replay::ReplayReceipt;
 use crate::h26::H26DeclarationInput;
 use crate::mission_registry::MissionEntry;
 use crate::orchestrator::{
-    CapabilityManifest, MissionConfig, OrchestratorError, SecretPurpose, UiEvent, UiProjection,
+    CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, SecretPurpose, UiEvent,
+    UiProjection,
 };
 
 /// Opaque secret handle DTO (`slot`, generation, kind, role) — never the secret bytes.
@@ -790,6 +791,37 @@ pub struct TargetObservationDto {
     pub status: String,
 }
 
+/// One host session exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostSessionViewDto {
+    /// Slot.
+    pub slot: u16,
+    /// Asset id hex.
+    pub asset_id: String,
+    /// Display name.
+    pub display_name: String,
+    /// Lifecycle state label.
+    pub state: String,
+    /// Host status label.
+    pub status: String,
+    /// Recorded control count.
+    pub record_len: u8,
+}
+
+impl From<HostSessionView> for HostSessionViewDto {
+    fn from(value: HostSessionView) -> Self {
+        Self {
+            slot: value.slot,
+            asset_id: aak_ports::hex_encode(&value.asset_id),
+            display_name: value.display_name,
+            state: value.state.to_owned(),
+            status: value.status.to_owned(),
+            record_len: value.record_len,
+        }
+    }
+}
+
 impl From<aak_core::TargetObservation> for TargetObservationDto {
     fn from(value: aak_core::TargetObservation) -> Self {
         let status = match value.status {
@@ -892,6 +924,8 @@ pub struct UiProjectionDto {
     pub target_list_digest: Option<String>,
     /// Included hosts.
     pub host_included: u16,
+    /// Per-host sessions.
+    pub host_sessions: Vec<HostSessionViewDto>,
     /// H26 declaration present.
     pub h26_declaration_present: bool,
     /// H26 declared test date.
@@ -1023,6 +1057,7 @@ impl From<UiProjection> for UiProjectionDto {
             ec_rolled_back_count: value.ec_rolled_back_count,
             target_list_digest: value.target_list_digest.map(|digest| hex32(&digest)),
             host_included: value.host_included,
+            host_sessions: value.host_sessions.into_iter().map(Into::into).collect(),
             h26_declaration_present: value.h26_declaration_present,
             h26_declaration_test_date_utc_s: value.h26_declaration_test_date_utc_s,
             h26_declaration_declared_at_utc_s: value.h26_declaration_declared_at_utc_s,
@@ -1694,6 +1729,7 @@ mod tests {
             ec_rolled_back_count: 0,
             target_list_digest: None,
             host_included: 0,
+            host_sessions: Vec::new(),
             h26_declaration_present: false,
             h26_declaration_test_date_utc_s: None,
             h26_declaration_declared_at_utc_s: None,

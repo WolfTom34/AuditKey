@@ -15,16 +15,21 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Hosts {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
-        if self.host_slot.is_some() || !self.records.is_empty() {
+        if self.host_sessions.active().is_some() {
             return Err(OrchestratorError::Workflow(
                 "H26_DECLARATION_BASELINE_STARTED",
             ));
         }
-        if self.h26_declaration.is_some() {
+        let slot = self.ensure_host_for_stage7()?;
+        if self.h26_declarations[slot as usize].is_some() {
             return Err(OrchestratorError::Workflow(
                 "H26_DECLARATION_ALREADY_RECORDED",
             ));
         }
+        let host_asset = self
+            .host_sessions
+            .session(slot)
+            .map_or(self.config.asset_id, |session| session.asset_id);
         input.validate().map_err(OrchestratorError::Workflow)?;
         let (declared_at_utc_s, time_confidence) = match self.time.observe_qualified_time() {
             Ok(timestamp) if timestamp.is_usable() => (
@@ -41,7 +46,7 @@ impl MissionOrchestrator {
         };
         let declaration = H26Declaration::from_input(
             &input,
-            self.config.asset_id.0,
+            host_asset.0,
             self.stage5.credential_epoch.0,
             self.auth_revision.0,
             declared_at_utc_s,
@@ -51,9 +56,10 @@ impl MissionOrchestrator {
         let body = declaration
             .to_canonical_json()
             .map_err(OrchestratorError::Workflow)?;
-        let reference =
-            self.store
-                .persist_declaration(self.config.audit_id, self.config.asset_id, &body)?;
+        let reference = self
+            .store
+            .persist_declaration(self.config.audit_id, host_asset, &body)?;
+        self.h26_declarations[slot as usize] = Some((declaration.clone(), reference));
         self.h26_declaration = Some((declaration, reference));
         self.notices.push(
             "Déclaration H26 enregistrée (DECLARATIF_SANS_VERDICT) ; aucune restauration lancée."
@@ -84,11 +90,16 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Hosts {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
-        if self.update_check.is_some() {
+        let slot = self.ensure_host_for_stage7()?;
+        if self.update_checks[slot as usize].is_some() {
             return Err(OrchestratorError::Workflow(
                 "UPDATE_CHECK_ALREADY_PERFORMED",
             ));
         }
+        let host_asset = self
+            .host_sessions
+            .session(slot)
+            .map_or(self.config.asset_id, |session| session.asset_id);
         self.ensure_key_a_space(1_048_576)?;
         let cancel = self.cancel.clone();
         let check = self
@@ -97,7 +108,7 @@ impl MissionOrchestrator {
         if !check.raw.is_empty() {
             let _ = self.store.persist_evidence(
                 self.config.audit_id,
-                self.config.asset_id,
+                host_asset,
                 HostControlId::H04,
                 EvidenceOrigin::Real,
                 &check.raw,
@@ -109,27 +120,108 @@ impl MissionOrchestrator {
             check.count(),
             check.source
         ));
+        self.update_checks[slot as usize] = Some(check.clone());
         self.update_check = Some(check);
         self.refresh_lifecycle_finding();
         Ok(self.projection())
     }
+    fn target_host_slot(&self) -> Option<u16> {
+        self.host_sessions.active().or_else(|| {
+            self.host_sessions
+                .sessions()
+                .iter()
+                .find(|session| {
+                    self.host_sessions.state(session.slot) == Some(HostSessionState::Included)
+                })
+                .map(|session| session.slot)
+        })
+    }
+
+    fn ensure_host_for_stage7(&mut self) -> Result<u16, OrchestratorError> {
+        if let Some(slot) = self.target_host_slot() {
+            return Ok(slot);
+        }
+        let now = self.now_utc()?;
+        let slot = self.host_sessions.include_host(
+            &mut self.host_soa,
+            self.config.asset_id,
+            "Poste local",
+            now,
+        )?;
+        self.h26_declarations.push(None);
+        self.update_checks.push(None);
+        self.baseline_deliverables.push(None);
+        Ok(slot)
+    }
+
+    pub(super) fn stage7_include_host(
+        &mut self,
+        asset_id: [u8; 16],
+        display_name: &str,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if self.phase != MissionPhase::Hosts {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.host_sessions.active().is_some() {
+            return Err(OrchestratorError::Workflow("BASELINE_ALREADY_STARTED"));
+        }
+        let now = self.now_utc()?;
+        let slot = self.host_sessions.include_host(
+            &mut self.host_soa,
+            AssetId(asset_id),
+            display_name,
+            now,
+        )?;
+        self.h26_declarations.push(None);
+        self.update_checks.push(None);
+        self.baseline_deliverables.push(None);
+        self.notices
+            .push(format!("Poste inclus dans le périmètre : {display_name}."));
+        let _ = slot;
+        Ok(self.projection())
+    }
+
     pub(super) fn run_host_baseline(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         if self.phase != MissionPhase::Hosts {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
-        if self.host_slot.is_some() || !self.records.is_empty() {
+        if self.host_sessions.active().is_some() {
             return Err(OrchestratorError::Workflow("BASELINE_ALREADY_STARTED"));
         }
         #[cfg(feature = "test-harness")]
         if self.network.elevation_refused {
             return Err(OrchestratorError::Workflow("ELEVATION_REFUSED"));
         }
-        let slot = self
-            .host_soa
-            .register_included_host(self.config.asset_id)
-            .ok_or(OrchestratorError::Workflow("HOST_CAPACITY"))?;
+        let now = self.now_utc()?;
+        let slot = if self.host_sessions.sessions().is_empty() {
+            let slot = self.host_sessions.include_host(
+                &mut self.host_soa,
+                self.config.asset_id,
+                "Poste local",
+                now,
+            )?;
+            self.h26_declarations.push(None);
+            self.update_checks.push(None);
+            self.baseline_deliverables.push(None);
+            slot
+        } else {
+            self.host_sessions
+                .sessions()
+                .iter()
+                .find(|session| {
+                    self.host_sessions.state(session.slot) == Some(HostSessionState::Included)
+                })
+                .map(|session| session.slot)
+                .ok_or(OrchestratorError::Workflow("NO_HOST_TO_AUDIT"))?
+        };
+        self.host_sessions.open_baseline(slot)?;
         self.host_slot = Some(slot);
+        let host_asset = self
+            .host_sessions
+            .session(slot)
+            .map_or(self.config.asset_id, |session| session.asset_id);
         let use_real = match self.config.collector_mode {
             CollectorMode::Simulated => false,
             CollectorMode::Real => true,
@@ -167,7 +259,7 @@ impl MissionOrchestrator {
             } else if control == HostControlId::H26
                 && self.config.environment == EnvironmentMode::Production
             {
-                declaration_output(self.h26_declaration.as_ref())
+                declaration_output(self.h26_declarations[slot as usize].as_ref())
             } else if use_real_control {
                 match self
                     .real_host
@@ -179,7 +271,7 @@ impl MissionOrchestrator {
                         } else {
                             self.store.persist_evidence(
                                 self.config.audit_id,
-                                self.config.asset_id,
+                                host_asset,
                                 control,
                                 raw.origin,
                                 &raw.raw,
@@ -226,8 +318,10 @@ impl MissionOrchestrator {
                 output.origin,
                 finding,
             )?;
+            let start = self.records.len();
+            self.host_sessions.note_control_record(slot, start)?;
             self.records.push(ControlRecord {
-                asset_id: self.config.asset_id,
+                asset_id: host_asset,
                 run_id: self.run_id,
                 control,
                 support: output.support,
@@ -240,6 +334,7 @@ impl MissionOrchestrator {
         self.support_status = self
             .records
             .iter()
+            .filter(|record| record.asset_id == host_asset)
             .find(|record| record.control == HostControlId::H02)
             .map_or(SupportStatus::Unknown, |record| {
                 SupportStatus::from_code(record.observation_code)
@@ -248,22 +343,48 @@ impl MissionOrchestrator {
         for module in 0..8u8 {
             self.host_soa.mark_module_disposition(slot, module)?;
         }
+        let (record_start, record_len) = self
+            .host_sessions
+            .record_span(slot)
+            .ok_or(OrchestratorError::Workflow("HOST_RECORD_SPAN_MISMATCH"))?;
+        if record_len != 26
+            || usize::from(record_start) + usize::from(record_len) != self.records.len()
+        {
+            return Err(OrchestratorError::Workflow("HOST_RECORD_SPAN_MISMATCH"));
+        }
         self.ensure_key_a_space(65_536)?;
         let key_a_status = self.store.poll_key_a_status()?;
-        let now = self.now_utc()?;
         let deliverable = write_and_verify_deliverable(
             &self.config.key_a_dir,
             key_a_status,
             self.config.environment,
             self.config.audit_id,
-            self.config.asset_id,
+            host_asset,
             now,
-            &self.records,
+            {
+                let (start, len) = self.host_sessions.record_span(slot).unwrap_or((0, 0));
+                let start = usize::from(start);
+                &self.records[start..start + usize::from(len)]
+            },
         )?;
+        self.baseline_deliverables[slot as usize] = Some(deliverable);
         self.baseline_deliverable = Some(deliverable);
-        self.host_soa.close_host_baseline(slot, 0, false, true)?;
+        self.host_sessions
+            .close_baseline(&mut self.host_soa, slot, 0, false, true)?;
+        self.host_sessions.begin_modules(slot)?;
+        let _status = self
+            .host_sessions
+            .finish_host(&self.host_soa, slot, false, false, now)?;
         let coverage = compute_global_host_coverage(&self.host_soa);
-        self.advance_phase(MissionTransitionEvent::HostsCompleted)?;
+        let all_closed = self.host_sessions.sessions().iter().all(|session| {
+            self.host_sessions.state(session.slot) == Some(HostSessionState::Closed)
+        });
+        if all_closed {
+            self.advance_phase(MissionTransitionEvent::HostsCompleted)?;
+        } else {
+            self.notices
+                .push("Poste terminé. Sélectionnez le poste suivant à auditer.".into());
+        }
         self.notices.push(if coverage.threshold_met {
             format!(
                 "Baseline poste close : couverture {}/{} (seuil 70 % atteint).",

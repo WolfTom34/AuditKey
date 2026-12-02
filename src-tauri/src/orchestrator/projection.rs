@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// One host row exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HostSessionView {
+    /// Slot in the mission.
+    pub slot: u16,
+    /// Host asset id.
+    pub asset_id: [u8; 16],
+    /// Display name.
+    pub display_name: String,
+    /// Lifecycle state label.
+    pub state: &'static str,
+    /// Host status label.
+    pub status: &'static str,
+    /// Number of recorded controls.
+    pub record_len: u8,
+}
+
 /// Secret-free UI projection.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct UiProjection {
@@ -85,6 +102,8 @@ pub struct UiProjection {
     pub target_list_digest: Option<[u8; 32]>,
     /// Number of included hosts.
     pub host_included: u16,
+    /// Per-host sessions.
+    pub host_sessions: Vec<HostSessionView>,
     /// Whether an attributed H26 declaration is recorded.
     pub h26_declaration_present: bool,
     /// Declared H26 restore-test date (UTC seconds).
@@ -321,6 +340,37 @@ impl MissionOrchestrator {
             .unwrap_or(u16::MAX),
             target_list_digest: (!self.targets.is_empty()).then(|| self.targets.digest()),
             host_included: self.host_soa.included_count,
+            host_sessions: self
+                .host_sessions
+                .sessions()
+                .iter()
+                .map(|session| {
+                    let state = match self.host_sessions.state(session.slot) {
+                        Some(HostSessionState::Included) => "INCLUDED",
+                        Some(HostSessionState::BaselineOpen) => "BASELINE_OPEN",
+                        Some(HostSessionState::BaselineClosed) => "BASELINE_CLOSED",
+                        Some(HostSessionState::ModulesOpen) => "MODULES_OPEN",
+                        Some(HostSessionState::Closed) => "CLOSED",
+                        None => "UNKNOWN",
+                    };
+                    let status = match session.status {
+                        HostPostStatus::Undetermined => "UNDETERMINED",
+                        HostPostStatus::ATerminer => "A_TERMINER",
+                        HostPostStatus::Complet => "COMPLET",
+                    };
+                    HostSessionView {
+                        slot: session.slot,
+                        asset_id: session.asset_id.0,
+                        display_name: session.display_name.clone(),
+                        state,
+                        status,
+                        record_len: self
+                            .host_sessions
+                            .record_span(session.slot)
+                            .map_or(0, |(_, len)| len),
+                    }
+                })
+                .collect(),
             h26_declaration_present: self.h26_declaration.is_some(),
             h26_declaration_test_date_utc_s: self
                 .h26_declaration

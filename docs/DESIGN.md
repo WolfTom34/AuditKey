@@ -1641,6 +1641,7 @@ record_control(slot, control, output):
   coverage.record_baseline_control(slot, ...)
   note_control_record(slot, records.len())  // validate first
   records.push(ControlRecord { asset_id, control, ... })  // infallible
+  // The orchestrator loop records each of the 26 controls exactly once.
 
 close_baseline(slot):
   if active != Some(slot) -> Err(HOST_NOT_ACTIVE)

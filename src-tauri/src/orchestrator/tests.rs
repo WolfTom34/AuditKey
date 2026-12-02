@@ -855,6 +855,64 @@ fn run_to_auditor_entry(orchestrator: &mut MissionOrchestrator) -> zeroize::Zero
 }
 
 #[test]
+fn three_hosts_are_audited_sequentially_and_aggregate_coverage() {
+    let mission = config();
+    let local_asset = mission.asset_id.0;
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    assert_eq!(orchestrator.projection().phase, MissionPhase::Hosts);
+
+    for (asset_id, display_name) in [
+        (local_asset, "Poste A"),
+        ([0x77; 16], "Poste B"),
+        ([0x88; 16], "Poste C"),
+    ] {
+        orchestrator
+            .dispatch(UiEvent::Stage7IncludeHost {
+                asset_id,
+                display_name: display_name.to_owned(),
+            })
+            .expect("include host");
+    }
+
+    for _ in 0..3 {
+        orchestrator
+            .dispatch(UiEvent::Stage7RunBaseline)
+            .expect("host baseline");
+    }
+
+    let projection = orchestrator.projection();
+    assert_eq!(projection.phase, MissionPhase::Report);
+    assert_eq!(projection.host_included, 3);
+    assert_eq!(projection.host_sessions.len(), 3);
+    assert!(projection
+        .host_sessions
+        .iter()
+        .all(|host| host.state == "CLOSED" && host.status == "UNDETERMINED"));
+    assert!(projection.host_coverage.threshold_met);
+
+    let dto = orchestrator.snapshot_dto();
+    assert_eq!(dto.host_sessions.len(), 3);
+    assert_eq!(dto.active_host, None);
+    dto.validate_host_sessions().expect("valid v5 sessions");
+    let json = dto.to_json().expect("snapshot json");
+    let restored = crate::snapshot::SnapshotDto::from_json(
+        &json,
+        orchestrator.config.audit_id,
+        orchestrator.config.key_a_id,
+        orchestrator.config.asset_id,
+    )
+    .expect("v5 snapshot");
+    assert_eq!(restored.host_sessions.len(), 3);
+}
+
+#[test]
 fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_auditor_entry(&mut orchestrator);

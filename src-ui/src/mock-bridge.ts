@@ -54,6 +54,7 @@ const initial = (): UiProjectionDto => ({
   ecRolledBackCount: 0,
   targetListDigest: null,
   hostIncluded: 0,
+  hostSessions: [],
   h26DeclarationPresent: false,
   h26DeclarationTestDateUtcS: null,
   h26DeclarationDeclaredAtUtcS: null,

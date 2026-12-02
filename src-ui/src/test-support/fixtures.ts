@@ -75,6 +75,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     ecRolledBackCount: 0,
     targetListDigest: null,
     hostIncluded: 0,
+    hostSessions: [],
     h26DeclarationPresent: false,
     h26DeclarationTestDateUtcS: null,
     h26DeclarationDeclaredAtUtcS: null,

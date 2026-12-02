@@ -340,6 +340,10 @@ impl MissionOrchestrator {
             UiEvent::Stage7SubmitH26Declaration { declaration } => {
                 self.submit_h26_declaration(declaration)
             }
+            UiEvent::Stage7IncludeHost {
+                asset_id,
+                display_name,
+            } => self.stage7_include_host(asset_id, &display_name),
             UiEvent::Stage7CheckUpdates => self.stage7_check_updates(),
             UiEvent::Stage7RunBaseline => self.run_host_baseline(),
             UiEvent::Stage7ProposeEc {

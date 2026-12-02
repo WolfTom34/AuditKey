@@ -3,6 +3,10 @@
 use super::*;
 
 impl MissionOrchestrator {
+    fn current_host_slot(&self) -> Option<u16> {
+        self.host_sessions.active().or(self.host_slot)
+    }
+
     pub(super) fn propose_ec(
         &mut self,
         remediation: u8,
@@ -14,7 +18,14 @@ impl MissionOrchestrator {
         if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
-        if self.host_slot.is_none() || self.records.len() < 26 {
+        let Some(slot) = self.current_host_slot() else {
+            return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
+        };
+        if self
+            .host_sessions
+            .record_span(slot)
+            .is_none_or(|(_, len)| len < 26)
+        {
             return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
         }
         let remediation = aak_ports::EcRemediationId::try_from(remediation)
@@ -159,14 +170,26 @@ impl MissionOrchestrator {
             .poll_key_a_status()
             .map(|status| status.integrity_verified)
             .unwrap_or(false);
+        let Some(slot) = self.current_host_slot() else {
+            return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
+        };
         let guards = EcAdmissibilityGuards {
-            baseline_closed: self.records.len() >= 26 && self.host_slot.is_some(),
-            baseline_persisted: self.baseline_deliverable.is_some(),
+            baseline_closed: self
+                .host_sessions
+                .record_span(slot)
+                .is_some_and(|(_, len)| len >= 26),
+            baseline_persisted: self
+                .baseline_deliverables
+                .get(slot as usize)
+                .is_some_and(Option::is_some),
             // The verified baseline deliverable is the evidence package bound to this host.
-            required_evidence_present: self.baseline_deliverable.is_some(),
+            required_evidence_present: self
+                .baseline_deliverables
+                .get(slot as usize)
+                .is_some_and(Option::is_some),
             // `auditor()` at the top of execute_ec already authenticated the session.
             auditor_session_valid: true,
-            asset_in_scope: self.host_slot.is_some(),
+            asset_in_scope: self.host_sessions.session(slot).is_some(),
             integrity_verified: integrity_ok,
             // The lab profile is never qualified; ProductionQualified requires this to be true.
             adapter_qualified: false,

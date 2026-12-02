@@ -146,6 +146,10 @@ impl MissionOrchestrator {
             auth_revision: Revision(2),
             activation_ref: None,
             host_slot: None,
+            host_sessions: aak_core::HostSessionRegistry::new(),
+            h26_declarations: Vec::new(),
+            update_checks: Vec::new(),
+            baseline_deliverables: Vec::new(),
             h26_declaration: None,
             update_check: None,
             support_status: SupportStatus::Unknown,
@@ -275,6 +279,50 @@ impl MissionOrchestrator {
             .host
             .into_state()
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let mut host_sessions = aak_core::HostSessionRegistry::new();
+        let mut h26_declarations = Vec::new();
+        let update_checks = Vec::new();
+        let mut baseline_deliverables = Vec::new();
+        let records_len = dto.records.len();
+        for session in dto.host_sessions.clone() {
+            let h26 = match (session.h26_declaration.clone(), session.h26_declaration_ref) {
+                (Some(declaration), Some(reference)) => Some((
+                    declaration,
+                    reference
+                        .into_artifact()
+                        .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+                )),
+                (None, None) => None,
+                _ => return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT")),
+            };
+            let deliverable = match session.baseline_deliverable {
+                Some(item) => Some(
+                    item.into_deliverable()
+                        .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+                ),
+                None => None,
+            };
+            let (record, state, start, len) = session
+                .into_parts()
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            host_sessions
+                .restore_session(record, state, start, len, records_len)
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            h26_declarations.push(h26);
+            baseline_deliverables.push(deliverable);
+        }
+        if let Some(active) = dto.active_host {
+            host_sessions
+                .restore_active(active)
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        }
+        host_sessions
+            .validate_lockstep(&host_soa)
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+        let restored_host_slot = dto
+            .active_host
+            .or_else(|| host_sessions.sessions().last().map(|session| session.slot))
+            .or(dto.host_slot);
         let network_soa = dto
             .network
             .into_state()
@@ -540,7 +588,11 @@ impl MissionOrchestrator {
             auditor_expires_utc_s,
             last_activity_mono_ms,
             activation_ref,
-            host_slot: dto.host_slot,
+            host_slot: restored_host_slot,
+            host_sessions,
+            h26_declarations,
+            update_checks,
+            baseline_deliverables,
             h26_declaration,
             update_check: None,
             support_status: SupportStatus::Unknown,
@@ -587,42 +639,46 @@ impl MissionOrchestrator {
         Ok(())
     }
     fn host_sessions_dto(&self) -> Vec<crate::snapshot::HostSessionDto> {
-        if self.host_soa.included_count == 0 {
-            return Vec::new();
-        }
-        let slot = self.host_slot.unwrap_or(0);
-        let index = slot as usize;
-        if index >= self.host_soa.included_count as usize {
-            return Vec::new();
-        }
-        let state =
-            if self.host_soa.baseline_state[index] == aak_core::BaselineStatus::ClosedVerified {
-                aak_core::HostSessionState::BaselineClosed
-            } else if self.host_slot.is_some() {
-                aak_core::HostSessionState::BaselineOpen
-            } else {
-                aak_core::HostSessionState::Included
-            };
-        let record = aak_core::HostSessionRecord {
-            asset_id: self.host_soa.asset_ids[index],
-            slot,
-            display_name: "Poste local".to_owned(),
-            included_at_utc_s: 0,
-            closed_at_utc_s: None,
-            status: aak_core::HostPostStatus::Undetermined,
-        };
-        let record_len = u8::try_from(self.records.len()).unwrap_or(26);
-        let mut session = crate::snapshot::HostSessionDto::from_parts(record, state, 0, record_len);
-        session.h26_declaration = self
-            .h26_declaration
-            .as_ref()
-            .map(|(declaration, _)| declaration.clone());
-        session.h26_declaration_ref = self
-            .h26_declaration
-            .as_ref()
-            .map(|(_, reference)| (*reference).into());
-        session.baseline_deliverable = self.baseline_deliverable.map(Into::into);
-        vec![session]
+        self.host_sessions
+            .sessions()
+            .iter()
+            .map(|session| {
+                let state = self
+                    .host_sessions
+                    .state(session.slot)
+                    .unwrap_or(aak_core::HostSessionState::Included);
+                let (start, len) = self
+                    .host_sessions
+                    .record_span(session.slot)
+                    .unwrap_or((0, 0));
+                let mut dto =
+                    crate::snapshot::HostSessionDto::from_parts(session.clone(), state, start, len);
+                if let Some((declaration, reference)) = self
+                    .h26_declarations
+                    .get(session.slot as usize)
+                    .and_then(|entry| entry.as_ref())
+                {
+                    dto.h26_declaration = Some(declaration.clone());
+                    dto.h26_declaration_ref = Some((*reference).into());
+                }
+                dto.baseline_deliverable = self
+                    .baseline_deliverables
+                    .get(session.slot as usize)
+                    .and_then(|entry| *entry)
+                    .map(Into::into);
+                dto.update_check = self
+                    .update_checks
+                    .get(session.slot as usize)
+                    .and_then(|entry| entry.as_ref())
+                    .map(|update| crate::snapshot::HostUpdateCheckDto {
+                        status: update.status as u8,
+                        source: update.source.to_owned(),
+                        update_count: u16::try_from(update.count()).unwrap_or(u16::MAX),
+                        observation_code: update.observation_code,
+                    });
+                dto
+            })
+            .collect()
     }
 
     /// Captures the current mission state as a secret-free snapshot DTO.
@@ -642,15 +698,7 @@ impl MissionOrchestrator {
             stage8: self.stage8.view().into(),
             host: self.host_soa.into(),
             host_sessions: self.host_sessions_dto(),
-            active_host: if self.host_soa.included_count > 0
-                && self.host_slot.is_some()
-                && self.host_soa.baseline_state[self.host_slot.unwrap_or(0) as usize]
-                    == aak_core::BaselineStatus::Open
-            {
-                self.host_slot
-            } else {
-                None
-            },
+            active_host: self.host_sessions.active(),
             network: self.network_soa.into(),
             target_list: (&self.targets).into(),
             target_file_digest: self.target_file_digest,

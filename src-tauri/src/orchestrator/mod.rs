@@ -17,14 +17,15 @@ use aak_core::{
     AssetLinkStatus, AuditorDesignationKind, BackupBOutcome, BackupBState, ClosureGate,
     ClosureGateResult, ClosureProfile, ClosureRecord, CommitBlock, DirectorValidationDecision,
     DiscoveryPlan, EcAdmissibilityGuards, ExportState, GateStatus, GlobalHostCoverage,
-    HandoverStatus, HostCoverageSoA, InitialActivationEvaluation, LifecycleFinding,
-    MissionHeaderHot, MissionTransitionEvent, NetworkAssetSoA, NetworkControlPlan,
-    NetworkLaunchGuards, NetworkMode, PerceivedRiskLevel, PrepareReportOutcome,
-    PreparedMissionDescriptor, RemediationLifecycleStatus, ReportAction, ReportCandidate,
-    ReportFinding, ReportReserve, ReportState, ScopeGuard, Stage3BlockReason, Stage3ExistingState,
-    Stage3Outcome, Stage3ResumeTarget, Stage4Error, Stage4Event, Stage4Section, Stage4State,
-    Stage5Error, Stage5State, Stage6ArtifactsState, Stage6Error, Stage7Error, Stage8Context,
-    Stage8Error, Stage8View, Step8State, SupportStatus, TargetList, TargetObservation,
+    HandoverStatus, HostCoverageSoA, HostPostStatus, HostSessionRegistry, HostSessionState,
+    InitialActivationEvaluation, LifecycleFinding, MissionHeaderHot, MissionTransitionEvent,
+    NetworkAssetSoA, NetworkControlPlan, NetworkLaunchGuards, NetworkMode, PerceivedRiskLevel,
+    PrepareReportOutcome, PreparedMissionDescriptor, RemediationLifecycleStatus, ReportAction,
+    ReportCandidate, ReportFinding, ReportReserve, ReportState, ScopeGuard, Stage3BlockReason,
+    Stage3ExistingState, Stage3Outcome, Stage3ResumeTarget, Stage4Error, Stage4Event,
+    Stage4Section, Stage4State, Stage5Error, Stage5State, Stage6ArtifactsState, Stage6Error,
+    Stage7Error, Stage8Context, Stage8Error, Stage8View, Step8State, SupportStatus, TargetList,
+    TargetObservation,
 };
 use aak_export::{
     build_package_scrypt_t3, encode_passphrase, identity_from_seed, is_static_pdf,
@@ -57,7 +58,7 @@ use aak_ports::{
 };
 
 pub mod missions;
-pub use projection::{CapabilityEntry, CapabilityManifest, UiProjection};
+pub use projection::{CapabilityEntry, CapabilityManifest, HostSessionView, UiProjection};
 
 /// One completed `EC` outcome, kept for the report and the projection.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -397,6 +398,13 @@ pub enum UiEvent {
         /// Reason code recorded with the reserve.
         reason_code: u16,
     },
+    /// Include a host in the multi-host scope before its baseline.
+    Stage7IncludeHost {
+        /// Host asset identifier.
+        asset_id: [u8; 16],
+        /// Cockpit display name.
+        display_name: String,
+    },
     /// Submit the attributed H26 restore-test declaration before the host baseline.
     Stage7SubmitH26Declaration {
         /// Declared fields, validated and attributed by the orchestrator.
@@ -605,6 +613,10 @@ pub struct MissionOrchestrator {
     auth_revision: Revision,
     activation_ref: Option<ArtifactRef>,
     host_slot: Option<u16>,
+    host_sessions: HostSessionRegistry,
+    h26_declarations: Vec<Option<(H26Declaration, ArtifactRef)>>,
+    update_checks: Vec<Option<UpdateAvailability>>,
+    baseline_deliverables: Vec<Option<VerifiedDeliverable>>,
     h26_declaration: Option<(H26Declaration, ArtifactRef)>,
     update_check: Option<UpdateAvailability>,
     support_status: SupportStatus,

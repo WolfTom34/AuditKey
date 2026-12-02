@@ -114,6 +114,15 @@ export interface ActionDto {
   updatedAtUtcS: number;
 }
 
+export interface HostSessionViewDto {
+  slot: number;
+  assetId: string;
+  displayName: string;
+  state: string;
+  status: string;
+  recordLen: number;
+}
+
 export interface UiProjectionDto {
   phase: Phase;
   routeStage: number;
@@ -159,6 +168,7 @@ export interface UiProjectionDto {
   }>;
   targetListDigest: string | null;
   hostIncluded: number;
+  hostSessions: HostSessionViewDto[];
   h26DeclarationPresent: boolean;
   h26DeclarationTestDateUtcS: number | null;
   h26DeclarationDeclaredAtUtcS: number | null;
@@ -284,6 +294,7 @@ export type UiEventDto =
       result: string;
       scope: string;
     }
+  | { type: "stage7IncludeHost"; assetId: string; displayName: string }
   | { type: "stage7CheckUpdates" }
   | { type: "stage7RunBaseline" }
   | {
