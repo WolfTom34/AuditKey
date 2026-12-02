@@ -868,7 +868,8 @@ describe("CockpitApp — parc map", () => {
           displayName: "Poste A",
           state: "CLOSED",
           status: "UNDETERMINED",
-          recordLen: 26
+          recordLen: 26,
+              reviewMask: 0
         }
       ],
       findings: [
@@ -901,6 +902,13 @@ describe("CockpitApp — parc map", () => {
       decision: "FIX_NOW",
       justification: undefined
     });
+
+    (document.querySelector("[data-review-module]") as HTMLButtonElement).click();
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage7ReviewModule", slot: 0, module: 0 });
+
+    (document.querySelector("[data-alfred-rule]") as HTMLButtonElement).click();
+    expect(text("alfredMessage")).toContain("Alfred explique le constat");
   });
 
   it("dispatches room, device and confirmation actions", async () => {
@@ -969,7 +977,8 @@ describe("CockpitApp — multi-host", () => {
               displayName: "Poste A",
               state: "CLOSED",
               status: "UNDETERMINED",
-              recordLen: 26
+              recordLen: 26,
+              reviewMask: 0
             },
             {
               slot: 1,
@@ -977,7 +986,8 @@ describe("CockpitApp — multi-host", () => {
               displayName: "Poste B",
               state: "INCLUDED",
               status: "UNDETERMINED",
-              recordLen: 0
+              recordLen: 0,
+              reviewMask: 0
             }
           ]
         })

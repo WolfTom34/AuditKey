@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 6;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 7;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1017,6 +1017,9 @@ pub struct HostSessionDto {
     pub record_start: u16,
     /// Number of flat control records (`0..=26`).
     pub record_len: u8,
+    /// Reviewed module mask (`M01..M08`).
+    #[serde(default)]
+    pub review_mask: u8,
     /// Attributed H26 declaration, when present.
     #[serde(default)]
     pub h26_declaration: Option<crate::h26::H26Declaration>,
@@ -1068,6 +1071,7 @@ impl HostSessionDto {
             state: state_code(state),
             record_start,
             record_len,
+            review_mask: 0,
             h26_declaration: None,
             h26_declaration_ref: None,
             baseline_deliverable: None,
@@ -2099,8 +2103,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v6_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 6);
+    fn snapshot_v7_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 7);
     }
 
     #[test]

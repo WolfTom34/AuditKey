@@ -25,8 +25,8 @@ Stage7ReviewModule { slot, module, disposition }                   // à faire
 - Justification obligatoire : **fait**.
 - Attribution au poste : **fait**.
 - Réserve `Plus tard` / `Ne pas corriger` : **fait** (via R2-5).
-- `Stage7ReviewModule` persistant : **à faire**.
-- Alfred par constat critique : **à faire**.
+- `Stage7ReviewModule` persistant : **fait** (masque revu, snapshot v7).
+- Alfred par constat critique : **fait** (explication locale statique).
 
 ## Tests
 

@@ -816,6 +816,8 @@ pub struct HostSessionViewDto {
     pub status: String,
     /// Recorded control count.
     pub record_len: u8,
+    /// Reviewed module mask.
+    pub review_mask: u8,
 }
 
 impl From<HostSessionView> for HostSessionViewDto {
@@ -827,6 +829,7 @@ impl From<HostSessionView> for HostSessionViewDto {
             state: value.state.to_owned(),
             status: value.status.to_owned(),
             record_len: value.record_len,
+            review_mask: value.review_mask,
         }
     }
 }

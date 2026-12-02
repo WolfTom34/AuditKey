@@ -1464,6 +1464,30 @@ fn host_decision_is_attributed_to_the_host() {
 }
 
 #[test]
+fn host_module_review_is_projected_and_snapshotted() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let slot = orchestrator.host_sessions.sessions()[0].slot;
+    orchestrator
+        .dispatch(UiEvent::Stage7ReviewModule { slot, module: 0 })
+        .expect("review module");
+    let projection = orchestrator.projection();
+    assert_eq!(projection.host_sessions[0].review_mask & 1, 1);
+
+    let dto = orchestrator.snapshot_dto();
+    assert_eq!(dto.host_sessions[0].review_mask & 1, 1);
+    let json = dto.to_json().expect("json");
+    let restored = crate::snapshot::SnapshotDto::from_json(
+        &json,
+        orchestrator.config.audit_id,
+        orchestrator.config.key_a_id,
+        orchestrator.config.asset_id,
+    )
+    .expect("snapshot");
+    assert_eq!(restored.host_sessions[0].review_mask & 1, 1);
+}
+
+#[test]
 fn host_do_not_fix_requires_justification() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_report(&mut orchestrator);

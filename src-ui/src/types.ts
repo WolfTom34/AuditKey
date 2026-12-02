@@ -124,6 +124,7 @@ export interface HostSessionViewDto {
   state: string;
   status: string;
   recordLen: number;
+  reviewMask: number;
 }
 
 export interface ParcRoomViewDto {
@@ -344,6 +345,7 @@ export type UiEventDto =
       scope: string;
     }
   | { type: "stage7IncludeHost"; assetId: string; displayName: string }
+  | { type: "stage7ReviewModule"; slot: number; module: number }
   | {
       type: "stage7RecordDecision";
       slot: number;

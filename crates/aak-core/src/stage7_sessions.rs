@@ -52,6 +52,7 @@ pub struct HostSessionRegistry {
     state: [HostSessionState; MAX_INCLUDED_HOSTS],
     record_start: [u16; MAX_INCLUDED_HOSTS],
     record_len: [u8; MAX_INCLUDED_HOSTS],
+    review_mask: [u8; MAX_INCLUDED_HOSTS],
     active: Option<u16>,
 }
 
@@ -70,6 +71,7 @@ impl HostSessionRegistry {
             state: [HostSessionState::Included; MAX_INCLUDED_HOSTS],
             record_start: [0; MAX_INCLUDED_HOSTS],
             record_len: [0; MAX_INCLUDED_HOSTS],
+            review_mask: [0; MAX_INCLUDED_HOSTS],
             active: None,
         }
     }
@@ -118,6 +120,7 @@ impl HostSessionRegistry {
         self.state[index] = HostSessionState::Included;
         self.record_start[index] = 0;
         self.record_len[index] = 0;
+        self.review_mask[index] = 0;
         Ok(slot)
     }
 
@@ -309,6 +312,49 @@ impl HostSessionRegistry {
             return Err(Stage7Error::BaselineAlreadyOpen);
         }
         self.active = Some(slot);
+        Ok(())
+    }
+
+    /// Marks one module as reviewed for a host.
+    ///
+    /// # Errors
+    /// Returns [`Stage7Error::InvalidHostSlot`] for an unknown slot,
+    /// [`Stage7Error::InvalidHostState`] before the baseline is closed, or
+    /// [`Stage7Error::InvalidHostControl`] for a module outside `0..=7`.
+    pub fn mark_module_reviewed(&mut self, slot: u16, module: u8) -> Result<(), Stage7Error> {
+        let index = self.index(slot)?;
+        if module > 7 {
+            return Err(Stage7Error::InvalidHostState);
+        }
+        if !matches!(
+            self.state[index],
+            HostSessionState::BaselineClosed
+                | HostSessionState::ModulesOpen
+                | HostSessionState::Closed
+        ) {
+            return Err(Stage7Error::InvalidHostState);
+        }
+        self.review_mask[index] |= 1u8 << module;
+        Ok(())
+    }
+
+    /// Returns the reviewed-module mask for a host.
+    #[must_use]
+    pub fn reviewed_modules(&self, slot: u16) -> Option<u8> {
+        if (slot as usize) < self.sessions.len() {
+            Some(self.review_mask[slot as usize])
+        } else {
+            None
+        }
+    }
+
+    /// Restores a reviewed-module mask from a snapshot.
+    ///
+    /// # Errors
+    /// Returns [`Stage7Error::InvalidHostSlot`] for an unknown slot.
+    pub fn restore_review_mask(&mut self, slot: u16, mask: u8) -> Result<(), Stage7Error> {
+        let index = self.index(slot)?;
+        self.review_mask[index] = mask;
         Ok(())
     }
 

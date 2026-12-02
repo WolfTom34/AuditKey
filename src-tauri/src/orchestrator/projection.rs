@@ -17,6 +17,8 @@ pub struct HostSessionView {
     pub status: &'static str,
     /// Number of recorded controls.
     pub record_len: u8,
+    /// Reviewed module mask.
+    pub review_mask: u8,
 }
 
 /// One room exposed to the cockpit.
@@ -458,6 +460,10 @@ impl MissionOrchestrator {
                             .host_sessions
                             .record_span(session.slot)
                             .map_or(0, |(_, len)| len),
+                        review_mask: self
+                            .host_sessions
+                            .reviewed_modules(session.slot)
+                            .unwrap_or(0),
                     }
                 })
                 .collect(),

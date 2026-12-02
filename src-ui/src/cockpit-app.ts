@@ -1477,11 +1477,14 @@ export class CockpitApp {
                 <button type="button" data-host-decision="FIX_NOW" data-slot="${host.slot}" data-rule="${finding.ruleId}">Corriger</button>
                 <button type="button" data-host-decision="LATER" data-slot="${host.slot}" data-rule="${finding.ruleId}">Plus tard</button>
                 <button type="button" data-host-decision="DO_NOT_FIX" data-slot="${host.slot}" data-rule="${finding.ruleId}">Ne pas corriger</button>
+                ${finding.unfavorable ? `<button type="button" data-alfred-rule="${finding.ruleId}" data-control="${finding.controlCode}">Aide Alfred</button>` : ""}
               </span>
             </div>`;
           })
           .join("");
-        return `<div class="host-module"><strong>Module ${module}</strong>${rows || '<span class="pending">Aucun constat.</span>'}</div>`;
+        const reviewed = (host.reviewMask & (1 << (module - 1))) !== 0;
+        return `<div class="host-module"><strong>Module ${module}${reviewed ? " · revu" : ""}</strong>${rows || '<span class="pending">Aucun constat.</span>'}
+          <button type="button" data-review-slot="${host.slot}" data-review-module="${module - 1}" ${reviewed ? "disabled" : ""}>Marquer revu</button></div>`;
       })
       .join("");
     return `<div class="host-review"><h4>Bilan de ${escapeHtml(host.displayName)}</h4>${modules}</div>`;
@@ -1489,6 +1492,22 @@ export class CockpitApp {
 
   private bindHostReview(projection: UiProjectionDto): void {
     void projection;
+    document.querySelectorAll<HTMLButtonElement>("[data-review-module]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const slot = Number(button.dataset.reviewSlot);
+        const module = Number(button.dataset.reviewModule);
+        if (Number.isFinite(slot) && Number.isFinite(module)) {
+          void this.dispatch({ type: "stage7ReviewModule", slot, module });
+        }
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-alfred-rule]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const ruleId = Number(button.dataset.alfredRule);
+        const control = Number(button.dataset.control);
+        this.explainFinding(ruleId, control);
+      });
+    });
     document.querySelectorAll<HTMLButtonElement>("[data-host-decision]").forEach((button) => {
       button.addEventListener("click", () => {
         const slot = Number(button.dataset.slot);
@@ -1517,6 +1536,14 @@ export class CockpitApp {
         });
       });
     });
+  }
+
+  private explainFinding(ruleId: number, controlCode: number): void {
+    const explanation = `Constat H${String(controlCode).padStart(2, "0")} · règle ${ruleId}. Alfred explique le constat localement : vérifiez la preuve, comparez avec le fonctionnement attendu, puis choisissez Corriger, Plus tard ou Ne pas corriger. Aucune correction automatique n’est lancée.`;
+    this.alfredMessage.textContent = explanation;
+    this.alfredNote.textContent =
+      "Explication statique locale, sans réseau, sans secret et sans pouvoir de décision.";
+    this.help.textContent = explanation;
   }
 
   private parcMarkup(projection: UiProjectionDto): string {

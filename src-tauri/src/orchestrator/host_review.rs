@@ -3,6 +3,25 @@
 use super::*;
 
 impl MissionOrchestrator {
+    pub(super) fn review_host_module(
+        &mut self,
+        slot: u16,
+        module: u8,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        self.host_sessions
+            .mark_module_reviewed(slot, module)
+            .map_err(|_| OrchestratorError::Workflow("HOST_MODULE_REVIEW_REFUSED"))?;
+        self.notices.push(format!(
+            "Module {} du poste #{slot} marqué revu.",
+            module + 1
+        ));
+        Ok(self.projection())
+    }
+
     pub(super) fn record_host_decision(
         &mut self,
         slot: u16,

@@ -466,6 +466,13 @@ pub enum UiEvent {
     Stage7CheckUpdates,
     /// Run the local host baseline `M01..M08`.
     Stage7RunBaseline,
+    /// Mark one host module as reviewed.
+    Stage7ReviewModule {
+        /// Host slot.
+        slot: u16,
+        /// Module index (`0..=7`).
+        module: u8,
+    },
     /// Record a per-host module decision (`FIX_NOW`, `LATER`, `DO_NOT_FIX`).
     Stage7RecordDecision {
         /// Host slot.

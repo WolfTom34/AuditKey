@@ -303,11 +303,16 @@ impl MissionOrchestrator {
                 ),
                 None => None,
             };
+            let review_mask = session.review_mask;
+            let slot = session.slot;
             let (record, state, start, len) = session
                 .into_parts()
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
             host_sessions
                 .restore_session(record, state, start, len, records_len)
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+            host_sessions
+                .restore_review_mask(slot, review_mask)
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
             h26_declarations.push(h26);
             baseline_deliverables.push(deliverable);
@@ -668,6 +673,10 @@ impl MissionOrchestrator {
                     .unwrap_or((0, 0));
                 let mut dto =
                     crate::snapshot::HostSessionDto::from_parts(session.clone(), state, start, len);
+                dto.review_mask = self
+                    .host_sessions
+                    .reviewed_modules(session.slot)
+                    .unwrap_or(0);
                 if let Some((declaration, reference)) = self
                     .h26_declarations
                     .get(session.slot as usize)
