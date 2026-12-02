@@ -456,6 +456,10 @@ pub enum UiEvent {
         asset_id: [u8; 16],
         /// Cockpit display name.
         display_name: String,
+        /// Observed hostname.
+        hostname: String,
+        /// Observed hardware identifier.
+        hardware_id: String,
     },
     /// Submit the attributed H26 restore-test declaration before the host baseline.
     Stage7SubmitH26Declaration {

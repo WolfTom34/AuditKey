@@ -427,16 +427,25 @@ impl MissionOrchestrator {
                 "REPORT_DIGEST_CHANGED_SINCE_VALIDATION",
             ));
         }
-        let json_path = aak_collectors_real::deliverable_json_path(
-            &self.config.key_a_dir,
-            self.config.audit_id,
-            self.config.asset_id,
-        );
-        let json = fs::read(&json_path)
-            .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
-        let markdown_path = json_path.with_extension("md");
-        let markdown = fs::read(&markdown_path)
-            .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+        let internal = self.report_presentation(ReportAudience::Internal);
+        let shareable = self.report_presentation(ReportAudience::Shareable);
+        let json = serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": "AAK-REPORT-PRESENTATION-V1",
+            "audience": internal.audience,
+            "sections": internal.sections.iter().map(|section| serde_json::json!({
+                "id": section.id,
+                "title": section.title,
+                "lines": section.lines,
+            })).collect::<Vec<_>>(),
+        }))
+        .map_err(|_| OrchestratorError::Workflow("EXPORT_REPORT_JSON_INVALID"))?;
+        let markdown = shareable
+            .sections
+            .iter()
+            .map(|section| format!("## {}\n\n{}", section.title, section.lines.join("\n\n")))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let markdown = markdown.into_bytes();
         for (label, bytes) in [
             ("report.json", json.as_slice()),
             ("report.md", markdown.as_slice()),
@@ -452,8 +461,7 @@ impl MissionOrchestrator {
             }
         }
         let json_sha256 = sha256_digest(&json);
-        let sections = self
-            .report_presentation(ReportAudience::Shareable)
+        let sections = shareable
             .sections
             .into_iter()
             .map(|section| PdfSection {

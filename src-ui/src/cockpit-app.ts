@@ -770,6 +770,10 @@ export class CockpitApp {
           <input id="hostAssetId" maxlength="32" spellcheck="false" placeholder="32 caractères hexadécimaux"></div>
           <div class="field"><label for="hostDisplayName">Nom du poste</label>
           <input id="hostDisplayName" maxlength="120" spellcheck="false" placeholder="Poste comptabilité"></div>
+          <div class="field"><label for="hostHostname">Hostname observé</label>
+          <input id="hostHostname" maxlength="120" spellcheck="false"></div>
+          <div class="field"><label for="hostHardwareId">Identifiant matériel</label>
+          <input id="hostHardwareId" maxlength="128" spellcheck="false"></div>
           <button id="includeHostBtn" type="button">Inclure le poste</button>`;
         el<HTMLButtonElement>("includeHostBtn").addEventListener("click", () => void this.includeHost());
         this.bindHostReview(projection);
@@ -1438,15 +1442,23 @@ export class CockpitApp {
   private async includeHost(): Promise<void> {
     const assetId = trimmedValue("hostAssetId").toLowerCase();
     const displayName = trimmedValue("hostDisplayName");
+    const hostname = trimmedValue("hostHostname");
+    const hardwareId = trimmedValue("hostHardwareId");
     if (!/^[0-9a-f]{32}$/.test(assetId)) {
       this.showError("L’identifiant du poste doit contenir 32 caractères hexadécimaux.");
       return;
     }
-    if (displayName.length === 0) {
-      this.showError("Le nom du poste est requis.");
+    if (displayName.length === 0 || hostname.length === 0 || hardwareId.length === 0) {
+      this.showError("Le nom, le hostname et l’identifiant matériel sont requis.");
       return;
     }
-    await this.dispatch({ type: "stage7IncludeHost", assetId, displayName });
+    await this.dispatch({
+      type: "stage7IncludeHost",
+      assetId,
+      displayName,
+      hostname,
+      hardwareId
+    });
   }
 
   private hostReviewMarkup(projection: UiProjectionDto): string {

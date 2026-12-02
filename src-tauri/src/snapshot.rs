@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 7;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 8;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1005,6 +1005,15 @@ pub struct HostSessionDto {
     pub slot: u16,
     /// Cockpit display name.
     pub display_name: String,
+    /// Observed hostname.
+    #[serde(default)]
+    pub hostname: String,
+    /// Observed hardware identifier.
+    #[serde(default)]
+    pub hardware_id: String,
+    /// Whether identity was explicitly verified.
+    #[serde(default)]
+    pub identity_verified: bool,
     /// Inclusion timestamp (UTC seconds).
     pub included_at_utc_s: u64,
     /// Closure timestamp (UTC seconds), when closed.
@@ -1061,6 +1070,9 @@ impl HostSessionDto {
             asset_id: record.asset_id.0,
             slot: record.slot,
             display_name: record.display_name,
+            hostname: record.hostname,
+            hardware_id: record.hardware_id,
+            identity_verified: record.identity_verified,
             included_at_utc_s: record.included_at_utc_s,
             closed_at_utc_s: record.closed_at_utc_s,
             status: match record.status {
@@ -1106,6 +1118,9 @@ impl HostSessionDto {
                 asset_id: AssetId(self.asset_id),
                 slot: self.slot,
                 display_name: self.display_name,
+                hostname: self.hostname,
+                hardware_id: self.hardware_id,
+                identity_verified: self.identity_verified,
                 included_at_utc_s: self.included_at_utc_s,
                 closed_at_utc_s: self.closed_at_utc_s,
                 status,
@@ -1170,6 +1185,9 @@ pub fn migrate_v4_host_sessions(
         asset_id: AssetId(host.asset_ids[index]),
         slot,
         display_name: "Poste local".to_owned(),
+        hostname: "Poste local".to_owned(),
+        hardware_id: aak_ports::hex_encode(&host.asset_ids[index]),
+        identity_verified: false,
         included_at_utc_s: 0,
         closed_at_utc_s: None,
         status: HostPostStatus::Undetermined,
@@ -1719,6 +1737,14 @@ impl SnapshotDto {
             self.host_sessions = sessions;
             self.active_host = active;
         }
+        for session in &mut self.host_sessions {
+            if session.hostname.is_empty() {
+                session.hostname = session.display_name.clone();
+            }
+            if session.hardware_id.is_empty() {
+                session.hardware_id = aak_ports::hex_encode(&session.asset_id);
+            }
+        }
         self.schema = SNAPSHOT_SCHEMA_VERSION;
         self.validate_host_sessions()
     }
@@ -2103,8 +2129,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v7_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 7);
+    fn snapshot_v8_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 8);
     }
 
     #[test]
@@ -2168,6 +2194,9 @@ mod tests {
                 asset_id: AssetId([0xEE; 16]),
                 slot: 0,
                 display_name: "Poste".to_owned(),
+                hostname: "poste".to_owned(),
+                hardware_id: "hw".to_owned(),
+                identity_verified: false,
                 included_at_utc_s: 1,
                 closed_at_utc_s: None,
                 status: HostPostStatus::Undetermined,

@@ -371,7 +371,9 @@ impl MissionOrchestrator {
             UiEvent::Stage7IncludeHost {
                 asset_id,
                 display_name,
-            } => self.stage7_include_host(asset_id, &display_name),
+                hostname,
+                hardware_id,
+            } => self.stage7_include_host(asset_id, &display_name, &hostname, &hardware_id),
             UiEvent::Stage7CheckUpdates => self.stage7_check_updates(),
             UiEvent::Stage7RunBaseline => self.run_host_baseline(),
             UiEvent::Stage7ReviewModule { slot, module } => self.review_host_module(slot, module),

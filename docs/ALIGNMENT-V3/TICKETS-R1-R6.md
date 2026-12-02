@@ -43,6 +43,8 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R2-04 | Agrégation couverture | R2-02 — **fait** |
 | R2-05 | Reprise/retrait clé | R2-01 — **partiel** (blocage testé) |
 | R2-06 | Tests 3 postes | R2-05 — **fait** |
+| R2-07 | Identité poste hostname + matériel | R2-01 — **fait** |
+| R2-08 | Historique de décision append-only | R2-04 — **fait** |
 
 ## R3 — Parc et carte
 

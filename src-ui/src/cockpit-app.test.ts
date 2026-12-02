@@ -1002,12 +1002,16 @@ describe("CockpitApp — multi-host", () => {
 
     setValue("hostAssetId", "33".repeat(16));
     setValue("hostDisplayName", "Poste C");
+    setValue("hostHostname", "poste-c");
+    setValue("hostHardwareId", "hw-c");
     await tapId("includeHostBtn");
 
     expect(dispatch).toHaveBeenCalledWith({
       type: "stage7IncludeHost",
       assetId: "33".repeat(16),
-      displayName: "Poste C"
+      displayName: "Poste C",
+      hostname: "poste-c",
+      hardwareId: "hw-c"
     });
   });
 });

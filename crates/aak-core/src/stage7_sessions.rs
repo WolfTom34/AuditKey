@@ -36,6 +36,12 @@ pub struct HostSessionRecord {
     pub slot: u16,
     /// Human-readable name used by the cockpit.
     pub display_name: String,
+    /// Observed hostname.
+    pub hostname: String,
+    /// Observed hardware identifier.
+    pub hardware_id: String,
+    /// Whether hostname/hardware identity was explicitly verified.
+    pub identity_verified: bool,
     /// Inclusion timestamp in UTC seconds.
     pub included_at_utc_s: u64,
     /// Closure timestamp in UTC seconds, when closed.
@@ -88,16 +94,53 @@ impl HostSessionRegistry {
         display_name: &str,
         included_at_utc_s: u64,
     ) -> Result<u16, Stage7Error> {
+        self.include_host_with_identity(
+            coverage,
+            asset_id,
+            display_name,
+            display_name,
+            &aak_ports::hex_encode(&asset_id.0),
+            included_at_utc_s,
+            false,
+        )
+    }
+
+    /// Includes a host with an explicit hostname/hardware identity.
+    ///
+    /// # Errors
+    /// Same as [`Self::include_host`], plus duplicate identity pairs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn include_host_with_identity(
+        &mut self,
+        coverage: &mut HostCoverageSoA,
+        asset_id: AssetId,
+        display_name: &str,
+        hostname: &str,
+        hardware_id: &str,
+        included_at_utc_s: u64,
+        identity_verified: bool,
+    ) -> Result<u16, Stage7Error> {
         let name = display_name.trim();
+        let hostname = hostname.trim();
+        let hardware_id = hardware_id.trim();
+        if hostname.is_empty()
+            || hardware_id.is_empty()
+            || hostname.chars().count() > 120
+            || hardware_id.chars().count() > 128
+            || hostname.chars().any(is_forbidden_name_char)
+            || hardware_id.chars().any(is_forbidden_name_char)
+        {
+            return Err(Stage7Error::HostNameInvalid);
+        }
         if name.is_empty() || name.chars().count() > 120 || name.chars().any(is_forbidden_name_char)
         {
             return Err(Stage7Error::HostNameInvalid);
         }
-        if self
-            .sessions
-            .iter()
-            .any(|session| session.asset_id == asset_id)
-        {
+        if self.sessions.iter().any(|session| {
+            session.asset_id == asset_id
+                || (session.hostname.eq_ignore_ascii_case(hostname)
+                    && session.hardware_id == hardware_id)
+        }) {
             return Err(Stage7Error::HostAlreadyIncluded);
         }
         if self.sessions.len() >= MAX_INCLUDED_HOSTS {
@@ -113,6 +156,9 @@ impl HostSessionRegistry {
             asset_id,
             slot,
             display_name: name.to_owned(),
+            hostname: hostname.to_owned(),
+            hardware_id: hardware_id.to_owned(),
+            identity_verified,
             included_at_utc_s,
             closed_at_utc_s: None,
             status: HostPostStatus::Undetermined,
@@ -681,6 +727,35 @@ mod tests {
     }
 
     #[test]
+    fn stage7_sessions_identity_pair_is_unique() {
+        let mut coverage = HostCoverageSoA::new();
+        let mut registry = HostSessionRegistry::new();
+        registry
+            .include_host_with_identity(
+                &mut coverage,
+                ASSET_A,
+                "Poste A",
+                "poste-a",
+                "hw-a",
+                10,
+                true,
+            )
+            .expect("first");
+        assert_eq!(
+            registry.include_host_with_identity(
+                &mut coverage,
+                ASSET_B,
+                "Poste B",
+                "POSTE-A",
+                "hw-a",
+                20,
+                true,
+            ),
+            Err(Stage7Error::HostAlreadyIncluded)
+        );
+    }
+
+    #[test]
     fn stage7_sessions_capacity_rejects_the_65th_host() {
         let mut coverage = HostCoverageSoA::new();
         let mut registry = HostSessionRegistry::new();
@@ -956,6 +1031,9 @@ mod tests {
             asset_id: ASSET_A,
             slot: 0,
             display_name: "Poste A".to_owned(),
+            hostname: "poste-a".to_owned(),
+            hardware_id: "hw-a".to_owned(),
+            identity_verified: true,
             included_at_utc_s: 10,
             closed_at_utc_s: Some(20),
             status: HostPostStatus::Undetermined,
@@ -981,6 +1059,9 @@ mod tests {
                 asset_id: asset,
                 slot,
                 display_name: format!("Poste {slot}"),
+                hostname: format!("poste-{slot}"),
+                hardware_id: format!("hw-{slot}"),
+                identity_verified: true,
                 included_at_utc_s: 10,
                 closed_at_utc_s: None,
                 status: HostPostStatus::Undetermined,
@@ -1009,6 +1090,9 @@ mod tests {
             asset_id: ASSET_A,
             slot: 0,
             display_name: "Poste A".to_owned(),
+            hostname: "poste-a".to_owned(),
+            hardware_id: "hw-a".to_owned(),
+            identity_verified: true,
             included_at_utc_s: 10,
             closed_at_utc_s: None,
             status: HostPostStatus::Undetermined,

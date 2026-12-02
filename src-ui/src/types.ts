@@ -344,7 +344,13 @@ export type UiEventDto =
       result: string;
       scope: string;
     }
-  | { type: "stage7IncludeHost"; assetId: string; displayName: string }
+  | {
+      type: "stage7IncludeHost";
+      assetId: string;
+      displayName: string;
+      hostname: string;
+      hardwareId: string;
+    }
   | { type: "stage7ReviewModule"; slot: number; module: number }
   | {
       type: "stage7RecordDecision";

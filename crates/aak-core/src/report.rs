@@ -78,6 +78,8 @@ pub struct ReportAction {
     pub proposal_justification_digest: [u8; 32],
     /// SHA-256 of the decision justification (zero when absent).
     pub decision_justification_digest: [u8; 32],
+    /// SHA-256 of the append-only decision history.
+    pub decision_history_digest: [u8; 32],
 }
 
 impl From<&ActionRecord> for ReportAction {
@@ -101,6 +103,7 @@ impl From<&ActionRecord> for ReportAction {
             updated_at_utc_s: action.updated_at_utc_s,
             proposal_justification_digest: action.proposal_justification_digest(),
             decision_justification_digest: action.decision_justification_digest(),
+            decision_history_digest: action.decision_history_digest(),
         }
     }
 }
@@ -276,6 +279,7 @@ impl ReportCandidate {
             push_u64(&mut bytes, action.updated_at_utc_s);
             bytes.extend_from_slice(&action.proposal_justification_digest);
             bytes.extend_from_slice(&action.decision_justification_digest);
+            bytes.extend_from_slice(&action.decision_history_digest);
         }
         sha256_digest(&bytes)
     }
@@ -421,6 +425,7 @@ mod tests {
             updated_at_utc_s: 1_700_000_001,
             proposal_justification_digest: [0x33; 32],
             decision_justification_digest: [0x44; 32],
+            decision_history_digest: [0x55; 32],
         });
         assert_ne!(first.digest(), with_action.digest());
         with_action.actions[0].decision_justification_digest = [0x55; 32];

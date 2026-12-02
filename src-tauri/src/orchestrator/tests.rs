@@ -877,6 +877,8 @@ fn three_hosts_are_audited_sequentially_and_aggregate_coverage() {
             .dispatch(UiEvent::Stage7IncludeHost {
                 asset_id,
                 display_name: display_name.to_owned(),
+                hostname: format!("host-{}", aak_ports::hex_encode(&asset_id)),
+                hardware_id: format!("hw-{}", aak_ports::hex_encode(&asset_id)),
             })
             .expect("include host");
     }
@@ -956,6 +958,8 @@ fn key_removal_between_hosts_blocks_the_next_baseline() {
             .dispatch(UiEvent::Stage7IncludeHost {
                 asset_id,
                 display_name: display_name.to_owned(),
+                hostname: format!("host-{}", aak_ports::hex_encode(&asset_id)),
+                hardware_id: format!("hw-{}", aak_ports::hex_encode(&asset_id)),
             })
             .expect("include host");
     }

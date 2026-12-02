@@ -29,6 +29,20 @@ pub enum ActionExecutionMode {
     Hv1 = 3,
 }
 
+/// One append-only decision event.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionDecision {
+    /// Actor code (`1 = Auditor`, `2 = Director`).
+    pub actor: u8,
+    /// Decision code (`1 = approve`, `2 = refuse`, `3 = defer`).
+    pub decision: u8,
+    /// SHA-256 of the justification, or zero when absent.
+    pub justification_digest: [u8; 32],
+    /// Decision timestamp.
+    pub at_utc_s: u64,
+}
+
 /// One action in the mission action plan.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +75,9 @@ pub struct ActionRecord {
     /// Actor code that recorded the last decision, if any.
     #[serde(default)]
     pub decided_by: Option<u8>,
+    /// Append-only decision history.
+    #[serde(default)]
+    pub decision_history: Vec<ActionDecision>,
     /// Creation timestamp in UTC seconds.
     pub created_at_utc_s: u64,
     /// Last update timestamp in UTC seconds.
@@ -170,6 +187,7 @@ impl ActionRecord {
             created_by: actor_code,
             confirmed_by: None,
             decided_by: None,
+            decision_history: Vec::new(),
             created_at_utc_s: now_utc_s,
             updated_at_utc_s: now_utc_s,
         })
@@ -229,6 +247,12 @@ impl ActionRecord {
         let justification = normalize_justification(Some(justification.to_owned()))?
             .ok_or(ActionError::JustificationRequired)?;
         self.status = ActionBusinessState::Refusee;
+        self.decision_history.push(ActionDecision {
+            actor: actor_code,
+            decision: 2,
+            justification_digest: sha256_digest(justification.as_bytes()),
+            at_utc_s: now_utc_s,
+        });
         self.decision_justification = Some(justification);
         self.confirmed_by = None;
         self.decided_by = Some(actor_code);
@@ -251,6 +275,12 @@ impl ActionRecord {
         let justification = normalize_justification(Some(justification.to_owned()))?
             .ok_or(ActionError::JustificationRequired)?;
         self.status = ActionBusinessState::Differee;
+        self.decision_history.push(ActionDecision {
+            actor: actor_code,
+            decision: 3,
+            justification_digest: sha256_digest(justification.as_bytes()),
+            at_utc_s: now_utc_s,
+        });
         self.decision_justification = Some(justification);
         self.confirmed_by = None;
         self.decided_by = Some(actor_code);
@@ -317,6 +347,11 @@ impl ActionRecord {
         {
             return Err(ActionError::UnauthorizedActor);
         }
+        if self.decision_history.iter().any(|decision| {
+            !matches!(decision.actor, 1 | 2) || !(1..=3).contains(&decision.decision)
+        }) {
+            return Err(ActionError::UnauthorizedActor);
+        }
         match self.status {
             ActionBusinessState::Approuvee => {
                 if self.confirmed_by.is_none() || self.decided_by != self.confirmed_by {
@@ -336,7 +371,29 @@ impl ActionRecord {
             ActionBusinessState::Proposee | ActionBusinessState::AConfirmer => {}
             _ => {}
         }
+        if self.status != ActionBusinessState::Proposee
+            && self.status != ActionBusinessState::AConfirmer
+            && self
+                .decision_history
+                .last()
+                .is_none_or(|decision| decision.actor != self.decided_by.unwrap_or(0))
+        {
+            return Err(ActionError::InvalidTransition);
+        }
         Ok(())
+    }
+
+    /// SHA-256 of the append-only decision history.
+    #[must_use]
+    pub fn decision_history_digest(&self) -> [u8; 32] {
+        let mut bytes = Vec::with_capacity(self.decision_history.len() * 42);
+        for decision in &self.decision_history {
+            bytes.push(decision.actor);
+            bytes.push(decision.decision);
+            bytes.extend_from_slice(&decision.justification_digest);
+            bytes.extend_from_slice(&decision.at_utc_s.to_le_bytes());
+        }
+        sha256_digest(&bytes)
     }
 
     fn ensure_decidable(&self) -> Result<(), ActionError> {

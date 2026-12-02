@@ -158,6 +158,8 @@ impl MissionOrchestrator {
         &mut self,
         asset_id: [u8; 16],
         display_name: &str,
+        hostname: &str,
+        hardware_id: &str,
     ) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         if self.phase != MissionPhase::Hosts {
@@ -167,11 +169,14 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("BASELINE_ALREADY_STARTED"));
         }
         let now = self.now_utc()?;
-        let slot = self.host_sessions.include_host(
+        let slot = self.host_sessions.include_host_with_identity(
             &mut self.host_soa,
             AssetId(asset_id),
             display_name,
+            hostname,
+            hardware_id,
             now,
+            true,
         )?;
         self.h26_declarations.push(None);
         self.update_checks.push(None);
@@ -216,6 +221,14 @@ impl MissionOrchestrator {
                 .map(|session| session.slot)
                 .ok_or(OrchestratorError::Workflow("NO_HOST_TO_AUDIT"))?
         };
+        if self.config.environment == EnvironmentMode::Production
+            && !self
+                .host_sessions
+                .session(slot)
+                .is_some_and(|session| session.identity_verified)
+        {
+            return Err(OrchestratorError::Workflow("HOST_IDENTITY_UNVERIFIED"));
+        }
         self.host_sessions.open_baseline(slot)?;
         self.host_slot = Some(slot);
         let host_asset = self
