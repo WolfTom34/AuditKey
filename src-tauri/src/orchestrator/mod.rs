@@ -20,7 +20,7 @@ use aak_core::{
     GlobalHostCoverage, HandoverStatus, HostCoverageSoA, HostPostStatus, HostSessionRegistry,
     HostSessionState, InitialActivationEvaluation, LifecycleFinding, MissionHeaderHot,
     MissionTransitionEvent, NetworkAssetSoA, NetworkControlPlan, NetworkLaunchGuards, NetworkMode,
-    PerceivedRiskLevel, PrepareReportOutcome, PreparedMissionDescriptor,
+    Parc, PerceivedRiskLevel, PrepareReportOutcome, PreparedMissionDescriptor,
     RemediationLifecycleStatus, ReportAction, ReportCandidate, ReportFinding, ReportReserve,
     ReportState, ScopeGuard, Stage3BlockReason, Stage3ExistingState, Stage3Outcome,
     Stage3ResumeTarget, Stage4Error, Stage4Event, Stage4Section, Stage4State, Stage5Error,
@@ -58,7 +58,10 @@ use aak_ports::{
 };
 
 pub mod missions;
-pub use projection::{CapabilityEntry, CapabilityManifest, HostSessionView, UiProjection};
+pub use projection::{
+    CapabilityEntry, CapabilityManifest, HostSessionView, ParcDeviceView, ParcRoomView, ParcView,
+    UiProjection,
+};
 
 /// One completed `EC` outcome, kept for the report and the projection.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -614,6 +617,7 @@ pub struct MissionOrchestrator {
     activation_ref: Option<ArtifactRef>,
     host_slot: Option<u16>,
     host_sessions: HostSessionRegistry,
+    parc: Parc,
     h26_declarations: Vec<Option<(H26Declaration, ArtifactRef)>>,
     update_checks: Vec<Option<UpdateAvailability>>,
     baseline_deliverables: Vec<Option<VerifiedDeliverable>>,

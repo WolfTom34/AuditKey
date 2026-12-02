@@ -8,9 +8,10 @@ use aak_collectors_real::{ControlRecord, VerifiedDeliverable};
 use aak_core::{
     AuditorDesignationKind, BackupBState, ExportState, GlobalHostCoverage, HandoverStatus,
     HostCoverageSoA, HostPostStatus, HostSessionRecord, HostSessionState, MissionHeaderHot,
-    NetworkAssetSoA, PerceivedRiskLevel, ReportState, SingleUseApproval, Stage4NavMode,
-    Stage4Section, Stage4State, Stage5State, Stage6ArtifactsState, Stage8Context, Stage8View,
-    Step8State, MAX_INCLUDED_HOSTS, MAX_NETWORK_ASSETS,
+    NetworkAssetSoA, Parc, ParcDevice, ParcDeviceState, ParcSource, PerceivedRiskLevel,
+    ReportState, Room, SingleUseApproval, Stage4NavMode, Stage4Section, Stage4State, Stage5State,
+    Stage6ArtifactsState, Stage8Context, Stage8View, Step8State, MAX_INCLUDED_HOSTS,
+    MAX_NETWORK_ASSETS,
 };
 use aak_ports::{
     AccompanimentMode, ArtifactKind, ArtifactRef, AssetId, AuditId, CapabilitySupport,
@@ -23,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 5;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 6;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1237,6 +1238,142 @@ pub fn validate_host_session_parts(
     Ok(())
 }
 
+/// R3 — one room DTO.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomDto {
+    /// Room id.
+    pub id: u16,
+    /// Display name.
+    pub name: String,
+    /// Display order.
+    pub order: u16,
+}
+
+/// R3 — one parc device DTO.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcDeviceDto {
+    /// Device id.
+    pub id: u32,
+    /// Room id.
+    pub room_id: u16,
+    /// Display label.
+    pub label: String,
+    /// Host asset, when confirmed.
+    pub asset_id: Option<[u8; 16]>,
+    /// IPv4 address.
+    pub ipv4: Option<[u8; 4]>,
+    /// MAC address.
+    pub mac: Option<[u8; 6]>,
+    /// Serial number.
+    pub serial: Option<String>,
+    /// Source code (`1 = Declared`, `2 = Observed`, `3 = Confirmed`).
+    pub source: u8,
+    /// State code (`0 = Declared` … `5 = Excluded`).
+    pub state: u8,
+    /// Observation timestamp.
+    pub observed_at_utc_s: Option<u64>,
+    /// Exclusion reason.
+    pub exclusion_reason: Option<String>,
+}
+
+/// R3 — parc DTO.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcDto {
+    /// Rooms.
+    pub rooms: Vec<RoomDto>,
+    /// Devices.
+    pub devices: Vec<ParcDeviceDto>,
+}
+
+impl From<&Parc> for ParcDto {
+    fn from(value: &Parc) -> Self {
+        Self {
+            rooms: value
+                .rooms()
+                .iter()
+                .map(|room| RoomDto {
+                    id: room.id,
+                    name: room.name.clone(),
+                    order: room.order,
+                })
+                .collect(),
+            devices: value
+                .devices()
+                .iter()
+                .map(|device| ParcDeviceDto {
+                    id: device.id,
+                    room_id: device.room_id,
+                    label: device.label.clone(),
+                    asset_id: device.asset_id.map(|asset| asset.0),
+                    ipv4: device.ipv4,
+                    mac: device.mac,
+                    serial: device.serial.clone(),
+                    source: device.source as u8,
+                    state: device.state as u8,
+                    observed_at_utc_s: device.observed_at_utc_s,
+                    exclusion_reason: device.exclusion_reason.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl ParcDto {
+    /// Rebuilds the parc.
+    ///
+    /// # Errors
+    /// Returns a message for unknown codes or invalid persisted state.
+    pub fn into_parc(self) -> Result<Parc, String> {
+        let rooms = self
+            .rooms
+            .into_iter()
+            .map(|room| Room {
+                id: room.id,
+                name: room.name,
+                order: room.order,
+            })
+            .collect();
+        let devices = self
+            .devices
+            .into_iter()
+            .map(|device| {
+                let source = match device.source {
+                    1 => ParcSource::Declared,
+                    2 => ParcSource::Observed,
+                    3 => ParcSource::Confirmed,
+                    other => return Err(format!("unknown parc source: {other}")),
+                };
+                let state = match device.state {
+                    0 => ParcDeviceState::Declared,
+                    1 => ParcDeviceState::Observed,
+                    2 => ParcDeviceState::Confirmed,
+                    3 => ParcDeviceState::ToIdentify,
+                    4 => ParcDeviceState::ToQualify,
+                    5 => ParcDeviceState::Excluded,
+                    other => return Err(format!("unknown parc state: {other}")),
+                };
+                Ok(ParcDevice {
+                    id: device.id,
+                    room_id: device.room_id,
+                    label: device.label,
+                    asset_id: device.asset_id.map(AssetId),
+                    ipv4: device.ipv4,
+                    mac: device.mac,
+                    serial: device.serial,
+                    source,
+                    state,
+                    observed_at_utc_s: device.observed_at_utc_s,
+                    exclusion_reason: device.exclusion_reason,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Parc::from_parts(rooms, devices).map_err(|error| error.code().to_owned())
+    }
+}
+
 /// Network SoA DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1486,6 +1623,9 @@ pub struct SnapshotDto {
     /// R2 — active baseline slot.
     #[serde(default)]
     pub active_host: Option<u16>,
+    /// R3 — rooms and devices.
+    #[serde(default)]
+    pub parc: ParcDto,
     /// Network SoA.
     pub network: NetworkSoaDto,
     /// Declared/confirmed network targets.
@@ -1942,6 +2082,25 @@ mod tests {
             ec_verified_mask: vec![0u8; MAX_INCLUDED_HOSTS],
             included_count: 0,
         }
+    }
+
+    #[test]
+    fn snapshot_v6_parc_dto_roundtrip() {
+        let mut parc = Parc::new();
+        let room = parc.add_room("Salon").expect("room");
+        let device = parc
+            .add_declared_device(room, "TV", Some([192, 168, 1, 10]), None, None)
+            .expect("device");
+        let dto = ParcDto::from(&parc);
+        let restored = dto.into_parc().expect("parc");
+        assert_eq!(restored.rooms().len(), 1);
+        assert_eq!(restored.devices().len(), 1);
+        assert_eq!(restored.device(device).expect("device").label, "TV");
+    }
+
+    #[test]
+    fn snapshot_v6_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 6);
     }
 
     #[test]

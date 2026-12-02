@@ -55,6 +55,7 @@ const initial = (): UiProjectionDto => ({
   targetListDigest: null,
   hostIncluded: 0,
   hostSessions: [],
+  parc: { rooms: [], devices: [] },
   h26DeclarationPresent: false,
   h26DeclarationTestDateUtcS: null,
   h26DeclarationDeclaredAtUtcS: null,

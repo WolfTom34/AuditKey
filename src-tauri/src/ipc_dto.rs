@@ -16,8 +16,8 @@ use crate::f1_replay::ReplayReceipt;
 use crate::h26::H26DeclarationInput;
 use crate::mission_registry::MissionEntry;
 use crate::orchestrator::{
-    CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, SecretPurpose, UiEvent,
-    UiProjection,
+    CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, ParcDeviceView,
+    ParcRoomView, ParcView, SecretPurpose, UiEvent, UiProjection,
 };
 
 /// Opaque secret handle DTO (`slot`, generation, kind, role) — never the secret bytes.
@@ -828,6 +828,90 @@ impl From<HostSessionView> for HostSessionViewDto {
     }
 }
 
+/// One parc room exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcRoomViewDto {
+    /// Room id.
+    pub id: u16,
+    /// Display name.
+    pub name: String,
+    /// Display order.
+    pub order: u16,
+}
+
+/// One parc device exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcDeviceViewDto {
+    /// Device id.
+    pub id: u32,
+    /// Room id.
+    pub room_id: u16,
+    /// Display label.
+    pub label: String,
+    /// Asset id hex, when confirmed.
+    pub asset_id: Option<String>,
+    /// IPv4 text.
+    pub ipv4: Option<String>,
+    /// MAC text.
+    pub mac: Option<String>,
+    /// Serial number.
+    pub serial: Option<String>,
+    /// Source label.
+    pub source: String,
+    /// State label.
+    pub state: String,
+    /// Exclusion reason.
+    pub exclusion_reason: Option<String>,
+}
+
+/// Parc view exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcViewDto {
+    /// Rooms.
+    pub rooms: Vec<ParcRoomViewDto>,
+    /// Devices.
+    pub devices: Vec<ParcDeviceViewDto>,
+}
+
+impl From<ParcView> for ParcViewDto {
+    fn from(value: ParcView) -> Self {
+        Self {
+            rooms: value
+                .rooms
+                .into_iter()
+                .map(|room: ParcRoomView| ParcRoomViewDto {
+                    id: room.id,
+                    name: room.name,
+                    order: room.order,
+                })
+                .collect(),
+            devices: value
+                .devices
+                .into_iter()
+                .map(|device: ParcDeviceView| ParcDeviceViewDto {
+                    id: device.id,
+                    room_id: device.room_id,
+                    label: device.label,
+                    asset_id: device
+                        .asset_id
+                        .map(|asset| aak_ports::hex_encode(asset.as_slice())),
+                    ipv4: device
+                        .ipv4
+                        .map(|ipv4| std::net::Ipv4Addr::from(ipv4).to_string()),
+                    mac: device.mac.map(|mac| aak_ports::hex_encode(mac.as_slice())),
+                    serial: device.serial,
+                    source: device.source.to_owned(),
+                    state: device.state.to_owned(),
+                    exclusion_reason: device.exclusion_reason,
+                })
+                .collect(),
+        }
+    }
+}
+
 impl From<aak_core::TargetObservation> for TargetObservationDto {
     fn from(value: aak_core::TargetObservation) -> Self {
         let status = match value.status {
@@ -932,6 +1016,8 @@ pub struct UiProjectionDto {
     pub host_included: u16,
     /// Per-host sessions.
     pub host_sessions: Vec<HostSessionViewDto>,
+    /// Rooms and devices.
+    pub parc: ParcViewDto,
     /// H26 declaration present.
     pub h26_declaration_present: bool,
     /// H26 declared test date.
@@ -1064,6 +1150,7 @@ impl From<UiProjection> for UiProjectionDto {
             target_list_digest: value.target_list_digest.map(|digest| hex32(&digest)),
             host_included: value.host_included,
             host_sessions: value.host_sessions.into_iter().map(Into::into).collect(),
+            parc: value.parc.into(),
             h26_declaration_present: value.h26_declaration_present,
             h26_declaration_test_date_utc_s: value.h26_declaration_test_date_utc_s,
             h26_declaration_declared_at_utc_s: value.h26_declaration_declared_at_utc_s,
@@ -1736,6 +1823,7 @@ mod tests {
             target_list_digest: None,
             host_included: 0,
             host_sessions: Vec::new(),
+            parc: crate::orchestrator::ParcView::default(),
             h26_declaration_present: false,
             h26_declaration_test_date_utc_s: None,
             h26_declaration_declared_at_utc_s: None,

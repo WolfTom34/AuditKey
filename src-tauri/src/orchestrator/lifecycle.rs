@@ -147,6 +147,7 @@ impl MissionOrchestrator {
             activation_ref: None,
             host_slot: None,
             host_sessions: aak_core::HostSessionRegistry::new(),
+            parc: aak_core::Parc::new(),
             h26_declarations: Vec::new(),
             update_checks: Vec::new(),
             baseline_deliverables: Vec::new(),
@@ -590,6 +591,10 @@ impl MissionOrchestrator {
             activation_ref,
             host_slot: restored_host_slot,
             host_sessions,
+            parc: dto
+                .parc
+                .into_parc()
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
             h26_declarations,
             update_checks,
             baseline_deliverables,
@@ -709,6 +714,7 @@ impl MissionOrchestrator {
             host: self.host_soa.into(),
             host_sessions: self.host_sessions_dto(),
             active_host: self.host_sessions.active(),
+            parc: (&self.parc).into(),
             network: self.network_soa.into(),
             target_list: (&self.targets).into(),
             target_file_digest: self.target_file_digest,

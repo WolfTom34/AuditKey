@@ -43,6 +43,25 @@ import {
 
 
 
+function parcStateLabel(state: string): string {
+  switch (state) {
+    case "DECLARED":
+      return "Déclaré";
+    case "OBSERVED":
+      return "Observé";
+    case "CONFIRMED":
+      return "Confirmé";
+    case "TO_IDENTIFY":
+      return "À identifier";
+    case "TO_QUALIFY":
+      return "À qualifier";
+    case "EXCLUDED":
+      return "Exclu";
+    default:
+      return "État inconnu";
+  }
+}
+
 function hostStateLabel(state: string): string {
   switch (state) {
     case "INCLUDED":
@@ -694,6 +713,7 @@ export class CockpitApp {
         this.question.textContent = t("Approuvez le plan réseau, puis lancez la phase de démonstration.");
         this.help.textContent =
           "Deux plans distincts sont requis : découverte NET02–NET08 puis contrôles R01–R24.";
+        this.choices.innerHTML = this.parcMarkup(projection);
         add("Approuver le plan réseau", () => void this.approveNetwork(), projection.networkPlanApproved ? "" : "selected");
         add("Lancer la phase réseau", () => void this.runNetwork(), projection.networkPlanApproved ? "selected" : "");
         add("Importer la liste de cibles", () => this.showTargetImport(), "");
@@ -1405,6 +1425,24 @@ export class CockpitApp {
       return;
     }
     await this.dispatch({ type: "stage7IncludeHost", assetId, displayName });
+  }
+
+  private parcMarkup(projection: UiProjectionDto): string {
+    if (projection.parc.rooms.length === 0) {
+      return '<div class="parc-map"><span class="pending">Aucune pièce déclarée.</span></div>';
+    }
+    return `<div class="parc-map">${projection.parc.rooms
+      .map((room) => {
+        const devices = projection.parc.devices.filter((device) => device.roomId === room.id);
+        const rows = devices
+          .map(
+            (device) =>
+              `<span class="parc-device ${device.state.toLowerCase()}">${escapeHtml(device.label)} · ${escapeHtml(parcStateLabel(device.state))}</span>`
+          )
+          .join("");
+        return `<div class="parc-room"><strong>${escapeHtml(room.name)}</strong>${rows || '<span class="pending">Aucun appareil.</span>'}</div>`;
+      })
+      .join("")}</div>`;
   }
 
   private hostListMarkup(projection: UiProjectionDto): string {

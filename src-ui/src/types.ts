@@ -125,6 +125,30 @@ export interface HostSessionViewDto {
   recordLen: number;
 }
 
+export interface ParcRoomViewDto {
+  id: number;
+  name: string;
+  order: number;
+}
+
+export interface ParcDeviceViewDto {
+  id: number;
+  roomId: number;
+  label: string;
+  assetId: string | null;
+  ipv4: string | null;
+  mac: string | null;
+  serial: string | null;
+  source: string;
+  state: string;
+  exclusionReason: string | null;
+}
+
+export interface ParcViewDto {
+  rooms: ParcRoomViewDto[];
+  devices: ParcDeviceViewDto[];
+}
+
 export interface UiProjectionDto {
   phase: Phase;
   routeStage: number;
@@ -171,6 +195,7 @@ export interface UiProjectionDto {
   targetListDigest: string | null;
   hostIncluded: number;
   hostSessions: HostSessionViewDto[];
+  parc: ParcViewDto;
   h26DeclarationPresent: boolean;
   h26DeclarationTestDateUtcS: number | null;
   h26DeclarationDeclaredAtUtcS: number | null;

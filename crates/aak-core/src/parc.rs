@@ -42,6 +42,26 @@ pub enum ParcDeviceState {
     Excluded = 5,
 }
 
+/// One observed network device, as supplied by the R19 layer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ParcObservation {
+    /// IPv4 address.
+    pub ipv4: [u8; 4],
+    /// MAC address, when known.
+    pub mac: Option<[u8; 6]>,
+    /// Network name, when known.
+    pub label: String,
+}
+
+/// Result of one reconciliation pass.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ParcReconcileSummary {
+    /// Declared devices matched by IPv4 or MAC.
+    pub matched: u16,
+    /// Observed devices added as `TO_QUALIFY`.
+    pub added: u16,
+}
+
 /// One room in the parc.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Room {
@@ -99,6 +119,10 @@ pub enum ParcError {
     DuplicateRoom,
     /// The room still contains devices.
     RoomNotEmpty,
+    /// Two devices share the same identifier.
+    DuplicateDevice,
+    /// A persisted room/device identifier is duplicated or inconsistent.
+    InvalidPersistedState,
     /// Exclusion requires a non-empty reason.
     ExclusionReasonRequired,
     /// A confirmed host requires an asset identifier.
@@ -118,6 +142,8 @@ impl ParcError {
             Self::UnknownDevice => "PARC_DEVICE_UNKNOWN",
             Self::DuplicateRoom => "PARC_ROOM_DUPLICATE",
             Self::RoomNotEmpty => "PARC_ROOM_NOT_EMPTY",
+            Self::DuplicateDevice => "PARC_DEVICE_DUPLICATE",
+            Self::InvalidPersistedState => "PARC_PERSISTED_STATE_INVALID",
             Self::ExclusionReasonRequired => "PARC_EXCLUSION_REASON_REQUIRED",
             Self::AssetRequired => "PARC_ASSET_REQUIRED",
         }
@@ -317,6 +343,102 @@ impl Parc {
         Ok(())
     }
 
+    /// Restores a parc from persisted rooms and devices.
+    ///
+    /// # Errors
+    /// Returns [`ParcError::InvalidPersistedState`] for duplicate ids, unknown rooms,
+    /// invalid names, or bounds violations.
+    pub fn from_parts(rooms: Vec<Room>, devices: Vec<ParcDevice>) -> Result<Self, ParcError> {
+        if rooms.len() > MAX_ROOMS || devices.len() > MAX_DEVICES {
+            return Err(ParcError::InvalidPersistedState);
+        }
+        let mut room_ids = std::collections::BTreeSet::new();
+        let mut room_names = std::collections::BTreeSet::new();
+        for room in &rooms {
+            if !room_ids.insert(room.id)
+                || !room_names.insert(room.name.to_ascii_lowercase())
+                || normalize_name(&room.name).as_deref() != Some(room.name.as_str())
+            {
+                return Err(ParcError::InvalidPersistedState);
+            }
+        }
+        let mut device_ids = std::collections::BTreeSet::new();
+        for device in &devices {
+            if !device_ids.insert(device.id)
+                || !room_ids.contains(&device.room_id)
+                || normalize_name(&device.label).as_deref() != Some(device.label.as_str())
+                || (device.state == ParcDeviceState::Excluded) != device.exclusion_reason.is_some()
+            {
+                return Err(ParcError::InvalidPersistedState);
+            }
+        }
+        let next_room = rooms.iter().map(|room| room.id).max().unwrap_or(0) + 1;
+        let next_device = devices.iter().map(|device| device.id).max().unwrap_or(0) + 1;
+        Ok(Self {
+            rooms,
+            devices,
+            next_room,
+            next_device,
+        })
+    }
+
+    /// Reconciles observations without confirming or including anything.
+    ///
+    /// # Errors
+    /// Returns [`ParcError::UnknownRoom`] when an observation must be added and no room exists.
+    pub fn reconcile_observed(
+        &mut self,
+        observations: &[ParcObservation],
+        observed_at_utc_s: u64,
+    ) -> Result<ParcReconcileSummary, ParcError> {
+        let mut summary = ParcReconcileSummary::default();
+        for observation in observations {
+            let existing = self.devices.iter().position(|device| {
+                device.ipv4 == Some(observation.ipv4)
+                    || (observation.mac.is_some() && device.mac == observation.mac)
+            });
+            if let Some(index) = existing {
+                let device = &mut self.devices[index];
+                if matches!(
+                    device.state,
+                    ParcDeviceState::Confirmed | ParcDeviceState::Excluded
+                ) {
+                    continue;
+                }
+                device.ipv4 = Some(observation.ipv4);
+                device.mac = observation.mac.or(device.mac);
+                device.observed_at_utc_s = Some(observed_at_utc_s);
+                device.state = if observation.label.trim().is_empty() {
+                    ParcDeviceState::ToIdentify
+                } else {
+                    ParcDeviceState::Observed
+                };
+                summary.matched = summary.matched.saturating_add(1);
+                continue;
+            }
+            let room_id = self
+                .rooms
+                .first()
+                .map(|room| room.id)
+                .ok_or(ParcError::UnknownRoom)?;
+            let label = if observation.label.trim().is_empty() {
+                "Appareil observé"
+            } else {
+                observation.label.as_str()
+            };
+            let id = self.add_observed_device(
+                room_id,
+                label,
+                Some(observation.ipv4),
+                observation.mac,
+                observed_at_utc_s,
+            )?;
+            self.device_mut(id)?.state = ParcDeviceState::ToQualify;
+            summary.added = summary.added.saturating_add(1);
+        }
+        Ok(summary)
+    }
+
     /// Returns all rooms in deterministic order.
     #[must_use]
     pub fn rooms(&self) -> &[Room] {
@@ -341,6 +463,7 @@ impl Parc {
         self.devices.iter().find(|device| device.id == device_id)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add_device(
         &mut self,
         room_id: u16,
@@ -469,6 +592,48 @@ mod tests {
         parc.add_declared_device(room, "TV", None, None, None)
             .expect("device");
         assert_eq!(parc.remove_room(room), Err(ParcError::RoomNotEmpty));
+    }
+
+    #[test]
+    fn parc_reconciles_observations_without_including_them() {
+        let mut parc = Parc::new();
+        let salon = parc.add_room("Salon").expect("salon");
+        parc.add_room("Bureau").expect("bureau");
+        let declared = parc
+            .add_declared_device(salon, "TV", Some([192, 168, 1, 10]), None, None)
+            .expect("device");
+
+        let summary = parc
+            .reconcile_observed(
+                &[
+                    ParcObservation {
+                        ipv4: [192, 168, 1, 10],
+                        mac: None,
+                        label: "TV".to_owned(),
+                    },
+                    ParcObservation {
+                        ipv4: [192, 168, 1, 20],
+                        mac: Some([0xAA, 0, 0, 0, 0, 1]),
+                        label: "AP".to_owned(),
+                    },
+                ],
+                42,
+            )
+            .expect("reconcile");
+        assert_eq!(summary.matched, 1);
+        assert_eq!(summary.added, 1);
+        assert_eq!(
+            parc.device(declared).expect("declared").state,
+            ParcDeviceState::Observed
+        );
+        assert!(parc
+            .devices()
+            .iter()
+            .any(|device| device.label == "AP" && device.state == ParcDeviceState::ToQualify));
+        assert!(parc
+            .devices()
+            .iter()
+            .all(|device| device.state != ParcDeviceState::Confirmed));
     }
 
     #[test]

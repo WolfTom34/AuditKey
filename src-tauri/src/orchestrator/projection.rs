@@ -19,6 +19,51 @@ pub struct HostSessionView {
     pub record_len: u8,
 }
 
+/// One room exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ParcRoomView {
+    /// Room id.
+    pub id: u16,
+    /// Display name.
+    pub name: String,
+    /// Display order.
+    pub order: u16,
+}
+
+/// One device exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ParcDeviceView {
+    /// Device id.
+    pub id: u32,
+    /// Room id.
+    pub room_id: u16,
+    /// Display label.
+    pub label: String,
+    /// Host asset, when confirmed.
+    pub asset_id: Option<[u8; 16]>,
+    /// IPv4 bytes.
+    pub ipv4: Option<[u8; 4]>,
+    /// MAC bytes.
+    pub mac: Option<[u8; 6]>,
+    /// Serial number.
+    pub serial: Option<String>,
+    /// Source label.
+    pub source: &'static str,
+    /// State label.
+    pub state: &'static str,
+    /// Exclusion reason.
+    pub exclusion_reason: Option<String>,
+}
+
+/// Parc projection.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ParcView {
+    /// Rooms.
+    pub rooms: Vec<ParcRoomView>,
+    /// Devices.
+    pub devices: Vec<ParcDeviceView>,
+}
+
 /// Secret-free UI projection.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct UiProjection {
@@ -104,6 +149,8 @@ pub struct UiProjection {
     pub host_included: u16,
     /// Per-host sessions.
     pub host_sessions: Vec<HostSessionView>,
+    /// Rooms and devices.
+    pub parc: ParcView,
     /// Whether an attributed H26 declaration is recorded.
     pub h26_declaration_present: bool,
     /// Declared H26 restore-test date (UTC seconds).
@@ -340,6 +387,46 @@ impl MissionOrchestrator {
             .unwrap_or(u16::MAX),
             target_list_digest: (!self.targets.is_empty()).then(|| self.targets.digest()),
             host_included: self.host_soa.included_count,
+            parc: ParcView {
+                rooms: self
+                    .parc
+                    .rooms()
+                    .iter()
+                    .map(|room| ParcRoomView {
+                        id: room.id,
+                        name: room.name.clone(),
+                        order: room.order,
+                    })
+                    .collect(),
+                devices: self
+                    .parc
+                    .devices()
+                    .iter()
+                    .map(|device| ParcDeviceView {
+                        id: device.id,
+                        room_id: device.room_id,
+                        label: device.label.clone(),
+                        asset_id: device.asset_id.map(|asset| asset.0),
+                        ipv4: device.ipv4,
+                        mac: device.mac,
+                        serial: device.serial.clone(),
+                        source: match device.source {
+                            aak_core::ParcSource::Declared => "DECLARED",
+                            aak_core::ParcSource::Observed => "OBSERVED",
+                            aak_core::ParcSource::Confirmed => "CONFIRMED",
+                        },
+                        state: match device.state {
+                            aak_core::ParcDeviceState::Declared => "DECLARED",
+                            aak_core::ParcDeviceState::Observed => "OBSERVED",
+                            aak_core::ParcDeviceState::Confirmed => "CONFIRMED",
+                            aak_core::ParcDeviceState::ToIdentify => "TO_IDENTIFY",
+                            aak_core::ParcDeviceState::ToQualify => "TO_QUALIFY",
+                            aak_core::ParcDeviceState::Excluded => "EXCLUDED",
+                        },
+                        exclusion_reason: device.exclusion_reason.clone(),
+                    })
+                    .collect(),
+            },
             host_sessions: self
                 .host_sessions
                 .sessions()

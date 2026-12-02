@@ -808,6 +808,55 @@ describe("CockpitApp — status banners", () => {
   });
 });
 
+describe("CockpitApp — parc map", () => {
+  it("renders rooms and devices with their states", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            phase: "NETWORK",
+            routeStage: 6,
+            parc: {
+              rooms: [{ id: 1, name: "Salon", order: 1 }],
+              devices: [
+                {
+                  id: 1,
+                  roomId: 1,
+                  label: "TV",
+                  assetId: null,
+                  ipv4: "192.168.1.10",
+                  mac: null,
+                  serial: null,
+                  source: "DECLARED",
+                  state: "DECLARED",
+                  exclusionReason: null
+                },
+                {
+                  id: 2,
+                  roomId: 1,
+                  label: "AP",
+                  assetId: null,
+                  ipv4: "192.168.1.2",
+                  mac: null,
+                  serial: null,
+                  source: "OBSERVED",
+                  state: "TO_QUALIFY",
+                  exclusionReason: null
+                }
+              ]
+            }
+          })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Salon");
+    expect(text("choices")).toContain("TV");
+    expect(text("choices")).toContain("Déclaré");
+    expect(text("choices")).toContain("À qualifier");
+  });
+});
+
 describe("CockpitApp — multi-host", () => {
   it("renders host sessions and includes a new host", async () => {
     const bridge = makeBridge({
