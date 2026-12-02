@@ -10,6 +10,15 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Activation {
             return Err(OrchestratorError::Workflow("ACTIVATION_NOT_CURRENT_PHASE"));
         }
+        if !self
+            .order
+            .status
+            .activation_allowed(self.config.environment == EnvironmentMode::Production)
+        {
+            return Err(OrchestratorError::ActivationBlocked(
+                Stage3BlockReason::ContractReferenceInvalid,
+            ));
+        }
         match aak_core::compare_envelope_id(envelope_id, &self.config.envelope_id_expected) {
             aak_core::EnvelopeComparison::Match => {}
             aak_core::EnvelopeComparison::ConfigurationError => {

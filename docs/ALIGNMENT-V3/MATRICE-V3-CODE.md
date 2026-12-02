@@ -63,7 +63,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Ticket | État | Preuve |
 |---|---|---|
 | R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué POST-PILOTE |
-| R1a-02 Résumé commande/entreprise | **ABSENT** | dépend de O0/O2 ; blueprint UI à figer |
+| R1a-02 Résumé commande/entreprise | **PARTIEL** | vérificateur + écran TEST ; clé PRODUCTION Alliance en attente |
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |
 | R1a-05 Bandeaux d'état | **OK** | `statusBanners` : réconciliation, poste seul, seuil 70 %, réserves, H26 déclaratif, profil non arbitré |

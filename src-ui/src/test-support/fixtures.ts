@@ -36,6 +36,8 @@ export const demoConfig: MissionConfigDto = {
 export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProjectionDto {
   return {
     phase: "ACTIVATION",
+    orderStatus: "ABSENT",
+    orderRecap: null,
     routeStage: 3,
     actor: "NONE",
     accompanimentMode: "NONE",

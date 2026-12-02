@@ -100,6 +100,13 @@ impl MissionOrchestrator {
         )
         .map_err(|_| OrchestratorError::Workflow("RULESET_INVALID"))?;
         let last_activity_mono_ms = time.monotonic_ms();
+        let order_state = crate::order::load_order(
+            config.root_dir(),
+            config.environment == EnvironmentMode::Production,
+            config.audit_id.0,
+            &config.envelope_id_expected,
+            config.key_a_id.0,
+        );
         Ok(Self {
             header: MissionHeaderHot::new(config.audit_id, config.key_a_id, config.environment),
             cancel,
@@ -148,6 +155,7 @@ impl MissionOrchestrator {
             host_slot: None,
             host_sessions: aak_core::HostSessionRegistry::new(),
             parc: aak_core::Parc::new(),
+            order: order_state,
             h26_declarations: Vec::new(),
             update_checks: Vec::new(),
             baseline_deliverables: Vec::new(),
@@ -538,6 +546,13 @@ impl MissionOrchestrator {
             ),
             None => None,
         };
+        let order_state = crate::order::load_order(
+            config.root_dir(),
+            config.environment == EnvironmentMode::Production,
+            config.audit_id.0,
+            &config.envelope_id_expected,
+            config.key_a_id.0,
+        );
         let restored = Self {
             config,
             phase,
@@ -600,6 +615,7 @@ impl MissionOrchestrator {
                 .parc
                 .into_parc()
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            order: order_state,
             h26_declarations,
             update_checks,
             baseline_deliverables,

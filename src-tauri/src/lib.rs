@@ -14,6 +14,7 @@ pub mod h26;
 pub mod ipc_dto;
 pub mod mission_registry;
 pub mod orchestrator;
+pub mod order;
 pub mod snapshot;
 
 use tauri::{Emitter, Manager};

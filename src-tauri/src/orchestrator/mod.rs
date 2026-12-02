@@ -60,8 +60,8 @@ use aak_ports::{
 pub mod missions;
 pub use presentation::{ReportAudience, ReportPresentationView, ReportSectionView};
 pub use projection::{
-    CapabilityEntry, CapabilityManifest, HostSessionView, ParcDeviceView, ParcRoomView, ParcView,
-    UiProjection,
+    CapabilityEntry, CapabilityManifest, HostSessionView, OrderRecapView, ParcDeviceView,
+    ParcRoomView, ParcView, UiProjection,
 };
 
 /// One completed `EC` outcome, kept for the report and the projection.
@@ -689,6 +689,7 @@ pub struct MissionOrchestrator {
     host_slot: Option<u16>,
     host_sessions: HostSessionRegistry,
     parc: Parc,
+    order: crate::order::OrderState,
     h26_declarations: Vec<Option<(H26Declaration, ArtifactRef)>>,
     update_checks: Vec<Option<UpdateAvailability>>,
     baseline_deliverables: Vec<Option<VerifiedDeliverable>>,

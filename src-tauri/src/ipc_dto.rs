@@ -16,8 +16,9 @@ use crate::f1_replay::ReplayReceipt;
 use crate::h26::H26DeclarationInput;
 use crate::mission_registry::MissionEntry;
 use crate::orchestrator::{
-    CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, ParcDeviceView,
-    ParcRoomView, ParcView, ReportSectionView, SecretPurpose, UiEvent, UiProjection,
+    CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, OrderRecapView,
+    ParcDeviceView, ParcRoomView, ParcView, ReportSectionView, SecretPurpose, UiEvent,
+    UiProjection,
 };
 
 /// Opaque secret handle DTO (`slot`, generation, kind, role) — never the secret bytes.
@@ -940,6 +941,40 @@ impl From<ReportSectionView> for ReportSectionViewDto {
     }
 }
 
+/// Signed order recap exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderRecapDto {
+    /// Order id.
+    pub order_id: String,
+    /// Company.
+    pub company: String,
+    /// Director.
+    pub director: String,
+    /// Contract reference.
+    pub contract_reference: String,
+    /// Document count.
+    pub documents: usize,
+    /// Product.
+    pub product: String,
+    /// License days.
+    pub license_days: u16,
+}
+
+impl From<OrderRecapView> for OrderRecapDto {
+    fn from(value: OrderRecapView) -> Self {
+        Self {
+            order_id: value.order_id,
+            company: value.company,
+            director: value.director,
+            contract_reference: value.contract_reference,
+            documents: value.documents,
+            product: value.product,
+            license_days: value.license_days,
+        }
+    }
+}
+
 impl From<aak_core::TargetObservation> for TargetObservationDto {
     fn from(value: aak_core::TargetObservation) -> Self {
         let status = match value.status {
@@ -964,6 +999,10 @@ impl From<aak_core::TargetObservation> for TargetObservationDto {
 pub struct UiProjectionDto {
     /// Phase.
     pub phase: String,
+    /// Signed order status.
+    pub order_status: String,
+    /// Signed order recap.
+    pub order_recap: Option<OrderRecapDto>,
     /// Route stage.
     pub route_stage: u8,
     /// Actor.
@@ -1136,6 +1175,8 @@ impl From<UiProjection> for UiProjectionDto {
     fn from(value: UiProjection) -> Self {
         Self {
             phase: value.phase.to_string(),
+            order_status: value.order_status.to_owned(),
+            order_recap: value.order_recap.map(Into::into),
             route_stage: value.route_stage,
             actor: value.actor.to_owned(),
             accompaniment_mode: mode_label(value.accompaniment_mode).to_owned(),
@@ -1814,6 +1855,8 @@ mod tests {
     fn projection_dto_is_serializable_and_secret_free() {
         let projection = UiProjection {
             phase: aak_core::MissionPhase::Activation,
+            order_status: "ABSENT",
+            order_recap: None,
             route_stage: 3,
             actor: "NONE",
             accompaniment_mode: aak_ports::AccompanimentMode::None,

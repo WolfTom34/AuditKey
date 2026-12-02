@@ -157,8 +157,20 @@ export interface ParcViewDto {
   devices: ParcDeviceViewDto[];
 }
 
+export interface OrderRecapDto {
+  orderId: string;
+  company: string;
+  director: string;
+  contractReference: string;
+  documents: number;
+  product: string;
+  licenseDays: number;
+}
+
 export interface UiProjectionDto {
   phase: Phase;
+  orderStatus: string;
+  orderRecap: OrderRecapDto | null;
   routeStage: number;
   actor: string;
   accompanimentMode: Mode;

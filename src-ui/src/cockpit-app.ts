@@ -707,7 +707,7 @@ export class CockpitApp {
         this.question.textContent = t("Confirmez l’Envelope ID contractuel pour activer la mission.");
         this.help.textContent =
           "La normalisation retire uniquement les espaces U+0020 extérieurs et ignore la casse ASCII.";
-        this.choices.innerHTML = `
+        this.choices.innerHTML = this.orderMarkup(projection) + `
           <div class="field"><label for="activationEnvelope">Envelope ID</label>
           <input id="activationEnvelope" placeholder="ENV-…" spellcheck="false" autocomplete="off"></div>`;
         add("Activer la mission", () => void this.activate(), "selected");
@@ -1548,6 +1548,20 @@ export class CockpitApp {
         });
       });
     });
+  }
+
+  private orderMarkup(projection: UiProjectionDto): string {
+    if (projection.orderStatus === "VERIFIED" && projection.orderRecap) {
+      const recap = projection.orderRecap;
+      return `<div class="order-recap"><strong>Votre commande</strong>
+        <span>${escapeHtml(recap.company)} · ${escapeHtml(recap.director)}</span>
+        <span>Contrat ${escapeHtml(recap.contractReference)} · ${recap.documents} document(s)</span>
+        <span>${escapeHtml(recap.product)} · licence ${recap.licenseDays} j</span></div>`;
+    }
+    if (projection.orderStatus === "ABSENT") {
+      return '<div class="order-recap warn"><strong>Votre commande</strong><span>Commande non disponible sur cette clé.</span></div>';
+    }
+    return `<div class="order-recap danger"><strong>Votre commande</strong><span>Signature ou liaison invalide : ${escapeHtml(projection.orderStatus)}.</span></div>`;
   }
 
   private explainFinding(ruleId: number, controlCode: number): void {

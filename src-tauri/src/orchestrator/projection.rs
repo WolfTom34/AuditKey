@@ -67,10 +67,34 @@ pub struct ParcView {
 }
 
 /// Secret-free UI projection.
+/// Signed order recap exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OrderRecapView {
+    /// Order id.
+    pub order_id: String,
+    /// Legal company name.
+    pub company: String,
+    /// Director name.
+    pub director: String,
+    /// Contract reference.
+    pub contract_reference: String,
+    /// Number of documents.
+    pub documents: usize,
+    /// Product.
+    pub product: String,
+    /// License days.
+    pub license_days: u16,
+}
+
+/// Secret-free UI projection.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct UiProjection {
     /// Current phase.
     pub phase: MissionPhase,
+    /// Signed order status.
+    pub order_status: &'static str,
+    /// Signed order recap.
+    pub order_recap: Option<OrderRecapView>,
     /// Global route stage number.
     pub route_stage: u8,
     /// Actor role label (`NONE`, `BOOTSTRAP`, `DIRECTOR`, `AUDITOR`).
@@ -308,6 +332,16 @@ impl MissionOrchestrator {
         }
         UiProjection {
             phase: self.phase,
+            order_status: self.order.status.label(),
+            order_recap: self.order.recap.as_ref().map(|recap| OrderRecapView {
+                order_id: recap.order_id.clone(),
+                company: recap.company.clone(),
+                director: recap.director.clone(),
+                contract_reference: recap.contract_reference.clone(),
+                documents: recap.documents,
+                product: recap.product.clone(),
+                license_days: recap.license_days,
+            }),
             route_stage: self.header.route_stage,
             actor: actor_label(self.actor),
             accompaniment_mode: self.header.accompaniment_mode,

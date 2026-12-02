@@ -147,6 +147,43 @@ describe("CockpitApp — five-phase rail", () => {
   });
 });
 
+describe("CockpitApp — order recap", () => {
+  it("shows the verified company recap before activation", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            orderStatus: "VERIFIED",
+            orderRecap: {
+              orderId: "TEST-ORDER-0001",
+              company: "Menuiserie Durand SAS",
+              director: "Paul Durand",
+              contractReference: "CTR-TEST-0001",
+              documents: 1,
+              product: "AAK-V1",
+              licenseDays: 365
+            }
+          })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Menuiserie Durand SAS");
+    expect(text("choices")).toContain("CTR-TEST-0001");
+    expect(text("choices")).toContain("licence 365 j");
+  });
+
+  it("shows an explicit unavailable state when the order file is absent", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => baseProjection({ orderStatus: "ABSENT" }))
+      })
+    );
+
+    expect(text("choices")).toContain("Commande non disponible");
+  });
+});
+
 describe("CockpitApp — mission creation and activation", () => {
   it("sends the typed configuration to the bridge with numeric free bytes", async () => {
     const bridge = new MockBridge();

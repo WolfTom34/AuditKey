@@ -23,6 +23,8 @@ test-harness = ["aak-adapters-sim/test-harness", "dep:aak-test-doubles"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ed25519-dalek = "2"
+base64 = "0.22"
 aak-ports = { path = "../crates/aak-ports" }
 aak-core = { path = "../crates/aak-core" }
 aak-adapters-sim = { path = "../crates/aak-adapters-sim" }

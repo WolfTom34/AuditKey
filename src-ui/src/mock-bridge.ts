@@ -15,6 +15,8 @@ import type {
 
 const initial = (): UiProjectionDto => ({
   phase: "ACTIVATION",
+  orderStatus: "ABSENT",
+  orderRecap: null,
   routeStage: 3,
   actor: "NONE",
   accompanimentMode: "NONE",

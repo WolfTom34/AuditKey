@@ -78,6 +78,8 @@ dependencies = [
  "aak-ports",
  "aak-test-doubles",
  "aak-testkit",
+ "base64 0.22.1",
+ "ed25519-dalek",
  "getrandom 0.3.4",
  "serde",
  "serde_json",

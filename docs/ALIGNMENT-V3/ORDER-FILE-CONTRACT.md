@@ -60,9 +60,9 @@ Alliance dès qu'un exemple signé sera fourni.
 | ID | Tâche | État |
 |---|---|---|
 | O0-01 | Contrat de fichier | **fait (provisoire)** |
-| O0-02 | Format de signature Alliance | bloqué |
-| O0-03 | Clé publique / rotation | bloqué |
-| O2-01 | Parseur + vérificateur | bloqué par O0-02 |
-| O2-02 | Snapshot `OrderRecapState` | à faire |
-| O2-03 | Garde d'activation | à faire |
-| O3-01 | Écrans « Votre commande / entreprise » | à faire |
+| O0-02 | Format de signature Alliance | **fait pour TEST** (Ed25519) ; PROD à confirmer |
+| O0-03 | Clé publique / rotation | **clé TEST épinglée** ; PROD en attente |
+| O2-01 | Parseur + vérificateur | **fait** avec la clé TEST ; PROD refusée sans clé |
+| O2-02 | Snapshot `OrderRecapState` | non nécessaire V1 : re-vérification à l'ouverture |
+| O2-03 | Garde d'activation | **fait** : invalide/bloqué, absent bloqué en PROD |
+| O3-01 | Écrans « Votre commande / entreprise » | **fait** : récap lecture seule + états |
