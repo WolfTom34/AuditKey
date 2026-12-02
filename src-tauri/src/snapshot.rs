@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 8;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 9;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1222,7 +1222,17 @@ pub fn validate_host_session_parts(
         return Err("host sessions exceed capacity".to_owned());
     }
     let mut open_slot = None;
+    let mut identities = std::collections::BTreeSet::new();
     for (index, session) in sessions.iter().enumerate() {
+        if session.hostname.trim().is_empty() || session.hardware_id.trim().is_empty() {
+            return Err("host identity missing".to_owned());
+        }
+        if !identities.insert((
+            session.hostname.to_ascii_lowercase(),
+            session.hardware_id.clone(),
+        )) {
+            return Err("duplicate host identity".to_owned());
+        }
         if session.slot as usize != index {
             return Err("host session slot order mismatch".to_owned());
         }
@@ -1648,6 +1658,9 @@ pub struct SnapshotDto {
     /// R3 — rooms and devices.
     #[serde(default)]
     pub parc: ParcDto,
+    /// Order digest captured at activation.
+    #[serde(default)]
+    pub order_digest_at_activation: Option<[u8; 32]>,
     /// Network SoA.
     pub network: NetworkSoaDto,
     /// Declared/confirmed network targets.
@@ -2129,8 +2142,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v8_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 8);
+    fn snapshot_v9_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 9);
     }
 
     #[test]

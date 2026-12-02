@@ -532,7 +532,16 @@ impl MissionOrchestrator {
         getrandom::fill(&mut *export_secret)
             .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
         let passphrase = encode_passphrase(&export_secret);
-        let os_build = format!("{} {} (TEST)", std::env::consts::OS, std::env::consts::ARCH);
+        let environment_label = if self.config.environment == EnvironmentMode::Test {
+            "TEST"
+        } else {
+            "PRODUCTION"
+        };
+        let os_build = format!(
+            "{} {} ({environment_label})",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
         let package = build_package_scrypt_t3(
             &manifest,
             self.signing_authority.as_ref(),

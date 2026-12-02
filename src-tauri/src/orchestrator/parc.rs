@@ -126,6 +126,7 @@ impl MissionOrchestrator {
                 ipv4: row.ipv4,
                 mac: row.mac,
                 label,
+                serial: None,
             }
         })
         .collect::<Vec<_>>();

@@ -51,6 +51,8 @@ pub struct ParcObservation {
     pub mac: Option<[u8; 6]>,
     /// Network name, when known.
     pub label: String,
+    /// Hardware serial, when known.
+    pub serial: Option<String>,
 }
 
 /// Result of one reconciliation pass.
@@ -423,11 +425,25 @@ impl Parc {
     ) -> Result<ParcReconcileSummary, ParcError> {
         let mut summary = ParcReconcileSummary::default();
         for observation in observations {
-            let existing = self.devices.iter().position(|device| {
-                device.ipv4 == Some(observation.ipv4)
-                    || (observation.mac.is_some() && device.mac == observation.mac)
-            });
-            if let Some(index) = existing {
+            let matches: Vec<usize> = self
+                .devices
+                .iter()
+                .enumerate()
+                .filter(|(_, device)| {
+                    device.ipv4 == Some(observation.ipv4)
+                        || (observation.mac.is_some() && device.mac == observation.mac)
+                        || (observation.serial.is_some() && device.serial == observation.serial)
+                })
+                .map(|(index, _)| index)
+                .collect();
+            if matches.len() > 1 {
+                for index in matches {
+                    self.devices[index].state = ParcDeviceState::ToQualify;
+                }
+                summary.added = summary.added.saturating_add(1);
+                continue;
+            }
+            if let Some(index) = matches.into_iter().next() {
                 let device = &mut self.devices[index];
                 if matches!(
                     device.state,
@@ -648,11 +664,13 @@ mod tests {
                         ipv4: [192, 168, 1, 10],
                         mac: None,
                         label: "TV".to_owned(),
+                        serial: None,
                     },
                     ParcObservation {
                         ipv4: [192, 168, 1, 20],
                         mac: Some([0xAA, 0, 0, 0, 0, 1]),
                         label: "AP".to_owned(),
+                        serial: None,
                     },
                 ],
                 42,

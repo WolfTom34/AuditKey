@@ -111,6 +111,7 @@ impl MissionOrchestrator {
                 crate::order::OrderStatus::TestKeyInProduction => {
                     "ORDER_FILE_TEST_KEY_IN_PRODUCTION"
                 }
+                crate::order::OrderStatus::Changed => "ORDER_CHANGED_AFTER_ACTIVATION",
                 crate::order::OrderStatus::Verified => "ORDER_FILE_VERIFIED",
             };
             return Err(OrchestratorError::Workflow(reason));
@@ -150,6 +151,7 @@ impl MissionOrchestrator {
                 self.actor = Some(authority);
                 self.header.revision = Revision(u64::from(activation_ref.revision));
                 self.advance_phase(MissionTransitionEvent::ActivationCompleted)?;
+                self.order_digest_at_activation = self.order.digest;
                 self.notices.push("Activation confirmée sur Clé A.".into());
                 Ok(self.projection())
             }

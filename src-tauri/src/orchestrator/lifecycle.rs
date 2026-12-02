@@ -156,6 +156,7 @@ impl MissionOrchestrator {
             host_sessions: aak_core::HostSessionRegistry::new(),
             parc: aak_core::Parc::new(),
             order: order_state,
+            order_digest_at_activation: None,
             h26_declarations: Vec::new(),
             update_checks: Vec::new(),
             baseline_deliverables: Vec::new(),
@@ -549,13 +550,14 @@ impl MissionOrchestrator {
             ),
             None => None,
         };
-        let order_state = crate::order::load_order(
+        let mut order_state = crate::order::load_order(
             config.root_dir(),
             config.environment == EnvironmentMode::Production,
             config.audit_id.0,
             &config.envelope_id_expected,
             config.key_a_id.0,
         );
+        order_state.apply_activation_digest(dto.order_digest_at_activation);
         let restored = Self {
             config,
             phase,
@@ -619,6 +621,7 @@ impl MissionOrchestrator {
                 .into_parc()
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
             order: order_state,
+            order_digest_at_activation: dto.order_digest_at_activation,
             h26_declarations,
             update_checks,
             baseline_deliverables,
@@ -746,6 +749,7 @@ impl MissionOrchestrator {
             host_sessions: self.host_sessions_dto(),
             active_host: self.host_sessions.active(),
             parc: (&self.parc).into(),
+            order_digest_at_activation: self.order_digest_at_activation,
             network: self.network_soa.into(),
             target_list: (&self.targets).into(),
             target_file_digest: self.target_file_digest,

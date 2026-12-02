@@ -20,6 +20,7 @@ Sources: `docs/CONTEXT.md` §8 (Validated), `docs/DESIGN.md` §R2 (Validated),
 | **R2-6** | **UI — liste des postes et passage de clé** : liste, poste actif, reprise, statut `À terminer` avec réserve `O05`, décisions par poste, aucun `Complet` sans arbitrage. | `src-ui/src/types.ts`<br>`src-ui/src/cockpit-app.ts`<br>`src-ui/src/cockpit-app.test.ts`<br>`src-ui/src/i18n.ts` | `npm --prefix src-ui test`<br>`npm --prefix src-ui run build` | [x] |
 | **R2-8** | **Identité poste** : hostname + identifiant matériel, unicité, garde PRODUCTION | `crates/aak-core/src/stage7_sessions.rs`<br>`src-tauri/src/orchestrator/stage7.rs` | `cargo test -p aak-core stage7_sessions_identity` | [x] |
 | **R2-9** | **Historique de décision append-only** : `ActionDecision`, digest de rapport | `crates/aak-core/src/action.rs`<br>`crates/aak-core/src/report.rs` | `cargo test -p aak-core action:: report::` | [x] |
+| **R2-10** | **Commande changée après activation** : digest figé à l'activation, statut `CHANGED`, snapshot v9 | `src-tauri/src/order.rs`<br>`src-tauri/src/orchestrator/stages.rs`<br>`src-tauri/src/snapshot.rs` | `cargo test -p aak-tauri post_activation` | [x] |
 | **R2-7** | **E2E 3 postes** : trois postes, un seul actif, retrait de clé entre deux, reprise sans rejeu, couverture agrégée, rapport avec 3 postes. | `src-tauri/src/orchestrator/tests.rs`<br>`src-tauri/src/orchestrator/stage7.rs` | `cargo test -p aak-tauri three_hosts`<br>`cargo test -p aak-tauri key_removal_between_hosts` | [x] |
 
 ## Dépendances

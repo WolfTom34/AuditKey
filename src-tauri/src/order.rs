@@ -35,6 +35,8 @@ pub enum OrderStatus {
     ProductionKeyMissing,
     /// TEST key used in PRODUCTION.
     TestKeyInProduction,
+    /// Files changed after activation.
+    Changed,
 }
 
 impl OrderStatus {
@@ -52,6 +54,7 @@ impl OrderStatus {
             Self::UnknownKey => "UNKNOWN_KEY",
             Self::ProductionKeyMissing => "PRODUCTION_KEY_MISSING",
             Self::TestKeyInProduction => "TEST_KEY_IN_PRODUCTION",
+            Self::Changed => "ORDER_CHANGED_AFTER_ACTIVATION",
         }
     }
 
@@ -95,6 +98,17 @@ pub struct OrderState {
 }
 
 impl OrderState {
+    /// Detects a post-activation change against the digest captured at activation.
+    pub fn apply_activation_digest(&mut self, expected: Option<[u8; 32]>) {
+        if let Some(expected) = expected {
+            if self.status == OrderStatus::Verified && self.digest != Some(expected) {
+                self.status = OrderStatus::Changed;
+                self.recap = None;
+                self.detail = Some("Fichier de commande modifié après activation.".to_owned());
+            }
+        }
+    }
+
     fn status(status: OrderStatus, detail: impl Into<String>) -> Self {
         Self {
             status,
@@ -350,6 +364,21 @@ mod tests {
         let root = copy_vector("unknown-key", "unknown");
         assert_eq!(load(&root, false).status, OrderStatus::UnknownKey);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn post_activation_change_is_detected() {
+        let mut state = OrderState {
+            status: OrderStatus::Verified,
+            recap: None,
+            detail: None,
+            digest: Some([0xAA; 32]),
+        };
+        state.apply_activation_digest(Some([0xAA; 32]));
+        assert_eq!(state.status, OrderStatus::Verified);
+        state.apply_activation_digest(Some([0xBB; 32]));
+        assert_eq!(state.status, OrderStatus::Changed);
+        assert_eq!(state.status.label(), "ORDER_CHANGED_AFTER_ACTIVATION");
     }
 
     #[test]

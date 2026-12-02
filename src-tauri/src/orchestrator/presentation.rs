@@ -75,7 +75,7 @@ impl MissionOrchestrator {
                         "Commande {} · {} · dirigeant {} · contrat {} · {} document(s) · statut {}.",
                         recap.order_id,
                         recap.company,
-                        recap.director,
+                        if internal { recap.director.as_str() } else { "non nominatif" },
                         recap.contract_reference,
                         recap.documents,
                         self.order.status.label()
@@ -130,7 +130,12 @@ impl MissionOrchestrator {
                         .iter()
                         .filter(|device| device.room_id == room.id)
                         .count();
-                    lines.push(format!("{} : {} appareil(s).", room.name, devices));
+                    let room_label = if internal {
+                        room.name.clone()
+                    } else {
+                        format!("Pièce #{}", room.id)
+                    };
+                    lines.push(format!("{room_label} : {devices} appareil(s)."));
                 }
                 lines
             },
@@ -141,9 +146,13 @@ impl MissionOrchestrator {
             lines: {
                 let mut lines = Vec::new();
                 for session in self.host_sessions.sessions() {
+                    let host_label = if internal {
+                        session.display_name.clone()
+                    } else {
+                        format!("Poste #{}", session.slot)
+                    };
                     lines.push(format!(
-                        "{} · état {:?} · statut {:?} · contrôles {}.",
-                        session.display_name,
+                        "{host_label} · état {:?} · statut {:?} · contrôles {}.",
                         self.host_sessions.state(session.slot),
                         session.status,
                         self.host_sessions
@@ -170,9 +179,15 @@ impl MissionOrchestrator {
                         finding.priority_code,
                         finding.covered,
                         finding.unfavorable,
-                        finding
-                            .host_asset_id
-                            .map_or("non attribué".to_owned(), |host| aak_ports::hex_encode(&host))
+                        if internal {
+                            finding
+                                .host_asset_id
+                                .map_or("non attribué".to_owned(), |host| {
+                                    aak_ports::hex_encode(&host)
+                                })
+                        } else {
+                            "hôte attribué".to_owned()
+                        }
                     ));
                 }
                 if lines.is_empty() {
@@ -193,11 +208,15 @@ impl MissionOrchestrator {
                         ""
                     };
                     lines.push(format!(
-                        "#{} · {:?} · {:?} · acteur décision {:?} · justification {}.",
+                        "#{} · {:?} · {:?} · acteur décision {} · justification {}.",
                         action.action_id,
                         action.kind,
                         action.status,
-                        action.decided_by,
+                        if internal {
+                            format!("{:?}", action.decided_by)
+                        } else {
+                            "non nominatif".to_owned()
+                        },
                         if justification.is_empty() {
                             "non affichée"
                         } else {
