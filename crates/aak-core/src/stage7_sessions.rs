@@ -255,6 +255,63 @@ impl HostSessionRegistry {
         Ok(())
     }
 
+    /// Restores one session from a validated snapshot.
+    ///
+    /// The caller restores sessions in slot order and calls [`Self::validate_lockstep`] after
+    /// the coverage SoA and all sessions are loaded.
+    ///
+    /// # Errors
+    /// Returns [`Stage7Error::HostRegistryInconsistent`] for a slot/span/timestamp mismatch,
+    /// [`Stage7Error::RecordSpanOverflow`] above 26 records, or
+    /// [`Stage7Error::BaselineAlreadyOpen`] for a second open baseline.
+    pub fn restore_session(
+        &mut self,
+        record: HostSessionRecord,
+        state: HostSessionState,
+        start: u16,
+        len: u8,
+        records_len: usize,
+    ) -> Result<(), Stage7Error> {
+        let index = self.sessions.len();
+        if record.slot as usize != index || index >= MAX_INCLUDED_HOSTS {
+            return Err(Stage7Error::HostRegistryInconsistent);
+        }
+        if len > 26 {
+            return Err(Stage7Error::RecordSpanOverflow);
+        }
+        if usize::from(start) + usize::from(len) > records_len {
+            return Err(Stage7Error::HostRegistryInconsistent);
+        }
+        match (state, record.closed_at_utc_s) {
+            (HostSessionState::Closed, Some(_)) => {}
+            (HostSessionState::Closed, None) => return Err(Stage7Error::HostRegistryInconsistent),
+            (_, Some(_)) => return Err(Stage7Error::HostRegistryInconsistent),
+            (_, None) => {}
+        }
+        self.sessions.push(record);
+        self.state[index] = state;
+        self.record_start[index] = start;
+        self.record_len[index] = len;
+        Ok(())
+    }
+
+    /// Restores the active baseline slot after the sessions are loaded.
+    ///
+    /// # Errors
+    /// Returns [`Stage7Error::InvalidHostSlot`] or [`Stage7Error::InvalidHostState`] when the
+    /// slot is not an open baseline, and [`Stage7Error::BaselineAlreadyOpen`] if one is set.
+    pub fn restore_active(&mut self, slot: u16) -> Result<(), Stage7Error> {
+        let index = self.index(slot)?;
+        if self.state[index] != HostSessionState::BaselineOpen {
+            return Err(Stage7Error::InvalidHostState);
+        }
+        if self.active.is_some() {
+            return Err(Stage7Error::BaselineAlreadyOpen);
+        }
+        self.active = Some(slot);
+        Ok(())
+    }
+
     /// Returns the active baseline host, if any.
     #[must_use]
     pub const fn active(&self) -> Option<u16> {
@@ -840,6 +897,88 @@ mod tests {
             Err(Stage7Error::HostRegistryInconsistent)
         );
         assert_eq!(registry.record_span(0), Some((0, 1)));
+    }
+
+    #[test]
+    fn stage7_sessions_restore_closed_session_and_span() {
+        let mut coverage = HostCoverageSoA::new();
+        coverage
+            .register_included_host(ASSET_A)
+            .expect("coverage slot");
+        let mut registry = HostSessionRegistry::new();
+        let record = HostSessionRecord {
+            asset_id: ASSET_A,
+            slot: 0,
+            display_name: "Poste A".to_owned(),
+            included_at_utc_s: 10,
+            closed_at_utc_s: Some(20),
+            status: HostPostStatus::Undetermined,
+        };
+
+        registry
+            .restore_session(record, HostSessionState::Closed, 0, 3, 10)
+            .expect("restore");
+        assert_eq!(registry.state(0), Some(HostSessionState::Closed));
+        assert_eq!(registry.record_span(0), Some((0, 3)));
+        assert_eq!(registry.sessions()[0].closed_at_utc_s, Some(20));
+        registry.validate_lockstep(&coverage).expect("lockstep");
+    }
+
+    #[test]
+    fn stage7_sessions_restore_open_baseline_requires_active() {
+        let mut coverage = HostCoverageSoA::new();
+        coverage.register_included_host(ASSET_A).expect("A");
+        coverage.register_included_host(ASSET_B).expect("B");
+        let mut registry = HostSessionRegistry::new();
+        for (slot, asset) in [(0u16, ASSET_A), (1u16, ASSET_B)] {
+            let record = HostSessionRecord {
+                asset_id: asset,
+                slot,
+                display_name: format!("Poste {slot}"),
+                included_at_utc_s: 10,
+                closed_at_utc_s: None,
+                status: HostPostStatus::Undetermined,
+            };
+            let state = if slot == 1 {
+                HostSessionState::BaselineOpen
+            } else {
+                HostSessionState::Included
+            };
+            registry
+                .restore_session(record, state, 0, 0, 0)
+                .expect("restore");
+        }
+        assert_eq!(registry.active(), None);
+        registry.restore_active(1).expect("active");
+        assert_eq!(registry.active(), Some(1));
+        registry.validate_lockstep(&coverage).expect("lockstep");
+    }
+
+    #[test]
+    fn stage7_sessions_restore_rejects_incoherent_snapshot() {
+        let mut coverage = HostCoverageSoA::new();
+        coverage.register_included_host(ASSET_A).expect("A");
+        let mut registry = HostSessionRegistry::new();
+        let base = HostSessionRecord {
+            asset_id: ASSET_A,
+            slot: 0,
+            display_name: "Poste A".to_owned(),
+            included_at_utc_s: 10,
+            closed_at_utc_s: None,
+            status: HostPostStatus::Undetermined,
+        };
+        assert_eq!(
+            registry.restore_session(base.clone(), HostSessionState::Closed, 0, 0, 0),
+            Err(Stage7Error::HostRegistryInconsistent)
+        );
+        assert_eq!(
+            registry.restore_session(base.clone(), HostSessionState::Included, 0, 27, 27),
+            Err(Stage7Error::RecordSpanOverflow)
+        );
+        assert_eq!(
+            registry.restore_session(base, HostSessionState::Included, 20, 10, 25),
+            Err(Stage7Error::HostRegistryInconsistent)
+        );
     }
 
     #[test]

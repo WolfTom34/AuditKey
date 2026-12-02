@@ -586,6 +586,45 @@ impl MissionOrchestrator {
         }
         Ok(())
     }
+    fn host_sessions_dto(&self) -> Vec<crate::snapshot::HostSessionDto> {
+        if self.host_soa.included_count == 0 {
+            return Vec::new();
+        }
+        let slot = self.host_slot.unwrap_or(0);
+        let index = slot as usize;
+        if index >= self.host_soa.included_count as usize {
+            return Vec::new();
+        }
+        let state =
+            if self.host_soa.baseline_state[index] == aak_core::BaselineStatus::ClosedVerified {
+                aak_core::HostSessionState::BaselineClosed
+            } else if self.host_slot.is_some() {
+                aak_core::HostSessionState::BaselineOpen
+            } else {
+                aak_core::HostSessionState::Included
+            };
+        let record = aak_core::HostSessionRecord {
+            asset_id: self.host_soa.asset_ids[index],
+            slot,
+            display_name: "Poste local".to_owned(),
+            included_at_utc_s: 0,
+            closed_at_utc_s: None,
+            status: aak_core::HostPostStatus::Undetermined,
+        };
+        let record_len = u8::try_from(self.records.len()).unwrap_or(26);
+        let mut session = crate::snapshot::HostSessionDto::from_parts(record, state, 0, record_len);
+        session.h26_declaration = self
+            .h26_declaration
+            .as_ref()
+            .map(|(declaration, _)| declaration.clone());
+        session.h26_declaration_ref = self
+            .h26_declaration
+            .as_ref()
+            .map(|(_, reference)| (*reference).into());
+        session.baseline_deliverable = self.baseline_deliverable.map(Into::into);
+        vec![session]
+    }
+
     /// Captures the current mission state as a secret-free snapshot DTO.
     pub(super) fn snapshot_dto(&self) -> SnapshotDto {
         SnapshotDto {
@@ -602,6 +641,16 @@ impl MissionOrchestrator {
             stage6: self.stage6_artifacts.into(),
             stage8: self.stage8.view().into(),
             host: self.host_soa.into(),
+            host_sessions: self.host_sessions_dto(),
+            active_host: if self.host_soa.included_count > 0
+                && self.host_slot.is_some()
+                && self.host_soa.baseline_state[self.host_slot.unwrap_or(0) as usize]
+                    == aak_core::BaselineStatus::Open
+            {
+                self.host_slot
+            } else {
+                None
+            },
             network: self.network_soa.into(),
             target_list: (&self.targets).into(),
             target_file_digest: self.target_file_digest,

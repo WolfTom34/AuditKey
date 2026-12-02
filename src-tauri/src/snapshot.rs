@@ -7,10 +7,10 @@
 use aak_collectors_real::{ControlRecord, VerifiedDeliverable};
 use aak_core::{
     AuditorDesignationKind, BackupBState, ExportState, GlobalHostCoverage, HandoverStatus,
-    HostCoverageSoA, MissionHeaderHot, NetworkAssetSoA, PerceivedRiskLevel, ReportState,
-    SingleUseApproval, Stage4NavMode, Stage4Section, Stage4State, Stage5State,
-    Stage6ArtifactsState, Stage8Context, Stage8View, Step8State, MAX_INCLUDED_HOSTS,
-    MAX_NETWORK_ASSETS,
+    HostCoverageSoA, HostPostStatus, HostSessionRecord, HostSessionState, MissionHeaderHot,
+    NetworkAssetSoA, PerceivedRiskLevel, ReportState, SingleUseApproval, Stage4NavMode,
+    Stage4Section, Stage4State, Stage5State, Stage6ArtifactsState, Stage8Context, Stage8View,
+    Step8State, MAX_INCLUDED_HOSTS, MAX_NETWORK_ASSETS,
 };
 use aak_ports::{
     AccompanimentMode, ArtifactKind, ArtifactRef, AssetId, AuditId, CapabilitySupport,
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 4;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 5;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -970,6 +970,9 @@ impl HostSoaDto {
         {
             return Err("host SoA array length mismatch".to_owned());
         }
+        if self.included_count as usize > MAX_INCLUDED_HOSTS {
+            return Err("host included_count exceeds capacity".to_owned());
+        }
         let mut soa = HostCoverageSoA::new();
         for (index, asset) in self.asset_ids.iter().enumerate() {
             soa.asset_ids[index] = AssetId(*asset);
@@ -989,6 +992,249 @@ impl HostSoaDto {
         soa.included_count = self.included_count;
         Ok(soa)
     }
+}
+
+/// R2 — per-host session DTO.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostSessionDto {
+    /// Host asset id.
+    pub asset_id: [u8; 16],
+    /// Slot in the coverage SoA and registry.
+    pub slot: u16,
+    /// Cockpit display name.
+    pub display_name: String,
+    /// Inclusion timestamp (UTC seconds).
+    pub included_at_utc_s: u64,
+    /// Closure timestamp (UTC seconds), when closed.
+    pub closed_at_utc_s: Option<u64>,
+    /// Host status code (`0 = Undetermined`, `1 = ATerminer`, `2 = Complet`).
+    pub status: u8,
+    /// Session state code (`0 = Included` … `4 = Closed`).
+    pub state: u8,
+    /// First flat control record index.
+    pub record_start: u16,
+    /// Number of flat control records (`0..=26`).
+    pub record_len: u8,
+    /// Attributed H26 declaration, when present.
+    #[serde(default)]
+    pub h26_declaration: Option<crate::h26::H26Declaration>,
+    /// Persisted H26 declaration reference, when present.
+    #[serde(default)]
+    pub h26_declaration_ref: Option<ArtifactRefDto>,
+    /// Verified baseline deliverable, when present.
+    #[serde(default)]
+    pub baseline_deliverable: Option<DeliverableDto>,
+    /// Last H04-A update check summary, when persisted.
+    #[serde(default)]
+    pub update_check: Option<HostUpdateCheckDto>,
+}
+
+/// R2 — bounded H04-A update check summary.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostUpdateCheckDto {
+    /// `UpdateCheckStatus` code (`1..=5`).
+    pub status: u8,
+    /// Source label.
+    pub source: String,
+    /// Number of proposed updates.
+    pub update_count: u16,
+    /// Normalized observation code.
+    pub observation_code: u32,
+}
+
+impl HostSessionDto {
+    /// Builds a DTO from a restored session record and lifecycle state.
+    #[must_use]
+    pub fn from_parts(
+        record: HostSessionRecord,
+        state: HostSessionState,
+        record_start: u16,
+        record_len: u8,
+    ) -> Self {
+        Self {
+            asset_id: record.asset_id.0,
+            slot: record.slot,
+            display_name: record.display_name,
+            included_at_utc_s: record.included_at_utc_s,
+            closed_at_utc_s: record.closed_at_utc_s,
+            status: match record.status {
+                HostPostStatus::Undetermined => 0,
+                HostPostStatus::ATerminer => 1,
+                HostPostStatus::Complet => 2,
+            },
+            state: state_code(state),
+            record_start,
+            record_len,
+            h26_declaration: None,
+            h26_declaration_ref: None,
+            baseline_deliverable: None,
+            update_check: None,
+        }
+    }
+
+    /// Converts the DTO into the core session record, state and span.
+    ///
+    /// # Errors
+    /// Returns a message for an unknown status/state code or an incoherent closure timestamp.
+    pub fn into_parts(self) -> Result<(HostSessionRecord, HostSessionState, u16, u8), String> {
+        let status = match self.status {
+            0 => HostPostStatus::Undetermined,
+            1 => HostPostStatus::ATerminer,
+            2 => HostPostStatus::Complet,
+            other => return Err(format!("unknown host status: {other}")),
+        };
+        let state = match self.state {
+            0 => HostSessionState::Included,
+            1 => HostSessionState::BaselineOpen,
+            2 => HostSessionState::BaselineClosed,
+            3 => HostSessionState::ModulesOpen,
+            4 => HostSessionState::Closed,
+            other => return Err(format!("unknown host state: {other}")),
+        };
+        if matches!(state, HostSessionState::Closed) != self.closed_at_utc_s.is_some() {
+            return Err("host closure timestamp/state mismatch".to_owned());
+        }
+        Ok((
+            HostSessionRecord {
+                asset_id: AssetId(self.asset_id),
+                slot: self.slot,
+                display_name: self.display_name,
+                included_at_utc_s: self.included_at_utc_s,
+                closed_at_utc_s: self.closed_at_utc_s,
+                status,
+            },
+            state,
+            self.record_start,
+            self.record_len,
+        ))
+    }
+}
+
+/// Migrates a legacy mono-host snapshot into the v5 session list.
+///
+/// # Errors
+/// Returns a message for an invalid SoA shape, a slot outside included hosts, a record span
+/// above 26, or a H26/deliverable mismatch.
+pub fn migrate_v4_host_sessions(
+    host: &HostSoaDto,
+    host_slot: Option<u16>,
+    records_len: usize,
+    h26: Option<crate::h26::H26Declaration>,
+    h26_ref: Option<ArtifactRefDto>,
+    deliverable: Option<DeliverableDto>,
+) -> Result<(Vec<HostSessionDto>, Option<u16>), String> {
+    if host.asset_ids.len() != MAX_INCLUDED_HOSTS || host.baseline_state.len() != MAX_INCLUDED_HOSTS
+    {
+        return Err("host SoA array length mismatch".to_owned());
+    }
+    if host.included_count == 0 {
+        return Ok((Vec::new(), None));
+    }
+    if host.included_count > 1 {
+        return Err("legacy multi-host snapshot without sessions".to_owned());
+    }
+    let slot = host_slot.unwrap_or(0);
+    let index = slot as usize;
+    if index >= host.included_count as usize {
+        return Err("legacy host slot outside included hosts".to_owned());
+    }
+    if h26.is_some() != h26_ref.is_some() {
+        return Err("legacy H26 declaration/reference mismatch".to_owned());
+    }
+    if deliverable
+        .as_ref()
+        .is_some_and(|item| item.asset_id != host.asset_ids[index])
+    {
+        return Err("legacy deliverable asset mismatch".to_owned());
+    }
+    let state = if host.baseline_state[index] == 1 {
+        HostSessionState::BaselineClosed
+    } else if host_slot.is_some() {
+        HostSessionState::BaselineOpen
+    } else {
+        HostSessionState::Included
+    };
+    let record_len =
+        u8::try_from(records_len).map_err(|_| "legacy record span exceeds u8".to_owned())?;
+    if record_len > 26 {
+        return Err("legacy record span exceeds 26 controls".to_owned());
+    }
+    let record = HostSessionRecord {
+        asset_id: AssetId(host.asset_ids[index]),
+        slot,
+        display_name: "Poste local".to_owned(),
+        included_at_utc_s: 0,
+        closed_at_utc_s: None,
+        status: HostPostStatus::Undetermined,
+    };
+    let mut session = HostSessionDto::from_parts(record, state, 0, record_len);
+    session.h26_declaration = h26;
+    session.h26_declaration_ref = h26_ref;
+    session.baseline_deliverable = deliverable;
+    let active = if state == HostSessionState::BaselineOpen {
+        Some(slot)
+    } else {
+        None
+    };
+    Ok((vec![session], active))
+}
+
+/// Validates the v5 host sessions against the SoA and the flat control records.
+///
+/// # Errors
+/// Returns a message on slot/asset drift, invalid span, closure mismatch, ambiguous active
+/// host, or a H26 declaration/reference mismatch.
+pub fn validate_host_session_parts(
+    host: &HostSoaDto,
+    sessions: &[HostSessionDto],
+    active: Option<u16>,
+    records_len: usize,
+) -> Result<(), String> {
+    if sessions.len() != host.included_count as usize {
+        return Err("host sessions/included count mismatch".to_owned());
+    }
+    if sessions.len() > MAX_INCLUDED_HOSTS {
+        return Err("host sessions exceed capacity".to_owned());
+    }
+    let mut open_slot = None;
+    for (index, session) in sessions.iter().enumerate() {
+        if session.slot as usize != index {
+            return Err("host session slot order mismatch".to_owned());
+        }
+        if session.asset_id != host.asset_ids[index] {
+            return Err("host session asset mismatch".to_owned());
+        }
+        let span_end = usize::from(session.record_start) + usize::from(session.record_len);
+        if session.record_len > 26 || span_end > records_len {
+            return Err("host session record span invalid".to_owned());
+        }
+        if session.h26_declaration.is_some() != session.h26_declaration_ref.is_some() {
+            return Err("host H26 declaration/reference mismatch".to_owned());
+        }
+        if let Some(deliverable) = session.baseline_deliverable.as_ref() {
+            if deliverable.asset_id != session.asset_id {
+                return Err("host deliverable asset mismatch".to_owned());
+            }
+        }
+        if session.state > 4 || session.status > 2 {
+            return Err("unknown host state/status code".to_owned());
+        }
+        if (session.state == 4) != session.closed_at_utc_s.is_some() {
+            return Err("host closure timestamp/state mismatch".to_owned());
+        }
+        if session.state == 1 {
+            if open_slot.is_some() {
+                return Err("multiple open host baselines".to_owned());
+            }
+            open_slot = Some(session.slot);
+        }
+    }
+    if open_slot != active {
+        return Err("active host/baseline mismatch".to_owned());
+    }
+    Ok(())
 }
 
 /// Network SoA DTO.
@@ -1234,6 +1480,12 @@ pub struct SnapshotDto {
     pub stage8: Stage8Dto,
     /// Host SoA.
     pub host: HostSoaDto,
+    /// R2 — per-host sessions.
+    #[serde(default)]
+    pub host_sessions: Vec<HostSessionDto>,
+    /// R2 — active baseline slot.
+    #[serde(default)]
+    pub active_host: Option<u16>,
     /// Network SoA.
     pub network: NetworkSoaDto,
     /// Declared/confirmed network targets.
@@ -1293,6 +1545,54 @@ pub struct SnapshotDto {
 }
 
 impl SnapshotDto {
+    /// Migrates a v3/v4 snapshot to the v5 per-host session layout and validates it.
+    ///
+    /// # Errors
+    /// Returns a message for an unsupported multi-host v4 snapshot, an invalid SoA shape,
+    /// an invalid span, or an incoherent active/closed host.
+    pub fn normalize_host_sessions(&mut self) -> Result<(), String> {
+        if self.host.asset_ids.len() != MAX_INCLUDED_HOSTS
+            || self.host.baseline_state.len() != MAX_INCLUDED_HOSTS
+            || self.host.modules_disposition_mask.len() != MAX_INCLUDED_HOSTS
+        {
+            return Err("host SoA array length mismatch".to_owned());
+        }
+        if self.host.included_count as usize > MAX_INCLUDED_HOSTS {
+            return Err("host included_count exceeds capacity".to_owned());
+        }
+        if self.host_sessions.is_empty() && self.host.included_count > 0 {
+            if self.host.included_count > 1 {
+                return Err("legacy multi-host snapshot without sessions".to_owned());
+            }
+            let (sessions, active) = migrate_v4_host_sessions(
+                &self.host,
+                self.host_slot,
+                self.records.len(),
+                self.h26_declaration.clone(),
+                self.h26_declaration_ref,
+                self.baseline_deliverable,
+            )?;
+            self.host_sessions = sessions;
+            self.active_host = active;
+        }
+        self.schema = SNAPSHOT_SCHEMA_VERSION;
+        self.validate_host_sessions()
+    }
+
+    /// Validates the v5 host sessions against the SoA and the flat control records.
+    ///
+    /// # Errors
+    /// Returns a message on slot/asset drift, invalid span, closure mismatch, ambiguous active
+    /// host, or a H26 declaration/reference mismatch.
+    pub fn validate_host_sessions(&self) -> Result<(), String> {
+        validate_host_session_parts(
+            &self.host,
+            &self.host_sessions,
+            self.active_host,
+            self.records.len(),
+        )
+    }
+
     /// Serializes the snapshot to JSON.
     ///
     /// # Errors
@@ -1318,11 +1618,23 @@ impl SnapshotDto {
         if dto.audit_id != audit_id.0 || dto.key_a_id != key_a_id.0 || dto.asset_id != asset_id.0 {
             return Err("snapshot identifiers do not match the mission".to_owned());
         }
+        let mut dto = dto;
+        dto.normalize_host_sessions()?;
         Ok(dto)
     }
 }
 
 // --- enum code helpers -----------------------------------------------------
+
+fn state_code(state: HostSessionState) -> u8 {
+    match state {
+        HostSessionState::Included => 0,
+        HostSessionState::BaselineOpen => 1,
+        HostSessionState::BaselineClosed => 2,
+        HostSessionState::ModulesOpen => 3,
+        HostSessionState::Closed => 4,
+    }
+}
 
 fn mode_code(mode: AccompanimentMode) -> u8 {
     match mode {
@@ -1615,6 +1927,98 @@ mod tests {
         let mut dto = TargetListDto::from(&list);
         dto.entries[0].database_protocol = 9;
         assert!(dto.into_state().is_err());
+    }
+
+    fn empty_host_soa() -> HostSoaDto {
+        HostSoaDto {
+            asset_ids: vec![[0u8; 16]; MAX_INCLUDED_HOSTS],
+            applicable_mask: vec![0u32; MAX_INCLUDED_HOSTS],
+            covered_mask: vec![0u32; MAX_INCLUDED_HOSTS],
+            unknown_fail_mask: vec![0u32; MAX_INCLUDED_HOSTS],
+            unfavorable_mask: vec![0u32; MAX_INCLUDED_HOSTS],
+            origin_sim_mask: vec![0u32; MAX_INCLUDED_HOSTS],
+            baseline_state: vec![0u8; MAX_INCLUDED_HOSTS],
+            modules_disposition_mask: vec![0u8; MAX_INCLUDED_HOSTS],
+            ec_verified_mask: vec![0u8; MAX_INCLUDED_HOSTS],
+            included_count: 0,
+        }
+    }
+
+    #[test]
+    fn snapshot_v5_migrates_a_closed_legacy_host() {
+        let mut host = empty_host_soa();
+        host.included_count = 1;
+        host.asset_ids[0] = [0xAA; 16];
+        host.baseline_state[0] = 1;
+
+        let (sessions, active) =
+            migrate_v4_host_sessions(&host, Some(0), 26, None, None, None).expect("migrate");
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].state, 2);
+        assert_eq!(sessions[0].status, 0);
+        assert_eq!(sessions[0].record_len, 26);
+        assert_eq!(active, None);
+        validate_host_session_parts(&host, &sessions, active, 26).expect("valid");
+    }
+
+    #[test]
+    fn snapshot_v5_migrates_an_open_legacy_host() {
+        let mut host = empty_host_soa();
+        host.included_count = 1;
+        host.asset_ids[0] = [0xBB; 16];
+
+        let (sessions, active) =
+            migrate_v4_host_sessions(&host, Some(0), 3, None, None, None).expect("migrate");
+        assert_eq!(sessions[0].state, 1);
+        assert_eq!(active, Some(0));
+        validate_host_session_parts(&host, &sessions, active, 3).expect("valid");
+    }
+
+    #[test]
+    fn snapshot_v5_rejects_invalid_legacy_spans_and_multi_host() {
+        let mut host = empty_host_soa();
+        host.included_count = 1;
+        assert!(migrate_v4_host_sessions(&host, Some(0), 27, None, None, None).is_err());
+
+        host.included_count = 2;
+        assert!(migrate_v4_host_sessions(&host, Some(0), 1, None, None, None).is_err());
+    }
+
+    #[test]
+    fn snapshot_v5_validates_active_and_asset_alignment() {
+        let mut host = empty_host_soa();
+        host.included_count = 1;
+        host.asset_ids[0] = [0xCC; 16];
+        let (mut sessions, active) =
+            migrate_v4_host_sessions(&host, Some(0), 0, None, None, None).expect("migrate");
+        assert_eq!(active, Some(0));
+        assert!(validate_host_session_parts(&host, &sessions, None, 0).is_err());
+
+        sessions[0].asset_id = [0xDD; 16];
+        assert!(validate_host_session_parts(&host, &sessions, active, 0).is_err());
+    }
+
+    #[test]
+    fn snapshot_v5_rejects_unknown_codes_and_overflow() {
+        let mut dto = HostSessionDto::from_parts(
+            HostSessionRecord {
+                asset_id: AssetId([0xEE; 16]),
+                slot: 0,
+                display_name: "Poste".to_owned(),
+                included_at_utc_s: 1,
+                closed_at_utc_s: None,
+                status: HostPostStatus::Undetermined,
+            },
+            HostSessionState::Included,
+            0,
+            0,
+        );
+        dto.state = 9;
+        assert!(dto.into_parts().is_err());
+
+        let mut host = empty_host_soa();
+        host.included_count = 65;
+        assert!(host.into_state().is_err());
     }
 
     #[test]
