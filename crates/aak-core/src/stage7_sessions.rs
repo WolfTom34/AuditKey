@@ -366,7 +366,7 @@ impl HostSessionRegistry {
     /// # Errors
     /// Returns [`Stage7Error::InvalidHostSlot`] for an unknown slot,
     /// [`Stage7Error::InvalidHostState`] before the baseline is closed, or
-    /// [`Stage7Error::InvalidHostControl`] for a module outside `0..=7`.
+    /// [`Stage7Error::InvalidHostState`] for a module outside `0..=7`.
     pub fn mark_module_reviewed(&mut self, slot: u16, module: u8) -> Result<(), Stage7Error> {
         let index = self.index(slot)?;
         if module > 7 {
