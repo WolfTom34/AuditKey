@@ -16,6 +16,7 @@ pub mod code_strength;
 pub mod commit;
 pub mod deletion;
 pub mod leak_scan;
+pub mod parc;
 pub mod report;
 pub mod retention;
 pub mod rules_engine;
@@ -59,6 +60,9 @@ pub use closure::{
 pub use commit::{gate_after_reconciliation, is_blocked, require_ready, CommitBlock};
 pub use deletion::{
     DeletionError, DeletionLocation, DeletionOutcome, DeletionPlan, DeletionRecord,
+};
+pub use parc::{
+    Parc, ParcDevice, ParcDeviceState, ParcError, ParcSource, Room, MAX_DEVICES, MAX_ROOMS,
 };
 pub use report::{
     R19Summary, ReportAction, ReportCandidate, ReportDecision, ReportFinding, ReportReserve,

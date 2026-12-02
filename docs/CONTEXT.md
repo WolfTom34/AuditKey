@@ -628,3 +628,57 @@ ne peuvent pas être livrés.
 - **Ré-audit** : hypothèse — nouvelle mission ou nouvel audit explicite ; pas d'écrasement.
 - **Passage de clé** : l'app guide le retrait/rebranchement ; aucun secret persistant.
 - **Identité locale** : `asset_id` + nom d'usage ; vérification avant baseline.
+
+## 9. R3 — Parc, pièces et carte (2 décembre 2026)
+
+Status: **Validated** (extension R3 ; le socle §1–§8 reste `Validated`).
+
+### 9.1 Business problem
+
+Le pilote doit déclarer le parc par pièce, distinguer déclaré/observé/confirmé/à qualifier
+et retrouver ces éléments dans une carte. Le réseau fournit des cibles, mais aucun modèle
+de pièce ni de carte n'existe.
+
+### 9.2 Users / actors
+
+- **Auditeur** : crée les pièces, déclare les appareils, confirme les observations, déplace
+  et exclut avec motif.
+- **Dirigeant** : consulte la carte et les écarts ; ne modifie pas le parc.
+- **Réseau R19** : fournit les observations ; aucune inclusion automatique.
+
+### 9.3 Usage sequence
+
+1. L'auditeur crée les pièces.
+2. Il déclare les appareils connus par pièce.
+3. Le scan fournit des observations ; le produit les rapproche.
+4. L'auditeur confirme, renomme, déplace ou exclut avec motif.
+5. Les écarts déclaré/observé restent visibles et alimentent le rapport.
+
+### 9.4 Data lifecycle
+
+- Création : pièce, appareil déclaré ou observé.
+- Transformation : confirmation, renommage, déplacement, exclusion motivée.
+- Stockage : snapshot de mission, Backup B, purge avec la mission.
+- Aucun appareil observé n'entre dans le périmètre sans acte explicite.
+
+### 9.5 Constraints
+
+- 64 pièces, 256 appareils.
+- Aucun code interne aux niveaux 1–2.
+- MAC = interface, jamais identité du PC entier.
+- Auto-rattachement seulement si hostname + identifiant matériel concordent, candidat
+  unique, aucune contradiction.
+- Aucune inclusion automatique, aucune suppression silencieuse.
+
+### 9.6 Explicit out-of-scope
+
+- Scan réseau réel (R4/PR4).
+- Audit distant d'un poste.
+- Carte 3D.
+- Rapport R5.
+
+### 9.7 Open questions / hypothèses
+
+- Une pièce supprimée avec des appareils est refusée ; les appareils doivent être déplacés
+  ou exclus d'abord. Hypothèse retenue.
+- Un appareil exclu reste dans l'historique avec motif. Hypothèse retenue.

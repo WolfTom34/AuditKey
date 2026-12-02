@@ -1730,3 +1730,88 @@ publiques :
   validation dirigeant obligatoires.
 - Rapport : constats/actions sans poste seraient inexploitables ; le champ d’attribution
   doit être ajouté avant R5.
+
+## R3 — Parc, pièces et carte (2 décembre 2026)
+
+Status: **Validated** (extension R3 ; le design §1–§R2 reste `Validated`).
+Source: `docs/CONTEXT.md` §9, `docs/ALIGNMENT-V3/R3-PARC.md`.
+
+### R3.1 Data flow
+
+```text
+D03 scope + R19 observations
+        │
+        ▼
+Room registry (≤ 64, cold AoS)
+        │
+        ▼
+ParcDevice (≤ 256, cold AoS)
+  ├─ declared / observed
+  ├─ confirm / rename / move / exclude
+  └─ asset_id when confirmed as a host
+        │
+        ▼
+Map projection (rooms + devices + differences)
+```
+
+### R3.2 DOD layout
+
+- Cold `Vec<Room>` and `Vec<ParcDevice>` : le parc est consulté et modifié par action
+  utilisateur, jamais dans la boucle de collecte. AoS justifié.
+- Index `room_id`/`device_id` monotones, pas de `HashMap` : ordre déterministe et
+  sérialisation stable.
+- Bornes fixes : 64 pièces, 256 appareils.
+- `ParcDevice.state` et `source` sur un octet ; `asset_id`, `ipv4`, `mac` optionnels.
+
+### R3.3 Candidate structures
+
+```text
+struct Room { id: u16, name: String, order: u16 }
+enum ParcSource { Declared=1, Observed=2, Confirmed=3 }
+enum ParcDeviceState { Declared=0, Observed=1, Confirmed=2, ToIdentify=3, ToQualify=4, Excluded=5 }
+struct ParcDevice {
+  id: u32, room_id: u16, label: String,
+  asset_id: Option<[u8;16]>, ipv4: Option<[u8;4]>, mac: Option<[u8;6]>,
+  serial: Option<String>, source: ParcSource, state: ParcDeviceState,
+  observed_at_utc_s: Option<u64>, exclusion_reason: Option<String>,
+}
+struct Parc { rooms: Vec<Room>, devices: Vec<ParcDevice>, next_room: u16, next_device: u32 }
+```
+
+### R3.4 Pseudocode
+
+```text
+add_room(name) -> Err if name invalid or 64 rooms; id = next_room; push
+add_declared_device(room_id, label, ipv4?, mac?, serial?) -> state=Declared
+add_observed_device(room_id, label, ipv4?, mac?, observed_at) -> state=Observed
+confirm_device(device_id, asset_id?) -> state=Confirmed, source=Confirmed
+move_device(device_id, room_id) -> Err if room unknown
+rename_device(device_id, label) -> Err if label invalid
+exclude_device(device_id, reason) -> Err if reason empty; state=Excluded
+```
+
+### R3.5 DSA
+
+| Opération | Complexité | Mémoire |
+|---|---|---|
+| Add room/device | O(1) amorti | 1 élément |
+| Find by id | O(n) borné 256 | 0 |
+| Move/rename/confirm | O(n) borné 256 | 0 |
+| Map projection | O(rooms + devices) | 0 |
+
+Les bornes rendent la recherche linéaire négligeable. Un index HashMap serait plus
+complexe et non déterministe à la sérialisation.
+
+### R3.6 Rejected alternatives
+
+- `HashMap<u16, Room>` : ordre non déterministe, allocations.
+- Suppression physique d'un appareil : perte de l'historique d'exclusion.
+- Inclusion automatique d'une observation : viole le périmètre déclaratif.
+- Identité basée sur la seule MAC : une MAC est une interface, pas un PC.
+
+### R3.7 Risks
+
+- Rapprochement MAC/nom/série : à traiter en R3-4, pas en R3-1.
+- Migration snapshot v6 : R3-2.
+- Carte et glisser-déposer : R3-3.
+- Ne jamais confondre appareil confirmé et poste audité R2.
