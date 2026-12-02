@@ -690,6 +690,7 @@ pub struct MissionOrchestrator {
     host_sessions: HostSessionRegistry,
     parc: Parc,
     order: crate::order::OrderState,
+    order_digest_at_activation: Option<[u8; 32]>,
     h26_declarations: Vec<Option<(H26Declaration, ArtifactRef)>>,
     update_checks: Vec<Option<UpdateAvailability>>,
     baseline_deliverables: Vec<Option<VerifiedDeliverable>>,
