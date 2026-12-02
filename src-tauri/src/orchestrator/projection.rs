@@ -151,6 +151,8 @@ pub struct UiProjection {
     pub host_sessions: Vec<HostSessionView>,
     /// Rooms and devices.
     pub parc: ParcView,
+    /// Nine report sections (shareable preview).
+    pub report_sections: Vec<ReportSectionView>,
     /// Whether an attributed H26 declaration is recorded.
     pub h26_declaration_present: bool,
     /// Declared H26 restore-test date (UTC seconds).
@@ -387,6 +389,7 @@ impl MissionOrchestrator {
             .unwrap_or(u16::MAX),
             target_list_digest: (!self.targets.is_empty()).then(|| self.targets.digest()),
             host_included: self.host_soa.included_count,
+            report_sections: self.report_presentation(ReportAudience::Shareable).sections,
             parc: ParcView {
                 rooms: self
                     .parc

@@ -69,12 +69,12 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| R5-01 | `ReportPresentation` | R2–R4 |
-| R5-02 | 9 sections | R5-01 |
-| R5-03 | Version interne / partageable | R5-01 |
-| R5-04 | Aperçu avant export | R5-02 |
-| R5-05 | PDF après code dirigeant | R5-02 |
-| R5-06 | Tests expurgation | R5-03 |
+| R5-01 | `ReportPresentation` | R2–R4 — **fait** |
+| R5-02 | 9 sections | R5-01 — **fait** |
+| R5-03 | Version interne / partageable | R5-01 — **fait** |
+| R5-04 | Aperçu avant export | R5-02 — **fait** |
+| R5-05 | PDF après code dirigeant | R5-02 — **fait** |
+| R5-06 | Tests expurgation | R5-03 — **fait** |
 
 ## R6 — Essai réel
 

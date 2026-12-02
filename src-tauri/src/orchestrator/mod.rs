@@ -58,6 +58,7 @@ use aak_ports::{
 };
 
 pub mod missions;
+pub use presentation::{ReportAudience, ReportPresentationView, ReportSectionView};
 pub use projection::{
     CapabilityEntry, CapabilityManifest, HostSessionView, ParcDeviceView, ParcRoomView, ParcView,
     UiProjection,
@@ -1160,6 +1161,7 @@ mod export;
 mod ec;
 
 mod parc;
+mod presentation;
 mod stage7;
 
 mod targets;

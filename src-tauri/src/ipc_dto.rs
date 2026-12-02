@@ -17,7 +17,7 @@ use crate::h26::H26DeclarationInput;
 use crate::mission_registry::MissionEntry;
 use crate::orchestrator::{
     CapabilityManifest, HostSessionView, MissionConfig, OrchestratorError, ParcDeviceView,
-    ParcRoomView, ParcView, SecretPurpose, UiEvent, UiProjection,
+    ParcRoomView, ParcView, ReportSectionView, SecretPurpose, UiEvent, UiProjection,
 };
 
 /// Opaque secret handle DTO (`slot`, generation, kind, role) — never the secret bytes.
@@ -912,6 +912,28 @@ impl From<ParcView> for ParcViewDto {
     }
 }
 
+/// One report section exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportSectionViewDto {
+    /// Stable id.
+    pub id: String,
+    /// Title.
+    pub title: String,
+    /// Lines.
+    pub lines: Vec<String>,
+}
+
+impl From<ReportSectionView> for ReportSectionViewDto {
+    fn from(value: ReportSectionView) -> Self {
+        Self {
+            id: value.id.to_owned(),
+            title: value.title.to_owned(),
+            lines: value.lines,
+        }
+    }
+}
+
 impl From<aak_core::TargetObservation> for TargetObservationDto {
     fn from(value: aak_core::TargetObservation) -> Self {
         let status = match value.status {
@@ -1018,6 +1040,8 @@ pub struct UiProjectionDto {
     pub host_sessions: Vec<HostSessionViewDto>,
     /// Rooms and devices.
     pub parc: ParcViewDto,
+    /// Nine report sections.
+    pub report_sections: Vec<ReportSectionViewDto>,
     /// H26 declaration present.
     pub h26_declaration_present: bool,
     /// H26 declared test date.
@@ -1151,6 +1175,7 @@ impl From<UiProjection> for UiProjectionDto {
             host_included: value.host_included,
             host_sessions: value.host_sessions.into_iter().map(Into::into).collect(),
             parc: value.parc.into(),
+            report_sections: value.report_sections.into_iter().map(Into::into).collect(),
             h26_declaration_present: value.h26_declaration_present,
             h26_declaration_test_date_utc_s: value.h26_declaration_test_date_utc_s,
             h26_declaration_declared_at_utc_s: value.h26_declaration_declared_at_utc_s,
@@ -1824,6 +1849,7 @@ mod tests {
             host_included: 0,
             host_sessions: Vec::new(),
             parc: crate::orchestrator::ParcView::default(),
+            report_sections: Vec::new(),
             h26_declaration_present: false,
             h26_declaration_test_date_utc_s: None,
             h26_declaration_declared_at_utc_s: None,

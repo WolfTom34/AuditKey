@@ -1439,6 +1439,27 @@ fn actions_refuse_ec_without_adapter_and_unknown_findings() {
 }
 
 #[test]
+fn report_presentation_has_nine_sections_and_a_shareable_variant() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    let presentation = orchestrator.report_presentation(ReportAudience::Shareable);
+    assert_eq!(presentation.sections.len(), 9);
+    assert_eq!(presentation.audience, "SHAREABLE");
+    assert_eq!(
+        presentation.sections[0].title,
+        "Synthèse et écart de perception"
+    );
+    assert_eq!(
+        presentation.sections[8].title,
+        "Preuves, journal et validation"
+    );
+    assert!(presentation
+        .sections
+        .iter()
+        .all(|section| !section.lines.iter().any(|line| line.contains("/Volumes/"))));
+}
+
+#[test]
 fn risk_acceptance_allows_the_auditor() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_report(&mut orchestrator);

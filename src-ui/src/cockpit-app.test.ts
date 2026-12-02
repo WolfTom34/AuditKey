@@ -955,6 +955,32 @@ describe("CockpitApp — multi-host", () => {
   });
 });
 
+describe("CockpitApp — report presentation", () => {
+  it("renders the nine report sections in preview", async () => {
+    const sections = Array.from({ length: 9 }, (_, index) => ({
+      id: `s${index}`,
+      title: `Section ${index + 1}`,
+      lines: [`Ligne ${index + 1}`]
+    }));
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            phase: "REPORT",
+            routeStage: 8,
+            reportState: "NOT_PREPARED",
+            reportSections: sections
+          })
+        )
+      })
+    );
+
+    expect(document.querySelectorAll(".report-section")).toHaveLength(9);
+    expect(text("choices")).toContain("Section 9");
+    expect(text("choices")).toContain("Ligne 9");
+  });
+});
+
 describe("CockpitApp — report and closure", () => {
   it("shows the persisted closure record and its gate progress", async () => {
     const current = baseProjection({

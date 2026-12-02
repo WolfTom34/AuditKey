@@ -77,6 +77,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     hostIncluded: 0,
     hostSessions: [],
     parc: { rooms: [], devices: [] },
+    reportSections: [],
     h26DeclarationPresent: false,
     h26DeclarationTestDateUtcS: null,
     h26DeclarationDeclaredAtUtcS: null,

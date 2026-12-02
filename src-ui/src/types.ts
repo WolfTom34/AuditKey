@@ -144,6 +144,12 @@ export interface ParcDeviceViewDto {
   exclusionReason: string | null;
 }
 
+export interface ReportSectionViewDto {
+  id: string;
+  title: string;
+  lines: string[];
+}
+
 export interface ParcViewDto {
   rooms: ParcRoomViewDto[];
   devices: ParcDeviceViewDto[];
@@ -196,6 +202,7 @@ export interface UiProjectionDto {
   hostIncluded: number;
   hostSessions: HostSessionViewDto[];
   parc: ParcViewDto;
+  reportSections: ReportSectionViewDto[];
   h26DeclarationPresent: boolean;
   h26DeclarationTestDateUtcS: number | null;
   h26DeclarationDeclaredAtUtcS: number | null;

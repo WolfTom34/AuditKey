@@ -452,121 +452,15 @@ impl MissionOrchestrator {
             }
         }
         let json_sha256 = sha256_digest(&json);
-        let findings = report
-            .findings
-            .iter()
-            .map(|finding| {
-                format!(
-                    "H{:02} · règle {} · priorité P{} · couvert={} · défavorable={}",
-                    finding.control_code,
-                    finding.rule_id,
-                    finding.priority_code,
-                    finding.covered,
-                    finding.unfavorable
-                )
+        let sections = self
+            .report_presentation(ReportAudience::Shareable)
+            .sections
+            .into_iter()
+            .map(|section| PdfSection {
+                title: section.title.to_owned(),
+                lines: section.lines,
             })
             .collect::<Vec<_>>();
-        let actions = report
-            .actions
-            .iter()
-            .map(|action| {
-                format!(
-                    "#{} · type {} · mode {} · statut {} · confirmé={} · confirmé_par={}",
-                    action.action_id,
-                    action.kind,
-                    action.mode,
-                    action.status,
-                    action.confirmed,
-                    action.confirmed_by.unwrap_or(0)
-                )
-            })
-            .collect::<Vec<_>>();
-        let reserves = report
-            .reserves
-            .iter()
-            .map(|reserve| format!("réserve {} · motif {}", reserve.code, reserve.reason))
-            .collect::<Vec<_>>();
-        let sections = vec![
-            PdfSection {
-                title: "Périmètre et méthode".into(),
-                lines: vec![
-                    format!("Mission: {}", aak_ports::hex_encode(&self.config.audit_id.0)),
-                    format!("Ruleset: v{} · digest {}", report.ruleset_version, aak_ports::hex_encode(&report.ruleset_digest)),
-                    format!("Candidat: {}", aak_ports::hex_encode(&report.digest())),
-                    format!("Exécution: run {}", self.run_id),
-                    match self.update_check.as_ref() {
-                        Some(check) => format!(
-                            "M01 H04-A: {} · {} mise(s) · source {}",
-                            check.status.label(),
-                            check.count(),
-                            check.source
-                        ),
-                        None => "M01 H04-A: NOT_CHECKED".to_owned(),
-                    },
-                    format!(
-                        "H02: {} · lifecycle {}",
-                        self.support_status.label(),
-                        self.lifecycle_finding
-                            .map(LifecycleFinding::code)
-                            .unwrap_or("NONE")
-                    ),
-                    "Méthode: collecte locale en lecture seule, règles G-01 versionnées, rapport figé.".into(),
-                ],
-            },
-            PdfSection {
-                title: "Couverture".into(),
-                lines: vec![
-                    format!(
-                        "Couverture hôte: {}/{} · seuil atteint={} · défavorables prouvés={}",
-                        report.coverage.numerator,
-                        report.coverage.denominator,
-                        report.coverage.threshold_met,
-                        report.coverage.proven_unfavorable_count
-                    ),
-                    format!("Postes inclus: {} · actifs réseau observés: {}", report.host_included, report.network_assets),
-                    "La couverture réseau est calculée séparément et ne compense jamais l'hôte.".into(),
-                ],
-            },
-            PdfSection {
-                title: "Inventaire réseau (R19)".into(),
-                lines: vec![
-                    format!(
-                        "Confirmés: {} · conflits: {} · à qualifier: {} · confirmés par observation: {} · à identifier: {} · exclus: {}",
-                        report.r19.confirmed,
-                        report.r19.conflict,
-                        report.r19.to_qualify,
-                        report.r19.observed_confirmed,
-                        report.r19.to_identify,
-                        report.r19.excluded
-                    ),
-                    format!(
-                        "Réserve: {}",
-                        if report.r19.cache_partial { "R19_CACHE_PARTIAL" } else { "aucune" }
-                    ),
-                    "R18/R19 restent informatifs (P3), hors numérateur, et ne produisent aucun verdict de conformité.".into(),
-                ],
-            },
-            PdfSection {
-                title: "Constats".into(),
-                lines: if findings.is_empty() { vec!["Aucun constat exploitable.".into()] } else { findings },
-            },
-            PdfSection {
-                title: "Plan d'action".into(),
-                lines: if actions.is_empty() { vec!["Aucune action enregistrée.".into()] } else { actions },
-            },
-            PdfSection {
-                title: "Réserves".into(),
-                lines: if reserves.is_empty() { vec!["Aucune réserve explicite.".into()] } else { reserves },
-            },
-            PdfSection {
-                title: "Limites".into(),
-                lines: vec![
-                    "Aucune qualification de production n'est revendiquée.".into(),
-                    "Backup B: TEST uniquement, point B différé, protection non déclarée.".into(),
-                    "Les actions EC ne sont pas exécutées par ce rapport.".into(),
-                ],
-            },
-        ];
         let pdf_text = sections
             .iter()
             .flat_map(|section| section.lines.iter())

@@ -129,3 +129,6 @@ a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,
 
 /* R3 — parc editing */
 .parc-forms{display:grid;gap:6px;margin-bottom:8px}.parc-action{font-size:8px;margin-left:5px;padding:2px 5px;border-radius:5px;border:1px solid rgba(151,235,255,.22);background:rgba(151,235,255,.06);color:#dff9ff}.parc-device{cursor:grab}
+
+/* R5 — report preview */
+.report-preview{display:grid;gap:6px;margin-bottom:8px;max-height:280px;overflow:auto}.report-section{padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.report-section h4{font-size:10px;margin:0 0 4px;color:#dff9ff}.report-section p{font-size:9px;line-height:1.45;color:#c8d8e9;margin:0}

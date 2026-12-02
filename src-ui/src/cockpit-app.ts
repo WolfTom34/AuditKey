@@ -1137,7 +1137,15 @@ export class CockpitApp {
     );
     this.help.textContent =
       "Le seuil 70 % porte sur les couples (poste inclus, contrôle applicable), sans compensation réseau.";
-    this.choices.innerHTML = `<div class="timeline">
+    const preview = projection.reportSections
+      .map(
+        (section) =>
+          `<div class="report-section"><h4>${escapeHtml(section.title)}</h4><p>${section.lines
+            .map((line) => escapeHtml(line))
+            .join("<br>")}</p></div>`
+      )
+      .join("");
+    this.choices.innerHTML = `<div class="report-preview">${preview}</div><div class="timeline">
       <span class="${coverage.thresholdMet ? "ok" : "pending"}">${coverage.thresholdMet ? "≥ 70 %" : "< 70 %"}</span>
       <span class="${projection.reportState === "VALIDATED" ? "ok" : "pending"}">Rapport ${projection.reportState}</span>
       <span class="${projection.exportState === "PUBLISHED_VERIFIED" ? "ok" : "pending"}">${projection.exportState}</span>
