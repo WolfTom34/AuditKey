@@ -65,7 +65,16 @@ case "$(uname -s)" in
     [[ -n "$fingerprint" ]] || { echo "NO_SIGNING_CERTIFICATE" >&2; exit 1; }
     if [[ -n "$proof_path" ]]; then
       mkdir -p "$(dirname "$proof_path")"
-      printf '{\n  "macos": { "fingerprintSha256": "%s", "verified": true }\n}\n' "$fingerprint" > "$proof_path"
+      python3 - "$proof_path" macos "$fingerprint" <<'PY'
+import json, sys
+path, platform, fingerprint = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+data[platform] = {"fingerprintSha256": fingerprint, "verified": True}
+open(path, "w").write(json.dumps(data, indent=2) + "\n")
+PY
     fi
     ;;
   MINGW*|MSYS*|CYGWIN*)
@@ -82,7 +91,16 @@ case "$(uname -s)" in
       first="$(find "$bin_dir" -name '*.exe' | head -1)"
       fingerprint="$(powershell -NoProfile -Command "\$s=Get-AuthenticodeSignature '$first'; if (\$null -eq \$s.SignerCertificate) { exit 2 }; \$h=[System.Security.Cryptography.SHA256]::Create().ComputeHash(\$s.SignerCertificate.RawData); (\$h | ForEach-Object { \$_.ToString('x2') }) -join ''")"
       mkdir -p "$(dirname "$proof_path")"
-      printf '{\n  "windows": { "fingerprintSha256": "%s", "verified": true }\n}\n' "$fingerprint" > "$proof_path"
+      python3 - "$proof_path" windows "$fingerprint" <<'PY'
+import json, sys
+path, platform, fingerprint = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+data[platform] = {"fingerprintSha256": fingerprint, "verified": True}
+open(path, "w").write(json.dumps(data, indent=2) + "\n")
+PY
     fi
     ;;
   *)
