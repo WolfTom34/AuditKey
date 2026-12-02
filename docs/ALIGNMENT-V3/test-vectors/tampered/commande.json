@@ -1,0 +1,26 @@
+{
+  "schema": "AAK-ORDER-V1",
+  "order_id": "TEST-ORDER-0001",
+  "audit_id": "11111111111111111111111111111111",
+  "envelope_id": "ENV-2026-001",
+  "key_a_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "issued_at": "2026-12-02T00:00:00Z",
+  "company": {
+    "legal_name": "Menuiserie Durand SARL",
+    "siret": "81234567800021",
+    "sector": "Menuiserie",
+    "activity": "Fabrication et pose de menuiseries sur mesure.",
+    "sites": ["Siège (Lyon 7e)", "Atelier (Vénissieux)"],
+    "headcount_band": "10-49"
+  },
+  "director": { "name": "Paul Durand", "role": "Gérant" },
+  "contract": {
+    "reference": "CTR-TEST-0001",
+    "signed_at": "2026-12-01T10:00:00Z",
+    "cgu_cgv_at": "2026-12-01T10:00:00Z",
+    "documents": [
+      { "name": "contrat.pdf", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "delivered_at": "2026-12-01T10:00:00Z" }
+    ]
+  },
+  "offer": { "product": "AAK-V1", "license_days": 365 }
+}

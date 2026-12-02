@@ -20,6 +20,11 @@ sécurité/acceptance.
 | `ORDER-FILE-CONTRACT.md` | O0 — contrat provisoire de la commande signée |
 | `R4-UI-PLAN.md` | R4-UI — bilan du poste module par module |
 | `R6-PILOT-RUNBOOK.md` | R6 — runbook du pilote 3 postes |
+| `ORDER-SIGNING-POLICY.md` | Politique de signature Alliance |
+| `order-keys.toml` | Clés publiques épinglées |
+| `key-ceremony.md` | Cérémonie, rotation, révocation |
+| `test-vectors/` | Vecteurs valide, altéré, clé inconnue |
+| `DECISIONS-D13.md` | Politique de signature Alliance |
 
 ## Règles
 

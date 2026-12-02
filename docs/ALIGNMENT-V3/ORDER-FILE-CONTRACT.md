@@ -1,6 +1,7 @@
 # O0 — Contrat du fichier de commande signé
 
-Statut : **provisoire**. Le mécanisme de signature interne Alliance reste à fournir.
+Statut : **provisoire**. La politique de signature est dans `ORDER-SIGNING-POLICY.md` ;
+l’exemple de production Alliance reste à fournir.
 Aucun vérificateur de production n'est implémenté tant que le format réel n'est pas connu.
 
 ## 1. Livraison

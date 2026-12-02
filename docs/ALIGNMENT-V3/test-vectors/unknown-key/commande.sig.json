@@ -1,0 +1,6 @@
+{
+  "schema": "AAK-ORDER-SIG-V1",
+  "key_id": "test-order-2026-99",
+  "algorithm": "ED25519",
+  "signature_b64": "7dxis3JzemSJ5p9pajHQJQzLEdYXzUD1V196Q0uPR+siw66phdFALil2sg17rVmd5CZon/uyStxRGqsvDmwSAQ=="
+}

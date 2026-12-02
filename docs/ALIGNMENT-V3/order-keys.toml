@@ -1,0 +1,21 @@
+# AAK — clés publiques de vérification des fichiers de commande.
+# Aucune clé privée. La release épingle ce fichier ou son équivalent compilé.
+schema = "AAK-ORDER-KEYS-V1"
+
+[[keys]]
+key_id = "test-order-2026-01"
+algorithm = "ED25519"
+environment = "TEST"
+public_key_hex = "1358e2ce6a33ec7e7198a5cbb2d423a9db6ade6c8535b2d22c0ace9b436f145d"
+status = "ACTIVE"
+not_before = "2026-12-01T00:00:00Z"
+not_after = "2027-12-01T00:00:00Z"
+notes = "Clé de test dont la clé privée a été détruite après génération des vecteurs. Ne jamais utiliser en PRODUCTION."
+
+# La clé PRODUCTION sera ajoutée après la cérémonie Alliance.
+# [[keys]]
+# key_id = "alliance-order-2026-01"
+# algorithm = "ED25519"
+# environment = "PRODUCTION"
+# public_key_hex = "…"
+# status = "PENDING_CEREMONY"
