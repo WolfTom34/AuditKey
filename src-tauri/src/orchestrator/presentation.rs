@@ -70,8 +70,21 @@ impl MissionOrchestrator {
             id: "identity",
             title: "Identité, périmètre et méthode",
             lines: vec![
-                "Identité entreprise : non disponible (fichier de commande O2 non fourni)."
-                    .to_owned(),
+                match self.order.recap.as_ref() {
+                    Some(recap) => format!(
+                        "Commande {} · {} · dirigeant {} · contrat {} · {} document(s) · statut {}.",
+                        recap.order_id,
+                        recap.company,
+                        recap.director,
+                        recap.contract_reference,
+                        recap.documents,
+                        self.order.status.label()
+                    ),
+                    None => format!(
+                        "Identité entreprise non disponible (statut commande {}).",
+                        self.order.status.label()
+                    ),
+                },
                 format!(
                     "Mission : {}.",
                     aak_ports::hex_encode(&self.config.audit_id.0)
@@ -217,6 +230,7 @@ impl MissionOrchestrator {
                     "Candidat : {}.",
                     aak_ports::hex_encode(&self.stage8.view().candidate_digest)
                 ),
+                format!("Commande : {}.", self.order.status.label()),
                 format!(
                     "Rapport : {:?} · export : {:?} · Backup B : {:?}.",
                     self.stage8.view().report_state,

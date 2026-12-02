@@ -218,6 +218,15 @@ impl ActionRecord {
             return Err(ActionError::InvalidTransition);
         }
         self.status = ActionBusinessState::Approuvee;
+        self.decision_history.push(ActionDecision {
+            actor: actor_code,
+            decision: 1,
+            justification_digest: self
+                .proposal_justification
+                .as_deref()
+                .map_or([0; 32], |text| sha256_digest(text.as_bytes())),
+            at_utc_s: now_utc_s,
+        });
         if matches!(
             self.kind,
             ActionKind::AcceptationDeRisque | ActionKind::Report
@@ -486,6 +495,15 @@ mod tests {
             ),
             Err(ActionError::Hv1OutOfV1)
         );
+    }
+
+    #[test]
+    fn confirmed_action_validates_with_history() {
+        let mut action = action();
+        action.confirm(1, 1_700_000_001).expect("confirm");
+        assert!(action.validate().is_ok());
+        assert_eq!(action.decision_history.len(), 1);
+        assert_eq!(action.decision_history[0].decision, 1);
     }
 
     #[test]

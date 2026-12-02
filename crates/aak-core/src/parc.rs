@@ -127,6 +127,10 @@ pub enum ParcError {
     ExclusionReasonRequired,
     /// A confirmed host requires an asset identifier.
     AssetRequired,
+    /// An excluded device must be explicitly reintegrated before confirmation.
+    ExcludedDevice,
+    /// Two devices cannot share the same host asset.
+    DuplicateAsset,
 }
 
 impl ParcError {
@@ -146,6 +150,8 @@ impl ParcError {
             Self::InvalidPersistedState => "PARC_PERSISTED_STATE_INVALID",
             Self::ExclusionReasonRequired => "PARC_EXCLUSION_REASON_REQUIRED",
             Self::AssetRequired => "PARC_ASSET_REQUIRED",
+            Self::ExcludedDevice => "PARC_DEVICE_EXCLUDED",
+            Self::DuplicateAsset => "PARC_DEVICE_ASSET_DUPLICATE",
         }
     }
 }
@@ -296,7 +302,19 @@ impl Parc {
         device_id: u32,
         asset_id: Option<AssetId>,
     ) -> Result<(), ParcError> {
+        if let Some(asset_id) = asset_id {
+            if self
+                .devices
+                .iter()
+                .any(|device| device.id != device_id && device.asset_id == Some(asset_id))
+            {
+                return Err(ParcError::DuplicateAsset);
+            }
+        }
         let device = self.device_mut(device_id)?;
+        if device.state == ParcDeviceState::Excluded {
+            return Err(ParcError::ExcludedDevice);
+        }
         device.asset_id = asset_id;
         device.source = ParcSource::Confirmed;
         device.state = ParcDeviceState::Confirmed;
@@ -576,12 +594,17 @@ mod tests {
         );
         parc.exclude_device(device, "hors périmètre")
             .expect("exclude");
-        let device = parc.device(device).expect("device");
+        let saved_id = device;
+        let device = parc.device(saved_id).expect("device");
         assert_eq!(device.state, ParcDeviceState::Excluded);
         assert_eq!(device.exclusion_reason.as_deref(), Some("hors périmètre"));
         assert_eq!(
-            parc.exclude_device(device.id, " "),
+            parc.exclude_device(saved_id, " "),
             Err(ParcError::ExclusionReasonRequired)
+        );
+        assert_eq!(
+            parc.confirm_device(saved_id, Some(AssetId([0xBB; 16]))),
+            Err(ParcError::ExcludedDevice)
         );
     }
 

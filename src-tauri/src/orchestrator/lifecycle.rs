@@ -645,6 +645,9 @@ impl MissionOrchestrator {
     }
     /// Re-validates the restored action plan before it enters a new report digest.
     fn validate_restored_actions(&self) -> Result<(), OrchestratorError> {
+        if self.actions.len() > aak_core::MAX_ACTIONS_PER_MISSION {
+            return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
+        }
         let findings = self.current_findings();
         let mut action_ids = std::collections::BTreeSet::new();
         for action in &self.actions {
