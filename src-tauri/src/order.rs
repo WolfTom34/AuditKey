@@ -209,20 +209,13 @@ pub fn load_order(
     }
     let (key_hex, key_production) = if signature_file.key_id == TEST_ORDER_KEY_ID {
         (TEST_ORDER_KEY_HEX, false)
-    } else if !crate::order_keys::PRODUCTION_ORDER_KEY_ID.is_empty()
-        && signature_file.key_id == crate::order_keys::PRODUCTION_ORDER_KEY_ID
+    } else if let Some(key) = crate::order_keys::PRODUCTION_ORDER_KEYS
+        .iter()
+        .find(|key| key.key_id == signature_file.key_id)
     {
-        match crate::order_keys::PRODUCTION_ORDER_KEY_HEX {
-            Some(hex) => (hex, true),
-            None => {
-                return OrderState::status(
-                    OrderStatus::ProductionKeyMissing,
-                    "Clé PRODUCTION absente.",
-                )
-            }
-        }
+        (key.public_key_hex, true)
     } else {
-        return if production {
+        return if production && crate::order_keys::PRODUCTION_ORDER_KEYS.is_empty() {
             OrderState::status(OrderStatus::ProductionKeyMissing, "Clé PRODUCTION absente.")
         } else {
             OrderState::status(OrderStatus::UnknownKey, "key_id inconnu.")

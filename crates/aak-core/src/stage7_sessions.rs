@@ -384,6 +384,16 @@ impl HostSessionRegistry {
         Ok(())
     }
 
+    /// Marks the host identity as verified after local HST01 comparison.
+    ///
+    /// # Errors
+    /// Returns [`Stage7Error::InvalidHostSlot`] for an unknown slot.
+    pub fn mark_identity_verified(&mut self, slot: u16) -> Result<(), Stage7Error> {
+        let index = self.index(slot)?;
+        self.sessions[index].identity_verified = true;
+        Ok(())
+    }
+
     /// Returns the reviewed-module mask for a host.
     #[must_use]
     pub fn reviewed_modules(&self, slot: u16) -> Option<u8> {

@@ -74,7 +74,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Élément | État |
 |---|---|
-| R2 `HostSession` | **Implémenté** : registre, snapshot v8, 3 postes, UI liste, identité hostname/matériel, historique de décision |
+| R2 `HostSession` | **Implémenté** : registre, snapshot v9, 3 postes, UI liste, attestation HST01, rotation multi-clés, historique de décision |
 | R3 parc/carte | **Implémenté** : modèle, snapshot v6, carte, actions, glisser-déposer, sync R19 explicite |
 | R4 décisions | **Implémenté** : UI 8 modules, décisions, justification, réserves, Alfred local et revue de module persistante |
 | R5 9 sections | **Implémenté** : présentation, aperçu UI, PDF/JSON/MD shareable, digest commande |

@@ -176,7 +176,7 @@ impl MissionOrchestrator {
             hostname,
             hardware_id,
             now,
-            true,
+            false,
         )?;
         self.h26_declarations.push(None);
         self.update_checks.push(None);
@@ -221,13 +221,28 @@ impl MissionOrchestrator {
                 .map(|session| session.slot)
                 .ok_or(OrchestratorError::Workflow("NO_HOST_TO_AUDIT"))?
         };
-        if self.config.environment == EnvironmentMode::Production
-            && !self
+        if self.config.environment == EnvironmentMode::Production {
+            let budget = ExecutionBudget {
+                timeout_ms: 5_000,
+                max_output_bytes: 65_536,
+            };
+            let identity = self
+                .real_host
+                .read_minimal_local_identity(budget)
+                .map_err(OrchestratorError::Port)?;
+            let session = self
                 .host_sessions
                 .session(slot)
-                .is_some_and(|session| session.identity_verified)
-        {
-            return Err(OrchestratorError::Workflow("HOST_IDENTITY_UNVERIFIED"));
+                .ok_or(OrchestratorError::Workflow("HOST_UNKNOWN"))?;
+            if aak_collectors_real::stable_hash64(&session.hostname) != identity.hostname_hash
+                || aak_collectors_real::stable_hash64(&session.hardware_id)
+                    != identity.hardware_id_hash
+            {
+                return Err(OrchestratorError::Workflow("HOST_IDENTITY_MISMATCH"));
+            }
+            self.host_sessions
+                .mark_identity_verified(slot)
+                .map_err(OrchestratorError::Stage7)?;
         }
         self.host_sessions.open_baseline(slot)?;
         self.host_slot = Some(slot);
