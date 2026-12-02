@@ -912,6 +912,7 @@ describe("CockpitApp — parc map", () => {
       findings: [
         {
           hostAssetId: "11".repeat(16),
+          module: 2,
           ruleId: 105,
           controlCode: 5,
           priorityCode: 1,

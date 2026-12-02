@@ -214,13 +214,40 @@ impl MissionOrchestrator {
         sections.push(ReportSectionView {
             id: "reserves",
             title: "Réserves, limites et points ouverts",
-            lines: vec![
-                "O05 : profil de complétude non arbitré ; les postes restent « À terminer »."
-                    .to_owned(),
-                "H23 / CVE : hors produit.".to_owned(),
-                "Les refus, échecs et inconnus restent au dénominateur de couverture.".to_owned(),
-                "Aucune qualification de production n’est revendiquée.".to_owned(),
-            ],
+            lines: {
+                let mut lines = vec![
+                    "O05 : profil de complétude non arbitré ; les postes restent « À terminer »."
+                        .to_owned(),
+                    "H23 / CVE : hors produit.".to_owned(),
+                    "Les refus, échecs et inconnus restent au dénominateur de couverture."
+                        .to_owned(),
+                    "Aucune qualification de production n’est revendiquée.".to_owned(),
+                ];
+                if self.order.status != crate::order::OrderStatus::Verified {
+                    lines.push(format!(
+                        "Commande non vérifiée : {}.",
+                        self.order.status.label()
+                    ));
+                }
+                for action in &self.actions {
+                    if matches!(
+                        (action.kind, action.status),
+                        (
+                            aak_core::ActionKind::AcceptationDeRisque,
+                            aak_core::ActionBusinessState::Approuvee
+                        ) | (
+                            aak_core::ActionKind::Report,
+                            aak_core::ActionBusinessState::Differee
+                        )
+                    ) {
+                        lines.push(format!(
+                            "Réserve action #{} · {:?} · acteur {:?}.",
+                            action.action_id, action.kind, action.decided_by
+                        ));
+                    }
+                }
+                lines
+            },
         });
         sections.push(ReportSectionView {
             id: "evidence",
@@ -230,7 +257,14 @@ impl MissionOrchestrator {
                     "Candidat : {}.",
                     aak_ports::hex_encode(&self.stage8.view().candidate_digest)
                 ),
-                format!("Commande : {}.", self.order.status.label()),
+                match self.order.digest {
+                    Some(digest) => format!(
+                        "Commande : {} · digest {}.",
+                        self.order.status.label(),
+                        aak_ports::hex_encode(&digest)
+                    ),
+                    None => format!("Commande : {}.", self.order.status.label()),
+                },
                 format!(
                     "Rapport : {:?} · export : {:?} · Backup B : {:?}.",
                     self.stage8.view().report_state,

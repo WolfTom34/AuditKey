@@ -10,15 +10,6 @@ impl MissionOrchestrator {
         if self.phase != MissionPhase::Activation {
             return Err(OrchestratorError::Workflow("ACTIVATION_NOT_CURRENT_PHASE"));
         }
-        if !self
-            .order
-            .status
-            .activation_allowed(self.config.environment == EnvironmentMode::Production)
-        {
-            return Err(OrchestratorError::ActivationBlocked(
-                Stage3BlockReason::ContractReferenceInvalid,
-            ));
-        }
         match aak_core::compare_envelope_id(envelope_id, &self.config.envelope_id_expected) {
             aak_core::EnvelopeComparison::Match => {}
             aak_core::EnvelopeComparison::ConfigurationError => {
@@ -101,6 +92,29 @@ impl MissionOrchestrator {
             }
         }
 
+        if !self
+            .order
+            .status
+            .activation_allowed(self.config.environment == EnvironmentMode::Production)
+        {
+            let reason = match self.order.status {
+                crate::order::OrderStatus::Absent => "ORDER_FILE_ABSENT",
+                crate::order::OrderStatus::Incomplete => "ORDER_FILE_INCOMPLETE",
+                crate::order::OrderStatus::InvalidSignature => "ORDER_FILE_SIGNATURE_INVALID",
+                crate::order::OrderStatus::InvalidSchema => "ORDER_FILE_SCHEMA_INVALID",
+                crate::order::OrderStatus::Mismatch => "ORDER_FILE_MISMATCH",
+                crate::order::OrderStatus::Unreadable => "ORDER_FILE_UNREADABLE",
+                crate::order::OrderStatus::UnknownKey => "ORDER_FILE_UNKNOWN_KEY",
+                crate::order::OrderStatus::ProductionKeyMissing => {
+                    "ORDER_FILE_PRODUCTION_KEY_MISSING"
+                }
+                crate::order::OrderStatus::TestKeyInProduction => {
+                    "ORDER_FILE_TEST_KEY_IN_PRODUCTION"
+                }
+                crate::order::OrderStatus::Verified => "ORDER_FILE_VERIFIED",
+            };
+            return Err(OrchestratorError::Workflow(reason));
+        }
         let storage_outcome = self.store.commit_artifact(
             self.config.audit_id,
             expected_rev,

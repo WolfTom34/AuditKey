@@ -91,6 +91,7 @@ export interface CoverageDto {
 
 export interface FindingDto {
   hostAssetId?: string | null;
+  module?: number;
   ruleId: number;
   controlCode: number;
   priorityCode: number;

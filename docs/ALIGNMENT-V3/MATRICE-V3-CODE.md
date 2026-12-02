@@ -8,29 +8,29 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Étape V3 | Attendu | Code au HEAD | Statut | Cible |
 |---|---|---|---|---|
-| 1. Commande | Commande, signature, dossier, documents | Démarrage à l'activation ; pas de fiche commande | **ABSENT** | R1a résumé lecture seule (D2) |
+| 1. Commande | Commande, signature, dossier, documents | Récap signé TEST + écran lecture seule | **PARTIEL** | Clé PRODUCTION Alliance |
 | 2. Préparation | Information personnel, périmètre, BYOD | D05 + D03 | **PARTIEL** | R1a |
 | 3. Activation | Clé, Envelope ID, session | Envelope ID + code dirigeant | **OK** | Conservé (D5) |
 | 4. Présentation | Déroulé, rôles, 3 niveaux | S01–S07, 3 modes | **PARTIEL** | R1a textes + niveau modifiable |
 | 5. Déclarations | Entreprise, auditeur, périmètre, codes | D01–D07 ; périmètre TOML | **PARTIEL** | R1a fiche entreprise/auditeur |
-| 6. Phase 1 réseau | Parc par pièce, scan, carte | Boutons de confirmation, pas de carte | **ABSENT** | R3 |
-| 7. Phase 2 postes | Multi-postes, 8 modules, décisions | Mono-poste, baseline en un clic | **ABSENT** | R2 + R4 |
-| 8. Phase 3 rapport | 9 sections, PDF, validation | PDF 7 sections techniques | **PARTIEL** | R5 |
+| 6. Phase 1 réseau | Parc par pièce, scan, carte | Parc, carte, actions, sync R19 | **OK** | Maintenu |
+| 7. Phase 2 postes | Multi-postes, 8 modules, décisions | 3 postes, modules, décisions, réserves | **OK** | Identité physique à durcir |
+| 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via O2 |
 | 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | POST-PILOTE |
 
 ## 2. Écrans V24.6.4
 
 | Écran | Code | Statut | Cible |
 |---|---|---|---|
-| Préparer · Votre commande | Formulaire technique | **ABSENT** | R1a |
-| Préparer · Activer la clé | Envelope ID + D05 | **PARTIEL** | R1a |
+| Préparer · Votre commande | Récap signé TEST | **PARTIEL** | Clé PROD Alliance |
+| Préparer · Activer la clé | Envelope ID + D05 + garde commande | **OK** | Maintenu |
 | Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | R1a |
 | Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | R1a |
-| Explorer · Déclarer le parc | D03 + import TOML | **PARTIEL** | R3 |
-| Explorer · Scan / Votre parc | Toile fixe, boutons | **ABSENT** | R3 |
-| Auditer · Audit des postes | Mono-poste | **ABSENT** | R2 |
-| Auditer · Bilan du poste | Baseline en un clic | **ABSENT** | R4 |
-| Restituer · Clôturer / Rapport | 8 boutons, PDF technique | **PARTIEL** | R5 |
+| Explorer · Déclarer le parc | D03 + import TOML + parc | **OK** | Maintenu |
+| Explorer · Scan / Votre parc | Carte, pièces, actions, sync | **OK** | Maintenu |
+| Auditer · Audit des postes | 3 postes séquentiels | **OK** | Identité physique à durcir |
+| Auditer · Bilan du poste | 8 modules + décisions | **OK** | Alfred local livré |
+| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via O2 |
 | Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | POST-PILOTE |
 | Licence expirée | Absent | **DÉCISION** | D4/POST-PILOTE |
 
@@ -38,9 +38,9 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Sujet | État | Cible |
 |---|---|---|
-| Multi-postes | Bloqué par `BASELINE_ALREADY_STARTED` | R2 |
-| Carte / pièces | Modèle absent | R3 |
-| Rapport narratif | `ReportCandidate` sans entreprise/postes/ressenti | R5 |
+| Multi-postes | Implémenté (3 postes) | Identité physique à durcir |
+| Carte / pièces | Implémenté (parc, carte, actions) | Rapprochement contradictions à compléter |
+| Rapport narratif | 9 sections, identité via O2 | Maintenu |
 | Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | POST-PILOTE-03 |
 | Licence 365 j | Absente | D4/POST-PILOTE-02 |
 | `requires_license_purchase` | Toujours faux | POST-PILOTE-07 |

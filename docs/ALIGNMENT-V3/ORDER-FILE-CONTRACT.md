@@ -49,7 +49,8 @@ Alliance dès qu'un exemple signé sera fourni.
 ## 4. États
 
 `VERIFIED`, `ABSENT`, `INCOMPLETE`, `INVALID_SIGNATURE`, `INVALID_SCHEMA`,
-`MISMATCH`, `UNREADABLE`.
+`MISMATCH`, `UNREADABLE`, `UNKNOWN_KEY`, `PRODUCTION_KEY_MISSING`,
+`TEST_KEY_IN_PRODUCTION`.
 
 - `INVALID_SIGNATURE`, `INVALID_SCHEMA`, `MISMATCH` ⇒ activation bloquée.
 - `ABSENT` ⇒ bloqué en PRODUCTION, toléré en TEST.

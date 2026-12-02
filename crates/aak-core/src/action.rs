@@ -392,6 +392,28 @@ impl ActionRecord {
         Ok(())
     }
 
+    /// Synthesizes a history entry for a legacy restored action.
+    pub fn backfill_history(&mut self) {
+        if !self.decision_history.is_empty() {
+            return;
+        }
+        let decision = match self.status {
+            ActionBusinessState::Approuvee => 1,
+            ActionBusinessState::Refusee => 2,
+            ActionBusinessState::Differee => 3,
+            _ => return,
+        };
+        self.decision_history.push(ActionDecision {
+            actor: self
+                .decided_by
+                .or(self.confirmed_by)
+                .unwrap_or(self.created_by),
+            decision,
+            justification_digest: self.decision_justification_digest(),
+            at_utc_s: self.updated_at_utc_s,
+        });
+    }
+
     /// SHA-256 of the append-only decision history.
     #[must_use]
     pub fn decision_history_digest(&self) -> [u8; 32] {

@@ -427,12 +427,11 @@ impl MissionOrchestrator {
                 "REPORT_DIGEST_CHANGED_SINCE_VALIDATION",
             ));
         }
-        let internal = self.report_presentation(ReportAudience::Internal);
         let shareable = self.report_presentation(ReportAudience::Shareable);
         let json = serde_json::to_vec_pretty(&serde_json::json!({
             "schema": "AAK-REPORT-PRESENTATION-V1",
-            "audience": internal.audience,
-            "sections": internal.sections.iter().map(|section| serde_json::json!({
+            "audience": shareable.audience,
+            "sections": shareable.sections.iter().map(|section| serde_json::json!({
                 "id": section.id,
                 "title": section.title,
                 "lines": section.lines,

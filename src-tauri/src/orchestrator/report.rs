@@ -78,7 +78,7 @@ impl MissionOrchestrator {
             _ => Err(OrchestratorError::Unauthorized),
         }
     }
-    fn ensure_actions_mutable(&self) -> Result<(), OrchestratorError> {
+    pub(super) fn ensure_actions_mutable(&self) -> Result<(), OrchestratorError> {
         if self.phase != MissionPhase::Report {
             return Err(OrchestratorError::Workflow("STAGE8_NOT_CURRENT_PHASE"));
         }

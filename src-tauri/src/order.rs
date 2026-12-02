@@ -90,6 +90,8 @@ pub struct OrderState {
     pub recap: Option<OrderRecap>,
     /// Non-secret diagnostic.
     pub detail: Option<String>,
+    /// SHA-256 of the exact payload and signature files, when verified.
+    pub digest: Option<[u8; 32]>,
 }
 
 impl OrderState {
@@ -98,6 +100,7 @@ impl OrderState {
             status,
             recap: None,
             detail: Some(detail.into()),
+            digest: None,
         }
     }
 }
@@ -166,12 +169,13 @@ pub fn load_order(
             status: OrderStatus::Absent,
             recap: None,
             detail: Some("Fichiers de commande absents.".to_owned()),
+            digest: None,
         };
     }
     if !payload_exists || !signature_exists {
         return OrderState::status(OrderStatus::Incomplete, "Paire de fichiers incomplète.");
     }
-    let payload = match read_bounded(&payload_path, MAX_PAYLOAD_BYTES) {
+    let payload_bytes = match read_bounded(&payload_path, MAX_PAYLOAD_BYTES) {
         Ok(bytes) => bytes,
         Err(error) => return OrderState::status(OrderStatus::Unreadable, error),
     };
@@ -238,15 +242,15 @@ pub fn load_order(
         Ok(signature) => signature,
         Err(error) => return OrderState::status(OrderStatus::InvalidSignature, error.to_string()),
     };
-    let mut message = Vec::with_capacity(payload.len() + 64);
+    let mut message = Vec::with_capacity(payload_bytes.len() + 64);
     message.extend_from_slice(b"AAK-ORDER-V1\0");
     message.extend_from_slice(signature_file.key_id.as_bytes());
     message.push(0);
-    message.extend_from_slice(&payload);
+    message.extend_from_slice(&payload_bytes);
     if verifying_key.verify(&message, &signature).is_err() {
         return OrderState::status(OrderStatus::InvalidSignature, "Signature invalide.");
     }
-    let payload: OrderPayload = match serde_json::from_slice(&payload) {
+    let payload: OrderPayload = match serde_json::from_slice(&payload_bytes) {
         Ok(value) => value,
         Err(error) => return OrderState::status(OrderStatus::InvalidSchema, error.to_string()),
     };
@@ -272,10 +276,16 @@ pub fn load_order(
         product: payload.offer.product,
         license_days: payload.offer.license_days,
     };
+    let mut digest_input = Vec::with_capacity(payload_bytes.len() + signature_bytes.len());
+    digest_input.extend_from_slice(&payload_bytes);
+    digest_input.extend_from_slice(&signature_bytes);
+    let digest = aak_ports::sha256_digest(&digest_input);
+    digest_input.fill(0);
     OrderState {
         status: OrderStatus::Verified,
         recap: Some(recap),
         detail: None,
+        digest: Some(digest),
     }
 }
 
@@ -301,8 +311,9 @@ fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    fn copy_vector(case: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("aak-order-{}-{}", case, std::process::id()));
+    fn copy_vector(case: &str, tag: &str) -> std::path::PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("aak-order-{}-{}-{}", case, tag, std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("order")).expect("dir");
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -320,7 +331,7 @@ mod tests {
 
     #[test]
     fn order_vector_valid_verifies() {
-        let root = copy_vector("valid");
+        let root = copy_vector("valid", "valid");
         let state = load(&root, false);
         assert_eq!(state.status, OrderStatus::Verified);
         assert_eq!(state.recap.expect("recap").company, "Menuiserie Durand SAS");
@@ -329,14 +340,14 @@ mod tests {
 
     #[test]
     fn order_vector_tampered_is_rejected() {
-        let root = copy_vector("tampered");
+        let root = copy_vector("tampered", "tampered");
         assert_eq!(load(&root, false).status, OrderStatus::InvalidSignature);
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn order_vector_unknown_key_is_rejected() {
-        let root = copy_vector("unknown-key");
+        let root = copy_vector("unknown-key", "unknown");
         assert_eq!(load(&root, false).status, OrderStatus::UnknownKey);
         let _ = std::fs::remove_dir_all(root);
     }
@@ -352,7 +363,7 @@ mod tests {
 
     #[test]
     fn test_key_is_refused_in_production() {
-        let root = copy_vector("valid");
+        let root = copy_vector("valid", "production");
         assert_eq!(load(&root, true).status, OrderStatus::TestKeyInProduction);
         let _ = std::fs::remove_dir_all(root);
     }

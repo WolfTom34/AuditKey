@@ -62,17 +62,6 @@ function parcStateLabel(state: string): string {
   }
 }
 
-function hostModuleForControl(controlCode: number): number {
-  if (controlCode <= 4) return 1;
-  if (controlCode <= 7) return 2;
-  if (controlCode <= 9) return 3;
-  if (controlCode <= 15) return 4;
-  if (controlCode <= 18) return 5;
-  if (controlCode <= 21) return 6;
-  if (controlCode <= 24) return 7;
-  return 8;
-}
-
 function hostStateLabel(state: string): string {
   switch (state) {
     case "INCLUDED":
@@ -1462,7 +1451,8 @@ export class CockpitApp {
   }
 
   private hostReviewMarkup(projection: UiProjectionDto): string {
-    const host = projection.hostSessions[projection.hostSessions.length - 1];
+    const activeHost = projection.hostSessions.find((candidate) => candidate.state === "BASELINE_OPEN");
+    const host = activeHost ?? projection.hostSessions[projection.hostSessions.length - 1];
     if (!host) {
       return "";
     }
@@ -1471,9 +1461,7 @@ export class CockpitApp {
     );
     const modules = Array.from({ length: 8 }, (_, index) => index + 1)
       .map((module) => {
-        const moduleFindings = findings.filter(
-          (finding) => hostModuleForControl(finding.controlCode) === module
-        );
+        const moduleFindings = findings.filter((finding) => finding.module === module);
         const rows = moduleFindings
           .map((finding) => {
             const action = projection.actions.find(

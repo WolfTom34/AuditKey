@@ -675,6 +675,8 @@ pub struct FindingDto {
     pub host_asset_id: Option<String>,
     /// G-01 rule identifier.
     pub rule_id: u16,
+    /// Host module (`1..=8`).
+    pub module: u8,
     /// Host control code.
     pub control_code: u8,
     /// Priority code.
@@ -687,9 +689,14 @@ pub struct FindingDto {
 
 impl From<aak_core::ReportFinding> for FindingDto {
     fn from(value: aak_core::ReportFinding) -> Self {
+        let module = aak_ports::HostControlId::from_index(value.control_code.saturating_sub(1))
+            .map_or(0, |control| {
+                aak_ports::HostModule::from_control(control) as u8
+            });
         Self {
             host_asset_id: value.host_asset_id.map(|host| aak_ports::hex_encode(&host)),
             rule_id: value.rule_id,
+            module,
             control_code: value.control_code,
             priority_code: value.priority_code,
             covered: value.covered,

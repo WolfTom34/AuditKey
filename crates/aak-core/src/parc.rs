@@ -125,8 +125,6 @@ pub enum ParcError {
     InvalidPersistedState,
     /// Exclusion requires a non-empty reason.
     ExclusionReasonRequired,
-    /// A confirmed host requires an asset identifier.
-    AssetRequired,
     /// An excluded device must be explicitly reintegrated before confirmation.
     ExcludedDevice,
     /// Two devices cannot share the same host asset.
@@ -149,7 +147,6 @@ impl ParcError {
             Self::DuplicateDevice => "PARC_DEVICE_DUPLICATE",
             Self::InvalidPersistedState => "PARC_PERSISTED_STATE_INVALID",
             Self::ExclusionReasonRequired => "PARC_EXCLUSION_REASON_REQUIRED",
-            Self::AssetRequired => "PARC_ASSET_REQUIRED",
             Self::ExcludedDevice => "PARC_DEVICE_EXCLUDED",
             Self::DuplicateAsset => "PARC_DEVICE_ASSET_DUPLICATE",
         }
@@ -195,7 +192,10 @@ impl Parc {
             return Err(ParcError::DuplicateRoom);
         }
         let id = self.next_room;
-        self.next_room = self.next_room.saturating_add(1);
+        self.next_room = self
+            .next_room
+            .checked_add(1)
+            .ok_or(ParcError::RoomCapacity)?;
         self.rooms.push(Room {
             id,
             name,
@@ -296,7 +296,7 @@ impl Parc {
     /// Confirms a device, optionally binding it to an audited host.
     ///
     /// # Errors
-    /// Returns [`ParcError::UnknownDevice`] or [`ParcError::AssetRequired`].
+    /// Returns [`ParcError::UnknownDevice`].
     pub fn confirm_device(
         &mut self,
         device_id: u32,
@@ -390,8 +390,20 @@ impl Parc {
                 return Err(ParcError::InvalidPersistedState);
             }
         }
-        let next_room = rooms.iter().map(|room| room.id).max().unwrap_or(0) + 1;
-        let next_device = devices.iter().map(|device| device.id).max().unwrap_or(0) + 1;
+        let next_room = rooms
+            .iter()
+            .map(|room| room.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(ParcError::InvalidPersistedState)?;
+        let next_device = devices
+            .iter()
+            .map(|device| device.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(ParcError::InvalidPersistedState)?;
         Ok(Self {
             rooms,
             devices,
@@ -502,7 +514,10 @@ impl Parc {
         let label = normalize_name(label).ok_or(ParcError::InvalidDeviceLabel)?;
         let serial = serial.map(normalize_name).transpose()?;
         let id = self.next_device;
-        self.next_device = self.next_device.saturating_add(1);
+        self.next_device = self
+            .next_device
+            .checked_add(1)
+            .ok_or(ParcError::DeviceCapacity)?;
         self.devices.push(ParcDevice {
             id,
             room_id,

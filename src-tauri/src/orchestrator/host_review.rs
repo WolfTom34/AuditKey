@@ -33,18 +33,27 @@ impl MissionOrchestrator {
         if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
+        if self.phase == MissionPhase::Report {
+            self.ensure_actions_mutable()?;
+        }
+        if self.actions.len() >= aak_core::MAX_ACTIONS_PER_MISSION {
+            return Err(OrchestratorError::Workflow("ACTION_LIMIT_REACHED"));
+        }
         let session = self
             .host_sessions
             .session(slot)
             .ok_or(OrchestratorError::Workflow("HOST_UNKNOWN"))?;
         let host_asset = session.asset_id;
-        let finding = self
-            .current_findings()
-            .into_iter()
-            .find(|finding| {
-                finding.rule_id == rule_id && finding.host_asset_id == Some(host_asset.0)
-            })
-            .ok_or(OrchestratorError::Workflow("ACTION_FINDING_NOT_FOUND"))?;
+        if !self.current_findings().iter().any(|finding| {
+            finding.rule_id == rule_id && finding.host_asset_id == Some(host_asset.0)
+        }) {
+            return Err(OrchestratorError::Workflow("ACTION_FINDING_NOT_FOUND"));
+        }
+        if self.actions.iter().any(|action| {
+            action.host_asset_id == Some(host_asset.0) && action.finding_rule_ids.contains(&rule_id)
+        }) {
+            return Err(OrchestratorError::Workflow("ACTION_DUPLICATE"));
+        }
         let justification = justification
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -103,7 +112,6 @@ impl MissionOrchestrator {
                 _ => "ne pas corriger",
             }
         ));
-        let _ = finding;
         Ok(self.projection())
     }
 }

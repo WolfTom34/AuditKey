@@ -400,7 +400,10 @@ impl MissionOrchestrator {
         } else {
             None
         };
-        let actions = dto.actions;
+        let mut actions = dto.actions;
+        for action in &mut actions {
+            action.backfill_history();
+        }
         let run_id = dto.run_id;
         let next_action_id = actions
             .iter()
