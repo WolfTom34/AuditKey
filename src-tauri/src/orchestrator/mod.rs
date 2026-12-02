@@ -401,6 +401,54 @@ pub enum UiEvent {
         /// Reason code recorded with the reserve.
         reason_code: u16,
     },
+    /// Add a room to the parc.
+    Stage6AddRoom {
+        /// Room display name.
+        name: String,
+    },
+    /// Declare a device in a room.
+    Stage6AddDeclaredDevice {
+        /// Room identifier.
+        room_id: u16,
+        /// Device label.
+        label: String,
+        /// IPv4 address text, when known.
+        ipv4: Option<String>,
+        /// MAC address text, when known.
+        mac: Option<String>,
+        /// Serial number, when known.
+        serial: Option<String>,
+    },
+    /// Confirm a parc device.
+    Stage6ConfirmParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Host asset hex, when the device is an audited host.
+        asset_id: Option<String>,
+    },
+    /// Move a device to another room.
+    Stage6MoveParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Target room identifier.
+        room_id: u16,
+    },
+    /// Rename a device.
+    Stage6RenameParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// New label.
+        label: String,
+    },
+    /// Exclude a device with a reason.
+    Stage6ExcludeParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Exclusion reason.
+        reason: String,
+    },
+    /// Reconcile the parc with the current R19 observations.
+    Stage6SyncParc,
     /// Include a host in the multi-host scope before its baseline.
     Stage7IncludeHost {
         /// Host asset identifier.
@@ -1111,6 +1159,7 @@ mod export;
 
 mod ec;
 
+mod parc;
 mod stage7;
 
 mod targets;

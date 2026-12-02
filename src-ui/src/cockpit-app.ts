@@ -713,7 +713,9 @@ export class CockpitApp {
         this.question.textContent = t("Approuvez le plan réseau, puis lancez la phase de démonstration.");
         this.help.textContent =
           "Deux plans distincts sont requis : découverte NET02–NET08 puis contrôles R01–R24.";
-        this.choices.innerHTML = this.parcMarkup(projection);
+        this.choices.innerHTML = this.parcMarkup(projection) + this.parcFormsMarkup(projection);
+        this.bindParcActions(projection);
+        add("Rapprocher le parc", () => void this.dispatch({ type: "stage6SyncParc" }), "");
         add("Approuver le plan réseau", () => void this.approveNetwork(), projection.networkPlanApproved ? "" : "selected");
         add("Lancer la phase réseau", () => void this.runNetwork(), projection.networkPlanApproved ? "selected" : "");
         add("Importer la liste de cibles", () => this.showTargetImport(), "");
@@ -1437,12 +1439,104 @@ export class CockpitApp {
         const rows = devices
           .map(
             (device) =>
-              `<span class="parc-device ${device.state.toLowerCase()}">${escapeHtml(device.label)} · ${escapeHtml(parcStateLabel(device.state))}</span>`
+              `<span class="parc-device ${device.state.toLowerCase()}" draggable="true" data-device-id="${device.id}" data-room-id="${room.id}">${escapeHtml(device.label)} · ${escapeHtml(parcStateLabel(device.state))}
+                <button type="button" class="parc-action" data-parc-action="confirm" data-device-id="${device.id}">Confirmer</button>
+                <button type="button" class="parc-action" data-parc-action="rename" data-device-id="${device.id}" data-label="${escapeHtml(device.label)}">Renommer</button>
+                <button type="button" class="parc-action" data-parc-action="exclude" data-device-id="${device.id}">Exclure</button>
+              </span>`
           )
           .join("");
-        return `<div class="parc-room"><strong>${escapeHtml(room.name)}</strong>${rows || '<span class="pending">Aucun appareil.</span>'}</div>`;
+        return `<div class="parc-room" data-room-id="${room.id}"><strong>${escapeHtml(room.name)}</strong>${rows || '<span class="pending">Aucun appareil.</span>'}</div>`;
       })
       .join("")}</div>`;
+  }
+
+  private parcFormsMarkup(projection: UiProjectionDto): string {
+    const rooms = projection.parc.rooms
+      .map((room) => `<option value="${room.id}">${escapeHtml(room.name)}</option>`)
+      .join("");
+    return `<div class="parc-forms">
+      <div class="field-row">
+        <div class="field"><label for="parcRoomName">Nouvelle pièce</label><input id="parcRoomName" maxlength="120"></div>
+        <button id="parcAddRoomBtn" type="button">Ajouter la pièce</button>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="parcDeviceRoom">Pièce</label><select id="parcDeviceRoom">${rooms}</select></div>
+        <div class="field"><label for="parcDeviceLabel">Nom</label><input id="parcDeviceLabel" maxlength="120"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="parcDeviceIpv4">IPv4</label><input id="parcDeviceIpv4" placeholder="192.168.1.10"></div>
+        <div class="field"><label for="parcDeviceMac">MAC</label><input id="parcDeviceMac" placeholder="aa:bb:cc:dd:ee:ff"></div>
+        <div class="field"><label for="parcDeviceSerial">Série</label><input id="parcDeviceSerial" maxlength="120"></div>
+      </div>
+      <button id="parcAddDeviceBtn" type="button" ${rooms ? "" : "disabled"}>Déclarer l’appareil</button>
+    </div>`;
+  }
+
+  private bindParcActions(projection: UiProjectionDto): void {
+    const addRoom = document.getElementById("parcAddRoomBtn") as HTMLButtonElement | null;
+    addRoom?.addEventListener("click", () => {
+      const name = trimmedValue("parcRoomName");
+      if (name) {
+        void this.dispatch({ type: "stage6AddRoom", name });
+      }
+    });
+    const addDevice = document.getElementById("parcAddDeviceBtn") as HTMLButtonElement | null;
+    addDevice?.addEventListener("click", () => {
+      const roomId = Number(value("parcDeviceRoom"));
+      const label = trimmedValue("parcDeviceLabel");
+      if (!Number.isFinite(roomId) || !label) {
+        this.showError("Sélectionnez une pièce et saisissez un nom.");
+        return;
+      }
+      void this.dispatch({
+        type: "stage6AddDeclaredDevice",
+        roomId,
+        label,
+        ipv4: trimmedValue("parcDeviceIpv4") || undefined,
+        mac: trimmedValue("parcDeviceMac") || undefined,
+        serial: trimmedValue("parcDeviceSerial") || undefined
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>(".parc-action").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const deviceId = Number(button.dataset.deviceId);
+        if (!Number.isFinite(deviceId)) {
+          return;
+        }
+        if (button.dataset.parcAction === "confirm") {
+          void this.dispatch({ type: "stage6ConfirmParcDevice", deviceId });
+        } else if (button.dataset.parcAction === "rename") {
+          const label = window.prompt("Nouveau nom", button.dataset.label ?? "");
+          if (label && label.trim()) {
+            void this.dispatch({ type: "stage6RenameParcDevice", deviceId, label: label.trim() });
+          }
+        } else if (button.dataset.parcAction === "exclude") {
+          const reason = window.prompt("Motif d’exclusion");
+          if (reason && reason.trim()) {
+            void this.dispatch({ type: "stage6ExcludeParcDevice", deviceId, reason: reason.trim() });
+          }
+        }
+      });
+    });
+    document.querySelectorAll<HTMLElement>(".parc-device").forEach((device) => {
+      device.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData("text/plain", device.dataset.deviceId ?? "");
+      });
+    });
+    document.querySelectorAll<HTMLElement>(".parc-room").forEach((room) => {
+      room.addEventListener("dragover", (event) => event.preventDefault());
+      room.addEventListener("drop", (event) => {
+        event.preventDefault();
+        const deviceId = Number(event.dataTransfer?.getData("text/plain"));
+        const roomId = Number(room.dataset.roomId);
+        if (Number.isFinite(deviceId) && Number.isFinite(roomId)) {
+          void this.dispatch({ type: "stage6MoveParcDevice", deviceId, roomId });
+        }
+      });
+    });
+    void projection;
   }
 
   private hostListMarkup(projection: UiProjectionDto): string {

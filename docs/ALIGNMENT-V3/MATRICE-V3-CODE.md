@@ -75,7 +75,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Élément | État |
 |---|---|
 | R2 `HostSession` | **Implémenté** : registre, snapshot v5, 3 postes, UI liste |
-| R3 parc/carte | **Partiel** : modèle, snapshot v6, carte read-only, rapprochement core ; actions et intégration R19 à faire |
+| R3 parc/carte | **Implémenté** : modèle, snapshot v6, carte, actions, glisser-déposer, sync R19 explicite |
 | R4 décisions | **Implémenté** : justification, réserves, acteur auditeur/dirigeant |
 | R5 9 sections | **Figé** ; présentation à implémenter |
 | O0 commande signée | **En attente** du format de signature Alliance |

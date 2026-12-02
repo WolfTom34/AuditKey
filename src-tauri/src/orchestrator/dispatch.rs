@@ -340,6 +340,34 @@ impl MissionOrchestrator {
             UiEvent::Stage7SubmitH26Declaration { declaration } => {
                 self.submit_h26_declaration(declaration)
             }
+            UiEvent::Stage6AddRoom { name } => self.stage6_add_room(&name),
+            UiEvent::Stage6AddDeclaredDevice {
+                room_id,
+                label,
+                ipv4,
+                mac,
+                serial,
+            } => self.stage6_add_declared_device(
+                room_id,
+                &label,
+                ipv4.as_deref(),
+                mac.as_deref(),
+                serial.as_deref(),
+            ),
+            UiEvent::Stage6ConfirmParcDevice {
+                device_id,
+                asset_id,
+            } => self.stage6_confirm_parc_device(device_id, asset_id.as_deref()),
+            UiEvent::Stage6MoveParcDevice { device_id, room_id } => {
+                self.stage6_move_parc_device(device_id, room_id)
+            }
+            UiEvent::Stage6RenameParcDevice { device_id, label } => {
+                self.stage6_rename_parc_device(device_id, &label)
+            }
+            UiEvent::Stage6ExcludeParcDevice { device_id, reason } => {
+                self.stage6_exclude_parc_device(device_id, &reason)
+            }
+            UiEvent::Stage6SyncParc => self.stage6_sync_parc(),
             UiEvent::Stage7IncludeHost {
                 asset_id,
                 display_name,

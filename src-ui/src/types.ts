@@ -313,6 +313,20 @@ export type UiEventDto =
   | { type: "stage6ResolveMacConflict"; address: string; adoptObserved: boolean }
   | { type: "stage6CloseNetworkPartial" }
   | { type: "stage6DeclareHostOnly"; reasonCode: number }
+  | { type: "stage6AddRoom"; name: string }
+  | {
+      type: "stage6AddDeclaredDevice";
+      roomId: number;
+      label: string;
+      ipv4?: string;
+      mac?: string;
+      serial?: string;
+    }
+  | { type: "stage6ConfirmParcDevice"; deviceId: number; assetId?: string }
+  | { type: "stage6MoveParcDevice"; deviceId: number; roomId: number }
+  | { type: "stage6RenameParcDevice"; deviceId: number; label: string }
+  | { type: "stage6ExcludeParcDevice"; deviceId: number; reason: string }
+  | { type: "stage6SyncParc" }
   | {
       type: "stage7SubmitH26Declaration";
       backupRef: string;

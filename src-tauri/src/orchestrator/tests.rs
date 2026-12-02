@@ -913,6 +913,33 @@ fn three_hosts_are_audited_sequentially_and_aggregate_coverage() {
 }
 
 #[test]
+fn parc_rooms_devices_and_sync_are_projected() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6AddRoom {
+            name: "Salon".to_owned(),
+        })
+        .expect("room");
+    orchestrator
+        .dispatch(UiEvent::Stage6AddDeclaredDevice {
+            room_id: 1,
+            label: "TV".to_owned(),
+            ipv4: Some("192.168.1.10".to_owned()),
+            mac: None,
+            serial: None,
+        })
+        .expect("device");
+    orchestrator
+        .dispatch(UiEvent::Stage6SyncParc)
+        .expect("sync");
+    let projection = orchestrator.projection();
+    assert_eq!(projection.parc.rooms.len(), 1);
+    assert_eq!(projection.parc.devices.len(), 1);
+    assert_eq!(projection.parc.devices[0].label, "TV");
+}
+
+#[test]
 fn key_removal_between_hosts_blocks_the_next_baseline() {
     let mission = config();
     let local_asset = mission.asset_id.0;

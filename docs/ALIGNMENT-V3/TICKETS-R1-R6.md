@@ -50,10 +50,10 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 |---|---|---|
 | R3-01 | Modèle pièce/appareil | R2 — **fait** |
 | R3-02 | États déclaré/observé/confirmé | R3-01 — **fait** |
-| R3-03 | Carte et renommage | R3-01 — **partiel** (carte read-only) |
-| R3-04 | Glisser-déposer | R3-03 |
-| R3-05 | Écarts déclaré/observé | R3-02 — **partiel** |
-| R3-06 | Rapprochement MAC/nom/série | R3-02 — **partiel** (core) |
+| R3-03 | Carte et renommage | R3-01 — **fait** |
+| R3-04 | Glisser-déposer | R3-03 — **fait** |
+| R3-05 | Écarts déclaré/observé | R3-02 — **fait** (sync explicite) |
+| R3-06 | Rapprochement MAC/nom/série | R3-02 — **fait** (core) |
 
 ## R4 — Bilan module par module
 

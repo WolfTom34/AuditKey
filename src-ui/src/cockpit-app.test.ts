@@ -855,6 +855,56 @@ describe("CockpitApp — parc map", () => {
     expect(text("choices")).toContain("Déclaré");
     expect(text("choices")).toContain("À qualifier");
   });
+
+  it("dispatches room, device and confirmation actions", async () => {
+    const current = baseProjection({
+      phase: "NETWORK",
+      routeStage: 6,
+      parc: {
+        rooms: [{ id: 1, name: "Salon", order: 1 }],
+        devices: [
+          {
+            id: 1,
+            roomId: 1,
+            label: "TV",
+            assetId: null,
+            ipv4: null,
+            mac: null,
+            serial: null,
+            source: "DECLARED",
+            state: "DECLARED",
+            exclusionReason: null
+          }
+        ]
+      }
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => current),
+      dispatch: vi.fn(async () => current)
+    });
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+
+    setValue("parcRoomName", "Bureau");
+    await tapId("parcAddRoomBtn");
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage6AddRoom", name: "Bureau" });
+
+    setValue("parcDeviceRoom", "1");
+    setValue("parcDeviceLabel", "AP");
+    await tapId("parcAddDeviceBtn");
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6AddDeclaredDevice",
+      roomId: 1,
+      label: "AP",
+      ipv4: undefined,
+      mac: undefined,
+      serial: undefined
+    });
+
+    (document.querySelector('.parc-action[data-parc-action="confirm"]') as HTMLButtonElement).click();
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage6ConfirmParcDevice", deviceId: 1 });
+  });
 });
 
 describe("CockpitApp — multi-host", () => {
