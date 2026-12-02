@@ -25,6 +25,7 @@ fn report(version: u32, digest: [u8; 32]) -> ReportCandidate {
         true,
         aak_core::R19Summary::default(),
         vec![ReportFinding {
+            host_asset_id: None,
             rule_id: 105,
             control_code: 5,
             priority_code: 1,

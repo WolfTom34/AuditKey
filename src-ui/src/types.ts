@@ -109,6 +109,8 @@ export interface ActionDto {
   proposalJustification: string | null;
   decisionJustification: string | null;
   confirmedBy: number | null;
+  decidedBy?: number | null;
+  hostAssetId?: string | null;
   confirmed: boolean;
   createdAtUtcS: number;
   updatedAtUtcS: number;

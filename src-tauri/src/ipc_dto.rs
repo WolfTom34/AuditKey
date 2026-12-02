@@ -720,6 +720,10 @@ pub struct ActionDto {
     pub decision_justification: Option<String>,
     /// Actor code that confirmed the action, if any.
     pub confirmed_by: Option<u8>,
+    /// Actor code that recorded the last decision, if any.
+    pub decided_by: Option<u8>,
+    /// Host asset attributed to the action, if any.
+    pub host_asset_id: Option<String>,
     /// Whether the action is confirmed.
     pub confirmed: bool,
     /// Creation timestamp.
@@ -742,6 +746,8 @@ impl From<&aak_core::ActionRecord> for ActionDto {
             proposal_justification: value.proposal_justification.clone(),
             decision_justification: value.decision_justification.clone(),
             confirmed_by: value.confirmed_by,
+            decided_by: value.decided_by,
+            host_asset_id: value.host_asset_id.map(|host| aak_ports::hex_encode(&host)),
             confirmed: value.confirmed_by.is_some(),
             created_at_utc_s: value.created_at_utc_s,
             updated_at_utc_s: value.updated_at_utc_s,

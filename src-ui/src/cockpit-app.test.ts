@@ -91,7 +91,7 @@ async function driveToClosure(): Promise<void> {
   await tapChoice("Préparer le réseau");
   await tapChoice("Approuver le plan réseau");
   await tapChoice("Lancer la phase réseau");
-  await tapChoice("Lancer la baseline");
+  await tapChoice("Auditer le poste suivant");
   await tapChoice("Préparer le rapport");
   await tapChoice("Soumettre le candidat");
   await tapChoice("Valider le candidat");
@@ -808,6 +808,54 @@ describe("CockpitApp — status banners", () => {
   });
 });
 
+describe("CockpitApp — multi-host", () => {
+  it("renders host sessions and includes a new host", async () => {
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () =>
+        baseProjection({
+          phase: "HOSTS",
+          routeStage: 7,
+          hostIncluded: 2,
+          hostSessions: [
+            {
+              slot: 0,
+              assetId: "11".repeat(16),
+              displayName: "Poste A",
+              state: "CLOSED",
+              status: "UNDETERMINED",
+              recordLen: 26
+            },
+            {
+              slot: 1,
+              assetId: "22".repeat(16),
+              displayName: "Poste B",
+              state: "INCLUDED",
+              status: "UNDETERMINED",
+              recordLen: 0
+            }
+          ]
+        })
+      )
+    });
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+
+    expect(text("choices")).toContain("Poste A");
+    expect(text("choices")).toContain("Poste B");
+    expect(text("choices")).toContain("À terminer — profil non arbitré");
+
+    setValue("hostAssetId", "33".repeat(16));
+    setValue("hostDisplayName", "Poste C");
+    await tapId("includeHostBtn");
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7IncludeHost",
+      assetId: "33".repeat(16),
+      displayName: "Poste C"
+    });
+  });
+});
+
 describe("CockpitApp — report and closure", () => {
   it("shows the persisted closure record and its gate progress", async () => {
     const current = baseProjection({
@@ -880,7 +928,7 @@ describe("CockpitApp — report and closure", () => {
     await tapChoice("Préparer le réseau");
     await tapChoice("Approuver le plan réseau");
     await tapChoice("Lancer la phase réseau");
-    await tapChoice("Lancer la baseline");
+    await tapChoice("Auditer le poste suivant");
     await tapChoice("Préparer le rapport");
     await tapChoice("Soumettre le candidat");
     await tapChoice("Valider le candidat");

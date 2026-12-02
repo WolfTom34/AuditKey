@@ -11,6 +11,8 @@ use crate::stage8_report_and_closure::GlobalHostCoverage;
 /// One finding attached to the report candidate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ReportFinding {
+    /// Host asset attributed to the finding, when known.
+    pub host_asset_id: Option<[u8; 16]>,
     /// Stable G-01 rule identifier.
     pub rule_id: u16,
     /// Host control code (`1..=26`).
@@ -48,6 +50,8 @@ pub struct ReportDecision {
 pub struct ReportAction {
     /// Action identifier.
     pub action_id: u32,
+    /// Host asset attributed to the action, when it concerns one host.
+    pub host_asset_id: Option<[u8; 16]>,
     /// G-01 rule identifiers addressed by the action.
     pub finding_rule_ids: Vec<u16>,
     /// Action kind code.
@@ -64,6 +68,8 @@ pub struct ReportAction {
     pub created_by: u8,
     /// Actor code that confirmed the action, if any.
     pub confirmed_by: Option<u8>,
+    /// Actor code that recorded the last decision, if any.
+    pub decided_by: Option<u8>,
     /// Creation timestamp.
     pub created_at_utc_s: u64,
     /// Last update timestamp.
@@ -81,6 +87,7 @@ impl From<&ActionRecord> for ReportAction {
         rule_ids.dedup();
         Self {
             action_id: action.action_id,
+            host_asset_id: action.host_asset_id,
             finding_rule_ids: rule_ids,
             kind: action.kind as u8,
             mode: action.mode as u8,
@@ -89,6 +96,7 @@ impl From<&ActionRecord> for ReportAction {
             confirmed: action.confirmed_by.is_some(),
             created_by: action.created_by,
             confirmed_by: action.confirmed_by,
+            decided_by: action.decided_by,
             created_at_utc_s: action.created_at_utc_s,
             updated_at_utc_s: action.updated_at_utc_s,
             proposal_justification_digest: action.proposal_justification_digest(),
@@ -166,7 +174,9 @@ impl ReportCandidate {
         mut decisions: Vec<ReportDecision>,
         mut actions: Vec<ReportAction>,
     ) -> Self {
-        findings.sort_unstable_by_key(|finding| (finding.rule_id, finding.control_code));
+        findings.sort_unstable_by_key(|finding| {
+            (finding.rule_id, finding.control_code, finding.host_asset_id)
+        });
         reserves.sort_unstable_by_key(|reserve| (reserve.code, reserve.reason));
         decisions.sort_unstable_by_key(|decision| (decision.code, decision.actor, decision.reason));
         actions.sort_unstable_by_key(|action| action.action_id);
@@ -191,7 +201,7 @@ impl ReportCandidate {
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
         let mut bytes = Vec::with_capacity(256);
-        bytes.extend_from_slice(b"AAKREPORT4");
+        bytes.extend_from_slice(b"AAKREPORT5");
         bytes.extend_from_slice(&self.audit_id.0);
         bytes.extend_from_slice(&self.ruleset_version.to_le_bytes());
         bytes.extend_from_slice(&self.ruleset_digest);
@@ -216,6 +226,7 @@ impl ReportCandidate {
             u32::try_from(self.findings.len()).unwrap_or(u32::MAX),
         );
         for finding in &self.findings {
+            bytes.extend_from_slice(&finding.host_asset_id.unwrap_or([0; 16]));
             push_u16(&mut bytes, finding.rule_id);
             bytes.push(finding.control_code);
             bytes.push(finding.priority_code);
@@ -245,6 +256,7 @@ impl ReportCandidate {
         );
         for action in &self.actions {
             push_u32(&mut bytes, action.action_id);
+            bytes.extend_from_slice(&action.host_asset_id.unwrap_or([0; 16]));
             push_u32(
                 &mut bytes,
                 u32::try_from(action.finding_rule_ids.len()).unwrap_or(u32::MAX),
@@ -259,6 +271,7 @@ impl ReportCandidate {
             bytes.push(u8::from(action.confirmed));
             bytes.push(action.created_by);
             bytes.push(action.confirmed_by.unwrap_or(0));
+            bytes.push(action.decided_by.unwrap_or(0));
             push_u64(&mut bytes, action.created_at_utc_s);
             push_u64(&mut bytes, action.updated_at_utc_s);
             bytes.extend_from_slice(&action.proposal_justification_digest);
@@ -306,12 +319,34 @@ mod tests {
             true,
             R19Summary::default(),
             vec![ReportFinding {
+                host_asset_id: None,
                 rule_id: 105,
                 control_code: 5,
                 priority_code: 1,
                 covered: true,
                 unfavorable: true,
             }],
+            vec![ReportReserve {
+                code: 20,
+                reason: 1,
+            }],
+            vec![],
+            vec![],
+        )
+    }
+
+    fn report_with_findings(findings: Vec<ReportFinding>) -> ReportCandidate {
+        ReportCandidate::new(
+            AuditId([7; 16]),
+            1,
+            [0xAA; 32],
+            coverage(),
+            1,
+            2,
+            23,
+            true,
+            R19Summary::default(),
+            findings,
             vec![ReportReserve {
                 code: 20,
                 reason: 1,
@@ -338,9 +373,32 @@ mod tests {
         let digest = report().digest();
         let hex = aak_ports::hex_encode(&digest);
         assert_eq!(
-            hex, "f9b27a6fc32ffc81a3dc7483a667f679fb0705e2c9a33f429e49d309cc60edc6",
-            "AAKREPORT4 layout changed: bump the domain prefix and document the migration"
+            hex, "8ca2112690c0754c73fd27e1b39bb1c96a56c94250de2ca10b0f4219737b5816",
+            "AAKREPORT5 layout changed: bump the domain prefix and document the migration"
         );
+    }
+
+    #[test]
+    fn digest_is_stable_under_host_order_permutation() {
+        let finding = |host: [u8; 16]| ReportFinding {
+            host_asset_id: Some(host),
+            rule_id: 105,
+            control_code: 5,
+            priority_code: 1,
+            covered: true,
+            unfavorable: true,
+        };
+        let first = report_with_findings(vec![finding([0xAA; 16]), finding([0xBB; 16])]);
+        let second = report_with_findings(vec![finding([0xBB; 16]), finding([0xAA; 16])]);
+        assert_eq!(first.digest(), second.digest());
+    }
+
+    #[test]
+    fn digest_binds_the_host_attribution() {
+        let first = report();
+        let mut with_host = report();
+        with_host.findings[0].host_asset_id = Some([0xAA; 16]);
+        assert_ne!(first.digest(), with_host.digest());
     }
 
     #[test]
@@ -349,6 +407,7 @@ mod tests {
         let mut with_action = report();
         with_action.actions.push(ReportAction {
             action_id: 1,
+            host_asset_id: None,
             finding_rule_ids: vec![105],
             kind: 1,
             mode: 1,
@@ -357,6 +416,7 @@ mod tests {
             confirmed: true,
             created_by: 1,
             confirmed_by: Some(2),
+            decided_by: Some(2),
             created_at_utc_s: 1_700_000_000,
             updated_at_utc_s: 1_700_000_001,
             proposal_justification_digest: [0x33; 32],

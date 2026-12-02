@@ -43,6 +43,36 @@ import {
 
 
 
+function hostStateLabel(state: string): string {
+  switch (state) {
+    case "INCLUDED":
+      return "À auditer";
+    case "BASELINE_OPEN":
+      return "Collecte en cours";
+    case "BASELINE_CLOSED":
+      return "Collecte clôturée";
+    case "MODULES_OPEN":
+      return "Bilan en cours";
+    case "CLOSED":
+      return "Terminé";
+    default:
+      return "État inconnu";
+  }
+}
+
+function hostStatusLabel(status: string): string {
+  switch (status) {
+    case "UNDETERMINED":
+      return "À terminer — profil non arbitré";
+    case "A_TERMINER":
+      return "À terminer";
+    case "COMPLET":
+      return "Complet";
+    default:
+      return "Statut inconnu";
+  }
+}
+
 export function formatReaderAxes(axes: ReaderAxesDto): string {
   return `T1.1 · intégrité=${axes.integrity} · identité=${axes.identity} · confiance=${axes.trust} · temps=${axes.time} · fraîcheur=${axes.freshness} · divulgation=${axes.disclosure} · binding=${axes.recipientBinding} · build=${axes.osBuild} · profil=${axes.encryptionProfile}`;
 }
@@ -701,7 +731,14 @@ export class CockpitApp {
           : "Aucun paquet émis avant approbation.";
         return;
       case "HOSTS":
-        setHeader("Audit local du poste", "Déclaration H26 puis baseline M01–M08 / H01–H26.", "POSTES · 07", "En attente");
+        setHeader("Audit des postes", "Un poste à la fois, baseline puis bilan.", "POSTES · 07", "En attente");
+        this.choices.innerHTML = this.hostListMarkup(projection) + `
+          <div class="field"><label for="hostAssetId">Identifiant du poste</label>
+          <input id="hostAssetId" maxlength="32" spellcheck="false" placeholder="32 caractères hexadécimaux"></div>
+          <div class="field"><label for="hostDisplayName">Nom du poste</label>
+          <input id="hostDisplayName" maxlength="120" spellcheck="false" placeholder="Poste comptabilité"></div>
+          <button id="includeHostBtn" type="button">Inclure le poste</button>`;
+        el<HTMLButtonElement>("includeHostBtn").addEventListener("click", () => void this.includeHost());
         if (projection.h26DeclarationPresent) {
           this.question.textContent = t("Déclaration H26 enregistrée. Lancez la collecte locale en lecture seule.");
           this.help.textContent =
@@ -711,7 +748,7 @@ export class CockpitApp {
           this.question.textContent = t("Déclarez le test de restauration H26, puis lancez la baseline.");
           this.help.textContent =
             "H26 est déclaratif : aucune restauration n’est lancée. En TEST, la déclaration est enregistrée mais non comptée dans la couverture.";
-          this.choices.innerHTML = h26DeclarationForm();
+          this.choices.insertAdjacentHTML("beforeend", h26DeclarationForm());
           const submit = el<HTMLButtonElement>("h26SubmitBtn");
           submit.addEventListener("click", () => void this.submitH26Declaration());
           this.trace.textContent = t("Déclaration H26 attendue avant la clôture de baseline en PRODUCTION.");
@@ -721,7 +758,7 @@ export class CockpitApp {
         } else {
           add("Vérifier les mises à jour", () => void this.checkUpdates(), "selected");
         }
-        add("Lancer la baseline", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
+        add("Auditer le poste suivant", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
         if (projection.hostIncluded > 0) {
           if (projection.ecProposalPresent) {
             if (projection.ecProposalApplied) {
@@ -1008,7 +1045,7 @@ export class CockpitApp {
       <div class="form-actions"><button id="actionAddBtn" type="button">Ajouter l'action</button></div>
       ${rows ? `<div class="timeline">${rows}</div>` : ""}
       ${decision}
-      <p class="hint">EC est refusée sans adaptateur qualifié ; AM reste manuelle ; l'acceptation de risque est réservée au dirigeant.</p>
+      <p class="hint">EC est refusée sans adaptateur qualifié ; AM reste manuelle ; l'acceptation de risque et le report exigent une justification et sont validés par le dirigeant.</p>
     </div>`;
     const addButton = el<HTMLButtonElement>("actionAddBtn");
     addButton.disabled = findings.length === 0;
@@ -1018,12 +1055,21 @@ export class CockpitApp {
         this.showError("Sélectionnez un constat source.");
         return;
       }
+      const kind = value("actionKind");
+      const justification = trimmedValue("actionJustification");
+      if (
+        (kind === "ACCEPTATION_DE_RISQUE" || kind === "REPORT") &&
+        justification.length === 0
+      ) {
+        this.showError("Une justification est requise pour une acceptation de risque ou un report.");
+        return;
+      }
       void this.dispatch({
         type: "stage8RecordAction",
         findingRuleIds: [finding],
-        kind: value("actionKind"),
+        kind,
         mode: value("actionMode"),
-        justification: trimmedValue("actionJustification") || undefined
+        justification: justification || undefined
       });
     });
     const decisionId = document.getElementById("actionDecisionId") as HTMLSelectElement | null;
@@ -1345,6 +1391,33 @@ export class CockpitApp {
 
   private async checkUpdates(): Promise<void> {
     await this.dispatch({ type: "stage7CheckUpdates" });
+  }
+
+  private async includeHost(): Promise<void> {
+    const assetId = trimmedValue("hostAssetId").toLowerCase();
+    const displayName = trimmedValue("hostDisplayName");
+    if (!/^[0-9a-f]{32}$/.test(assetId)) {
+      this.showError("L’identifiant du poste doit contenir 32 caractères hexadécimaux.");
+      return;
+    }
+    if (displayName.length === 0) {
+      this.showError("Le nom du poste est requis.");
+      return;
+    }
+    await this.dispatch({ type: "stage7IncludeHost", assetId, displayName });
+  }
+
+  private hostListMarkup(projection: UiProjectionDto): string {
+    if (projection.hostSessions.length === 0) {
+      return '<div class="host-list"><span class="pending">Aucun poste inclus.</span></div>';
+    }
+    return `<div class="host-list">${projection.hostSessions
+      .map((host) => {
+        const state = hostStateLabel(host.state);
+        const status = hostStatusLabel(host.status);
+        return `<span class="pending">${escapeHtml(host.displayName)} · ${escapeHtml(state)} · ${escapeHtml(status)}</span>`;
+      })
+      .join("")}</div>`;
   }
 
   private async runBaseline(): Promise<void> {

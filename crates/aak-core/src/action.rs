@@ -39,6 +39,9 @@ pub struct ActionRecord {
     pub audit_id: [u8; 16],
     /// G-01 rule identifiers the action addresses.
     pub finding_rule_ids: Vec<u16>,
+    /// Host asset attributed to the action, when it concerns one host.
+    #[serde(default)]
+    pub host_asset_id: Option<[u8; 16]>,
     /// Action kind.
     pub kind: ActionKind,
     /// Execution mode.
@@ -55,6 +58,9 @@ pub struct ActionRecord {
     pub created_by: u8,
     /// Actor code that confirmed the action, if any.
     pub confirmed_by: Option<u8>,
+    /// Actor code that recorded the last decision, if any.
+    #[serde(default)]
+    pub decided_by: Option<u8>,
     /// Creation timestamp in UTC seconds.
     pub created_at_utc_s: u64,
     /// Last update timestamp in UTC seconds.
@@ -74,8 +80,6 @@ pub enum ActionError {
     EcNotQualified,
     /// An `HV1` action is a recommendation outside V1 and cannot be executed.
     Hv1OutOfV1,
-    /// Risk acceptance is reserved to the Director.
-    RiskAcceptanceDirectorOnly,
     /// A refusal/defer/failure requires a justification.
     JustificationRequired,
     /// The action is already closed.
@@ -100,7 +104,6 @@ impl ActionError {
             Self::DuplicateFinding => "ACTION_FINDING_DUPLICATE",
             Self::EcNotQualified => "ACTION_EC_NOT_QUALIFIED",
             Self::Hv1OutOfV1 => "ACTION_HV1_OUT_OF_V1",
-            Self::RiskAcceptanceDirectorOnly => "ACTION_RISK_ACCEPTANCE_DIRECTOR_ONLY",
             Self::JustificationRequired => "ACTION_JUSTIFICATION_REQUIRED",
             Self::AlreadyClosed => "ACTION_ALREADY_CLOSED",
             Self::InvalidTransition => "ACTION_INVALID_TRANSITION",
@@ -148,10 +151,16 @@ impl ActionRecord {
             return Err(ActionError::Hv1OutOfV1);
         }
         let justification = normalize_justification(justification)?;
+        if matches!(kind, ActionKind::AcceptationDeRisque | ActionKind::Report)
+            && justification.is_none()
+        {
+            return Err(ActionError::JustificationRequired);
+        }
         Ok(Self {
             action_id,
             audit_id,
             finding_rule_ids: unique,
+            host_asset_id: None,
             kind,
             mode,
             status: ActionBusinessState::Proposee,
@@ -160,6 +169,7 @@ impl ActionRecord {
             decision_justification: None,
             created_by: actor_code,
             confirmed_by: None,
+            decided_by: None,
             created_at_utc_s: now_utc_s,
             updated_at_utc_s: now_utc_s,
         })
@@ -168,8 +178,9 @@ impl ActionRecord {
     /// Confirms the action.
     ///
     /// # Errors
-    /// Returns [`ActionError`] if the action is closed, `EC` is not qualified, a risk acceptance is
-    /// not confirmed by the Director, or the transition is invalid.
+    /// Returns [`ActionError`] if the action is closed, `EC` is not qualified, or the transition
+    /// is invalid. Risk acceptance is allowed for an Auditor or a Director; the Director validates
+    /// the final report and its reserves.
     pub fn confirm(&mut self, actor_code: u8, now_utc_s: u64) -> Result<(), ActionError> {
         if self.status == ActionBusinessState::Cloturee {
             return Err(ActionError::AlreadyClosed);
@@ -180,9 +191,6 @@ impl ActionRecord {
         if self.mode == ActionExecutionMode::Hv1 {
             return Err(ActionError::Hv1OutOfV1);
         }
-        if self.kind == ActionKind::AcceptationDeRisque && actor_code != 2 {
-            return Err(ActionError::RiskAcceptanceDirectorOnly);
-        }
         if !matches!(
             self.status,
             ActionBusinessState::Proposee
@@ -192,8 +200,16 @@ impl ActionRecord {
             return Err(ActionError::InvalidTransition);
         }
         self.status = ActionBusinessState::Approuvee;
-        self.decision_justification = None;
+        if matches!(
+            self.kind,
+            ActionKind::AcceptationDeRisque | ActionKind::Report
+        ) {
+            self.decision_justification = self.proposal_justification.clone();
+        } else {
+            self.decision_justification = None;
+        }
         self.confirmed_by = Some(actor_code);
+        self.decided_by = Some(actor_code);
         self.updated_at_utc_s = now_utc_s;
         Ok(())
     }
@@ -210,14 +226,12 @@ impl ActionRecord {
         now_utc_s: u64,
     ) -> Result<(), ActionError> {
         self.ensure_decidable()?;
-        if self.kind == ActionKind::AcceptationDeRisque && actor_code != 2 {
-            return Err(ActionError::RiskAcceptanceDirectorOnly);
-        }
         let justification = normalize_justification(Some(justification.to_owned()))?
             .ok_or(ActionError::JustificationRequired)?;
         self.status = ActionBusinessState::Refusee;
         self.decision_justification = Some(justification);
         self.confirmed_by = None;
+        self.decided_by = Some(actor_code);
         self.updated_at_utc_s = now_utc_s;
         Ok(())
     }
@@ -234,14 +248,12 @@ impl ActionRecord {
         now_utc_s: u64,
     ) -> Result<(), ActionError> {
         self.ensure_decidable()?;
-        if self.kind == ActionKind::AcceptationDeRisque && actor_code != 2 {
-            return Err(ActionError::RiskAcceptanceDirectorOnly);
-        }
         let justification = normalize_justification(Some(justification.to_owned()))?
             .ok_or(ActionError::JustificationRequired)?;
         self.status = ActionBusinessState::Differee;
         self.decision_justification = Some(justification);
         self.confirmed_by = None;
+        self.decided_by = Some(actor_code);
         self.updated_at_utc_s = now_utc_s;
         Ok(())
     }
@@ -297,9 +309,32 @@ impl ActionRecord {
                 return Err(ActionError::InvalidField);
             }
         }
-        let confirmed = self.confirmed_by.is_some();
-        if (self.status == ActionBusinessState::Approuvee) != confirmed {
-            return Err(ActionError::InvalidTransition);
+        if !matches!(self.created_by, 1 | 2)
+            || self
+                .confirmed_by
+                .is_some_and(|actor| !matches!(actor, 1 | 2))
+            || self.decided_by.is_some_and(|actor| !matches!(actor, 1 | 2))
+        {
+            return Err(ActionError::UnauthorizedActor);
+        }
+        match self.status {
+            ActionBusinessState::Approuvee => {
+                if self.confirmed_by.is_none() || self.decided_by != self.confirmed_by {
+                    return Err(ActionError::InvalidTransition);
+                }
+            }
+            ActionBusinessState::Refusee | ActionBusinessState::Differee => {
+                if self.confirmed_by.is_some() || self.decided_by.is_none() {
+                    return Err(ActionError::InvalidTransition);
+                }
+            }
+            ActionBusinessState::Proposee | ActionBusinessState::AConfirmer
+                if self.confirmed_by.is_some() || self.decided_by.is_some() =>
+            {
+                return Err(ActionError::InvalidTransition);
+            }
+            ActionBusinessState::Proposee | ActionBusinessState::AConfirmer => {}
+            _ => {}
         }
         Ok(())
     }
@@ -409,16 +444,29 @@ mod tests {
             vec![105],
             ActionKind::AcceptationDeRisque,
             ActionExecutionMode::Am,
-            None,
+            Some("risque accepté".to_owned()),
             1,
             1_700_000_000,
         )
         .expect("risk action");
-        assert_eq!(
-            risk.confirm(1, 1_700_000_001),
-            Err(ActionError::RiskAcceptanceDirectorOnly)
-        );
-        risk.confirm(2, 1_700_000_002).expect("director confirms");
+        risk.confirm(1, 1_700_000_001)
+            .expect("auditor confirms risk acceptance");
+        assert_eq!(risk.confirmed_by, Some(1));
+
+        let mut director_risk = ActionRecord::propose(
+            3,
+            [0x42; 16],
+            vec![105],
+            ActionKind::AcceptationDeRisque,
+            ActionExecutionMode::Am,
+            Some("risque accepté".to_owned()),
+            2,
+            1_700_000_000,
+        )
+        .expect("risk action");
+        director_risk
+            .confirm(2, 1_700_000_002)
+            .expect("director confirms");
     }
 
     #[test]

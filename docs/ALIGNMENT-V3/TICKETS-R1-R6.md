@@ -38,11 +38,11 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | ID | Tâche | Dépendance |
 |---|---|---|
 | R2-01 | `HostSession` state machine | R0 — **blueprint validé** |
-| R2-02 | Baseline par poste | R2-01 |
-| R2-03 | Liste/statuts des postes | R2-02 |
-| R2-04 | Agrégation couverture | R2-02 |
-| R2-05 | Reprise/retrait clé | R2-01 |
-| R2-06 | Tests 3 postes | R2-05 |
+| R2-02 | Baseline par poste | R2-01 — **fait** |
+| R2-03 | Liste/statuts des postes | R2-02 — **fait** |
+| R2-04 | Agrégation couverture | R2-02 — **fait** |
+| R2-05 | Reprise/retrait clé | R2-01 — **partiel** (blocage testé) |
+| R2-06 | Tests 3 postes | R2-05 — **fait** |
 
 ## R3 — Parc et carte
 

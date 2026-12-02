@@ -635,6 +635,16 @@ impl MissionOrchestrator {
             {
                 return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
             }
+            if let Some(host) = action.host_asset_id {
+                if !self
+                    .host_sessions
+                    .sessions()
+                    .iter()
+                    .any(|session| session.asset_id.0 == host)
+                {
+                    return Err(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"));
+                }
+            }
         }
         Ok(())
     }

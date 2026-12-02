@@ -13,19 +13,19 @@ use aak_collectors_real::{
 #[allow(unused_imports)]
 use aak_core::{
     classify_ec_verification, compute_global_host_coverage, evaluate_stage3_entry, require_ready,
-    require_transition, ActionExecutionMode, ActionKind, ActionMode, ActionRecord, ActivationState,
-    AssetLinkStatus, AuditorDesignationKind, BackupBOutcome, BackupBState, ClosureGate,
-    ClosureGateResult, ClosureProfile, ClosureRecord, CommitBlock, DirectorValidationDecision,
-    DiscoveryPlan, EcAdmissibilityGuards, ExportState, GateStatus, GlobalHostCoverage,
-    HandoverStatus, HostCoverageSoA, HostPostStatus, HostSessionRegistry, HostSessionState,
-    InitialActivationEvaluation, LifecycleFinding, MissionHeaderHot, MissionTransitionEvent,
-    NetworkAssetSoA, NetworkControlPlan, NetworkLaunchGuards, NetworkMode, PerceivedRiskLevel,
-    PrepareReportOutcome, PreparedMissionDescriptor, RemediationLifecycleStatus, ReportAction,
-    ReportCandidate, ReportFinding, ReportReserve, ReportState, ScopeGuard, Stage3BlockReason,
-    Stage3ExistingState, Stage3Outcome, Stage3ResumeTarget, Stage4Error, Stage4Event,
-    Stage4Section, Stage4State, Stage5Error, Stage5State, Stage6ArtifactsState, Stage6Error,
-    Stage7Error, Stage8Context, Stage8Error, Stage8View, Step8State, SupportStatus, TargetList,
-    TargetObservation,
+    require_transition, ActionBusinessState, ActionExecutionMode, ActionKind, ActionMode,
+    ActionRecord, ActivationState, AssetLinkStatus, AuditorDesignationKind, BackupBOutcome,
+    BackupBState, ClosureGate, ClosureGateResult, ClosureProfile, ClosureRecord, CommitBlock,
+    DirectorValidationDecision, DiscoveryPlan, EcAdmissibilityGuards, ExportState, GateStatus,
+    GlobalHostCoverage, HandoverStatus, HostCoverageSoA, HostPostStatus, HostSessionRegistry,
+    HostSessionState, InitialActivationEvaluation, LifecycleFinding, MissionHeaderHot,
+    MissionTransitionEvent, NetworkAssetSoA, NetworkControlPlan, NetworkLaunchGuards, NetworkMode,
+    PerceivedRiskLevel, PrepareReportOutcome, PreparedMissionDescriptor,
+    RemediationLifecycleStatus, ReportAction, ReportCandidate, ReportFinding, ReportReserve,
+    ReportState, ScopeGuard, Stage3BlockReason, Stage3ExistingState, Stage3Outcome,
+    Stage3ResumeTarget, Stage4Error, Stage4Event, Stage4Section, Stage4State, Stage5Error,
+    Stage5State, Stage6ArtifactsState, Stage6Error, Stage7Error, Stage8Context, Stage8Error,
+    Stage8View, Step8State, SupportStatus, TargetList, TargetObservation,
 };
 use aak_export::{
     build_package_scrypt_t3, encode_passphrase, identity_from_seed, is_static_pdf,
@@ -1055,6 +1055,7 @@ impl MissionOrchestrator {
                     .evaluate_host_control(record.control, self.config.target_os, &output);
             if finding.is_covered || finding.is_unfavorable {
                 findings.push(ReportFinding {
+                    host_asset_id: Some(record.asset_id.0),
                     rule_id: finding.finding_code,
                     control_code: record.control as u8 + 1,
                     priority_code: finding.priority.map_or(0, |priority| priority as u8),

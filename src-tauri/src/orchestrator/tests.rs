@@ -913,6 +913,35 @@ fn three_hosts_are_audited_sequentially_and_aggregate_coverage() {
 }
 
 #[test]
+fn key_removal_between_hosts_blocks_the_next_baseline() {
+    let mission = config();
+    let local_asset = mission.asset_id.0;
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    for (asset_id, display_name) in [(local_asset, "Poste A"), ([0x99; 16], "Poste B")] {
+        orchestrator
+            .dispatch(UiEvent::Stage7IncludeHost {
+                asset_id,
+                display_name: display_name.to_owned(),
+            })
+            .expect("include host");
+    }
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("first host baseline");
+    orchestrator
+        .inject_lab_incident(LabIncidentKind::KeyRemoved)
+        .expect("key removal");
+    assert!(orchestrator.dispatch(UiEvent::Stage7RunBaseline).is_err());
+}
+
+#[test]
 fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_auditor_entry(&mut orchestrator);
@@ -1383,7 +1412,7 @@ fn actions_refuse_ec_without_adapter_and_unknown_findings() {
 }
 
 #[test]
-fn risk_acceptance_is_reserved_to_the_director() {
+fn risk_acceptance_allows_the_auditor() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_report(&mut orchestrator);
     let rule_id = first_finding_rule(&orchestrator);
@@ -1392,27 +1421,31 @@ fn risk_acceptance_is_reserved_to_the_director() {
             finding_rule_ids: vec![rule_id],
             kind: ActionKind::AcceptationDeRisque,
             mode: ActionExecutionMode::Am,
-            justification: None,
+            justification: Some("risque accepté".to_owned()),
         })
         .expect("risk action recorded");
     let action_id = orchestrator.projection().actions[0].action_id;
-    assert_eq!(
-        orchestrator.dispatch(UiEvent::Stage8ConfirmAction { action_id }),
-        Err(OrchestratorError::Workflow(
-            "ACTION_RISK_ACCEPTANCE_DIRECTOR_ONLY"
-        ))
-    );
+    orchestrator
+        .dispatch(UiEvent::Stage8ConfirmAction { action_id })
+        .expect("auditor confirms risk acceptance");
+    assert_eq!(orchestrator.projection().actions[0].confirmed_by, Some(1));
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rule_id],
+            kind: ActionKind::AcceptationDeRisque,
+            mode: ActionExecutionMode::Am,
+            justification: Some("risque accepté".to_owned()),
+        })
+        .expect("second risk action recorded");
+    let second_id = orchestrator.projection().actions[1].action_id;
     let director_secret = director_handle(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8DirectorConfirmAction {
-            action_id,
+            action_id: second_id,
             director_secret,
         })
         .expect("director confirms");
-    assert_eq!(
-        orchestrator.projection().actions[0].status,
-        ActionBusinessState::Approuvee
-    );
+    assert_eq!(orchestrator.projection().actions[1].confirmed_by, Some(2));
 }
 
 #[test]

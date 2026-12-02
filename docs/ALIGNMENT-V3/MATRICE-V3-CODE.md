@@ -74,9 +74,9 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Élément | État |
 |---|---|
-| R2 `HostSession` | **Blueprint validé** (`R2-HOST-SESSION.md`) ; code à venir après `/r-ctx` |
-| R4 décisions | **Validé** (`R4-DECISIONS.md`) |
-| R5 9 sections | **Figé** (`R5-REPORT.md`) |
+| R2 `HostSession` | **Implémenté** : registre, snapshot v5, 3 postes, UI liste |
+| R4 décisions | **Implémenté** : justification, réserves, acteur auditeur/dirigeant |
+| R5 9 sections | **Figé** ; présentation à implémenter |
 | O0 commande signée | **En attente** du format de signature Alliance |
 
 ## 7. Règle d'actualisation

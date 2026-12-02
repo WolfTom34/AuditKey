@@ -22,6 +22,19 @@ impl MissionOrchestrator {
                 });
             }
         }
+        for action in &self.actions {
+            let action_id = u16::try_from(action.action_id).unwrap_or(u16::MAX);
+            let code = match (action.kind, action.status) {
+                (ActionKind::AcceptationDeRisque, ActionBusinessState::Approuvee) => {
+                    1000u16.saturating_add(action_id)
+                }
+                (ActionKind::Report, ActionBusinessState::Differee) => {
+                    2000u16.saturating_add(action_id)
+                }
+                _ => continue,
+            };
+            reserves.push(ReportReserve { code, reason: 1 });
+        }
         let mut r19 = aak_core::R19Summary {
             cache_partial: !self.targets.is_empty() && self.observed_peers.is_empty(),
             ..aak_core::R19Summary::default()
@@ -84,7 +97,7 @@ impl MissionOrchestrator {
         mode: ActionExecutionMode,
         justification: Option<String>,
     ) -> Result<UiProjection, OrchestratorError> {
-        self.auditor()?;
+        let actor_code = self.actor_code()?;
         if self.phase != MissionPhase::Report {
             return Err(OrchestratorError::Workflow("STAGE8_NOT_CURRENT_PHASE"));
         }
@@ -106,17 +119,27 @@ impl MissionOrchestrator {
             .next_action_id
             .checked_add(1)
             .ok_or(OrchestratorError::Workflow("ACTION_ID_EXHAUSTED"))?;
-        let action = ActionRecord::propose(
+        let hosts: std::collections::BTreeSet<[u8; 16]> = findings
+            .iter()
+            .filter(|finding| finding_rule_ids.contains(&finding.rule_id))
+            .filter_map(|finding| finding.host_asset_id)
+            .collect();
+        if hosts.len() > 1 {
+            return Err(OrchestratorError::Workflow("ACTION_HOST_REQUIRED"));
+        }
+        let host_asset_id = hosts.into_iter().next();
+        let mut action = ActionRecord::propose(
             self.next_action_id,
             self.config.audit_id.0,
             finding_rule_ids,
             kind,
             mode,
             justification,
-            1,
+            actor_code,
             now,
         )
         .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        action.host_asset_id = host_asset_id;
         self.actions.push(action);
         self.next_action_id = next_action_id;
         self.notices
