@@ -39,8 +39,25 @@ cargo test --workspace --features test-harness
 cargo build --release -p aak-export --bin aak-verify
 ```
 
-Le script refuse une build différente de `26300.9974` pour l'acceptance. Produire
-`inputs/acceptance/windows-26h2.json` avec le build exact et le SHA-256 des preuves.
+Collecter les preuves :
+
+```powershell
+.\scripts\acceptance-windows.ps1
+```
+
+Le script refuse une build différente de `26300.9974`, exécute `check-all`,
+`check-release`, le lecteur T1.1 et le smoke, puis écrit
+`reports/v1/acceptance/windows-acceptance-raw.json`.
+
+Hasher les preuves :
+
+```bash
+./scripts/hash-acceptance-evidence.sh reports/v1/acceptance/windows-evidence.json \
+  reports/v1/acceptance/windows-acceptance-raw.json
+```
+
+Produire ensuite `inputs/acceptance/windows-26h2.json` après revue, avec le build exact
+et le SHA-256 des preuves. Le script de collecte ne crée pas de certificat d'acceptance.
 
 ## 3. Certificats
 
