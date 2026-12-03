@@ -28,6 +28,8 @@ sécurité/acceptance.
 | `O2-PRODUCTION-CHECKLIST.md` | Passage de la clé TEST à la clé PRODUCTION |
 | `PILOT-PREP-CHECKLIST.md` | Préparation R6, polissage et accessibilité |
 | `EC-WINDOWS-KIT.md` | Pré-état et procédure EC Windows |
+| `UI-FINAL-REVIEW.md` | Revue UI et accessibilité de clôture |
+| `R6-PILOT-PLAN.md` | Topologie, postes et preuves du pilote 3 postes |
 
 ## Règles
 
