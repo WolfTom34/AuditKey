@@ -59,6 +59,14 @@ Hasher les preuves :
 Produire ensuite `inputs/acceptance/windows-26h2.json` après revue, avec le build exact
 et le SHA-256 des preuves. Le script de collecte ne crée pas de certificat d'acceptance.
 
+### EC Windows
+
+```powershell
+.\scripts\ec-windows-pre-state.ps1 -RuleName "<règle REM06>"
+```
+
+Voir `docs/ALIGNMENT-V3/EC-WINDOWS-KIT.md`. Aucun `apply` sur la machine de travail.
+
 ## 3. Certificats
 
 - Apple Developer ID + notarisation.
@@ -94,6 +102,12 @@ Attendu : `integrity=VERIFIED`, `disclosure=ENCRYPTED_SECRET`, trust/identité e
 ```bash
 ./scripts/generate-sbom.sh
 ./scripts/check-production.sh --release
+```
+
+Valider les cinq fichiers avant la gate :
+
+```bash
+./scripts/validate-acceptance-evidence.py --dir inputs/acceptance
 ```
 
 La gate reste `RELEASE_BLOCKED` tant que les acceptances, certificats, SBOM ou preuve CI

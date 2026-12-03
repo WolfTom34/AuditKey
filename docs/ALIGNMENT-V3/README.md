@@ -27,6 +27,7 @@ sécurité/acceptance.
 | `DECISIONS-D13.md` | Politique de signature Alliance |
 | `O2-PRODUCTION-CHECKLIST.md` | Passage de la clé TEST à la clé PRODUCTION |
 | `PILOT-PREP-CHECKLIST.md` | Préparation R6, polissage et accessibilité |
+| `EC-WINDOWS-KIT.md` | Pré-état et procédure EC Windows |
 
 ## Règles
 
