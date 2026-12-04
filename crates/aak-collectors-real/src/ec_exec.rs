@@ -5,7 +5,8 @@
 //! remediation succeeded — only the independent readback does.
 
 use aak_ports::{
-    sha256_digest, ArtifactKind, EcRemediationId, EcTargetParams, EvidenceRef, OriginTag,
+    sha256_digest, ArtifactKind, DiscoveryProtocolId, EcRemediationId, EcTargetParams, EvidenceRef,
+    OriginTag, UsbPolicyId,
 };
 
 /// PowerShell executable used by the bounded envelope.
@@ -29,7 +30,7 @@ pub const POWERSHELL_ARGS: [&str; 5] = [
 #[must_use]
 pub fn post_condition(
     remediation: EcRemediationId,
-    _target: &EcTargetParams,
+    target: &EcTargetParams,
 ) -> Option<(&'static str, bool)> {
     match remediation {
         EcRemediationId::Rem01EnableFirewall => Some(("Enabled", true)),
@@ -40,15 +41,29 @@ pub fn post_condition(
         }
         // REM03 has no named backend: no post-condition is declared.
         EcRemediationId::Rem03SessionLockTimeout => None,
-        // P3 replaces this single-boolean contract with a target-aware readback for the 12 new EC.
+        // REM16: `Enabled` means the insecure protocol is still enabled, except SMB signing
+        // where `Enabled` means signing is required.
+        EcRemediationId::Rem16DiscoveryProtocol => match target {
+            EcTargetParams::DiscoveryProtocol {
+                protocol: DiscoveryProtocolId::SmbSigning,
+            } => Some(("Enabled", true)),
+            _ => Some(("Enabled", false)),
+        },
+        // REM17: `Enabled` means at least one host UPnP service is running.
+        EcRemediationId::Rem17UpnpHost => Some(("Enabled", false)),
+        // REM19: `Enabled` means the block or read-only restriction is active.
+        EcRemediationId::Rem19UsbPolicy => match target {
+            EcTargetParams::UsbPolicy {
+                policy: UsbPolicyId::Block | UsbPolicyId::ReadOnly,
+            } => Some(("Enabled", true)),
+            _ => None,
+        },
+        // P5+ replace this single-boolean contract with a target-aware readback per family.
         EcRemediationId::Rem07InstallUpdates
         | EcRemediationId::Rem09DiskEncryption
         | EcRemediationId::Rem11LocalAdminAccount
         | EcRemediationId::Rem12SmbShare
         | EcRemediationId::Rem14ExposedService
-        | EcRemediationId::Rem16DiscoveryProtocol
-        | EcRemediationId::Rem17UpnpHost
-        | EcRemediationId::Rem19UsbPolicy
         | EcRemediationId::Rem20BrowserExtension
         | EcRemediationId::Rem21Backup
         | EcRemediationId::Rem22AvInstall

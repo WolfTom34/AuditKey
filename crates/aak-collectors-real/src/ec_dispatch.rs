@@ -16,6 +16,8 @@ pub(crate) fn windows_plan(
     target: &EcTargetParams,
 ) -> Option<EcCommandPlan> {
     legacy_plan(remediation, target)
+        .or_else(|| crate::remediation_windows_network::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_usb::plan(remediation, target))
 }
 
 /// Resolves the macOS plan across registered families.
@@ -39,6 +41,9 @@ pub(crate) fn windows_plan_available(remediation: EcRemediationId) -> bool {
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem17UpnpHost
+            | EcRemediationId::Rem19UsbPolicy
     )
 }
 

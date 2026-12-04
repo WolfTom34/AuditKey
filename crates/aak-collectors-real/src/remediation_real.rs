@@ -550,6 +550,10 @@ mod tests {
         );
         assert_eq!(
             lab.remediation_support(EcRemediationId::Rem16DiscoveryProtocol, TargetOs::Windows),
+            CapabilitySupport::ImplementedUntested
+        );
+        assert_eq!(
+            lab.remediation_support(EcRemediationId::Rem12SmbShare, TargetOs::Windows),
             CapabilitySupport::SpecifiedNotDelivered
         );
         assert_eq!(

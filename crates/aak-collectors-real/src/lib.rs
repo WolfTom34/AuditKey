@@ -20,6 +20,8 @@ mod probe;
 pub mod reason_codes;
 pub mod remediation_macos;
 mod remediation_real;
+pub mod remediation_windows_network;
+pub mod remediation_windows_usb;
 pub mod rules_bridge;
 pub mod support_check;
 pub mod update_check;
