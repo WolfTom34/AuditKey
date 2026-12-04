@@ -37,6 +37,7 @@ import {
 import {
   isSafeEcToken,
   isSafePackageRef,
+  amGuidanceSection,
   ecProposalForm,
   h26DeclarationForm,
   newMissionForm
@@ -812,6 +813,7 @@ export class CockpitApp {
           if (projection.ecVerifiedCount > 0) {
             this.trace.textContent = `EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
           }
+          this.choices.insertAdjacentHTML("beforeend", amGuidanceSection());
         }
         if (projection.supportStatus && projection.supportStatus !== "UNKNOWN") {
           this.trace.textContent += ` · Support OS : ${projection.supportStatus}`;

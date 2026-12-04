@@ -277,6 +277,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 Une AM guidée **n'a aucun chemin d'exécution produit** : pas de bouton, pas de commande
 cachée, pas d'appel IPC. Elle produit une procédure, une déclaration et un contrôle de preuve.
 
+> **Livraison P9** : les 9 fiches sont rendues dans le cockpit (`amGuidanceSection`), en
+> lecture seule, sans bouton ni événement IPC. Le test UI vérifie l'absence de `button` dans la
+> section.
+
 ---
 
 ## 5. Matrice OS et statut de qualification

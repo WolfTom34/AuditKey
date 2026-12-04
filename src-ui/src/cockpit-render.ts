@@ -89,6 +89,184 @@ export function ecProposalForm(): string {
   `;
 }
 
+export function amGuidanceSection(): string {
+  const cards = AM_GUIDANCE.map(
+    (card) => `
+      <article class="am-card" data-am-id="${card.id}">
+        <h4>${card.id} — ${card.title}</h4>
+        <p class="am-prereq"><strong>Prérequis :</strong> ${card.prerequisites}</p>
+        <ol>${card.steps.map((step) => `<li>${step}</li>`).join("")}</ol>
+        <p class="am-risk"><strong>Risques :</strong> ${card.risks}</p>
+        <p class="am-check"><strong>Contrôle après action :</strong> ${card.postCheck}</p>
+      </article>`
+  ).join("");
+  return `
+    <section class="am-guidance" aria-label="Actions manuelles guidées">
+      <details>
+        <summary>Actions manuelles guidées (AM) — 9 procédures</summary>
+        <p class="hint">Aucune de ces actions n’est exécutée par le produit. Elles restent manuelles : préparation, réalisation par l’opérateur, puis contrôle déclaré. Aucun secret ne doit être saisi ou conservé dans l’application.</p>
+        <div class="am-cards">${cards}</div>
+      </details>
+    </section>
+  `;
+}
+
+interface AmGuidanceCard {
+  id: string;
+  title: string;
+  prerequisites: string;
+  steps: string[];
+  risks: string;
+  postCheck: string;
+}
+
+const AM_GUIDANCE: AmGuidanceCard[] = [
+  {
+    id: "REM08",
+    title: "Redémarrer un poste",
+    prerequisites:
+      "Baseline clôturée, travail enregistré, fenêtre de maintenance annoncée, accès physique ou console disponible.",
+    steps: [
+      "Prévenir l’utilisateur et vérifier qu’aucune sauvegarde ou collecte n’est en cours.",
+      "Redémarrer par le menu du système, sans forcer l’arrêt sauf nécessité.",
+      "Attendre la fin du démarrage et vérifier la disponibilité des services.",
+      "Rouvrir la session d’audit et relancer le contrôle concerné."
+    ],
+    risks:
+      "Perte de travail non enregistré, perte d’accès distant, service qui ne redémarre pas.",
+    postCheck:
+      "Poste joignable, services attendus actifs, verrouillage de session opérationnel, aucun avertissement de démarrage."
+  },
+  {
+    id: "REM10",
+    title: "Modifier Secure Boot ou TPM",
+    prerequisites:
+      "Modèle et firmware exacts identifiés, mot de passe firmware disponible, alimentation secteur, procédure constructeur de récupération.",
+    steps: [
+      "Noter la version firmware et l’état actuel de Secure Boot/TPM.",
+      "Entrer dans le firmware et appliquer le réglage validé par le constructeur.",
+      "Enregistrer, redémarrer et vérifier l’état dans le firmware puis dans l’OS.",
+      "Consigner la modification et le chemin de récupération."
+    ],
+    risks:
+      "Poste non démarrable, perte de clé BitLocker/FileVault, réinitialisation TPM.",
+    postCheck:
+      "Secure Boot activé, TPM présent et prêt, démarrage normal, clé de récupération disponible si chiffrement."
+  },
+  {
+    id: "REM13",
+    title: "Changer les identifiants par défaut",
+    prerequisites:
+      "Inventaire des équipements concernés, propriétaire identifié, gestionnaire de secrets hors application, fenêtre de maintenance.",
+    steps: [
+      "Identifier l’équipement et le compte par défaut.",
+      "Créer un identifiant unique et le conserver dans le gestionnaire approuvé.",
+      "Désactiver ou renommer le compte par défaut.",
+      "Tester la connexion avec le nouvel identifiant et vérifier le refus de l’ancien."
+    ],
+    risks:
+      "Perte d’accès à l’équipement, identifiant oublié, impact utilisateurs.",
+    postCheck:
+      "Nouvel identifiant fonctionnel, ancien identifiant refusé, aucun secret dans le rapport ni dans l’application."
+  },
+  {
+    id: "REM15",
+    title: "Renouveler certificats ou modifier TLS",
+    prerequisites:
+      "Inventaire des certificats, clés privées et chaînes, fenêtre de maintenance, sauvegarde de configuration.",
+    steps: [
+      "Exporter la configuration TLS actuelle et vérifier la chaîne.",
+      "Installer le nouveau certificat et sa chaîne, puis lier le service.",
+      "Tester la connexion TLS et la validité du certificat.",
+      "Conserver l’ancien certificat jusqu’à validation, puis le retirer."
+    ],
+    risks:
+      "Interruption de service, chaîne incomplète, clients qui refusent le certificat.",
+    postCheck:
+      "Certificat valide, chaîne complète, service disponible, aucun secret de clé privée exposé."
+  },
+  {
+    id: "REM18",
+    title: "Corriger DHCP/DNS ou la segmentation",
+    prerequisites:
+      "Schéma réseau, sauvegarde de la configuration DHCP/DNS, fenêtre de maintenance, plan de retour.",
+    steps: [
+      "Exporter la configuration actuelle et les baux.",
+      "Appliquer la modification sur un équipement à la fois.",
+      "Tester l’attribution d’adresse, la résolution DNS et l’isolation invités/IoT.",
+      "Documenter les écarts et les exceptions."
+    ],
+    risks:
+      "Coupure réseau, conflits d’adresses, perte de résolution, invités non isolés.",
+    postCheck:
+      "Clients obtiennent une adresse et résolvent les noms, segmentation vérifiée, retour arrière documenté."
+  },
+  {
+    id: "REM24",
+    title: "Mettre un équipement inconnu en quarantaine",
+    prerequisites:
+      "Équipement identifié, propriétaire ou responsable informé, accès console/switch, procédure de retour.",
+    steps: [
+      "Identifier le port ou la règle réseau de l’équipement.",
+      "Appliquer la quarantaine réseau de façon réversible.",
+      "Vérifier que l’équipement est isolé et que les équipements métier restent joignables.",
+      "Consigner la décision et le retour arrière."
+    ],
+    risks:
+      "Coupure d’un équipement légitime, perte d’accès à un service métier.",
+    postCheck:
+      "Équipement isolé, autres équipements disponibles, retour arrière testé."
+  },
+  {
+    id: "REM25",
+    title: "Exécuter une restauration réelle",
+    prerequisites:
+      "Sauvegarde vérifiée, support de restauration, fenêtre de maintenance, accord explicite du dirigeant.",
+    steps: [
+      "Tester d’abord la restauration sur un support ou une machine de secours.",
+      "Restaurer les données ou le système selon la procédure validée.",
+      "Vérifier l’intégrité des données et le démarrage des services.",
+      "Consigner le résultat et les écarts."
+    ],
+    risks:
+      "Écrasement de données, restauration incomplète, perte de service.",
+    postCheck:
+      "Données restaurées et vérifiées, services actifs, sauvegarde d’origine conservée."
+  },
+  {
+    id: "REM26",
+    title: "Supprimer en lot données, profils ou logiciels",
+    prerequisites:
+      "Périmètre exact validé, sauvegarde disponible, double contrôle, accord écrit.",
+    steps: [
+      "Lister précisément les éléments à supprimer et exclure les données nécessaires.",
+      "Exporter ou sauvegarder les éléments requis.",
+      "Exécuter la suppression par lot après double vérification.",
+      "Vérifier l’absence des éléments ciblés et l’intégrité du reste."
+    ],
+    risks:
+      "Perte irréversible de données, suppression d’un élément hors périmètre.",
+    postCheck:
+      "Éléments ciblés absents, autres données intactes, preuve de sauvegarde conservée."
+  },
+  {
+    id: "REM27",
+    title: "Appliquer un durcissement massif sur le parc",
+    prerequisites:
+      "Groupe pilote, référentiel de durcissement, plan de retour, fenêtre de déploiement.",
+    steps: [
+      "Définir le référentiel et les exceptions métier.",
+      "Appliquer sur un groupe pilote et mesurer les incidents.",
+      "Déployer par lots successifs avec surveillance.",
+      "Documenter les exceptions et les retours arrière."
+    ],
+    risks:
+      "Indisponibilité massive, blocage d’une application métier, perte de support.",
+    postCheck:
+      "Échantillon conforme, incidents maîtrisés, exceptions documentées, retour arrière disponible."
+  }
+];
+
 export function h26DeclarationForm(): string {
   return `
     <div class="field-row">

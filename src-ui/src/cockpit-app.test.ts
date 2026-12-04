@@ -1278,6 +1278,31 @@ describe("CockpitApp — report and closure", () => {
     expect(text("trace")).toContain("Déclaratif sans verdict");
   });
 
+  it("renders the nine guided AM procedures without an execution path", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch: vi.fn(async () => projection) })
+    );
+
+    const cards = document.querySelectorAll("[data-am-id]");
+    expect(cards.length).toBe(9);
+    const ids = Array.from(cards).map((card) => card.getAttribute("data-am-id"));
+    for (const id of ["REM08", "REM10", "REM13", "REM15", "REM18", "REM24", "REM25", "REM26", "REM27"]) {
+      expect(ids).toContain(id);
+    }
+    const guidance = document.querySelector(".am-guidance");
+    expect(guidance).not.toBeNull();
+    expect(guidance?.querySelector("button")).toBeNull();
+  });
+
   it("proposes REM01, REM04 and REM06 with the expected targets", async () => {
     const projection = baseProjection({
       phase: "HOSTS",

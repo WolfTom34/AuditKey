@@ -150,6 +150,7 @@ export const messages: Record<string, string> = {
   "Imprimante": "Printer",
   "Signature SMB obligatoire": "Required SMB signing",
   "Proposer l’EC": "Propose EC",
+  "Actions manuelles guidées (AM) — 9 procédures": "Guided manual actions (AM) — 9 procedures",
   "Approuver l'EC": "Approve EC",
   "Exécuter l'EC": "Execute EC",
   "Retour arrière": "Roll back",
