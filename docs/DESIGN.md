@@ -120,7 +120,7 @@ We enforce a strict **Hot / Cold Split**:
 Stage 7 and Stage 8 require evaluating coverage and guard invariants across all included hosts and all **26 host controls (`H01..H26`)**.
 - Because there are exactly 26 host controls, every per-host boolean property over `H01..H26` fits inside a single **32-bit unsigned integer (`u32`) bitmask** (bits `0..=25`, bits `26..=31` reserved zero).
 - Similarly, in Stage 6, the **24 network controls (`R01..R24`)** fit inside a single **`u32` bitmask** (bits `0..=23`).
-- In Stage 7, the **6 executable remediations (`REM01..REM06`)** fit inside a single **`u8` bitmask** (bits `0..=5`).
+- In Stage 7, the **18 catalogue remediations (`REM01..REM23`)** fit inside a single **`u32` bitmask** (bits `0..=17`).
 
 Instead of an Array of Structures (`Vec<HostAuditObject>` containing nested `HashMap<ControlId, FindingStruct>`), we layout `HostCoverageSoA` as parallel contiguous arrays indexed by `HostSlotIdx(u16)` up to `MAX_INCLUDED_HOSTS = 64`:
 
@@ -139,7 +139,7 @@ unknown_fail_mask: | 0x00F..| 0x11B..| 0x3FF..| ... | 0x000..|  [u32; 64] (256 B
                    +--------+--------+--------+-----+--------+
 unfavorable_mask:  | 0x040..| 0x020..| 0x000..| ... | 0x010..|  [u32; 64] (256 B) -> Baseline unfavorable (immutable P2!)
                    +--------+--------+--------+-----+--------+
-ec_verified_mask:  | 0b0001 | 0b0000 | 0b0000 | ... | 0b0010 |  [u8; 64]  (64 B)  -> REM01..REM06 post-check verified
+ec_verified_mask:  | 0b0001 | 0b0000 | 0b0000 | ... | 0b0010 |  [u32; 64]  (256 B)  -> EC post-check verified (bits 0..=17)
                    +--------+--------+--------+-----+--------+
 origin_sim_mask:   | 0x000..| 0x3FB..| 0x000..| ... | 0x000..|  [u32; 64] (256 B) -> Bit k=1 if EvidenceOrigin::Simulated
                    +--------+--------+--------+-----+--------+
@@ -154,7 +154,7 @@ origin_sim_mask:   | 0x000..| 0x3FB..| 0x000..| ... | 0x000..|  [u32; 64] (256 B
 2. **Guard P1 (`BASELINE_CLOSED`)**:
    - Checking if host `i` can enter `HST05`/`HST06` (Remediation) is a single byte load `baseline_state[i] == BaselineStatus::Closed`.
 3. **Guard P2 (Baseline Immutability)**:
-   - `unfavorable_mask[i]` and the baseline `EvidenceRef` table are write-once upon `CloseBaseline(i)`. When `REM01..REM06` succeeds in `HST07`, it sets a bit in `ec_verified_mask[i]` and appends a post-remediation `EvidenceRef`, never mutating `unfavorable_mask[i]`.
+   - `unfavorable_mask[i]` and the baseline `EvidenceRef` table are write-once upon `CloseBaseline(i)`. When an EC succeeds in `HST07`, it sets a bit in `ec_verified_mask[i]` and appends a post-remediation `EvidenceRef`, never mutating `unfavorable_mask[i]`.
 4. **Production Simulation Gate**:
    - Checking if any control across the entire mission used simulated data in `EnvironmentMode::Production` is a single bitwise OR reduction over `origin_sim_mask[0..included_count] != 0`.
 
@@ -165,7 +165,7 @@ origin_sim_mask:   | 0x000..| 0x3FB..| 0x000..| ... | 0x000..|  [u32; 64] (256 B
 | `MissionHeaderHot` | `#[repr(C)]` | `64 bytes` (1 cache line) | `64 B` | Global mission identity, revision, epoch, route state, lock & commit gate |
 | `SecretHandle` | `#[repr(C)]` | `16 bytes` | `8 B` | Generational opaque token (`slot: u32, gen: u32, kind: u8, role: u8, _pad: [u8; 6]`) |
 | `ArtifactRef` / `EvidenceRef` | `#[repr(C)]` | `40 bytes` | `8 B` | `sha256: [u8; 32]`, `revision: u32`, `origin_tag: u8`, `kind: u8`, `len_kb: u16` |
-| `HostCoverageSoA` (64 hosts) | `#[repr(C)]` | `2,560 bytes` (40 cache lines) | `64 B` | All 64 included hosts × 26 controls coverage, baseline status, module dispositions, EC masks |
+| `HostCoverageSoA` (64 hosts) | `#[repr(C)]` | `2,752 bytes` (43 cache lines) | `64 B` | All 64 included hosts × 26 controls coverage, baseline status, module dispositions, EC masks |
 | `NetworkAssetSoA` (128 obs) | `#[repr(C)]` | `5,312 bytes` (83 cache lines) | `64 B` | Stage 6 discovery observations, `NOM-PC-V1` numbers, `R01..R24` bitmasks |
 | `BaselineFindingCell` | `#[repr(C)]` | `48 bytes` | `8 B` | Indexed by `[host_slot * 26 + control_idx]`: `EvidenceRef` (40 B) + `FindingCode` + `Severity` + `CapabilitySupport` |
 
@@ -368,7 +368,7 @@ trait HostCollectorPort {
     fn collect_host_control(&self, ctrl: HostControlId, privilege: PrivilegeContext, budget: ExecutionBudget, cancel: &CancelToken) -> Result<BoundedCollectorOutput, PortError>;
 }
 
-// 9. RemediationPort: Stage 7 bounded EC remediations (REM01..REM06) with mandatory independent readback
+// 9. RemediationPort: Stage 7 bounded EC remediations (REM01..REM23) with mandatory independent readback
 trait RemediationPort {
     fn capability_for(&self, rem: RemediationId, os: TargetOs) -> CapabilitySupport;
     fn execute_ec_remediation(&mut self, rem: RemediationId, approval: &SingleUseEcApproval, budget: ExecutionBudget, cancel: &CancelToken) -> Result<RemediationExecRaw, PortError>;
@@ -544,7 +544,7 @@ FUNCTION CloseHostBaselineStage7(
 FUNCTION ExecuteRemediationECStage7(
     orchestrator: &mut MissionOrchestrator,
     host_slot: u16,
-    rem_id: RemediationId, // Only REM01..REM06 belong to RemediationId (AM and HV1 cannot be represented here)
+    rem_id: RemediationId, // Only the 18 EC catalogue identifiers belong to RemediationId (AM and HV1 cannot be represented here)
     single_use_approval: SingleUseEcApproval
 ) -> Result<ArtifactRef, OrchestratorError>:
 
@@ -838,8 +838,8 @@ FUNCTION FinalizeMissionStage8(
 - **Capability manifest**: `aak_ports::FunctionCapabilityManifest` declares function, OS, OS
   version/build family, architecture, status, evidence, and limitation code. `validate()` enforces uniqueness and
   forbids `TestedOnIdentifiedConfig` without a non-empty `ArtifactRef`. `v1_skeleton()` and
-  `capabilities/v1/manifest.json` contain 136 entries covering 50 controls, `NET00/NET01`,
-  `NET02..NET08`, six EC remediations, export, backup, Alfred, and reader, with no qualification
+  `capabilities/v1/manifest.json` contain 160 entries covering 50 controls, `NET00/NET01`,
+  `NET02..NET08`, 18 EC remediations, export, backup, Alfred, and reader, with no qualification
   claim. The runtime host matrix now reports `IMPLEMENTED_UNTESTED` for implemented-but-unqualified
   collectors instead of `AVAILABLE_VERIFIED`; exact JSON↔Rust equality is tested.
 - **Transitions**: `MissionPhase` now lives in `aak_core::transition`; the orchestrator keeps its
@@ -853,8 +853,8 @@ FUNCTION FinalizeMissionStage8(
 - **UI**: the existing `SIMULATED (TEST)` / `REAL` badge remains the visible provenance surface;
   P0 does not add a second badge path.
 
-DOD note: capability validation is a cold-path `Vec` of 136 entries; the hot 64-byte mission header
-and the SoA coverage structures are unchanged.
+DOD note: capability validation is a cold-path `Vec` of 160 entries; the hot 64-byte mission header
+and the SoA coverage structures are unchanged (EC mask widened to `u32`).
 
 ### 4.12 P1 — corrections 1A (10 November 2026)
 
@@ -996,7 +996,7 @@ P1 review hardening:
   no-replay/reconciliation, and evidence test. `src-tauri/tests/f2_incident_matrix.rs` checks the
   matrix and refuses laboratory incidents in `PRODUCTION`.
 - `docs/aak/f3/AAK_F3_Bilan_v1.md` classifies every function and lists the remaining reserves.
-  `scripts/check-capabilities.sh` checks the 136-entry manifest has unique entries and no
+  `scripts/check-capabilities.sh` checks the 160-entry manifest has unique entries and no
   `AVAILABLE_VERIFIED` without evidence.
 - F3 concludes the limited V1 is demonstrable in TEST; the complete V1 is not receivable until
   real network/EC, macOS 27.2/Windows 26H2, F1, and G-08 are executed.
@@ -1454,10 +1454,10 @@ P1 review hardening:
 
 | Critical Operation | Custom Structure Chosen | Why not `std` (`HashMap` / `Vec<Box<T>>`)? | Amortized Time | Worst-Case Time | Memory Footprint |
 |---|---|---|---|---|---|
-| **Stage 8 Global Coverage (`10*num >= 7*den`)** | `HostCoverageSoA` with `[u32; 64]` bitmasks per property (`H01..H26` = bits `0..25`) | `HashMap<(AssetId, ControlId), Finding>` incurs hashing overhead, pointer chasing, heap allocations, and non-deterministic iteration order. | `O(H)` where `H <= 64` hosts (~64 `POPCNT` instructions) | `O(H)` (`< 50 ns`, zero alloc) | `2,560 bytes` static contiguous |
+| **Stage 8 Global Coverage (`10*num >= 7*den`)** | `HostCoverageSoA` with `[u32; 64]` bitmasks per property (`H01..H26` = bits `0..25`) | `HashMap<(AssetId, ControlId), Finding>` incurs hashing overhead, pointer chasing, heap allocations, and non-deterministic iteration order. | `O(H)` where `H <= 64` hosts (~64 `POPCNT` instructions) | `O(H)` (`< 50 ns`, zero alloc) | `2,752 bytes` static contiguous |
 | **Stage 6 Network Controls Tracking (`R01..R24`)** | `NetworkAssetSoA` with `[u32; 128]` bitmasks (`R01..R24` = bits `0..23`) | Dynamic per-host `Vec<NetControlResult>` fragments heap and requires linear scans per control lookup. | `O(1)` bit test / set per `(asset_slot, R_idx)` | `O(1)` | `5,312 bytes` static contiguous |
 | **Stage 6 Auto-Match & `NOM-PC-V1` Allocation** | Fixed sorted arrays `[u64; 128]` of `(hostname_hash, hw_id_hash)` + `[u16; 128]` sequence bitmap | `HashMap<String, Asset>` clones strings in the matching loop and risks non-deterministic tie-breaking when checking candidate uniqueness. | `O(A)` scan over `A <= 128` declared/observed assets | `O(A)` (`< 200 ns`, zero alloc) | `2,048 bytes` static |
-| **Stage 7 Guard P1 / P2 / P3 Lookup** | Flat 2D array `[BaselineFindingCell; 64 * 26]` indexed by `host_slot * 26 + ctrl_idx` | Nested maps cannot structurally guarantee write-once baseline cells alongside separate `ec_verified_mask: [u8; 64]`. | `O(1)` direct index lookup | `O(1)` | `64 * 26 * 48 B = 79,872 bytes` (~78 KB) |
+| **Stage 7 Guard P1 / P2 / P3 Lookup** | Flat 2D array `[BaselineFindingCell; 64 * 26]` indexed by `host_slot * 26 + ctrl_idx` | Nested maps cannot structurally guarantee write-once baseline cells alongside separate `ec_verified_mask: [u32; 64]`. | `O(1)` direct index lookup | `O(1)` | `64 * 26 * 48 B = 79,872 bytes` (~78 KB) |
 | **Canonical Digest & Snapshot Serialization** | Deterministic `BTreeMap` / pre-sorted flat slices (`[ArtifactRef]`) + streaming SHA-256 | `std::collections::HashMap` uses randomized SipHash seeds per process, breaking reproducible JCS/SHA-256 digests across restarts! | `O(K)` over sorted keys | `O(K log K)` on insertion | Zero extra heap copy (streaming hash) |
 | **Secret Handle Management (`SECRET_UI`)** | Fixed 4-slot generational slab `[SecretSlot; 4]` with explicit zeroize-on-drop | Passing `String` across IPC/state clones secrets into allocator pages, logs, and panic backtraces. | `O(1)` slot lookup by `(slot_idx, generation)` | `O(1)` | `4 * 128 B = 512 bytes` locked in RAM |
 
@@ -1474,7 +1474,7 @@ P1 review hardening:
    - **Our choice**: `HostCoverageSoA` and `NetworkAssetSoA` using `u32` bitmasks for `H01..H26` (26 bits) and `R01..R24` (24 bits) plus a write-once `BaselineFindingCell` table.
 
 3. **Rejected Alternative C: Automatic Retry / Transparent Replay on Disk or Execution Uncertainty (`COMMIT_UNKNOWN`)**
-   - **Price if chosen**: Violates core AAK safety invariants. Replaying an interrupted network scan, an OS remediation (`REM01..REM06`), a credential generation (`D04`/`D06`), or a deliverable publication after an uncertain write can double-apply OS changes, invalidate a delivered auditor code without the Director knowing, or corrupt the audit trail.
+   - **Price if chosen**: Violates core AAK safety invariants. Replaying an interrupted network scan, an OS remediation (`REM01..REM23`), a credential generation (`D04`/`D06`), or a deliverable publication after an uncertain write can double-apply OS changes, invalidate a delivered auditor code without the Director knowing, or corrupt the audit trail.
    - **Our choice**: Explicit `CommitGateState::BlockedUnknown { intent_id }` that halts all mutations and requires deterministic readback reconciliation (`StoreRecoveryPort::reconcile_unknown_intent`).
 
 4. **Rejected Alternative D: Giving Alfred LLM / Function-Calling Access to System State, Shell, or Secrets**
@@ -1553,7 +1553,7 @@ global coverage ──► ReportCandidate + ReportPresentation
 
 **Hot** (per control, 64 slots max):
 
-- `HostCoverageSoA` inchangé : 2 560 octets, 40 lignes de cache, masques contigus.
+- `HostCoverageSoA` : 2 752 octets, 43 lignes de cache, masques contigus.
 - `active_host: Option<u16>`.
 - `record_start: [u16; 64]`, `record_len: [u8; 64]` : plage des `ControlRecord`
   du poste dans le Vec plat (26 max par poste).
@@ -1703,7 +1703,7 @@ dans la boucle de collecte.
 |---|---|---|
 | `HashMap<AssetId, HostSession>` | Ordre non déterministe, allocations, sérialisation instable |— |
 | `Vec<Vec<ControlRecord>>` par poste | 64 allocations, fragmentation | Mémoire et cache |
-| Dupliquer `HostCoverageSoA` par poste | 64 × 2 560 octets inutiles | Mémoire |
+| Dupliquer `HostCoverageSoA` par poste | 64 × 2 752 octets inutiles | Mémoire |
 | Garder `records` sans plage | Filtrage O(n) par poste | CPU rapport |
 | Ajouter le poste uniquement dans le rapport | Décisions non attribuables, perte de traçabilité | Audit |
 | Garder `AcceptationDeRisque` dirigeant seul | Contredit D12 | Produit |

@@ -78,7 +78,7 @@ fn code_skeleton_is_complete_and_honest() {
     let manifest = FunctionCapabilityManifest::v1_skeleton();
     assert_eq!(manifest.validate(), Ok(()));
     assert!(manifest.is_v1_complete());
-    let expected_entries = 2 * (26 + 24 + 1 + 7 + 6 + 4);
+    let expected_entries = 2 * (26 + 24 + 1 + 7 + 18 + 4);
     assert_eq!(manifest.entries.len(), expected_entries);
     assert!(manifest.entries.iter().all(|entry| {
         !matches!(
@@ -94,7 +94,7 @@ fn json_manifest_matches_the_rust_skeleton_exactly() {
         serde_json::from_str(MANIFEST_JSON).expect("manifest must be valid JSON");
     assert_eq!(value["schemaVersion"], 1);
     let entries = value["entries"].as_array().expect("entries array");
-    let expected_entries = 2 * (26 + 24 + 1 + 7 + 6 + 4);
+    let expected_entries = 2 * (26 + 24 + 1 + 7 + 18 + 4);
     assert_eq!(entries.len(), expected_entries);
 
     let json_set: BTreeSet<String> = entries.iter().map(json_tuple).collect();
@@ -170,9 +170,12 @@ fn json_manifest_covers_all_50_controls_and_cross_cutting_functions() {
             );
         }
     }
-    for index in 1..=6u8 {
-        let code = format!("REM{index:02}");
+    for code in [
+        1u8, 2, 3, 4, 5, 6, 7, 9, 11, 12, 14, 16, 17, 19, 20, 21, 22, 23,
+    ] {
+        let code = format!("REM{code:02}");
         assert!(tuples.contains(&format!("{code}|WINDOWS|X86_64")));
+        assert!(tuples.contains(&format!("{code}|MACOS|AARCH64")));
     }
     for code in ["EXPORT", "BACKUP_B", "ALFRED", "READER_T11"] {
         assert!(tuples.contains(&format!("{code}|MACOS|AARCH64")));

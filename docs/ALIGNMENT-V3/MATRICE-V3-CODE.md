@@ -50,7 +50,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Rétention 12 mois | Purge réelle, automatisation à vérifier | POST-PILOTE-08 |
 | Windows réel | Non exécuté | R6/Phase C |
 | Chiffrement au repos | Non livré | POST-PILOTE-03 |
-| Remédiations EC | 6 EC `REM01–REM06` seulement ; cible 18/9/0 figée | EC-18 (`DECISIONS-D14.md`) |
+| Remédiations EC | 10 plans Windows, 6 plans macOS ; manifeste 18 EC / 160 entrées | EC-18 (`DECISIONS-D14.md`) |
 
 ## 4. Points déjà avancés depuis la revue
 

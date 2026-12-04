@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "manifestVersion": 2,
-  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026)",
+  "manifestVersion": 3,
+  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026",
   "builds": {
     "macos": {
       "reference": {
@@ -610,8 +610,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "NOT_APPLICABLE_WITH_REASON",
-      "reasonCode": 16
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM02",
@@ -620,8 +619,8 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "NOT_APPLICABLE_WITH_REASON",
-      "reasonCode": 16
+      "status": "UNAVAILABLE",
+      "reasonCode": 138
     },
     {
       "function": "REM03",
@@ -630,8 +629,8 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "NOT_APPLICABLE_WITH_REASON",
-      "reasonCode": 16
+      "status": "UNAVAILABLE",
+      "reasonCode": 138
     },
     {
       "function": "REM04",
@@ -640,8 +639,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "NOT_APPLICABLE_WITH_REASON",
-      "reasonCode": 16
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM05",
@@ -650,8 +648,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "NOT_APPLICABLE_WITH_REASON",
-      "reasonCode": 16
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM06",
@@ -660,8 +657,118 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
+      "status": "UNAVAILABLE",
+      "reasonCode": 138
+    },
+    {
+      "function": "REM07",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM09",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM11",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM12",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM14",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM16",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM17",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
       "status": "NOT_APPLICABLE_WITH_REASON",
       "reasonCode": 16
+    },
+    {
+      "function": "REM19",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "UNAVAILABLE",
+      "reasonCode": 138
+    },
+    {
+      "function": "REM20",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM21",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM22",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM23",
+      "os": "MACOS",
+      "osVersion": "MACOS_27",
+      "arch": "AARCH64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
     },
     {
       "function": "EXPORT",
@@ -1284,6 +1391,114 @@
       "evidence": null,
       "limitsCode": 0,
       "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM07",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM09",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM11",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM12",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM14",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM16",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM17",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM19",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "function": "REM20",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM21",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM22",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
+    },
+    {
+      "function": "REM23",
+      "os": "WINDOWS",
+      "osVersion": "WINDOWS_11_26H2",
+      "arch": "X86_64",
+      "evidence": null,
+      "limitsCode": 0,
+      "status": "SPECIFIED"
     },
     {
       "function": "EXPORT",

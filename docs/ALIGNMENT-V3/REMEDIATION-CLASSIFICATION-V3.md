@@ -270,27 +270,30 @@ cachée, pas d'appel IPC. Elle produit une procédure, une déclaration et un co
 
 ## 5. Matrice OS et statut de qualification
 
-Légende : `AV` = `AVAILABLE_VERIFIED`, `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` =
-`NOT_APPLICABLE_WITH_REASON`, `UN` = `UNAVAILABLE`.
+Légende : `AV` = `AVAILABLE_VERIFIED`, `IU` = `IMPLEMENTED_UNTESTED` (livré en TEST, non
+qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON`, `UN` =
+`UNAVAILABLE`.
 
 | Action | macOS 27.2.1 | Windows 26H2 | Statut V3 |
 |---|---|---|---|
 | REM01–REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
 | REM07 | SD | SD | Adapter offline à qualifier |
 | REM09 | SD (`fdesetup`) | SD (`manage-bde`) | Adapter + recovery key |
-| REM11 | SD (`dscl`) | SD (`net user`/`localgroup`) | Adapter + garde dernier admin |
-| REM12 | SD (`sharing`) | SD (`Remove-SmbShare`) | Adapter + ACL |
-| REM14 | SD (services par nom) | SD (services/features) | Un adaptateur par service |
-| REM16 | SD (`defaults`/`sysctl`) | SD (registre) | Un adaptateur par protocole |
-| REM17 | NA — pas de service UPnP hôte natif | SD | Windows d'abord |
-| REM19 | UN — pas de politique globale supportée | SD (registre) | Windows seulement |
-| REM20 | SD (profils) | SD (profils) | Adapter + navigateur fermé |
+| REM11 | IU (`pwpolicy`) | IU (`Get-LocalUser`) | Livré, garde dernier admin |
+| REM12 | SD (`sharing`, ACL non qualifiée) | IU (`Remove-SmbShare` + ACL) | Windows livré |
+| REM14 | IU (SNMP/imprimante) | IU (6 services) | VNC refusé |
+| REM16 | IU (signature SMB) | IU (LLMNR/NBT-NS/mDNS/SMB) | macOS limité à SMB |
+| REM17 | NA — pas de service UPnP hôte natif | IU | Windows livré |
+| REM19 | UN — pas de politique globale supportée | IU (BLOCK/READ_ONLY) | Allowlist AM |
+| REM20 | SD (profils) | SD (profils) | Rollback non qualifié |
 | REM21 | SD (`tmutil`) | SD (`wbadmin`) | Adapter + artefact vérifié |
 | REM22 | SD (`installer`) | SD (`msiexec`) | Adapter + paquet signé |
 | REM23 | SD (constructeur) | SD (constructeur) | Modèle exact obligatoire |
 
 **Une ligne `SD` n'est pas une EC disponible.** L'UI affiche « spécifiée, non livrée » et
-propose l'AM correspondante. Aucune commande improvisée ne comble l'absence d'adaptateur.
+propose l'AM correspondante. Une ligne `IU` est livrée en TEST mais reste refusée en
+PRODUCTION tant que la preuve de laboratoire n'existe pas. Aucune commande improvisée ne comble
+l'absence d'adaptateur.
 
 ---
 

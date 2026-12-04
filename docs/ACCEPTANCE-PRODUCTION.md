@@ -9,7 +9,7 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 
 ## 1. Critères d'acceptance
 
-1. 50 contrôles (H01–H26, R01–R24), 6 EC, 8 modules : statut + preuve ou refus motivé.
+1. 50 contrôles (H01–H26, R01–R24), 18 EC cataloguées (10 Windows, 6 macOS livrées), 8 modules : statut + preuve ou refus motivé.
 2. Parcours 3 → 8 sur macOS 27.2.1 `26B131` et Windows 26H2 `26300.9974` ; Windows reste
    `TQ` jusqu'à build vérifiée.
 3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé et câblé par cible, R03/R23 selon
@@ -17,9 +17,10 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
    Le petit LAN OD-4 minimal couvre SMB/DB/R20/R23 ; NAS, imprimantes et Wi-Fi
    d'infrastructure restent `BEST_EFFORT` avec réserves signées.
 4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
-5. EC REM01–REM06 macOS/Windows ou refus documenté ; macOS `REM01/04/05` avec relecture,
-   `REM02/03/06` refusés ; Windows `REM03/05` encore AM ; `SUCCESS_VERIFIED` après relecture ;
-   rollback ; acceptance EC sur machine réelle jetable.
+5. EC : 10 actions Windows et 6 actions macOS livrées avec relecture, ou refus documenté ;
+   macOS `REM01/04/05/11/14/16` avec relecture, `REM02/03/06/19` refusés, REM17 `N/A` ;
+   Windows `REM03/05` sans backend nommé ; `SUCCESS_VERIFIED` après relecture ; rollback ;
+   acceptance EC sur machine réelle jetable. Les actions non livrées restent `SPECIFIED`.
 6. Export signé/ancré, chiffré `SECRET-SCRYPT-V1`, relu ; CLI T1.1 portable `UNBOUND` ;
    cycle 60/600/4200/600 ; Backup B chiffrée standalone, écrite/relue/restaurée sans `A`,
    excluant codes/credentials/secret, signature vérifiée contre l'ancre racine.
@@ -111,13 +112,13 @@ attribuée sans verdict, collecte/UI livrées.
 `UNAVAILABLE(PROTOCOL_UNSUPPORTED)`. `R23` est limité à `NEGOTIATE`, sans authentification ni
 montage. `R20` est actif et séparé. `R17` est hors produit.
 
-## 4. EC REM01–REM06
+## 4. EC — état qualifié et livraison D14
 
 > **Note D14 (4 décembre 2026)** : la cible de classification est **18 EC / 9 AM / 0 HV1**
-> (`docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md`). La matrice ci-dessous reste l'état
-> **qualifié à ce jour**. Les 12 nouvelles EC sont `SPECIFIED_NOT_DELIVERED` tant que leur
-> adaptateur et leur preuve de laboratoire ne sont pas livrés ; elles ne comptent pas comme
-> disponibles dans l'acceptance.
+> (`docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md`). Le tableau ci-dessous reste l'état
+> **qualifié** des six EC historiques. Le tableau de livraison qui suit donne l'état réel du
+> manifeste : une action `IMPLEMENTED_UNTESTED` est livrée en TEST mais **non qualifiée** ; une
+> action `SPECIFIED` n'a pas d'adaptateur livré.
 
 | EC | macOS 27.2.1 | Windows 26H2 | Catalogue |
 |---|---|---|---|
@@ -131,6 +132,32 @@ montage. `R20` est actif et séparé. `R17` est hors produit.
 `REM01/04/05` sont supportées macOS ; `REM02/03/06` sont best-effort et retournent un refus
 motivé si le mécanisme n'est pas vérifiable. `SUCCESS_VERIFIED` exige la relecture de la
 condition, pas le seul code retour.
+
+### 4.1 Livraison réelle des 18 EC
+
+| EC | macOS 27.2.1 | Windows 26H2 | Preuve / limite |
+|---|---|---|---|
+| REM01 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Historique, à rejouer |
+| REM02 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de backend macOS vérifiable |
+| REM03 | `UNAVAILABLE:138` | `UNAVAILABLE:7` | Pas de backend nommé |
+| REM04 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Historique |
+| REM05 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | macOS seulement |
+| REM06 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | — |
+| REM07 | `SPECIFIED` | `SPECIFIED` | Paquet signé pré-positionné |
+| REM09 | `SPECIFIED` | `SPECIFIED` | Clé de récupération requise |
+| REM11 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Garde dernier admin |
+| REM12 | `SPECIFIED` | `IMPLEMENTED_UNTESTED` | ACL macOS non qualifiée |
+| REM14 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : SNMP/imprimante |
+| REM16 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : signature SMB |
+| REM17 | `NOT_APPLICABLE_WITH_REASON:16` | `IMPLEMENTED_UNTESTED` | Pas d’UPnP hôte macOS |
+| REM19 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de politique USB macOS |
+| REM20 | `SPECIFIED` | `SPECIFIED` | Rollback extension non qualifié |
+| REM21 | `SPECIFIED` | `SPECIFIED` | Sauvegarde + artefact |
+| REM22 | `SPECIFIED` | `SPECIFIED` | Paquet AV/EDR signé |
+| REM23 | `SPECIFIED` | `SPECIFIED` | Firmware constructeur |
+
+Aucune entrée `TESTED_ON_IDENTIFIED_CONFIG` n'existe encore : la qualification de laboratoire
+reste à exécuter sur les builds de référence.
 
 ## 5. Couverture 70 %
 
@@ -164,7 +191,7 @@ G-08 est retiré. Les campagnes historiques sont remplacées par les critères s
 | C-HOST-MACOS | H01–H26 macOS, matrice §2 |
 | C-HOST-WINDOWS | H01–H26 Windows, matrice §2 |
 | C-NETWORK | NET00–NET08, R01–R24, matrice §3 |
-| C-EC | REM01–REM06, matrice §4 |
+| C-EC | 18 EC catalogue, matrice §4 et §4.1 |
 | C-EXPORT | Export signé/ancré, T1.1 CLI, §1.6 |
 | C-BACKUP | Backup B chiffrée standalone, §1.6 |
 | C-CRYPTO | EP-1–EP-5, protection `Clé A` |
@@ -204,7 +231,7 @@ Exécuté le 28 novembre 2026 :
 | Tests Rust | **453 exécutés / 454 attributs `#[test]`** |
 | `cargo test -p aak-core --test g07_requirement_links` | **4/4 OK** — 161 exigences, `AP-01` |
 | `cargo test -p aak-collectors-real --test acceptance_production` | **4/4 OK** |
-| `./scripts/check-capabilities.sh` | **OK** — 136 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
+| `./scripts/check-capabilities.sh` | **OK** — 160 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
 | `./scripts/check-production.sh --dry-run` | **SKELETON_OK** — `check-all` reste la gate de développement ; `--release` est fail-closed |
 | `cargo fmt --all -- --check` | **OK** |
 

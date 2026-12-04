@@ -98,6 +98,28 @@ impl fmt::Display for CapabilityFunction {
     }
 }
 
+/// All 18 catalogue `EC` identifiers, in catalogue order.
+const ALL_EC: [EcRemediationId; 18] = [
+    EcRemediationId::Rem01EnableFirewall,
+    EcRemediationId::Rem02EnableRealtimeAv,
+    EcRemediationId::Rem03SessionLockTimeout,
+    EcRemediationId::Rem04DisableGuestAccount,
+    EcRemediationId::Rem05DisableExposedService,
+    EcRemediationId::Rem06RestrictInboundRule,
+    EcRemediationId::Rem07InstallUpdates,
+    EcRemediationId::Rem09DiskEncryption,
+    EcRemediationId::Rem11LocalAdminAccount,
+    EcRemediationId::Rem12SmbShare,
+    EcRemediationId::Rem14ExposedService,
+    EcRemediationId::Rem16DiscoveryProtocol,
+    EcRemediationId::Rem17UpnpHost,
+    EcRemediationId::Rem19UsbPolicy,
+    EcRemediationId::Rem20BrowserExtension,
+    EcRemediationId::Rem21Backup,
+    EcRemediationId::Rem22AvInstall,
+    EcRemediationId::Rem23FirmwareUpdate,
+];
+
 /// One capability declaration for a function, OS, and architecture.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FunctionCapabilityEntry {
@@ -198,7 +220,7 @@ impl FunctionCapabilityManifest {
     /// Checks the V1 completeness matrix:
     /// - 26 host controls on macOS and Windows;
     /// - 24 network controls on macOS and Windows;
-    /// - 6 EC remediations on Windows;
+    /// - all 18 catalogue EC remediations on macOS and Windows (presence, not qualification);
     /// - export, backup, Alfred, and reader on macOS and Windows.
     #[must_use]
     pub fn is_v1_complete(&self) -> bool {
@@ -229,17 +251,11 @@ impl FunctionCapabilityManifest {
         .all(|function| {
             self.has_entry(*function, TargetOs::MacOs)
                 && self.has_entry(*function, TargetOs::Windows)
-        }) && [
-            EcRemediationId::Rem01EnableFirewall,
-            EcRemediationId::Rem02EnableRealtimeAv,
-            EcRemediationId::Rem03SessionLockTimeout,
-            EcRemediationId::Rem04DisableGuestAccount,
-            EcRemediationId::Rem05DisableExposedService,
-            EcRemediationId::Rem06RestrictInboundRule,
-        ]
-        .iter()
-        .all(|remediation| {
+        }) && ALL_EC.iter().all(|remediation| {
             self.has_entry(
+                CapabilityFunction::Remediation(*remediation),
+                TargetOs::MacOs,
+            ) && self.has_entry(
                 CapabilityFunction::Remediation(*remediation),
                 TargetOs::Windows,
             )
@@ -263,7 +279,7 @@ impl FunctionCapabilityManifest {
     /// specified-not-delivered.
     #[must_use]
     pub fn v1_skeleton() -> Self {
-        let mut entries = Vec::with_capacity(136);
+        let mut entries = Vec::with_capacity(160);
         for os in [TargetOs::MacOs, TargetOs::Windows] {
             let arch = match os {
                 TargetOs::MacOs => TargetArch::Aarch64,
@@ -331,14 +347,7 @@ impl FunctionCapabilityManifest {
                     limits_code: 0,
                 });
             }
-            for remediation in [
-                EcRemediationId::Rem01EnableFirewall,
-                EcRemediationId::Rem02EnableRealtimeAv,
-                EcRemediationId::Rem03SessionLockTimeout,
-                EcRemediationId::Rem04DisableGuestAccount,
-                EcRemediationId::Rem05DisableExposedService,
-                EcRemediationId::Rem06RestrictInboundRule,
-            ] {
+            for remediation in ALL_EC {
                 entries.push(FunctionCapabilityEntry {
                     function: CapabilityFunction::Remediation(remediation),
                     os,
@@ -431,19 +440,53 @@ fn host_status(control: HostControlId, os: TargetOs) -> FunctionFeasibilityStatu
 }
 
 fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityStatus {
+    use FunctionFeasibilityStatus::{
+        ImplementedUntested, NotApplicableWithReason, Specified, Unavailable,
+    };
     match (remediation, os) {
+        // Windows: the legacy four plus the P4/P5 reversible families.
         (
             EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
-            | EcRemediationId::Rem06RestrictInboundRule,
+            | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem12SmbShare
+            | EcRemediationId::Rem14ExposedService
+            | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem17UpnpHost
+            | EcRemediationId::Rem19UsbPolicy,
             TargetOs::Windows,
-        ) => FunctionFeasibilityStatus::ImplementedUntested,
+        ) => ImplementedUntested,
+        // Windows: no named backend for REM03/REM05.
         (
             EcRemediationId::Rem03SessionLockTimeout | EcRemediationId::Rem05DisableExposedService,
             TargetOs::Windows,
-        ) => FunctionFeasibilityStatus::Unavailable { reason_code: 7 },
-        _ => FunctionFeasibilityStatus::NotApplicableWithReason { reason_code: 16 },
+        ) => Unavailable { reason_code: 7 },
+        // macOS: legacy REM01/04/05 plus the P6 families.
+        (
+            EcRemediationId::Rem01EnableFirewall
+            | EcRemediationId::Rem04DisableGuestAccount
+            | EcRemediationId::Rem05DisableExposedService
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem14ExposedService
+            | EcRemediationId::Rem16DiscoveryProtocol,
+            TargetOs::MacOs,
+        ) => ImplementedUntested,
+        // macOS: no verifiable native backend for these Windows-oriented actions.
+        (
+            EcRemediationId::Rem02EnableRealtimeAv
+            | EcRemediationId::Rem03SessionLockTimeout
+            | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem19UsbPolicy,
+            TargetOs::MacOs,
+        ) => Unavailable { reason_code: 138 },
+        // macOS: no host UPnP service to disable.
+        (EcRemediationId::Rem17UpnpHost, TargetOs::MacOs) => {
+            NotApplicableWithReason { reason_code: 16 }
+        }
+        // Specified but not delivered on either OS.
+        _ => Specified,
     }
 }
 
@@ -542,7 +585,7 @@ mod tests {
         let manifest = FunctionCapabilityManifest::v1_skeleton();
         assert_eq!(manifest.validate(), Ok(()));
         assert!(manifest.is_v1_complete());
-        assert_eq!(manifest.entries.len(), 136);
+        assert_eq!(manifest.entries.len(), 160);
     }
 
     #[test]

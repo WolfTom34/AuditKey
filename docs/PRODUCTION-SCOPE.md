@@ -87,7 +87,7 @@ sortent du dénominateur macOS. H03/H11/H20/H26 restent au dénominateur, jamais
 `capabilities/v1/manifest.json` reçoit les métadonnées **manifestVersion 2** :
 `builds`, `families`, `refusalCodes`, `qualificationPolicy`. Le `schemaVersion` runtime reste
 `1` en PR0 pour ne pas modifier le code Rust de production ; la migration du type
-`FunctionCapabilityEntry` est planifiée en PR1. Les statuts et les 136 entrées existantes ne
+`FunctionCapabilityEntry` est planifiée en PR1. Les statuts et les 160 entrées existantes ne
 sont pas modifiés en PR0.
 
 ## 8. Non-goals
