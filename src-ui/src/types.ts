@@ -206,6 +206,8 @@ export interface UiProjectionDto {
   ecProposalApproved: boolean;
   ecProposalConsumed: boolean;
   ecProposalApplied: boolean;
+  ecProposalRiskClass?: number | null;
+  ecProposalTargetKind?: number | null;
   ecVerifiedCount: number;
   ecRolledBackCount: number;
   targetObservations: Array<{
@@ -309,6 +311,30 @@ export type Stage4EventDto =
   | { type: "pedagogicalInteractionOnly" }
   | { type: "requestStage5Handoff" };
 
+export interface EcTargetDto {
+  kind: number;
+  profile?: number | null;
+  sid?: string | null;
+  ruleName?: string | null;
+  account?: string | null;
+  timeoutS?: number | null;
+  packageRef?: string | null;
+  volumeRef?: string | null;
+  accountName?: string | null;
+  shareName?: string | null;
+  service?: number | null;
+  protocol?: number | null;
+  policy?: number | null;
+  browser?: number | null;
+  browserProfile?: string | null;
+  extensionId?: string | null;
+  targetRef?: string | null;
+  vendor?: string | null;
+  model?: string | null;
+  currentVersion?: string | null;
+  targetVersion?: string | null;
+}
+
 export type UiEventDto =
   | { type: "activate"; envelopeId: string }
   | { type: "stage4"; event: Stage4EventDto }
@@ -380,6 +406,11 @@ export type UiEventDto =
       profile?: string | null;
       sid?: string | null;
       ruleName?: string | null;
+    }
+  | {
+      type: "stage7ProposeEcTarget";
+      remediation: number;
+      target: EcTargetDto;
     }
   | { type: "stage7ApproveEc" }
   | { type: "stage7ExecuteEc" }

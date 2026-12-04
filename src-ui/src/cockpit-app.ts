@@ -788,6 +788,13 @@ export class CockpitApp {
         add("Auditer le poste suivant", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
         if (projection.hostIncluded > 0) {
           if (projection.ecProposalPresent) {
+            const risk = projection.ecProposalRiskClass;
+            const riskLabel =
+              risk === 2 ? "irréversible" : risk === 1 ? "maintenance" : risk === 0 ? "réversible" : "classe non résolue";
+            this.choices.insertAdjacentHTML(
+              "beforeend",
+              `<p class="hint">EC en attente · risque ${riskLabel} · cible ${projection.ecProposalTargetKind ?? "?"}</p>`
+            );
             if (projection.ecProposalApplied) {
               add("Retour arrière", () => void this.dispatch({ type: "stage7RollbackEc" }), "");
             } else if (!projection.ecProposalApproved) {
@@ -795,13 +802,11 @@ export class CockpitApp {
             } else if (!projection.ecProposalConsumed) {
               add("Exécuter l'EC", () => void this.dispatch({ type: "stage7ExecuteEc" }), "");
             } else {
-              this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
-              el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
+              this.insertEcForm();
               this.trace.textContent += " · Exécution non appliquée : nouvelle proposition requise.";
             }
           } else {
-            this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
-            el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
+            this.insertEcForm();
           }
           if (projection.ecVerifiedCount > 0) {
             this.trace.textContent = `EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
@@ -1687,11 +1692,37 @@ export class CockpitApp {
     await this.dispatch({ type: "stage7RunBaseline" });
   }
 
+  private insertEcForm(): void {
+    this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
+    el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
+    this.wireEcForm();
+  }
+
+  private wireEcForm(): void {
+    const select = document.getElementById("ecRemediation") as HTMLSelectElement | null;
+    if (!select) {
+      return;
+    }
+    const update = (): void => {
+      document.querySelectorAll<HTMLElement>("[data-ec-param]").forEach((node) => {
+        const values = (node.dataset.ecParam ?? "").split(",");
+        node.hidden = !values.includes(select.value);
+      });
+    };
+    select.addEventListener("change", update);
+    update();
+  }
+
   private async proposeEc(): Promise<void> {
     const remediation = Number(value("ecRemediation"));
     const profile = value("ecProfile");
     const sid = trimmedValue("ecSid");
     const ruleName = trimmedValue("ecRule");
+    const account = trimmedValue("ecAccount");
+    const share = trimmedValue("ecShare");
+    const service = Number(value("ecService"));
+    const protocol = Number(value("ecProtocol"));
+    const policy = Number(value("ecPolicy"));
     if (remediation === 4) {
       if (!isSafeEcToken(sid) || !/^S-1-[0-9-]+-501$/.test(sid)) {
         this.showError("SID REM04 invalide : SID du compte invité (S-1-…-501) attendu, 128 caractères maximum.");
@@ -1712,6 +1743,66 @@ export class CockpitApp {
     }
     if (remediation === 1) {
       await this.dispatch({ type: "stage7ProposeEc", remediation, profile });
+      return;
+    }
+    if (remediation === 11) {
+      if (!isSafeEcToken(account) || ["administrator", "guest"].includes(account.toLowerCase())) {
+        this.showError(
+          "Compte REM11 invalide : nom exact d’un admin local, hors Administrator/Guest, 128 caractères maximum."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 12, accountName: account }
+      });
+      return;
+    }
+    if (remediation === 12) {
+      if (!isSafeEcToken(share) || share.endsWith("$")) {
+        this.showError(
+          "Partage REM12 invalide : nom exact d’un partage non système, sans $, 128 caractères maximum."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 13, shareName: share }
+      });
+      return;
+    }
+    if (remediation === 14) {
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 14, service }
+      });
+      return;
+    }
+    if (remediation === 16) {
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 15, protocol }
+      });
+      return;
+    }
+    if (remediation === 17) {
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 16 }
+      });
+      return;
+    }
+    if (remediation === 19) {
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 17, policy }
+      });
       return;
     }
     await this.dispatch({ type: "stage7ProposeEc", remediation });

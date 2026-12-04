@@ -1325,6 +1325,111 @@ describe("CockpitApp — report and closure", () => {
     });
   });
 
+  it("proposes typed targets for REM11, REM12, REM14, REM16, REM17 and REM19", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    setValue("ecRemediation", "11");
+    setValue("ecAccount", "Ops Admin");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 11,
+      target: { kind: 12, accountName: "Ops Admin" }
+    });
+
+    setValue("ecRemediation", "12");
+    setValue("ecShare", "Projets");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 12,
+      target: { kind: 13, shareName: "Projets" }
+    });
+
+    setValue("ecRemediation", "14");
+    setValue("ecService", "2");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 14,
+      target: { kind: 14, service: 2 }
+    });
+
+    setValue("ecRemediation", "16");
+    setValue("ecProtocol", "4");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 16,
+      target: { kind: 15, protocol: 4 }
+    });
+
+    setValue("ecRemediation", "17");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 17,
+      target: { kind: 16 }
+    });
+
+    setValue("ecRemediation", "19");
+    setValue("ecPolicy", "2");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 19,
+      target: { kind: 17, policy: 2 }
+    });
+  });
+
+  it("blocks built-in admin and system share targets before dispatch", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    setValue("ecRemediation", "11");
+    setValue("ecAccount", "Administrator");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(text("notices")).toContain("Compte REM11 invalide");
+
+    setValue("ecRemediation", "12");
+    setValue("ecShare", "C$");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(text("notices")).toContain("Partage REM12 invalide");
+  });
+
   it("blocks REM04 without a valid SID and REM06 without a safe rule name", async () => {
     const projection = baseProjection({
       phase: "HOSTS",

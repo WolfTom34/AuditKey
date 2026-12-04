@@ -16,15 +16,58 @@ export function ecProposalForm(): string {
           <option value="2">REM02 — Defender temps réel</option>
           <option value="4">REM04 — compte invité</option>
           <option value="6">REM06 — règle entrante</option>
+          <option value="11">REM11 — admin local nommé</option>
+          <option value="12">REM12 — partage SMB nommé</option>
+          <option value="14">REM14 — service exposé</option>
+          <option value="16">REM16 — protocole de découverte</option>
+          <option value="17">REM17 — UPnP hôte</option>
+          <option value="19">REM19 — politique USB</option>
         </select></div>
+    </div>
+    <div class="field-row" data-ec-param="1">
       <div class="field"><label for="ecProfile">Profil (REM01)</label>
         <select id="ecProfile"><option value="PRIVATE">PRIVATE</option><option value="DOMAIN">DOMAIN</option><option value="PUBLIC">PUBLIC</option></select></div>
     </div>
-    <div class="field-row">
+    <div class="field-row" data-ec-param="4">
       <div class="field"><label for="ecSid">SID (REM04)</label><input id="ecSid" maxlength="128" placeholder="S-1-5-21-…" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="6">
       <div class="field"><label for="ecRule">Nom de règle (REM06)</label><input id="ecRule" maxlength="128" placeholder="Nom exact de la règle entrante" spellcheck="false"></div>
     </div>
-    <p class="hint">Le pré-état est relu avant la proposition. L’approbation reste à usage unique et l’exécution exige une vérification indépendante. Le nom de règle doit être exact : si plusieurs règles Windows partagent ce nom, elles seront toutes désactivées.</p>
+    <div class="field-row" data-ec-param="11">
+      <div class="field"><label for="ecAccount">Compte admin local (REM11)</label><input id="ecAccount" maxlength="128" placeholder="Nom exact du compte" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="12">
+      <div class="field"><label for="ecShare">Partage SMB (REM12)</label><input id="ecShare" maxlength="128" placeholder="Nom exact du partage" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="14">
+      <div class="field"><label for="ecService">Service (REM14)</label>
+        <select id="ecService">
+          <option value="1">SMBv1</option>
+          <option value="2">Telnet</option>
+          <option value="3">FTP</option>
+          <option value="5">SNMP</option>
+          <option value="6">RTSP</option>
+          <option value="7">Imprimante</option>
+        </select></div>
+    </div>
+    <div class="field-row" data-ec-param="16">
+      <div class="field"><label for="ecProtocol">Protocole (REM16)</label>
+        <select id="ecProtocol">
+          <option value="1">LLMNR</option>
+          <option value="2">NBT-NS</option>
+          <option value="3">mDNS</option>
+          <option value="4">Signature SMB obligatoire</option>
+        </select></div>
+    </div>
+    <div class="field-row" data-ec-param="19">
+      <div class="field"><label for="ecPolicy">Politique USB (REM19)</label>
+        <select id="ecPolicy">
+          <option value="1">BLOCK</option>
+          <option value="2">READ_ONLY</option>
+        </select></div>
+    </div>
+    <p class="hint">Le pré-état est relu avant la proposition. L’approbation reste à usage unique et l’exécution exige une vérification indépendante. La cible doit être exacte : un partage, un compte, un service ou un protocole à la fois. VNC et les extensions navigateur restent non livrés.</p>
     <div class="form-actions"><button id="ecProposeBtn" type="button">Proposer l’EC</button></div>
   `;
 }
