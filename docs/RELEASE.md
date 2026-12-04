@@ -17,6 +17,9 @@ est vert sur les preuves réelles.
 - `artifacts/release/bin/aak-verify` (CLI T1.1) ;
 - `artifacts/release/manifest.json` et `SHA256SUMS`.
 
+Le SBOM Rust est généré depuis `src-tauri/Cargo.toml` : il couvre le graphe du binaire release
+et ne contient ni `aak-test-doubles` ni `aak-testkit`.
+
 `package-release.sh` produit ensuite les bundles Tauri :
 
 - macOS : `.dmg` ;

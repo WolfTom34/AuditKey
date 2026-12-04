@@ -3,6 +3,20 @@
 Statut : procédure fail-closed. Les preuves sont produites sur les machines de référence,
 jamais fabriquées localement.
 
+## 0. Préflight C1 (lecture seule)
+
+Sur la machine de travail, avant de déplacer les preuves :
+
+```bash
+./scripts/c1-preflight.sh
+```
+
+Le script vérifie le worktree, le build/modèle macOS, les artefacts release, le SBOM release,
+les fichiers d'acceptance, la qualification EC et la gate `check-production --release`. Il
+écrit `reports/generated/c1-preflight/c1-readiness.json` et n'accède à aucun secret.
+`--fail-on-blocked` retourne 1 tant qu'un prérequis manque. Un préflight `READY` ne remplace
+jamais l'acceptance C1 sur les machines de référence.
+
 ## 1. macOS 27.2.1 (26B131)
 
 Sur le deuxième Mac identique, hors de la machine de travail :

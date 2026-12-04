@@ -12,8 +12,8 @@ de certificat privé ou de code.
 
 Produit :
 
-- `artifacts/sbom/rust/aak-ports.cdx.json`
-- `artifacts/sbom/rust/src-tauri.cdx.json`
+- `artifacts/sbom/rust/aak-release.cdx.json` (graphe du binaire release, sans
+  `aak-test-doubles` ni `aak-testkit`)
 - `artifacts/sbom/npm/aak-ui.cdx.json`
 
 Les SBOM sont générés avec CycloneDX 1.5. `check-production --release` exige les trois

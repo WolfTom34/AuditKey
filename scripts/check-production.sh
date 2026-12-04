@@ -50,8 +50,7 @@ grep -q 'No-Go' docs/ACCEPTANCE-PRODUCTION.md
 grep -q 'G-08 est retiré' docs/ACCEPTANCE-PRODUCTION.md
 
 if [[ "$mode" == "--release" ]]; then
-  need artifacts/sbom/rust/aak-ports.cdx.json
-  need artifacts/sbom/rust/src-tauri.cdx.json
+  need artifacts/sbom/rust/aak-release.cdx.json
   need artifacts/sbom/npm/aak-ui.cdx.json
   need artifacts/sbom/SHA256SUMS
   need artifacts/release/manifest.json
