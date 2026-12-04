@@ -36,6 +36,8 @@ Cela met à jour `src-tauri/src/order_keys.rs`. Rebuild obligatoire.
 ## 5. Release
 
 - [ ] `order-keys.toml` et `order_keys.rs` cohérents.
+- [ ] `./scripts/check-order-keys.sh --require-production` vert.
+- [ ] `./scripts/r6-preflight.sh` sans `BLOCKED`.
 - [ ] SBOM et gate release incluent le binaire reconstruit.
 - [ ] Aucune clé privée dans le dépôt.
 - [ ] Preuve de signature Alliance archivée.

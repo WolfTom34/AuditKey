@@ -67,11 +67,10 @@ for path in [
 ]:
     add(f"c1.{path}", "PASS" if present(path) else "BLOCKED", "present" if present(path) else "missing")
 
-order_keys = Path("src-tauri/src/order_keys.rs")
-text = order_keys.read_text() if order_keys.is_file() else ""
-provisioned = "PRODUCTION_ORDER_KEYS: &[PinnedOrderKey] = &[]" not in text and "PRODUCTION_ORDER_KEYS" in text
-add("order.production_key", "PASS" if provisioned else "BLOCKED",
-    "production Alliance key provisioned" if provisioned else "production Alliance key empty")
+order = run("./scripts/check-order-keys.sh", "--require-production")
+add("order.production_key", "PASS" if order is not None and order.returncode == 0 else "BLOCKED",
+    "production Alliance key provisioned and coherent" if order is not None and order.returncode == 0
+    else "production Alliance key empty or TOML/Rust mismatch")
 
 add("manual.lan_isolation", "MANUAL", "confirm isolated LAN, no WAN, VLAN R20 if used")
 add("manual.hosts", "MANUAL", "confirm 3 hosts: asset_id, hostname, hardware id, H26")

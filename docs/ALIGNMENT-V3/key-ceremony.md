@@ -16,7 +16,11 @@ openssl pkey -in order-key.pem -pubout -outform DER | tail -c 32 | xxd -p -c 32
 ```
 
 Ajouter la valeur dans `order-keys.toml` avec `environment = "PRODUCTION"`,
-`status = "ACTIVE"`, `not_before`, `not_after`.
+`status = "ACTIVE"`, `not_before`, `not_after`, puis vérifier la cohérence :
+
+```bash
+./scripts/check-order-keys.sh --require-production
+```
 
 ## 3. Signature d’une commande
 
