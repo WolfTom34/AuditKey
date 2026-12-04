@@ -152,6 +152,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : partage absent de la table.
 - Rollback : recréation avec l'ACL sauvegardée.
 
+> **Livraison P6** : sur macOS, REM12 reste `SPECIFIED_NOT_DELIVERED`. La reconstruction d'un
+> point de partage macOS avec son ACL n'est pas encore qualifiée ; seule la version Windows est
+> livrée.
+
 ### REM14 — Service exposé (REVERSIBLE)
 
 - Paramètre : `service` ∈ {`SMBV1`, `TELNET`, `FTP`, `VNC`, `SNMP`, `RTSP`, `PRINTING`}.
@@ -161,6 +165,9 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : service arrêté/désactivé **et** port non en écoute.
 - Rollback : type de démarrage et état initiaux.
 
+> **Livraison P6** : sur macOS, seuls `SNMP` et `PRINTING` ont un backend launchd documenté.
+> SMBv1, Telnet, FTP, RTSP n'ont pas de service natif ; VNC est déjà couvert par REM05.
+
 ### REM16 — Protocoles de découverte (REVERSIBLE)
 
 - Paramètre : `protocol` ∈ {`LLMNR`, `NBT_NS`, `MDNS`, `SMB_SIGNING`}.
@@ -169,6 +176,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : valeur effective après application.
 - Rollback : valeur initiale.
 - Avertissement : perte de découverte legacy ; aucun redémarrage.
+
+> **Livraison P6** : sur macOS, seul `SMB_SIGNING` est livré via `/etc/nsmb.conf`. LLMNR et
+> NBT-NS sont des protocoles Windows ; mDNS est le répondeur Bonjour système et n'est pas une
+> cible EC bornée.
 
 ### REM17 — UPnP hôte (REVERSIBLE)
 

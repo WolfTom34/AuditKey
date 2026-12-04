@@ -189,10 +189,7 @@ impl RealMacRemediationAdapter {
             // The remaining EC are specified but have no macOS adapter yet.
             EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem09DiskEncryption
-            | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem12SmbShare
-            | EcRemediationId::Rem14ExposedService
-            | EcRemediationId::Rem16DiscoveryProtocol
             | EcRemediationId::Rem20BrowserExtension
             | EcRemediationId::Rem21Backup
             | EcRemediationId::Rem22AvInstall

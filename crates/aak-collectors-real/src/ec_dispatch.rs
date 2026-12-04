@@ -30,6 +30,9 @@ pub(crate) fn macos_plan(
     target: &EcTargetParams,
 ) -> Option<MacEcCommandPlan> {
     legacy_plan_macos(remediation, target)
+        .or_else(|| crate::remediation_macos_network::plan(remediation, target))
+        .or_else(|| crate::remediation_macos_services::plan(remediation, target))
+        .or_else(|| crate::remediation_macos_identity::plan(remediation, target))
 }
 
 /// How the adapter must obtain the rollback command.
@@ -91,5 +94,8 @@ pub(crate) fn macos_plan_available(remediation: EcRemediationId) -> bool {
         EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem05DisableExposedService
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem14ExposedService
+            | EcRemediationId::Rem16DiscoveryProtocol
     )
 }
