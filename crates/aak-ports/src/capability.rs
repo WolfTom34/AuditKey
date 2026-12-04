@@ -98,8 +98,8 @@ impl fmt::Display for CapabilityFunction {
     }
 }
 
-/// All 18 catalogue `EC` identifiers, in catalogue order.
-const ALL_EC: [EcRemediationId; 18] = [
+/// All 17 catalogue `EC` identifiers, in catalogue order.
+const ALL_EC: [EcRemediationId; 17] = [
     EcRemediationId::Rem01EnableFirewall,
     EcRemediationId::Rem02EnableRealtimeAv,
     EcRemediationId::Rem03SessionLockTimeout,
@@ -117,7 +117,6 @@ const ALL_EC: [EcRemediationId; 18] = [
     EcRemediationId::Rem20BrowserExtension,
     EcRemediationId::Rem21Backup,
     EcRemediationId::Rem22AvInstall,
-    EcRemediationId::Rem23FirmwareUpdate,
 ];
 
 /// One capability declaration for a function, OS, and architecture.
@@ -279,7 +278,7 @@ impl FunctionCapabilityManifest {
     /// specified-not-delivered.
     #[must_use]
     pub fn v1_skeleton() -> Self {
-        let mut entries = Vec::with_capacity(160);
+        let mut entries = Vec::with_capacity(158);
         for os in [TargetOs::MacOs, TargetOs::Windows] {
             let arch = match os {
                 TargetOs::MacOs => TargetArch::Aarch64,
@@ -589,7 +588,7 @@ mod tests {
         let manifest = FunctionCapabilityManifest::v1_skeleton();
         assert_eq!(manifest.validate(), Ok(()));
         assert!(manifest.is_v1_complete());
-        assert_eq!(manifest.entries.len(), 160);
+        assert_eq!(manifest.entries.len(), 158);
     }
 
     #[test]

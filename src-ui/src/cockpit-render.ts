@@ -103,7 +103,7 @@ export function amGuidanceSection(): string {
   return `
     <section class="am-guidance" aria-label="Actions manuelles guidées">
       <details>
-        <summary>Actions manuelles guidées (AM) — 9 procédures</summary>
+        <summary>Actions manuelles guidées (AM) — 10 procédures</summary>
         <p class="hint">Aucune de ces actions n’est exécutée par le produit. Elles restent manuelles : préparation, réalisation par l’opérateur, puis contrôle déclaré. Aucun secret ne doit être saisi ou conservé dans l’application.</p>
         <div class="am-cards">${cards}</div>
       </details>
@@ -264,6 +264,22 @@ const AM_GUIDANCE: AmGuidanceCard[] = [
       "Indisponibilité massive, blocage d’une application métier, perte de support.",
     postCheck:
       "Échantillon conforme, incidents maîtrisés, exceptions documentées, retour arrière disponible."
+  },
+  {
+    id: "REM23",
+    title: "Mettre à jour firmware/BIOS/UEFI",
+    prerequisites:
+      "Constructeur et modèle exacts, paquet signé du constructeur, alimentation secteur, batterie suffisante, chemin de récupération documenté.",
+    steps: [
+      "Noter la version firmware actuelle et l’état Secure Boot/TPM.",
+      "Vérifier la signature et le modèle du paquet constructeur.",
+      "Appliquer la mise à jour avec l’outil officiel du constructeur.",
+      "Redémarrer et vérifier la version firmware et le démarrage."
+    ],
+    risks:
+      "Poste non démarrable, perte de clé BitLocker/FileVault, coupure d’alimentation pendant l’écriture.",
+    postCheck:
+      "Version firmware attendue, démarrage normal, Secure Boot/TPM conformes, clé de récupération disponible."
   }
 ];
 

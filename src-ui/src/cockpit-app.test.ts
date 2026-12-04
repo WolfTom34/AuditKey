@@ -1293,9 +1293,9 @@ describe("CockpitApp — report and closure", () => {
     );
 
     const cards = document.querySelectorAll("[data-am-id]");
-    expect(cards.length).toBe(9);
+    expect(cards.length).toBe(10);
     const ids = Array.from(cards).map((card) => card.getAttribute("data-am-id"));
-    for (const id of ["REM08", "REM10", "REM13", "REM15", "REM18", "REM24", "REM25", "REM26", "REM27"]) {
+    for (const id of ["REM08", "REM10", "REM13", "REM15", "REM18", "REM23", "REM24", "REM25", "REM26", "REM27"]) {
       expect(ids).toContain(id);
     }
     const guidance = document.querySelector(".am-guidance");

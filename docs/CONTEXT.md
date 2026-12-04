@@ -12,7 +12,7 @@ Périmètre: V1 limitée (démonstration) + V1 complète (laboratoire, plan v1.3
 Le P0 « Socle de vérité » est réalisé et vérifié :
 
 - provenance obligatoire des événements (`aak-ports::origin`) ; un événement `SIMULATED` est refusé avant toute transition en `PRODUCTION` ;
-- manifeste de capacités par fonction/OS/architecture (`aak-ports::capability`, `capabilities/v1/manifest.json`) de 160 entrées couvrant les 50 contrôles, `NET00/NET01`, `NET02..NET08`, les 18 EC cataloguées et les fonctions transverses ; aucune capacité `TESTED_ON_IDENTIFIED_CONFIG` sans preuve ; la matrice UI expose `IMPLEMENTED_UNTESTED` pour les collecteurs non qualifiés ;
+- manifeste de capacités par fonction/OS/architecture (`aak-ports::capability`, `capabilities/v1/manifest.json`) de 158 entrées couvrant les 50 contrôles, `NET00/NET01`, `NET02..NET08`, les 17 EC cataloguées et les fonctions transverses ; aucune capacité `TESTED_ON_IDENTIFIED_CONFIG` sans preuve ; la matrice UI expose `IMPLEMENTED_UNTESTED` pour les collecteurs non qualifiés ;
 - table de transitions globale fermée (`aak-core::transition`) et règles de commit gate (`aak-core::commit`) ;
 - testkit dev-only (`aak-testkit`) et scanner de secrets (`scripts/scan-secrets.sh`) ;
 - badge `SIMULATED (TEST)` / `REAL` déjà exposé par le cockpit et couvert par les tests UI.
@@ -205,7 +205,7 @@ Limites : traduction runtime à compléter pour les nouveaux messages ; IA local
 
 ## 0.16 Statut F2/F3 — incidents et bilan (13 novembre 2026)
 
-F2 est établi : 13 incidents documentés avec déclencheur, état attendu, non-rejeu et réconciliation ; les incidents de laboratoire sont refusés en `PRODUCTION`. F3 est établi : `docs/aak/f3/AAK_F3_Bilan_v1.md` et `reports/v1/acceptance/F3-bilan.md` classent les fonctions, listent les réserves et concluent que la V1 complète n'est pas réceptionnable. `scripts/check-capabilities.sh` vérifie les 160 entrées du manifeste et l'absence d'`AVAILABLE_VERIFIED` sans preuve.
+F2 est établi : 13 incidents documentés avec déclencheur, état attendu, non-rejeu et réconciliation ; les incidents de laboratoire sont refusés en `PRODUCTION`. F3 est établi : `docs/aak/f3/AAK_F3_Bilan_v1.md` et `reports/v1/acceptance/F3-bilan.md` classent les fonctions, listent les réserves et concluent que la V1 complète n'est pas réceptionnable. `scripts/check-capabilities.sh` vérifie les 158 entrées du manifeste et l'absence d'`AVAILABLE_VERIFIED` sans preuve.
 
 Limites : F1 macOS 27.2/Windows 26H2 non exécuté, G-08 non exécuté, réseau/EC/IA non qualifiés.
 

@@ -358,7 +358,7 @@ pub struct EcOutcomeDto {
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcTargetDto {
-    /// Target kind code (`1..=21`).
+    /// Target kind code (`1..=20`).
     pub kind: u8,
     /// Firewall profile code for `REM01`.
     #[serde(default)]
@@ -420,16 +420,7 @@ pub struct EcTargetDto {
     /// Backup target reference for `REM21`.
     #[serde(default)]
     pub target_ref: Option<String>,
-    /// Firmware vendor for `REM23`.
-    #[serde(default)]
-    pub vendor: Option<String>,
-    /// Firmware model for `REM23`.
-    #[serde(default)]
-    pub model: Option<String>,
-    /// Firmware current version for `REM23`.
-    #[serde(default)]
-    pub current_version: Option<String>,
-    /// Target version (package `REM07`/`REM22` or firmware `REM23`).
+    /// Target version (package `REM07`/`REM22`).
     #[serde(default)]
     pub target_version: Option<String>,
 }

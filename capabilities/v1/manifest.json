@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "manifestVersion": 4,
-  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026",
+  "manifestVersion": 5,
+  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026; D15 REM23 reclassified AM, 4 December 2026",
   "builds": {
     "macos": {
       "reference": {
@@ -762,15 +762,6 @@
       "status": "IMPLEMENTED_UNTESTED"
     },
     {
-      "function": "REM23",
-      "os": "MACOS",
-      "osVersion": "MACOS_27",
-      "arch": "AARCH64",
-      "evidence": null,
-      "limitsCode": 0,
-      "status": "SPECIFIED"
-    },
-    {
       "function": "EXPORT",
       "os": "MACOS",
       "osVersion": "MACOS_27",
@@ -1490,15 +1481,6 @@
       "evidence": null,
       "limitsCode": 0,
       "status": "IMPLEMENTED_UNTESTED"
-    },
-    {
-      "function": "REM23",
-      "os": "WINDOWS",
-      "osVersion": "WINDOWS_11_26H2",
-      "arch": "X86_64",
-      "evidence": null,
-      "limitsCode": 0,
-      "status": "SPECIFIED"
     },
     {
       "function": "EXPORT",

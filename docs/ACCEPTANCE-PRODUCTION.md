@@ -9,7 +9,7 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 
 ## 1. Critères d'acceptance
 
-1. 50 contrôles (H01–H26, R01–R24), 18 EC cataloguées (10 Windows, 6 macOS livrées), 8 modules : statut + preuve ou refus motivé.
+1. 50 contrôles (H01–H26, R01–R24), 17 EC cataloguées (10 Windows, 6 macOS livrées), 8 modules : statut + preuve ou refus motivé.
 2. Parcours 3 → 8 sur macOS 27.2.1 `26B131` et Windows 26H2 `26300.9974` ; Windows reste
    `TQ` jusqu'à build vérifiée.
 3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé et câblé par cible, R03/R23 selon
@@ -114,7 +114,7 @@ montage. `R20` est actif et séparé. `R17` est hors produit.
 
 ## 4. EC — état qualifié et livraison D14
 
-> **Note D14 (4 décembre 2026)** : la cible de classification est **18 EC / 9 AM / 0 HV1**
+> **Note D14/D15 (4 décembre 2026)** : la cible de classification est **17 EC / 10 AM / 0 HV1**
 > (`docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md`). Le tableau ci-dessous reste l'état
 > **qualifié** des six EC historiques. Le tableau de livraison qui suit donne l'état réel du
 > manifeste : une action `IMPLEMENTED_UNTESTED` est livrée en TEST mais **non qualifiée** ; une
@@ -133,7 +133,7 @@ montage. `R20` est actif et séparé. `R17` est hors produit.
 motivé si le mécanisme n'est pas vérifiable. `SUCCESS_VERIFIED` exige la relecture de la
 condition, pas le seul code retour.
 
-### 4.1 Livraison réelle des 18 EC
+### 4.1 Livraison réelle des 17 EC
 
 | EC | macOS 27.2.1 | Windows 26H2 | Preuve / limite |
 |---|---|---|---|
@@ -154,7 +154,7 @@ condition, pas le seul code retour.
 | REM20 | `SPECIFIED` | `SPECIFIED` | Rollback extension non qualifié |
 | REM21 | `SPECIFIED` | `SPECIFIED` | Cible approuvée manquante |
 | REM22 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
-| REM23 | `SPECIFIED` | `SPECIFIED` | Firmware constructeur |
+| REM23 | — | — | **AM** (D15) : firmware constructeur |
 
 Aucune entrée `TESTED_ON_IDENTIFIED_CONFIG` n'existe encore : la qualification de laboratoire
 reste à exécuter sur les builds de référence.
@@ -191,7 +191,7 @@ G-08 est retiré. Les campagnes historiques sont remplacées par les critères s
 | C-HOST-MACOS | H01–H26 macOS, matrice §2 |
 | C-HOST-WINDOWS | H01–H26 Windows, matrice §2 |
 | C-NETWORK | NET00–NET08, R01–R24, matrice §3 |
-| C-EC | 18 EC catalogue, matrice §4 et §4.1 |
+| C-EC | 17 EC catalogue, matrice §4 et §4.1 |
 | C-EXPORT | Export signé/ancré, T1.1 CLI, §1.6 |
 | C-BACKUP | Backup B chiffrée standalone, §1.6 |
 | C-CRYPTO | EP-1–EP-5, protection `Clé A` |
@@ -231,7 +231,7 @@ Exécuté le 28 novembre 2026 :
 | Tests Rust | **453 exécutés / 454 attributs `#[test]`** |
 | `cargo test -p aak-core --test g07_requirement_links` | **4/4 OK** — 161 exigences, `AP-01` |
 | `cargo test -p aak-collectors-real --test acceptance_production` | **4/4 OK** |
-| `./scripts/check-capabilities.sh` | **OK** — 160 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
+| `./scripts/check-capabilities.sh` | **OK** — 158 entrées, aucune `AVAILABLE_VERIFIED` sans preuve |
 | `./scripts/check-production.sh --dry-run` | **SKELETON_OK** — `check-all` reste la gate de développement ; `--release` est fail-closed |
 | `cargo fmt --all -- --check` | **OK** |
 

@@ -31,6 +31,7 @@ sécurité/acceptance.
 | `UI-FINAL-REVIEW.md` | Revue UI et accessibilité de clôture |
 | `R6-PILOT-PLAN.md` | Topologie, postes et preuves du pilote 3 postes |
 | `DECISIONS-D14.md` | Classification 18 EC / 9 AM / 0 HV1 |
+| `DECISIONS-D15.md` | Amendement : REM23 reclassée AM (17 / 10 / 0) |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 

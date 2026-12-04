@@ -1,11 +1,11 @@
-# Classification V3 des remédiations — 18 EC / 9 AM / 0 HV1
+# Classification V3 des remédiations — 17 EC / 10 AM / 0 HV1
 
 Statut : **Q0 — registre figé sur décision du porteur produit, 4 décembre 2026**.
 Ce document est normatif pour la classification. Il **ne vaut pas qualification** : une
 action classée EC reste inexécutable tant que son adaptateur n'est pas qualifié sur l'OS,
 la build et l'architecture concernés.
 
-Décision associée : `DECISIONS-D14.md`.
+Décision associée : `DECISIONS-D14.md`, amendée par `DECISIONS-D15.md`.
 Plan technique : `docs/PLAN-EC18.md` (`Draft`, gate avant code).
 Catalogue source (immuable) : `docs/aak/corpus/AAK_Catalogue_Remediations_v2.md`.
 Matrice d'acceptance : `docs/ACCEPTANCE-PRODUCTION.md`.
@@ -16,8 +16,8 @@ Matrice d'acceptance : `docs/ACCEPTANCE-PRODUCTION.md`.
 
 | Élément | Valeur |
 |---|---|
-| EC (identifiants) | **18** : REM01–REM07, REM09, REM11, REM12, REM14, REM16, REM17, REM19, REM20, REM21, REM22, REM23 |
-| AM (identifiants) | **9** : REM08, REM10, REM13, REM15, REM18, REM24, REM25, REM26, REM27 |
+| EC (identifiants) | **17** : REM01–REM07, REM09, REM11, REM12, REM14, REM16, REM17, REM19, REM20, REM21, REM22 |
+| AM (identifiants) | **10** : REM08, REM10, REM13, REM15, REM18, REM23, REM24, REM25, REM26, REM27 |
 | HV1 | **0** — plus aucune action hors V1 |
 | Total | 27 |
 
@@ -66,7 +66,7 @@ Le rapport et l'UI distinguent toujours `EC vérifiée`, `AM déclarée` et `non
 |---|---|
 | `REVERSIBLE` (13) | REM01, REM02, REM03, REM04, REM05, REM06, REM11, REM12, REM14, REM16, REM17, REM19, REM20 |
 | `MAINTENANCE` (3) | REM07, REM21, REM22 |
-| `IRREVERSIBLE` (2) | REM09, REM23 |
+| `IRREVERSIBLE` (1) | REM09 |
 
 ---
 
@@ -96,7 +96,7 @@ Le rapport et l'UI distinguent toujours `EC vérifiée`, `AM déclarée` et `non
 | REM20 | Retirer un logiciel ou une extension | EC | REVERSIBLE | **Une** extension de navigateur nommée | Désinstallation logicielle |
 | REM21 | Sauvegarde et test de restauration | EC | MAINTENANCE | Configurer la sauvegarde et vérifier l'artefact | **Restauration réelle** (REM25), rotation de supports |
 | REM22 | Installer ou remplacer un antivirus/EDR | EC | MAINTENANCE | Paquet signé pré-positionné, sans Internet | Acquisition, arbitrage éditeur |
-| REM23 | Mettre à jour firmware/BIOS/UEFI | EC | IRREVERSIBLE | Paquet constructeur signé, modèle exact, secteur vérifié | Équipements réseau |
+| REM23 | Mettre à jour firmware/BIOS/UEFI | AM | — | Aucun | Procédure constructeur, modèle exact, chemin de récupération |
 | REM24 | Quarantaine automatique d'un équipement | AM | — | Aucun | Tout (coupure réseau) |
 | REM25 | Restauration réelle / retour système | AM | — | Aucun | Tout (destructif) |
 | REM26 | Suppression en lot | AM | — | Aucun | Tout (destructif) |
@@ -246,21 +246,19 @@ l'adaptateur qualifié, jamais dans l'UI.
 > **Livraison P7** : même catalogue que REM07. Windows `.msi` uniquement ; macOS `.pkg` avec
 > probe receipt/processus. Le rollback macOS reste explicitement non générique.
 
-### REM23 — Firmware/BIOS/UEFI (IRREVERSIBLE)
+### REM23 — Firmware/BIOS/UEFI (AM)
 
-- Paramètre : `firmware_ref` = paquet constructeur signé, `vendor`, `model`, `current_version`,
-  `target_version`.
-- Pré-état : vendor/model exacts, version courante, alimentation secteur, batterie, état
-  BitLocker/FileVault, chemin de récupération constructeur.
-- Refus : modèle non concordant, paquet non signé, alimentation absente, batterie sous seuil,
-  version cible non supérieure, aucun chemin de récupération documenté.
-- Relecture : version firmware après redémarrage (`VERIFICATION_DEFERRED` avant).
-- Rollback : **non promis** ; procédure de récupération constructeur obligatoire.
-- Redémarrage : demandé à l'opérateur, jamais automatique.
+REM23 est **reclassée AM** par D15. Aucun adaptateur constructeur qualifié n'existe, et une
+commande firmware générique serait une exécution arbitraire. La fiche AM couvre : constructeur
+et modèle exacts, paquet signé, alimentation secteur, batterie, état BitLocker/FileVault,
+chemin de récupération, redémarrage demandé et contrôle de version après reprise.
+
+Une reclassification vers EC exigerait un adaptateur par constructeur/modèle, un paquet signé
+et une preuve de laboratoire avec chemin de récupération.
 
 ---
 
-## 4. Les 9 AM guidées
+## 4. Les 10 AM guidées
 
 | ID | Action | Pourquoi AM | Contenu fourni |
 |---|---|---|---|
@@ -269,6 +267,7 @@ l'adaptateur qualifié, jamais dans l'UI.
 | REM13 | Identifiants par défaut | Secrets | Procédure, contrôle de changement, aucune saisie produit |
 | REM15 | Certificats/TLS | Secrets, chaîne de confiance | Inventaire, procédure, vérification |
 | REM18 | DHCP/DNS/segmentation | Infrastructure réseau | Procédure, plan de retour, vérification |
+| REM23 | Firmware/BIOS/UEFI | Aucun adaptateur constructeur qualifié | Procédure constructeur, modèle exact, récupération |
 | REM24 | Quarantaine réseau | Coupure automatique | Procédure manuelle, confirmation, retour |
 | REM25 | Restauration réelle | Destructif | Prérequis, sauvegarde, test, retour |
 | REM26 | Suppression en lot | Destructif | Périmètre exact, sauvegarde, double contrôle |
@@ -277,7 +276,7 @@ l'adaptateur qualifié, jamais dans l'UI.
 Une AM guidée **n'a aucun chemin d'exécution produit** : pas de bouton, pas de commande
 cachée, pas d'appel IPC. Elle produit une procédure, une déclaration et un contrôle de preuve.
 
-> **Livraison P9** : les 9 fiches sont rendues dans le cockpit (`amGuidanceSection`), en
+> **Livraison P9** : les 10 fiches sont rendues dans le cockpit (`amGuidanceSection`), en
 > lecture seule, sans bouton ni événement IPC. Le test UI vérifie l'absence de `button` dans la
 > section.
 
@@ -303,7 +302,6 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 | REM20 | SD (profils) | SD (profils) | Rollback non qualifié |
 | REM21 | SD (`tmutil`) | SD (`wbadmin`) | Cible approuvée manquante |
 | REM22 | IU (`.pkg`) | IU (`.msi`) | Catalogue + signature |
-| REM23 | SD (constructeur) | SD (constructeur) | Modèle exact obligatoire |
 
 **Une ligne `SD` n'est pas une EC disponible.** L'UI affiche « spécifiée, non livrée » et
 propose l'AM correspondante. Une ligne `IU` est livrée en TEST mais reste refusée en
@@ -355,7 +353,7 @@ l'absence d'adaptateur.
 - [ ] Un adaptateur par action et par paramètre, pas de wildcard.
 - [ ] Commandes absolues, arguments typés, parsing strict, sortie bornée.
 - [ ] Ordre : REM16 → REM19 → REM14 → REM12 → REM20 → REM11 → REM17 → REM07 → REM21 →
-      REM22 → REM09 → REM23.
+      REM22.
 
 ### Q3 — Produit et UI
 
@@ -363,7 +361,7 @@ l'absence d'adaptateur.
 - [ ] Paramètre exact affiché avant confirmation.
 - [ ] Confirmation à usage unique liée au digest du pré-état.
 - [ ] Avertissements métier et alternatives AM.
-- [ ] Aucun bouton d'exécution pour les 9 AM.
+- [ ] Aucun bouton d'exécution pour les 10 AM.
 - [ ] Clé de récupération via `SECRET_UI` uniquement.
 
 ### Q4 — Acceptance
@@ -375,6 +373,6 @@ l'absence d'adaptateur.
 
 ### Q5 — Catalogue et rapport
 
-- [ ] Catalogue, manifeste de capacités, matrice et registre des écarts alignés sur 18/9/0.
+- [ ] Catalogue, manifeste de capacités, matrice et registre des écarts alignés sur 17/10/0.
 - [ ] Rapport : `EC vérifiée` ≠ `AM déclarée` ≠ `non retenue`.
 - [ ] Aucune régression sur REM01–REM06.

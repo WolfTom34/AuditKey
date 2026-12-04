@@ -147,8 +147,7 @@ impl MissionOrchestrator {
                 | aak_ports::EcRemediationId::Rem19UsbPolicy
                 | aak_ports::EcRemediationId::Rem20BrowserExtension
                 | aak_ports::EcRemediationId::Rem21Backup
-                | aak_ports::EcRemediationId::Rem22AvInstall
-                | aak_ports::EcRemediationId::Rem23FirmwareUpdate => {
+                | aak_ports::EcRemediationId::Rem22AvInstall => {
                     return Err(OrchestratorError::Workflow("EC_TARGET_REQUIRED"));
                 }
             }

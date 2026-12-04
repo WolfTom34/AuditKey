@@ -19,7 +19,7 @@ pub struct SimNetworkHostRemediationAdapter {
     target_os: TargetOs,
     /// Bitmask (`H01..H26`) of controls simulated as non-compliant (`observation_code = 0`).
     pub unfavorable_host_controls_mask: u32,
-    /// Bitmask (`REM01..REM23`) of remediations already applied in this simulation session.
+    /// Bitmask (`REM01..REM22`) of remediations already applied in this simulation session.
     pub remediated_ec_mask: u32,
     /// Fault flag: refuses local network context or discovery (`NETWORK_REFUSED`).
     pub network_refused: bool,
@@ -232,8 +232,7 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
             | EcRemediationId::Rem19UsbPolicy
             | EcRemediationId::Rem20BrowserExtension
             | EcRemediationId::Rem21Backup
-            | EcRemediationId::Rem22AvInstall
-            | EcRemediationId::Rem23FirmwareUpdate => CapabilitySupport::SimulatedTestOnly,
+            | EcRemediationId::Rem22AvInstall => CapabilitySupport::SimulatedTestOnly,
         }
     }
 

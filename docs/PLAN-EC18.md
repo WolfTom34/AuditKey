@@ -1,4 +1,7 @@
-# PLAN-EC18 — Extension des remédiations exécutables (18 EC / 9 AM / 0 HV1)
+# PLAN-EC18 — Extension des remédiations exécutables (17 EC / 10 AM / 0 HV1)
+
+> **Amendement D15 (4 décembre 2026)** : REM23 est reclassée AM. La cible devient
+> 17 EC / 10 AM / 0 HV1 ; le plan P8 ne couvre plus que REM09.
 
 Status: Validated
 Sources: `docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md` (Q0 validé),
@@ -14,9 +17,9 @@ Sources: `docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md` (Q0 validé),
 
 Étendre le moteur EC de 6 à 18 actions, sans dégrader les invariants existants :
 
-- 18 EC : REM01–REM07, REM09, REM11, REM12, REM14, REM16, REM17, REM19, REM20, REM21,
-  REM22, REM23.
-- 9 AM guidées : REM08, REM10, REM13, REM15, REM18, REM24–REM27.
+- 17 EC : REM01–REM07, REM09, REM11, REM12, REM14, REM16, REM17, REM19, REM20, REM21,
+  REM22.
+- 10 AM guidées : REM08, REM10, REM13, REM15, REM18, REM23, REM24–REM27.
 - 0 HV1.
 
 La classification est faite (Q0). Ce plan couvre la livraison technique. **Classer n'est pas
@@ -53,7 +56,7 @@ règles R02/H11/R10/R24, rétention, refonte UX R1b.
 | Couche | Fichier | Impact |
 |---|---|---|
 | Ports | `crates/aak-ports/src/remediation.rs` | Enum 18, codes, `bit() -> u32`, 12 variantes de cible, `EcRiskClass`, signature `verify` |
-| Ports | `crates/aak-ports/src/capability.rs` | `Display` REM (ligne 92) et `is_v1_complete()` (6 → 18) ; capacité 136 → 160 |
+| Ports | `crates/aak-ports/src/capability.rs` | `Display` REM (ligne 92) et `is_v1_complete()` (6 → 17) ; capacité 136 → 158 |
 | Core | `crates/aak-core/src/stage7_hosts.rs` | Masque `u32`, taille SoA 2 752 B, tests de bits 0–17 |
 | Core | `crates/aak-core/src/action.rs` | `ActionRecord` sans `remediation_id` : la traçabilité EC/AM du rapport manque |
 | Core | `crates/aak-core/src/stage8_report_and_closure.rs` | Projection de couverture sans volet EC |
@@ -68,8 +71,8 @@ règles R02/H11/R10/R24, rétention, refonte UX R1b.
 | Adaptateurs | `crates/aak-collectors-real/src/remediation_macos.rs` (582 l.) | Dispatch + familles macOS |
 | Simulation | `crates/aak-test-doubles/src/sim_network.rs` | `remediated_ec_mask: u8` → `u32` |
 | UI | `src-ui/src/**` (panneau remédiation, types IPC) | Badges, paramètres, confirmations, AM guidées |
-| Manifeste | `capabilities/v1/manifest.json` | 27 entrées, mode/classe/statut ; capacité 160 |
-| Docs | `docs/ACCEPTANCE-PRODUCTION.md`, `docs/ALIGNMENT-V3/*`, `docs/CONTEXT.md`, `docs/DESIGN.md`, `docs/PLAN.md` | Matrice 18/9/0, masque, preuves |
+| Manifeste | `capabilities/v1/manifest.json` | 27 entrées, mode/classe/statut ; capacité 158 |
+| Docs | `docs/ACCEPTANCE-PRODUCTION.md`, `docs/ALIGNMENT-V3/*`, `docs/CONTEXT.md`, `docs/DESIGN.md`, `docs/PLAN.md` | Matrice 17/10/0, masque, preuves |
 
 Points de rupture identifiés :
 
@@ -184,7 +187,7 @@ Chaque phase est séquentielle, `cargo`-vérifiable, et limitée à 3–5 fichie
 
 | Élément | Détail |
 |---|---|
-| Fichiers | `remediation_windows_encryption.rs` (REM09), `remediation_windows_firmware.rs` (REM23), `remediation_macos_encryption.rs`, `remediation_macos_firmware.rs` |
+| Fichiers | `remediation_windows_encryption.rs` (REM09), `remediation_macos_encryption.rs` |
 | Contenu | FileVault/BitLocker + clé de récupération via `SECRET_UI` ; firmware constructeur signé + modèle exact ; double confirmation ; garde de classe dans l'orchestrateur, sans modifier l'oracle des 14 gardes |
 | Tests | Refus sans clé confirmée ; refus modèle inconnu ; refus alimentation ; `IRREVERSIBLE` annoncé |
 | Sortie | 2 EC irréversibles par OS, jamais activées en PRODUCTION sans preuve |
@@ -212,7 +215,7 @@ Chaque phase est séquentielle, `cargo`-vérifiable, et limitée à 3–5 fichie
 | Élément | Détail |
 |---|---|
 | Fichiers | `capabilities/v1/manifest.json`, `crates/aak-ports/src/capability.rs`, `crates/aak-ports/tests/capability_manifest_complete.rs`, `docs/ACCEPTANCE-PRODUCTION.md`, `docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md` |
-| Contenu | 27 entrées, statut par OS/build, capacité 136 → 160, matrice 18/9/0, docs CONTEXT/DESIGN/PLAN alignés |
+| Contenu | 27 entrées, statut par OS/build, capacité 136 → 158, matrice 17/10/0, docs CONTEXT/DESIGN/PLAN alignés |
 | Tests | `scripts/check-capabilities.sh` ; `scripts/rust-verify.sh` |
 | Sortie | Rapport honnête : `EC vérifiée` ≠ `AM déclarée` |
 
@@ -233,7 +236,6 @@ Chaque phase est séquentielle, `cargo`-vérifiable, et limitée à 3–5 fichie
 | REM20 | extension, version, profil | extension absente | réinstallation approuvée | extension forcée, navigateur ouvert |
 | REM21 | config, espace, dernier backup | tâche + artefact + digest | suppression config | cible système, espace insuffisant |
 | REM22 | AV présent, version, compatibilité | service + version + temps réel | désinstallation | paquet non signé, AV concurrent |
-| REM23 | vendor/model/version, alimentation | version après reboot | non promis | modèle non concordant, alimentation absente |
 
 ---
 

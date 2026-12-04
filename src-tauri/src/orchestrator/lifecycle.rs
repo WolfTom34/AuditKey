@@ -1015,9 +1015,6 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
         browser_profile: None,
         extension_id: None,
         target_ref: None,
-        vendor: None,
-        model: None,
-        current_version: None,
         target_version: None,
     };
     match target {
@@ -1077,19 +1074,6 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
             dto.extension_id = Some(extension_id.clone());
         }
         EcTargetParams::BackupJob { target_ref } => dto.target_ref = Some(target_ref.clone()),
-        EcTargetParams::FirmwareUpdate {
-            vendor,
-            model,
-            current_version,
-            target_version,
-            package_ref,
-        } => {
-            dto.vendor = Some(vendor.clone());
-            dto.model = Some(model.clone());
-            dto.current_version = Some(current_version.clone());
-            dto.target_version = Some(target_version.clone());
-            dto.package_ref = Some(package_ref.clone());
-        }
     }
     dto
 }
@@ -1231,13 +1215,6 @@ pub(super) fn ec_target_from_dto(
                 verify_value,
             }
         }
-        21 => EcTargetParams::FirmwareUpdate {
-            vendor: dto.vendor.clone()?,
-            model: dto.model.clone()?,
-            current_version: dto.current_version.clone()?,
-            target_version: dto.target_version.clone()?,
-            package_ref: dto.package_ref.clone()?,
-        },
         _ => return None,
     };
     target.is_valid().then_some(target)

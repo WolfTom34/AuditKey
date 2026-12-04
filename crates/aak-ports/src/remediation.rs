@@ -33,7 +33,7 @@ pub enum EcRiskClass {
     Irreversible = 2,
 }
 
-/// The 18 executable host remediations (`EC`), mapped to dense bits `0..=17`.
+/// The 17 executable host remediations (`EC`), mapped to dense bits `0..=16`.
 ///
 /// The numeric discriminants are internal bit indexes and must never move: existing
 /// `AAK-EC-EVIDENCE-V1` digests and `ec_verified_mask` bits depend on them. The persisted
@@ -75,8 +75,6 @@ pub enum EcRemediationId {
     Rem21Backup = 15,
     /// REM22: Install a signed, pre-staged antivirus/EDR package.
     Rem22AvInstall = 16,
-    /// REM23: Apply a signed vendor firmware update.
-    Rem23FirmwareUpdate = 17,
 }
 
 impl EcRemediationId {
@@ -107,7 +105,7 @@ impl EcRemediationId {
             Self::Rem07InstallUpdates | Self::Rem21Backup | Self::Rem22AvInstall => {
                 EcRiskClass::Maintenance
             }
-            Self::Rem09DiskEncryption | Self::Rem23FirmwareUpdate => EcRiskClass::Irreversible,
+            Self::Rem09DiskEncryption => EcRiskClass::Irreversible,
         }
     }
 
@@ -141,7 +139,6 @@ impl EcRemediationId {
             Self::Rem20BrowserExtension => kind == 18,
             Self::Rem21Backup => kind == 19,
             Self::Rem22AvInstall => kind == 20,
-            Self::Rem23FirmwareUpdate => kind == 21,
         }
     }
 
@@ -166,7 +163,6 @@ impl EcRemediationId {
             Self::Rem20BrowserExtension => 20,
             Self::Rem21Backup => 21,
             Self::Rem22AvInstall => 22,
-            Self::Rem23FirmwareUpdate => 23,
         }
     }
 }
@@ -200,7 +196,6 @@ impl TryFrom<u8> for EcRemediationId {
             20 => Ok(Self::Rem20BrowserExtension),
             21 => Ok(Self::Rem21Backup),
             22 => Ok(Self::Rem22AvInstall),
-            23 => Ok(Self::Rem23FirmwareUpdate),
             other => Err(other),
         }
     }
@@ -432,19 +427,6 @@ pub enum EcTargetParams {
         /// Probe value (service name or process name).
         verify_value: String,
     },
-    /// REM23: exact vendor firmware package.
-    FirmwareUpdate {
-        /// Vendor name.
-        vendor: String,
-        /// Exact model.
-        model: String,
-        /// Currently installed version.
-        current_version: String,
-        /// Target version.
-        target_version: String,
-        /// Catalogued package reference.
-        package_ref: String,
-    },
 }
 
 impl EcTargetParams {
@@ -472,7 +454,6 @@ impl EcTargetParams {
             Self::BrowserExtension { .. } => 18,
             Self::BackupJob { .. } => 19,
             Self::AvPackage { .. } => 20,
-            Self::FirmwareUpdate { .. } => 21,
         }
     }
 
@@ -540,17 +521,6 @@ impl EcTargetParams {
                 push_len_prefixed(&mut bytes, extension_id);
             }
             Self::BackupJob { target_ref } => push_len_prefixed(&mut bytes, target_ref),
-            Self::FirmwareUpdate {
-                vendor,
-                model,
-                current_version,
-                target_version,
-                package_ref,
-            } => {
-                for field in [vendor, model, current_version, target_version, package_ref] {
-                    push_len_prefixed(&mut bytes, field);
-                }
-            }
         }
         sha256_digest(&bytes)
     }
@@ -606,19 +576,6 @@ impl EcTargetParams {
                 ..
             } => is_safe_ec_token(profile) && is_safe_extension_id(extension_id),
             Self::BackupJob { target_ref } => is_safe_package_ref(target_ref),
-            Self::FirmwareUpdate {
-                vendor,
-                model,
-                current_version,
-                target_version,
-                package_ref,
-            } => {
-                is_safe_ec_token(vendor)
-                    && is_safe_ec_token(model)
-                    && is_safe_ec_token(current_version)
-                    && is_safe_ec_token(target_version)
-                    && is_safe_package_ref(package_ref)
-            }
         }
     }
 }
@@ -717,7 +674,7 @@ fn is_guest_sid(value: &str) -> bool {
         && value.rsplit('-').next() == Some("501")
 }
 
-/// 9. `REMEDIATIONS` (Stage 7): Bounded `EC` remediations (`REM01..REM23`) and independent verification.
+/// 9. `REMEDIATIONS` (Stage 7): Bounded `EC` remediations (`REM01..REM22`) and independent verification.
 pub trait RemediationPort {
     /// Declares whether `remediation` is qualified on `os`.
     fn remediation_support(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport;
@@ -738,7 +695,7 @@ pub trait RemediationPort {
     /// Performs the mandatory independent post-remediation check (`HST07` — Guard P2/P3).
     ///
     /// The target is required: REM14/REM16/REM20 select one service, protocol, or extension,
-    /// and REM09/REM21/REM23 verify several conditions.
+    /// and REM09/REM21 verify several conditions.
     ///
     /// # Errors
     /// Returns [`PortError`] if the verification read fails or times out.

@@ -194,8 +194,7 @@ impl RealMacRemediationAdapter {
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem20BrowserExtension
             | EcRemediationId::Rem21Backup
-            | EcRemediationId::Rem22AvInstall
-            | EcRemediationId::Rem23FirmwareUpdate => CapabilitySupport::SpecifiedNotDelivered,
+            | EcRemediationId::Rem22AvInstall => CapabilitySupport::SpecifiedNotDelivered,
             // The guard arm above covers every registered macOS family; this keeps the match
             // total if a future variant is added before its family.
             _ => CapabilitySupport::SpecifiedNotDelivered,

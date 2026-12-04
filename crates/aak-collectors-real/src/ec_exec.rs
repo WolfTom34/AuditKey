@@ -71,8 +71,7 @@ pub fn post_condition(
         // P8+ replace this single-boolean contract with a target-aware readback per family.
         EcRemediationId::Rem09DiskEncryption
         | EcRemediationId::Rem20BrowserExtension
-        | EcRemediationId::Rem21Backup
-        | EcRemediationId::Rem23FirmwareUpdate => None,
+        | EcRemediationId::Rem21Backup => None,
     }
 }
 

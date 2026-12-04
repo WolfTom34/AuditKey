@@ -120,7 +120,7 @@ We enforce a strict **Hot / Cold Split**:
 Stage 7 and Stage 8 require evaluating coverage and guard invariants across all included hosts and all **26 host controls (`H01..H26`)**.
 - Because there are exactly 26 host controls, every per-host boolean property over `H01..H26` fits inside a single **32-bit unsigned integer (`u32`) bitmask** (bits `0..=25`, bits `26..=31` reserved zero).
 - Similarly, in Stage 6, the **24 network controls (`R01..R24`)** fit inside a single **`u32` bitmask** (bits `0..=23`).
-- In Stage 7, the **18 catalogue remediations (`REM01..REM23`)** fit inside a single **`u32` bitmask** (bits `0..=17`).
+- In Stage 7, the **17 catalogue remediations (`REM01..REM22`)** fit inside a single **`u32` bitmask** (bits `0..=16`).
 
 Instead of an Array of Structures (`Vec<HostAuditObject>` containing nested `HashMap<ControlId, FindingStruct>`), we layout `HostCoverageSoA` as parallel contiguous arrays indexed by `HostSlotIdx(u16)` up to `MAX_INCLUDED_HOSTS = 64`:
 
@@ -368,7 +368,7 @@ trait HostCollectorPort {
     fn collect_host_control(&self, ctrl: HostControlId, privilege: PrivilegeContext, budget: ExecutionBudget, cancel: &CancelToken) -> Result<BoundedCollectorOutput, PortError>;
 }
 
-// 9. RemediationPort: Stage 7 bounded EC remediations (REM01..REM23) with mandatory independent readback
+// 9. RemediationPort: Stage 7 bounded EC remediations (REM01..REM22) with mandatory independent readback
 trait RemediationPort {
     fn capability_for(&self, rem: RemediationId, os: TargetOs) -> CapabilitySupport;
     fn execute_ec_remediation(&mut self, rem: RemediationId, approval: &SingleUseEcApproval, budget: ExecutionBudget, cancel: &CancelToken) -> Result<RemediationExecRaw, PortError>;
@@ -544,7 +544,7 @@ FUNCTION CloseHostBaselineStage7(
 FUNCTION ExecuteRemediationECStage7(
     orchestrator: &mut MissionOrchestrator,
     host_slot: u16,
-    rem_id: RemediationId, // Only the 18 EC catalogue identifiers belong to RemediationId (AM and HV1 cannot be represented here)
+    rem_id: RemediationId, // Only the 17 EC catalogue identifiers belong to RemediationId (AM and HV1 cannot be represented here)
     single_use_approval: SingleUseEcApproval
 ) -> Result<ArtifactRef, OrchestratorError>:
 
@@ -838,8 +838,8 @@ FUNCTION FinalizeMissionStage8(
 - **Capability manifest**: `aak_ports::FunctionCapabilityManifest` declares function, OS, OS
   version/build family, architecture, status, evidence, and limitation code. `validate()` enforces uniqueness and
   forbids `TestedOnIdentifiedConfig` without a non-empty `ArtifactRef`. `v1_skeleton()` and
-  `capabilities/v1/manifest.json` contain 160 entries covering 50 controls, `NET00/NET01`,
-  `NET02..NET08`, 18 EC remediations, export, backup, Alfred, and reader, with no qualification
+  `capabilities/v1/manifest.json` contain 158 entries covering 50 controls, `NET00/NET01`,
+  `NET02..NET08`, 17 EC remediations, export, backup, Alfred, and reader, with no qualification
   claim. The runtime host matrix now reports `IMPLEMENTED_UNTESTED` for implemented-but-unqualified
   collectors instead of `AVAILABLE_VERIFIED`; exact JSON↔Rust equality is tested.
 - **Transitions**: `MissionPhase` now lives in `aak_core::transition`; the orchestrator keeps its
@@ -853,7 +853,7 @@ FUNCTION FinalizeMissionStage8(
 - **UI**: the existing `SIMULATED (TEST)` / `REAL` badge remains the visible provenance surface;
   P0 does not add a second badge path.
 
-DOD note: capability validation is a cold-path `Vec` of 160 entries; the hot 64-byte mission header
+DOD note: capability validation is a cold-path `Vec` of 158 entries; the hot 64-byte mission header
 and the SoA coverage structures are unchanged (EC mask widened to `u32`).
 
 ### 4.12 P1 — corrections 1A (10 November 2026)
@@ -996,7 +996,7 @@ P1 review hardening:
   no-replay/reconciliation, and evidence test. `src-tauri/tests/f2_incident_matrix.rs` checks the
   matrix and refuses laboratory incidents in `PRODUCTION`.
 - `docs/aak/f3/AAK_F3_Bilan_v1.md` classifies every function and lists the remaining reserves.
-  `scripts/check-capabilities.sh` checks the 160-entry manifest has unique entries and no
+  `scripts/check-capabilities.sh` checks the 158-entry manifest has unique entries and no
   `AVAILABLE_VERIFIED` without evidence.
 - F3 concludes the limited V1 is demonstrable in TEST; the complete V1 is not receivable until
   real network/EC, macOS 27.2/Windows 26H2, F1, and G-08 are executed.
@@ -1474,7 +1474,7 @@ P1 review hardening:
    - **Our choice**: `HostCoverageSoA` and `NetworkAssetSoA` using `u32` bitmasks for `H01..H26` (26 bits) and `R01..R24` (24 bits) plus a write-once `BaselineFindingCell` table.
 
 3. **Rejected Alternative C: Automatic Retry / Transparent Replay on Disk or Execution Uncertainty (`COMMIT_UNKNOWN`)**
-   - **Price if chosen**: Violates core AAK safety invariants. Replaying an interrupted network scan, an OS remediation (`REM01..REM23`), a credential generation (`D04`/`D06`), or a deliverable publication after an uncertain write can double-apply OS changes, invalidate a delivered auditor code without the Director knowing, or corrupt the audit trail.
+   - **Price if chosen**: Violates core AAK safety invariants. Replaying an interrupted network scan, an OS remediation (`REM01..REM22`), a credential generation (`D04`/`D06`), or a deliverable publication after an uncertain write can double-apply OS changes, invalidate a delivered auditor code without the Director knowing, or corrupt the audit trail.
    - **Our choice**: Explicit `CommitGateState::BlockedUnknown { intent_id }` that halts all mutations and requires deterministic readback reconciliation (`StoreRecoveryPort::reconcile_unknown_intent`).
 
 4. **Rejected Alternative D: Giving Alfred LLM / Function-Calling Access to System State, Shell, or Secrets**

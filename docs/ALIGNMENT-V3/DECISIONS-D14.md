@@ -1,5 +1,8 @@
 # Décision D14 — Classification 18 EC / 9 AM / 0 HV1
 
+> **Amendement D15 (4 décembre 2026)** : REM23 est reclassée AM. La cible devient
+> **17 EC / 10 AM / 0 HV1**. Les autres termes de D14 restent valides.
+
 Statut : **validée par le porteur produit le 4 décembre 2026**.
 Portée : classification des 27 remédiations du catalogue V1. Ne vaut pas qualification.
 

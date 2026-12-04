@@ -801,11 +801,10 @@ mod tests {
             EcRemediationId::Rem20BrowserExtension,
             EcRemediationId::Rem21Backup,
             EcRemediationId::Rem22AvInstall,
-            EcRemediationId::Rem23FirmwareUpdate,
         ];
         let rem_mask = all_rems.iter().fold(0u32, |acc, r| acc | r.bit());
-        assert_eq!(rem_mask, 0x0003_FFFF);
-        assert_eq!(rem_mask.count_ones(), 18);
+        assert_eq!(rem_mask, 0x0001_FFFF);
+        assert_eq!(rem_mask.count_ones(), 17);
     }
 
     #[test]
@@ -878,13 +877,12 @@ mod tests {
             (20, EcRemediationId::Rem20BrowserExtension),
             (21, EcRemediationId::Rem21Backup),
             (22, EcRemediationId::Rem22AvInstall),
-            (23, EcRemediationId::Rem23FirmwareUpdate),
         ] {
             assert_eq!(u8::from(remediation), code);
             assert_eq!(EcRemediationId::try_from(code), Ok(remediation));
         }
         assert_eq!(EcRemediationId::try_from(0), Err(0));
-        for am_code in [8, 10, 13, 15, 18, 24, 25, 26, 27] {
+        for am_code in [8, 10, 13, 15, 18, 23, 24, 25, 26, 27] {
             assert_eq!(EcRemediationId::try_from(am_code), Err(am_code));
         }
     }
