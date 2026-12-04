@@ -92,7 +92,7 @@ Registre : `REMEDIATION-CLASSIFICATION-V3.md`.
 | EC18-04 | Adaptateurs maintenance : REM07, REM21, REM22 | EC18-03 — **partiel** (REM07/22 livrés, REM21 bloqué) |
 | EC18-05 | Adaptateurs irréversibles : REM09 | EC18-04 — **partiel** (BitLocker Windows livré ; macOS `UNAVAILABLE`, repli AM) |
 | EC18-06 | UI : badges de classe, paramètre exact, confirmations renforcées | EC18-03 — **fait** (cibles typées, badge, paquets) |
-| EC18-07 | AM guidées : REM08, REM10, REM13, REM15, REM18, REM24–REM27 | EC18-00 — **fait** (9 fiches, aucun bouton d’exécution) |
+| EC18-07 | AM guidées : REM08, REM10, REM13, REM15, REM18, REM23, REM24–REM27 | EC18-00 — **fait** (10 fiches, aucun bouton d’exécution) |
 | EC18-08 | Acceptance par OS/build et revue Security | EC18-03…07 |
 | EC18-09 | Catalogue, manifeste, rapport et matrice alignés | EC18-08 |
 
