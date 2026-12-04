@@ -63,13 +63,38 @@ if [[ "$mode" == "--release" ]]; then
   need inputs/acceptance/signature-proof.json
   if [[ "$fail" -eq 0 ]]; then
     python3 - <<'PY'
+import hashlib
 import json
+import re
+import time
 from pathlib import Path
+
+HEX = re.compile(r"^[0-9a-f]{64}$")
 
 def load(path):
     data = json.loads(Path(path).read_text())
     assert isinstance(data, dict) and data, f"{path} must be a non-empty object"
     return data
+
+def require_hex(value, label):
+    assert isinstance(value, str) and HEX.match(value), f"{label}: expected 64 lowercase hex"
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def verify_sums(sums_path, root):
+    for line in Path(sums_path).read_text().splitlines():
+        if not line.strip():
+            continue
+        digest, relative = line.split(maxsplit=1)
+        require_hex(digest, sums_path)
+        path = Path(root) / relative
+        assert path.is_file(), f"{sums_path}: missing {relative}"
+        assert sha256_file(path) == digest, f"{sums_path}: hash mismatch {relative}"
 
 mac = load("inputs/acceptance/macos-27.2.1.json")
 win = load("inputs/acceptance/windows-26h2.json")
@@ -77,26 +102,34 @@ certs = load("inputs/acceptance/certificates.json")
 ci = load("inputs/acceptance/ci-proof.json")
 signatures = load("inputs/acceptance/signature-proof.json")
 release = load("artifacts/release/manifest.json")
-for label, data, keys in [
-    ("macos", mac, ("build", "acceptedAtUtcS", "evidenceSha256")),
-    ("windows", win, ("build", "acceptedAtUtcS", "evidenceSha256")),
-    ("certificates", certs, ("apple", "windows")),
-    ("ci", ci, ("runUrls",)),
-    ("signatures", signatures, ("macos", "windows")),
-    ("release", release, ("files",)),
-]:
-    for key in keys:
-        assert data.get(key), f"{label}: missing {key}"
-assert win["build"].startswith("26300.9974"), "Windows build must be 26300.9974"
+
+assert "27.2.1" in mac["build"] and "26B131" in mac["build"], "macOS build must be 27.2.1 (26B131)"
+assert "26300.9974" in win["build"], "Windows build must be 26300.9974"
+now = int(time.time())
+for label, document in (("macos", mac), ("windows", win)):
+    assert isinstance(document["acceptedAtUtcS"], int) and document["acceptedAtUtcS"] > 0, f"{label}: invalid acceptedAtUtcS"
+    require_hex(document["evidenceSha256"], f"{label}.evidenceSha256")
 for provider in ("apple", "windows"):
-    assert certs[provider].get("fingerprintSha256"), f"{provider}: missing fingerprint"
-    assert certs[provider].get("expiresAtUtcS"), f"{provider}: missing expiry"
-assert ci["runUrls"], "CI proof must list run URLs"
+    require_hex(certs[provider].get("fingerprintSha256"), f"certificates.{provider}.fingerprintSha256")
+    assert isinstance(certs[provider].get("expiresAtUtcS"), int), f"certificates.{provider}.expiresAtUtcS"
+    assert certs[provider]["expiresAtUtcS"] > now, f"certificates.{provider} expired"
 for platform in ("macos", "windows"):
-    assert signatures[platform].get("fingerprintSha256"), f"signatures.{platform} missing fingerprint"
+    require_hex(signatures[platform].get("fingerprintSha256"), f"signatures.{platform}.fingerprintSha256")
     assert signatures[platform].get("verified") is True, f"signatures.{platform} not verified"
+assert isinstance(ci["runUrls"], list) and ci["runUrls"], "CI proof must list run URLs"
+assert all(str(url).startswith(("http://", "https://")) for url in ci["runUrls"]), "CI proof URLs must be http(s)"
+
+verify_sums("artifacts/release/SHA256SUMS", "artifacts/release")
+verify_sums("artifacts/sbom/SHA256SUMS", "artifacts/sbom")
 assert release["files"], "release manifest has no files"
-print("check-production: acceptance evidence OK")
+for entry in release["files"]:
+    name = entry["name"]
+    require_hex(entry["sha256"], f"release.{name}.sha256")
+    path = Path("artifacts/release/bin") / name
+    assert path.is_file(), f"release manifest: missing binary {name}"
+    assert path.stat().st_size == entry["sizeBytes"], f"release manifest: size mismatch {name}"
+    assert sha256_file(path) == entry["sha256"], f"release manifest: hash mismatch {name}"
+print("check-production: acceptance evidence and hashes OK")
 PY
   fi
   if [[ "$fail" -ne 0 ]]; then

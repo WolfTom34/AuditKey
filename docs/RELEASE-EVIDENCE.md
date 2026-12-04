@@ -32,7 +32,8 @@ fichiers non vides.
 ```
 
 Le build doit correspondre à la référence PR0. La preuve couvre le parcours 3 → 8, la
-couverture hôte ≥ 70 %, les EC macOS qualifiées et les exports T1.1.
+couverture hôte ≥ 70 %, les EC macOS qualifiées et les exports T1.1. La gate exige
+`acceptedAtUtcS > 0`, un `evidenceSha256` de 64 hex et le build exact `27.2.1 (26B131)`.
 
 ## 3. Acceptation Windows
 

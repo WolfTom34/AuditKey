@@ -35,12 +35,13 @@ Puis parcourir le flux 3 → 8, publier un export `SECRET-SCRYPT-V1`, vérifier 
 ```json
 {
   "build": "macOS 27.2.1 (26B131)",
-  "acceptedAtUtcS": 0,
+  "acceptedAtUtcS": 1760000000,
   "evidenceSha256": "64 hex characters"
 }
 ```
 
-dans `inputs/acceptance/macos-27.2.1.json`.
+dans `inputs/acceptance/macos-27.2.1.json`. `acceptedAtUtcS` doit être un timestamp UTC réel
+strictement positif ; la gate vérifie aussi le build exact et les hashes des preuves.
 
 ## 2. Windows 11 26H2 x64 `26300.9974`
 
@@ -94,4 +95,5 @@ Attendu : `integrity=VERIFIED`, `disclosure=ENCRYPTED_SECRET`, trust/identité e
 ```
 
 La gate reste `RELEASE_BLOCKED` tant que les acceptances, certificats, SBOM ou preuve CI
-manquent.
+manquent. Elle vérifie également les hashes SHA-256 des binaires et des SBOM, les builds
+exacts macOS/Windows et l'expiration des certificats.
