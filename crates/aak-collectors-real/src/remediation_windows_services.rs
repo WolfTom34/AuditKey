@@ -35,7 +35,7 @@ const PRINTING: (&str, &str, &str) = service_scripts!("Spooler");
 
 const SMBV1_READ: &str = concat!(
     "$f=Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -ErrorAction SilentlyContinue; ",
-    "if ($null -ne $f -and $f.State -in @('Enabled','EnablePending')) { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }"
+    "if ($null -ne $f -and $f.State -ne 'Disabled') { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }"
 );
 const SMBV1_WRITE: &str =
     "Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart | Out-Null";
@@ -44,7 +44,7 @@ const SMBV1_ROLLBACK: &str =
 
 const TELNET_READ: &str = concat!(
     "$f=Get-WindowsOptionalFeature -Online -FeatureName TelnetClient -ErrorAction SilentlyContinue; ",
-    "if ($null -ne $f -and $f.State -in @('Enabled','EnablePending')) { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }"
+    "if ($null -ne $f -and $f.State -ne 'Disabled') { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }"
 );
 const TELNET_WRITE: &str =
     "Disable-WindowsOptionalFeature -Online -FeatureName TelnetClient -NoRestart | Out-Null";
@@ -125,6 +125,7 @@ mod tests {
         for service in [ExposedServiceId::SmbV1, ExposedServiceId::Telnet] {
             let plan = plan_for_service(service).expect("feature plan");
             assert!(plan.read_command.contains("Get-WindowsOptionalFeature"));
+            assert!(plan.read_command.contains("$f.State -ne 'Disabled'"));
             assert!(plan
                 .write_command
                 .contains("Disable-WindowsOptionalFeature"));
