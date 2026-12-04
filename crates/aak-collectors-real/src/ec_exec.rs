@@ -68,10 +68,10 @@ pub fn post_condition(
         EcRemediationId::Rem07InstallUpdates | EcRemediationId::Rem22AvInstall => {
             Some(("Enabled", true))
         }
+        // REM09: `Enabled` means the system volume is encrypted or encrypting.
+        EcRemediationId::Rem09DiskEncryption => Some(("Enabled", true)),
         // P8+ replace this single-boolean contract with a target-aware readback per family.
-        EcRemediationId::Rem09DiskEncryption
-        | EcRemediationId::Rem20BrowserExtension
-        | EcRemediationId::Rem21Backup => None,
+        EcRemediationId::Rem20BrowserExtension | EcRemediationId::Rem21Backup => None,
     }
 }
 

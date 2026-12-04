@@ -389,6 +389,14 @@ export class MockBridge implements CockpitBridge {
     return new TextEncoder().encode("EXPORT-SECRET-DEMO");
   }
 
+  async readRecoveryKey(): Promise<Uint8Array> {
+    if (!this.projection?.recoveryKeyPending) {
+      throw new Error("no recovery key pending");
+    }
+    this.projection.recoveryKeyPending = false;
+    return new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678");
+  }
+
   async askAlfred(_contentId: string, mode: string): Promise<AlfredBlockDto> {
     return {
       contentId: "DEMO",

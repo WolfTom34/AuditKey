@@ -24,6 +24,7 @@ pub mod remediation_macos_maintenance;
 pub mod remediation_macos_network;
 pub mod remediation_macos_services;
 mod remediation_real;
+pub mod remediation_windows_encryption;
 pub mod remediation_windows_identity;
 pub mod remediation_windows_maintenance;
 pub mod remediation_windows_network;

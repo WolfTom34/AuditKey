@@ -7,6 +7,84 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Test adapter that generates a one-time recovery key after REM09.
+struct RecoveryKeyAdapter {
+    inner: SimNetworkHostRemediationAdapter,
+    key: Option<zeroize::Zeroizing<Vec<u8>>>,
+}
+
+impl RecoveryKeyAdapter {
+    fn new() -> Self {
+        Self {
+            inner: SimNetworkHostRemediationAdapter::new(
+                EnvironmentMode::Test,
+                aak_ports::TargetOs::Windows,
+                0,
+            ),
+            key: Some(zeroize::Zeroizing::new(
+                b"123456-789012-345678-901234-567890-123456-789012-345678".to_vec(),
+            )),
+        }
+    }
+}
+
+impl RemediationPort for RecoveryKeyAdapter {
+    fn remediation_support(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        os: aak_ports::TargetOs,
+    ) -> aak_ports::CapabilitySupport {
+        self.inner.remediation_support(remediation, os)
+    }
+
+    fn execute_ec_remediation(
+        &mut self,
+        approval: &mut SingleUseEcApproval,
+        target: &aak_ports::EcTargetParams,
+        current_before_digest: [u8; 32],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<aak_ports::EvidenceRef, PortError> {
+        self.inner
+            .execute_ec_remediation(approval, target, current_before_digest, budget, cancel)
+    }
+
+    fn verify_remediation_independently(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.inner
+            .verify_remediation_independently(remediation, target, budget)
+    }
+
+    fn read_pre_state(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<([u8; 32], Vec<u8>), PortError> {
+        self.inner.read_pre_state(remediation, target, budget)
+    }
+
+    fn rollback_ec_remediation(
+        &mut self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        before_state: &[u8],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.inner
+            .rollback_ec_remediation(remediation, target, before_state, budget, cancel)
+    }
+
+    fn take_generated_secret(&mut self) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+        self.key.take()
+    }
+}
+
 /// Test adapter whose rollback readback always reports the pre-state as not restored.
 struct FailingRollbackAdapter(SimNetworkHostRemediationAdapter);
 
@@ -3002,6 +3080,70 @@ fn an_applied_ec_proposal_survives_reopen_and_can_be_rolled_back() {
         .expect("rollback after reopen");
     assert_eq!(reopened.projection().ec_rolled_back_count, 1);
     assert!(!reopened.projection().ec_proposal_present);
+}
+
+#[test]
+fn bitlocker_recovery_key_is_revealed_once_and_never_serialized() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator.ec_backend = Box::new(RecoveryKeyAdapter::new());
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEcTarget {
+            remediation: 9,
+            target: Box::new(crate::snapshot::EcTargetDto {
+                kind: 11,
+                volume_ref: Some("C:".into()),
+                ..Default::default()
+            }),
+        })
+        .expect("propose REM09");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM09");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute REM09");
+    assert!(orchestrator.projection().recovery_key_pending);
+
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02 while key pending");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM02");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ExecuteEc),
+        Err(OrchestratorError::Workflow("RECOVERY_KEY_PENDING"))
+    ));
+
+    let key = orchestrator
+        .read_recovery_key_once()
+        .expect("recovery key once");
+    assert_eq!(
+        &*key,
+        b"123456-789012-345678-901234-567890-123456-789012-345678"
+    );
+    assert!(!orchestrator.projection().recovery_key_pending);
+    assert!(matches!(
+        orchestrator.read_recovery_key_once(),
+        Err(OrchestratorError::Workflow("RECOVERY_KEY_ABSENT"))
+    ));
+    let json = String::from_utf8(
+        orchestrator
+            .snapshot_dto()
+            .to_json()
+            .expect("snapshot json"),
+    )
+    .expect("utf8");
+    assert!(!json.contains("123456-789012"));
 }
 
 #[test]

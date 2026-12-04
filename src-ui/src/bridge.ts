@@ -30,6 +30,7 @@ export interface CockpitBridge {
   promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE", title: string): Promise<SecretHandleDto | null>;
   readHandoverCode(): Promise<Uint8Array>;
   readExportSecret(): Promise<Uint8Array>;
+  readRecoveryKey(): Promise<Uint8Array>;
   openSecretWindow?(kind: "handover" | "export", remainingMs?: number | null): Promise<void>;
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
   injectIncident?(kind: string): Promise<UiProjectionDto>;

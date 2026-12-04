@@ -137,6 +137,11 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Rollback : déchiffrement possible mais **non promis** ; la clé de récupération est la seule
   voie de secours. Aucune clé en clair dans les logs, snapshots ou rapports.
 
+> **Livraison P8** : Windows BitLocker est livré avec un canal `RecoveryKey` à révélation unique
+> (60 s, jamais sérialisé). macOS FileVault reste `UNAVAILABLE` : `fdesetup enable` exige le mot
+> de passe d’un utilisateur secure token ou un MDM, et le produit interdit la manipulation des
+> mots de passe OS. Le repli est AM.
+
 ### REM11 — Compte administrateur local (REVERSIBLE)
 
 - Paramètre : `account_name` exact.
@@ -292,7 +297,7 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 |---|---|---|---|
 | REM01–REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
 | REM07 | IU (`.pkg`) | IU (`.msu`/`.msi`) | Catalogue + signature |
-| REM09 | SD (`fdesetup`) | SD (`manage-bde`) | Adapter + recovery key |
+| REM09 | UN — secure token/MDM requis, repli AM | IU (BitLocker + RecoveryKey) | Windows livré |
 | REM11 | IU (`pwpolicy`) | IU (`Get-LocalUser`) | Livré, garde dernier admin |
 | REM12 | SD (`sharing`, ACL non qualifiée) | IU (`Remove-SmbShare` + ACL) | Windows livré |
 | REM14 | IU (SNMP/imprimante) | IU (6 services) | VNC refusé |

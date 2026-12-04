@@ -10,6 +10,7 @@ description = "Read-only, bounded macOS/Windows host collectors (HST01, M01-M08 
 aak-ports = { path = "../aak-ports" }
 aak-core = { path = "../aak-core" }
 serde_json.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 aak-adapters-sim = { path = "../aak-adapters-sim" }

@@ -814,6 +814,9 @@ export class CockpitApp {
             this.trace.textContent = `EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
           }
           this.choices.insertAdjacentHTML("beforeend", amGuidanceSection());
+          if (projection.recoveryKeyPending) {
+            this.insertRecoveryKeyPanel();
+          }
         }
         if (projection.supportStatus && projection.supportStatus !== "UNKNOWN") {
           this.trace.textContent += ` · Support OS : ${projection.supportStatus}`;
@@ -1699,6 +1702,44 @@ export class CockpitApp {
     this.choices.insertAdjacentHTML("beforeend", ecProposalForm());
     el<HTMLButtonElement>("ecProposeBtn").addEventListener("click", () => void this.proposeEc());
     this.wireEcForm();
+  }
+
+  private insertRecoveryKeyPanel(): void {
+    this.choices.insertAdjacentHTML(
+      "beforeend",
+      `<section class="recovery-key">
+        <p class="hint"><strong>Clé de récupération BitLocker en attente.</strong> Affichez-la maintenant et conservez-la hors de l’application. Elle ne sera plus accessible après 60 secondes et n’est jamais enregistrée dans le rapport, le snapshot ou la sauvegarde B.</p>
+        <div class="form-actions"><button id="recoveryKeyBtn" type="button">Afficher la clé de récupération</button></div>
+        <pre id="recoveryKeyValue" hidden></pre>
+      </section>`
+    );
+    el<HTMLButtonElement>("recoveryKeyBtn").addEventListener("click", () => void this.revealRecoveryKey());
+  }
+
+  private async revealRecoveryKey(): Promise<void> {
+    try {
+      const bytes = await this.bridge.readRecoveryKey();
+      const key = new TextDecoder().decode(bytes);
+      const value = document.getElementById("recoveryKeyValue") as HTMLPreElement | null;
+      const button = document.getElementById("recoveryKeyBtn") as HTMLButtonElement | null;
+      if (!value) {
+        return;
+      }
+      value.textContent = key;
+      value.hidden = false;
+      if (button) {
+        button.disabled = true;
+      }
+      this.trace.textContent += " · Clé de récupération affichée : conservez-la hors de l’application.";
+      window.setTimeout(() => {
+        value.replaceChildren();
+        value.hidden = true;
+      }, 60_000);
+    } catch (error) {
+      this.showError(
+        error instanceof Error ? error.message : "Clé de récupération indisponible."
+      );
+    }
   }
 
   private wireEcForm(): void {

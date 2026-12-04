@@ -1102,6 +1102,8 @@ pub struct UiProjectionDto {
     pub ec_verified_count: u16,
     /// Rolled-back `EC` count.
     pub ec_rolled_back_count: u16,
+    /// Whether a one-time Recovery key is pending.
+    pub recovery_key_pending: bool,
     /// Canonical target list digest, if imported.
     pub target_list_digest: Option<String>,
     /// Included hosts.
@@ -1245,6 +1247,7 @@ impl From<UiProjection> for UiProjectionDto {
             ec_proposal_target_kind: value.ec_proposal_target_kind,
             ec_verified_count: value.ec_verified_count,
             ec_rolled_back_count: value.ec_rolled_back_count,
+            recovery_key_pending: value.recovery_key_pending,
             target_list_digest: value.target_list_digest.map(|digest| hex32(&digest)),
             host_included: value.host_included,
             host_sessions: value.host_sessions.into_iter().map(Into::into).collect(),
@@ -1923,6 +1926,7 @@ mod tests {
             ec_proposal_target_kind: None,
             ec_verified_count: 0,
             ec_rolled_back_count: 0,
+            recovery_key_pending: false,
             target_list_digest: None,
             host_included: 0,
             host_sessions: Vec::new(),

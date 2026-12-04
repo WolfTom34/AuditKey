@@ -144,6 +144,10 @@ export class TauriBridge implements CockpitBridge {
     return invoke<ArrayBuffer>("read_export_secret").then(toBytes);
   }
 
+  readRecoveryKey(): Promise<Uint8Array> {
+    return invoke<ArrayBuffer>("read_recovery_key").then(toBytes);
+  }
+
   async openSecretWindow(
     kind: "handover" | "export",
     remainingMs?: number | null

@@ -21,6 +21,7 @@ pub(crate) fn windows_plan(
         .or_else(|| crate::remediation_windows_shares::plan(remediation, target))
         .or_else(|| crate::remediation_windows_identity::plan(remediation, target))
         .or_else(|| crate::remediation_windows_maintenance::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_encryption::plan(remediation, target))
         .or_else(|| crate::remediation_windows_usb::plan(remediation, target))
 }
 
@@ -80,6 +81,7 @@ pub(crate) fn windows_plan_available(remediation: EcRemediationId) -> bool {
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
             | EcRemediationId::Rem07InstallUpdates
+            | EcRemediationId::Rem09DiskEncryption
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem14ExposedService

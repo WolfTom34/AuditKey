@@ -207,6 +207,9 @@ impl MissionOrchestrator {
         if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
+        if self.recovery_key_handle.is_some() {
+            return Err(OrchestratorError::Workflow("RECOVERY_KEY_PENDING"));
+        }
         let Some(proposal) = self.ec_proposal.as_ref() else {
             return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
         };
@@ -309,6 +312,15 @@ impl MissionOrchestrator {
             budget,
             &cancel,
         )?;
+        if let Some(secret) = self.ec_backend.take_generated_secret() {
+            let handle = self
+                .auth
+                .slab
+                .stage_secret(2, 6, 2, &secret)
+                .map_err(OrchestratorError::Port)?;
+            self.recovery_key_handle = Some(handle);
+            self.recovery_key_staged_at = Some(std::time::Instant::now());
+        }
         if let Some(proposal) = self.ec_proposal.as_mut() {
             proposal.applied = true;
         }

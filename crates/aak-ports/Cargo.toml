@@ -7,6 +7,6 @@ authors.workspace = true
 description = "Lot A bounded port traits, fixed-size DOD handles, transactional outcomes, and open points registry for Alliance Audit Key."
 
 [dependencies]
-
+zeroize.workspace = true
 [dev-dependencies]
 serde_json = "1"

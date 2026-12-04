@@ -210,6 +210,7 @@ export interface UiProjectionDto {
   ecProposalTargetKind?: number | null;
   ecVerifiedCount: number;
   ecRolledBackCount: number;
+  recoveryKeyPending?: boolean;
   targetObservations: Array<{
     ipv4: string;
     mac: string | null;

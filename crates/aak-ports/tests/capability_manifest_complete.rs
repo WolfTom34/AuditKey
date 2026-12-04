@@ -170,9 +170,7 @@ fn json_manifest_covers_all_50_controls_and_cross_cutting_functions() {
             );
         }
     }
-    for code in [
-        1u8, 2, 3, 4, 5, 6, 7, 9, 11, 12, 14, 16, 17, 19, 20, 21, 22,
-    ] {
+    for code in [1u8, 2, 3, 4, 5, 6, 7, 9, 11, 12, 14, 16, 17, 19, 20, 21, 22] {
         let code = format!("REM{code:02}");
         assert!(tuples.contains(&format!("{code}|WINDOWS|X86_64")));
         assert!(tuples.contains(&format!("{code}|MACOS|AARCH64")));

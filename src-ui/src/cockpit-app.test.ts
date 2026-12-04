@@ -1303,6 +1303,31 @@ describe("CockpitApp — report and closure", () => {
     expect(guidance?.querySelector("button")).toBeNull();
   });
 
+  it("reveals the BitLocker recovery key once without dispatching", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1,
+      recoveryKeyPending: true
+    });
+    const dispatch = vi.fn(async () => projection);
+    const readRecoveryKey = vi.fn(async () =>
+      new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678")
+    );
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch, readRecoveryKey })
+    );
+    await tapId("recoveryKeyBtn");
+    await flush();
+    expect(readRecoveryKey).toHaveBeenCalledTimes(1);
+    expect(text("recoveryKeyValue")).toContain("123456-789012");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it("proposes REM01, REM04 and REM06 with the expected targets", async () => {
     const projection = baseProjection({
       phase: "HOSTS",

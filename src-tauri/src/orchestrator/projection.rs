@@ -173,6 +173,8 @@ pub struct UiProjection {
     pub ec_verified_count: u16,
     /// Number of `EC` rollbacks executed.
     pub ec_rolled_back_count: u16,
+    /// Whether a one-time Recovery key is waiting for `SECRET_UI`.
+    pub recovery_key_pending: bool,
     /// Canonical digest of the target list (`None` before import).
     pub target_list_digest: Option<[u8; 32]>,
     /// Number of included hosts.
@@ -417,6 +419,7 @@ impl MissionOrchestrator {
                     .count(),
             )
             .unwrap_or(u16::MAX),
+            recovery_key_pending: self.recovery_key_handle.is_some(),
             network_pass_state: self.network_pass.label(),
             network_pass_index: self.network_pass_index,
             network_pairs_done: u16::try_from(

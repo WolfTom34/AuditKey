@@ -177,7 +177,8 @@ impl RealMacRemediationAdapter {
             }
             EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem03SessionLockTimeout
-            | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::Unavailable {
+            | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem09DiskEncryption => CapabilitySupport::Unavailable {
                 reason_code: EC_MACOS_NOT_VERIFIABLE,
             },
             // D14: REM17 has no native host UPnP service on macOS.
@@ -190,7 +191,6 @@ impl RealMacRemediationAdapter {
             },
             // The remaining EC are specified but have no macOS adapter yet.
             EcRemediationId::Rem07InstallUpdates
-            | EcRemediationId::Rem09DiskEncryption
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem20BrowserExtension
             | EcRemediationId::Rem21Backup

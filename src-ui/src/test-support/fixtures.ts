@@ -131,6 +131,7 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     submitSecret: vi.fn(async () => ({ slot: 0, generation: 1, kind: 1, roleTag: 1 })),
     readHandoverCode: vi.fn(async () => new TextEncoder().encode("12345678")),
     readExportSecret: vi.fn(async () => new TextEncoder().encode("EXPORT-SECRET-DEMO")),
+    readRecoveryKey: vi.fn(async () => new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678")),
     askAlfred: vi.fn(async () => ({
       contentId: "E3-ACT",
       mode: "COMPRENDRE",

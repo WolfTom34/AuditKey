@@ -144,7 +144,7 @@ condition, pas le seul code retour.
 | REM05 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | macOS seulement |
 | REM06 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | — |
 | REM07 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
-| REM09 | `SPECIFIED` | `SPECIFIED` | Clé de récupération requise |
+| REM09 | `UNAVAILABLE:138` + AM | `IMPLEMENTED_UNTESTED` | BitLocker + RecoveryKey |
 | REM11 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Garde dernier admin |
 | REM12 | `SPECIFIED` | `IMPLEMENTED_UNTESTED` | ACL macOS non qualifiée |
 | REM14 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : SNMP/imprimante |

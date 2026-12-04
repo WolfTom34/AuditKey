@@ -747,6 +747,20 @@ pub fn read_export_secret(state: State<'_, AppState>) -> Result<Response, String
     })
 }
 
+/// Reads the one-time BitLocker Recovery key.
+///
+/// # Errors
+/// Returns a message if no Auditor session or pending key exists, or the 60-second window expired.
+#[command]
+pub fn read_recovery_key(state: State<'_, AppState>) -> Result<Response, String> {
+    with_orchestrator(&state, |orchestrator| {
+        orchestrator
+            .read_recovery_key_once()
+            .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
+            .map_err(|error| error_text(&error))
+    })
+}
+
 /// Returns the static Alfred explanation.
 ///
 /// # Errors

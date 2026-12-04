@@ -19,6 +19,7 @@ use aak_ports::{
     EnvironmentMode, EvidenceOrigin, EvidenceRef, ExecutionBudget, OriginTag, PortError,
     RemediationPort, SingleUseEcApproval, TargetOs,
 };
+use zeroize::Zeroizing;
 
 /// Read/write/verify command plan for one EC.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -123,6 +124,7 @@ pub struct RealRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
+    generated_secret: Option<Zeroizing<Vec<u8>>>,
 }
 
 impl RealRemediationAdapter {
@@ -133,6 +135,7 @@ impl RealRemediationAdapter {
             target_os,
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
+            generated_secret: None,
         }
     }
 
@@ -149,6 +152,7 @@ impl RealRemediationAdapter {
             target_os: TargetOs::Windows,
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
+            generated_secret: None,
         }
     }
 
@@ -159,6 +163,7 @@ impl RealRemediationAdapter {
             target_os: TargetOs::Windows,
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
+            generated_secret: None,
         }
     }
 
@@ -339,8 +344,16 @@ impl RemediationPort for RealRemediationAdapter {
         // Past the effect boundary, cancellation must not skip the readback: use a fresh token
         // and let the bounded verification command decide from the actual post-state.
         let post_text = Self::read_text(&plan.verify_command, budget, &CancelToken::new())?;
-        let verified =
+        let mut verified =
             condition_verified(approval.remediation, target, &post_text).unwrap_or(false);
+        if approval.remediation == EcRemediationId::Rem09DiskEncryption {
+            match crate::remediation_windows_encryption::parse_recovery_key(&post_text) {
+                Some(key) => {
+                    self.generated_secret = Some(Zeroizing::new(key.into_bytes()));
+                }
+                None => verified = false,
+            }
+        }
         Ok(Self::evidence(
             approval.remediation,
             target,
@@ -363,7 +376,7 @@ impl RemediationPort for RealRemediationAdapter {
         let plan =
             plan_for(remediation, target).ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let text = Self::read_text(&plan.verify_command, budget, &CancelToken::default())?;
-        let (quality, observation_code) = if deferred(&text) {
+        let (mut quality, mut observation_code) = if deferred(&text) {
             (DataQuality::Valid, 2)
         } else {
             match condition_verified(remediation, target, &text) {
@@ -372,6 +385,13 @@ impl RemediationPort for RealRemediationAdapter {
                 None => (DataQuality::Unknown, 0),
             }
         };
+        if remediation == EcRemediationId::Rem09DiskEncryption
+            && observation_code == 1
+            && crate::remediation_windows_encryption::parse_recovery_key(&text).is_none()
+        {
+            quality = DataQuality::Unknown;
+            observation_code = 0;
+        }
         Ok(BoundedCollectorOutput {
             evidence_ref: EvidenceRef {
                 sha256: sha256_digest(text.as_bytes()),
@@ -466,6 +486,10 @@ impl RemediationPort for RealRemediationAdapter {
             observation_code,
         })
     }
+
+    fn take_generated_secret(&mut self) -> Option<Zeroizing<Vec<u8>>> {
+        self.generated_secret.take()
+    }
 }
 
 #[cfg(test)]
@@ -557,7 +581,7 @@ mod tests {
         );
         assert!(!lab.is_qualified());
         assert_eq!(
-            lab.remediation_support(EcRemediationId::Rem09DiskEncryption, TargetOs::Windows),
+            lab.remediation_support(EcRemediationId::Rem21Backup, TargetOs::Windows),
             CapabilitySupport::SpecifiedNotDelivered
         );
         assert_eq!(

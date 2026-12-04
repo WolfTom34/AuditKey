@@ -450,6 +450,7 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
             | EcRemediationId::Rem07InstallUpdates
+            | EcRemediationId::Rem09DiskEncryption
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem14ExposedService
@@ -481,6 +482,7 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
             EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem09DiskEncryption
             | EcRemediationId::Rem19UsbPolicy,
             TargetOs::MacOs,
         ) => Unavailable { reason_code: 138 },
