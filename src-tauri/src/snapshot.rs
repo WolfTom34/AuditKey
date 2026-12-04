@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 10;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 11;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -2199,8 +2199,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v10_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 10);
+    fn snapshot_v11_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 11);
     }
 
     #[test]

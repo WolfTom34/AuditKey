@@ -1429,6 +1429,82 @@ fn actions_require_existing_findings_and_explicit_confirmation() {
 }
 
 #[test]
+fn report_distinguishes_ec_verified_am_declared_and_refused() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM02");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute REM02");
+    let rules: Vec<u16> = orchestrator
+        .projection()
+        .findings
+        .iter()
+        .map(|finding| finding.rule_id)
+        .collect();
+    assert!(rules.len() >= 2, "two findings required");
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rules[0]],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: Some("procédure manuelle".into()),
+        })
+        .expect("AM action");
+    orchestrator
+        .dispatch(UiEvent::Stage8RecordAction {
+            finding_rule_ids: vec![rules[1]],
+            kind: ActionKind::CorrectionTechnique,
+            mode: ActionExecutionMode::Am,
+            justification: Some("à refuser".into()),
+        })
+        .expect("refused action");
+    let refused_id = orchestrator
+        .projection()
+        .actions
+        .last()
+        .expect("refused action id")
+        .action_id;
+    orchestrator
+        .dispatch(UiEvent::Stage8RefuseAction {
+            action_id: refused_id,
+            justification: "risque accepté par le dirigeant".into(),
+        })
+        .expect("refuse action");
+
+    let sections = orchestrator.projection().report_sections;
+    let actions = sections
+        .iter()
+        .find(|section| section.id == "actions")
+        .expect("actions section");
+    assert!(actions
+        .lines
+        .iter()
+        .any(|line| line.contains("EC vérifiée")));
+    assert!(actions
+        .lines
+        .iter()
+        .any(|line| line.contains("AM déclarée")));
+    assert!(actions
+        .lines
+        .iter()
+        .any(|line| line.contains("non retenue")));
+}
+
+#[test]
 fn action_plan_is_restored_from_the_snapshot() {
     let mission = config();
     let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");

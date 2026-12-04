@@ -60,6 +60,9 @@ pub struct ActionRecord {
     pub kind: ActionKind,
     /// Execution mode.
     pub mode: ActionExecutionMode,
+    /// Linked `EC` remediation code (`REMxx`), when this action is an EC outcome.
+    #[serde(default)]
+    pub remediation_id: Option<u8>,
     /// Lifecycle status.
     pub status: ActionBusinessState,
     /// Whether an explicit confirmation is required.
@@ -180,6 +183,7 @@ impl ActionRecord {
             host_asset_id: None,
             kind,
             mode,
+            remediation_id: None,
             status: ActionBusinessState::Proposee,
             requires_confirmation: true,
             proposal_justification: justification,

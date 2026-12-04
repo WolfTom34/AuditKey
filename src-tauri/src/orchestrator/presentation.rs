@@ -200,6 +200,33 @@ impl MissionOrchestrator {
             id: "actions",
             title: "Décisions et plan d’action",
             lines: {
+                let mut latest_ec: std::collections::BTreeMap<u8, &EcOutcome> =
+                    std::collections::BTreeMap::new();
+                for outcome in &self.ec_outcomes {
+                    latest_ec.insert(u8::from(outcome.remediation), outcome);
+                }
+                let ec_label = |outcome: &EcOutcome| -> &'static str {
+                    if outcome.rolled_back {
+                        "retour arrière EC"
+                    } else {
+                        match outcome.status {
+                            RemediationLifecycleStatus::VerifiedSuccess => "EC vérifiée",
+                            RemediationLifecycleStatus::AlreadyCompliantNoModification => {
+                                "EC déjà conforme"
+                            }
+                            RemediationLifecycleStatus::VerificationDeferredRebootRequired => {
+                                "EC à vérifier après redémarrage"
+                            }
+                            RemediationLifecycleStatus::CommandSucceededAwaitingVerification => {
+                                "EC en attente de vérification"
+                            }
+                            RemediationLifecycleStatus::RollbackFailed => {
+                                "échec de retour arrière EC"
+                            }
+                            _ => "EC en attente",
+                        }
+                    }
+                };
                 let mut lines = Vec::new();
                 for action in &self.actions {
                     let justification = if internal {
@@ -207,11 +234,24 @@ impl MissionOrchestrator {
                     } else {
                         ""
                     };
+                    let label = if action.status == ActionBusinessState::Refusee {
+                        "non retenue"
+                    } else if let Some(code) = action.remediation_id {
+                        latest_ec
+                            .get(&code)
+                            .map_or("EC en attente", |outcome| ec_label(outcome))
+                    } else if action.mode == ActionExecutionMode::Am {
+                        "AM déclarée"
+                    } else if action.mode == ActionExecutionMode::Ec {
+                        "EC en attente"
+                    } else {
+                        "hors V1"
+                    };
                     lines.push(format!(
-                        "#{} · {:?} · {:?} · acteur décision {} · justification {}.",
+                        "#{} · {:?} · {} · acteur décision {} · justification {}.",
                         action.action_id,
                         action.kind,
-                        action.status,
+                        label,
                         if internal {
                             format!("{:?}", action.decided_by)
                         } else {
@@ -223,6 +263,19 @@ impl MissionOrchestrator {
                             justification
                         }
                     ));
+                }
+                for (code, outcome) in &latest_ec {
+                    if !self
+                        .actions
+                        .iter()
+                        .any(|action| action.remediation_id == Some(*code))
+                    {
+                        lines.push(format!(
+                            "EC REM{code:02} · {} · preuve {}.",
+                            ec_label(outcome),
+                            aak_ports::hex_encode(&outcome.evidence_sha)
+                        ));
+                    }
                 }
                 if lines.is_empty() {
                     lines.push("Aucune action enregistrée.".to_owned());
