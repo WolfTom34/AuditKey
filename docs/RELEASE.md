@@ -77,6 +77,12 @@ La gate vérifie : manifest de capacités, SBOM + hashes, manifest release + has
 macOS/Windows, certificats, preuve de signature, preuve CI, puis `check-all` et
 `check-release`. Tant qu'un élément manque, la release est refusée.
 
+Préflight C1 (lecture seule) :
+
+```bash
+./scripts/c1-preflight.sh --fail-on-blocked
+```
+
 ## 6. Publier
 
 - taguer la version (`vX.Y.Z`) ;

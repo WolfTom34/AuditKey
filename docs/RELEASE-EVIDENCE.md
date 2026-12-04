@@ -136,3 +136,14 @@ Produit après `scripts/verify-signatures.sh` sur les binaires signés/notariés
 `scripts/build-release.sh` produit `artifacts/release/manifest.json` et `SHA256SUMS`.
 `scripts/package-release.sh` produit les bundles et `artifacts/release/bundles/manifest.json`.
 `check-production --release` vérifie leur présence et l’intégrité des SBOM.
+
+## 11. Préflight C1
+
+```bash
+./scripts/c1-preflight.sh
+```
+
+Le préflight est en lecture seule. Il vérifie le worktree, le build/modèle macOS, les
+artefacts release, le SBOM release, les preuves d'acceptance, la qualification EC et la gate.
+Il écrit `reports/generated/c1-preflight/c1-readiness.json`; `--fail-on-blocked` retourne 1
+tant qu'un prérequis manque. Un préflight `READY` ne remplace jamais l'acceptance C1.
