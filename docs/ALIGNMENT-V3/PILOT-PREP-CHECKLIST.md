@@ -2,8 +2,13 @@
 
 Statut : préparation. Exécution après C1 et disponibilité matérielle.
 
+Préflight : `./scripts/r6-preflight.sh`.
+Protocole accessibilité : `ACCESSIBILITY-MANUAL-R6.md`.
+Modèle de preuves : `R6-EVIDENCE-TEMPLATE.md`.
+
 ## C — R6
 
+- [ ] `./scripts/r6-preflight.sh` sans `BLOCKED`.
 - [ ] LAN isolé sans WAN, plan d'adressage et VLAN R20 documentés.
 - [ ] 3 postes réels identifiés (nom, asset_id, hostname, identifiant matériel).
 - [ ] Clé A préparée pour chaque poste, H26 déclaré.
@@ -26,6 +31,7 @@ Statut : préparation. Exécution après C1 et disponibilité matérielle.
 - [ ] Navigation clavier seule, focus visible, aucune trappe.
 - [ ] Zoom 200 % et 400 %, pas de scroll horizontal.
 - [ ] Contrastes WCAG AA sur badges, textes secondaires et états désactivés.
+- [ ] Preuves déposées selon `ACCESSIBILITY-MANUAL-R6.md`.
 
 ## Conditions d'arrêt
 

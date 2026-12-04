@@ -93,4 +93,18 @@ describe("i18n completeness", () => {
     ).toBe("The auditor code never unlocks the inactivity lock.");
     setLanguage("fr");
   });
+
+  it("defines a translation for every text-bearing t() call site", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(resolve(here, "cockpit-app.ts"), "utf8");
+    const calls = [...source.matchAll(/\bt\("([^"]+)"\)/g)].map((match) => match[1]);
+    const missing = calls.filter(
+      (value) =>
+        value.length > 2 &&
+        !/^[—,·]+$/.test(value) &&
+        !/^(button|input|select|textarea)$/.test(value) &&
+        !messages[value]
+    );
+    expect(missing, `missing i18n keys: ${missing.join(" | ")}`).toEqual([]);
+  });
 });

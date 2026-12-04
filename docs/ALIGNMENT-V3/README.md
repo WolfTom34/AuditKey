@@ -30,6 +30,9 @@ sécurité/acceptance.
 | `EC-WINDOWS-KIT.md` | Pré-état et procédure EC Windows |
 | `UI-FINAL-REVIEW.md` | Revue UI et accessibilité de clôture |
 | `R6-PILOT-PLAN.md` | Topologie, postes et preuves du pilote 3 postes |
+| `R6-PILOT-RUNBOOK.md` | Runbook d'exécution R6 et préflight |
+| `R6-EVIDENCE-TEMPLATE.md` | Modèle des preuves de campagne |
+| `ACCESSIBILITY-MANUAL-R6.md` | Protocole VoiceOver/NVDA, zoom et contrastes |
 | `DECISIONS-D14.md` | Classification 18 EC / 9 AM / 0 HV1 |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 

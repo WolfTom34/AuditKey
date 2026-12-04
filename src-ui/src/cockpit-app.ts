@@ -1565,6 +1565,54 @@ export class CockpitApp {
     this.help.textContent = explanation;
   }
 
+  private openParcEdit(deviceId: number, mode: "rename" | "exclude", label: string): void {
+    document.querySelectorAll(".parc-inline-edit").forEach((node) => node.remove());
+    const action = mode === "rename" ? "rename" : "exclude";
+    const button = document.querySelector<HTMLButtonElement>(
+      `.parc-action[data-parc-action="${action}"][data-device-id="${deviceId}"]`
+    );
+    if (!button) {
+      return;
+    }
+    const form = document.createElement("form");
+    form.className = "parc-inline-edit";
+    form.setAttribute("role", "group");
+    form.setAttribute("aria-label", t(mode === "rename" ? "Nouveau nom" : "Motif d’exclusion"));
+    const input = document.createElement("input");
+    input.id = `parcEdit-${mode}-${deviceId}`;
+    input.maxLength = 120;
+    input.value = mode === "rename" ? label : "";
+    const fieldLabel = document.createElement("label");
+    fieldLabel.htmlFor = input.id;
+    fieldLabel.textContent = t(mode === "rename" ? "Nouveau nom" : "Motif d’exclusion");
+    input.placeholder = fieldLabel.textContent;
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.textContent = t("Valider");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = t("Annuler");
+    cancel.addEventListener("click", () => form.remove());
+    form.append(fieldLabel, input, submit, cancel);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) {
+        this.showError("Saisie vide.");
+        input.focus();
+        return;
+      }
+      if (mode === "rename") {
+        void this.dispatch({ type: "stage6RenameParcDevice", deviceId, label: value });
+      } else {
+        void this.dispatch({ type: "stage6ExcludeParcDevice", deviceId, reason: value });
+      }
+      form.remove();
+    });
+    button.insertAdjacentElement("afterend", form);
+    input.focus();
+  }
+
   private parcMarkup(projection: UiProjectionDto): string {
     if (projection.parc.rooms.length === 0) {
       return '<div class="parc-map"><span class="pending">Aucune pièce déclarée.</span></div>';
@@ -1644,15 +1692,9 @@ export class CockpitApp {
         if (button.dataset.parcAction === "confirm") {
           void this.dispatch({ type: "stage6ConfirmParcDevice", deviceId });
         } else if (button.dataset.parcAction === "rename") {
-          const label = window.prompt("Nouveau nom", button.dataset.label ?? "");
-          if (label && label.trim()) {
-            void this.dispatch({ type: "stage6RenameParcDevice", deviceId, label: label.trim() });
-          }
+          this.openParcEdit(deviceId, "rename", button.dataset.label ?? "");
         } else if (button.dataset.parcAction === "exclude") {
-          const reason = window.prompt("Motif d’exclusion");
-          if (reason && reason.trim()) {
-            void this.dispatch({ type: "stage6ExcludeParcDevice", deviceId, reason: reason.trim() });
-          }
+          this.openParcEdit(deviceId, "exclude", "");
         }
       });
     });
@@ -1683,7 +1725,8 @@ export class CockpitApp {
       .map((host) => {
         const state = hostStateLabel(host.state);
         const status = hostStatusLabel(host.status);
-        return `<span class="pending">${escapeHtml(host.displayName)} · ${escapeHtml(state)} · ${escapeHtml(status)}</span>`;
+        const identity = host.identityVerified ? "Identité vérifiée" : "Identité à confirmer";
+        return `<span class="pending">${escapeHtml(host.displayName)} · ${escapeHtml(state)} · ${escapeHtml(status)} · ${escapeHtml(identity)}</span>`;
       })
       .join("")}</div>`;
   }

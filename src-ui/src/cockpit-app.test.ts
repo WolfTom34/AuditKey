@@ -998,6 +998,61 @@ describe("CockpitApp — parc map", () => {
     await flush();
     expect(dispatch).toHaveBeenCalledWith({ type: "stage6ConfirmParcDevice", deviceId: 1 });
   });
+
+  it("replaces window.prompt with an accessible inline edit", async () => {
+    const current = baseProjection({
+      phase: "NETWORK",
+      routeStage: 6,
+      parc: {
+        rooms: [{ id: 1, name: "Salon", order: 1 }],
+        devices: [
+          {
+            id: 1,
+            roomId: 1,
+            label: "TV",
+            assetId: null,
+            ipv4: null,
+            mac: null,
+            serial: null,
+            source: "DECLARED",
+            state: "DECLARED",
+            exclusionReason: null
+          }
+        ]
+      }
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => current),
+      dispatch: vi.fn(async () => current)
+    });
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+
+    (document.querySelector('.parc-action[data-parc-action="rename"]') as HTMLButtonElement).click();
+    const renameForm = document.querySelector(".parc-inline-edit") as HTMLFormElement;
+    expect(renameForm).not.toBeNull();
+    const renameInput = renameForm.querySelector("input") as HTMLInputElement;
+    expect(renameInput.getAttribute("placeholder")).toBe("Nouveau nom");
+    renameInput.value = "TV salon";
+    renameForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6RenameParcDevice",
+      deviceId: 1,
+      label: "TV salon"
+    });
+
+    (document.querySelector('.parc-action[data-parc-action="exclude"]') as HTMLButtonElement).click();
+    const excludeForm = document.querySelector(".parc-inline-edit") as HTMLFormElement;
+    const excludeInput = excludeForm.querySelector("input") as HTMLInputElement;
+    excludeInput.value = "";
+    excludeForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await flush();
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "stage6ExcludeParcDevice" })
+    );
+    expect(text("notices")).toContain("Saisie vide.");
+  });
 });
 
 describe("CockpitApp — multi-host", () => {
@@ -1016,7 +1071,8 @@ describe("CockpitApp — multi-host", () => {
               state: "CLOSED",
               status: "UNDETERMINED",
               recordLen: 26,
-              reviewMask: 0
+              reviewMask: 0,
+              identityVerified: true
             },
             {
               slot: 1,
@@ -1025,7 +1081,8 @@ describe("CockpitApp — multi-host", () => {
               state: "INCLUDED",
               status: "UNDETERMINED",
               recordLen: 0,
-              reviewMask: 0
+              reviewMask: 0,
+              identityVerified: false
             }
           ]
         })
@@ -1036,6 +1093,8 @@ describe("CockpitApp — multi-host", () => {
 
     expect(text("choices")).toContain("Poste A");
     expect(text("choices")).toContain("Poste B");
+    expect(text("choices")).toContain("Identité vérifiée");
+    expect(text("choices")).toContain("Identité à confirmer");
     expect(text("choices")).toContain("À terminer — profil non arbitré");
 
     setValue("hostAssetId", "33".repeat(16));
