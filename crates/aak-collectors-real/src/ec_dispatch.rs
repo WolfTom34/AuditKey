@@ -17,6 +17,9 @@ pub(crate) fn windows_plan(
 ) -> Option<EcCommandPlan> {
     legacy_plan(remediation, target)
         .or_else(|| crate::remediation_windows_network::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_services::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_shares::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_identity::plan(remediation, target))
         .or_else(|| crate::remediation_windows_usb::plan(remediation, target))
 }
 
@@ -27,6 +30,36 @@ pub(crate) fn macos_plan(
     target: &EcTargetParams,
 ) -> Option<MacEcCommandPlan> {
     legacy_plan_macos(remediation, target)
+}
+
+/// How the adapter must obtain the rollback command.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum EcRollbackCommand {
+    /// Use the plan's fixed inverse command.
+    Fixed,
+    /// Rebuild the command from the captured pre-state.
+    FromState(String),
+    /// The action requires a pre-state-derived rollback, but the captured state is invalid.
+    Invalid,
+}
+
+/// Resolves the rollback command, including the state-derived REM12 rebuild.
+#[must_use]
+pub(crate) fn rollback_command(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+    before_json: &str,
+) -> EcRollbackCommand {
+    if remediation != EcRemediationId::Rem12SmbShare {
+        return EcRollbackCommand::Fixed;
+    }
+    let EcTargetParams::SmbShare { share_name } = target else {
+        return EcRollbackCommand::Invalid;
+    };
+    match crate::remediation_windows_shares::rollback_command(before_json, share_name) {
+        Some(command) => EcRollbackCommand::FromState(command),
+        None => EcRollbackCommand::Invalid,
+    }
 }
 
 /// Whether a Windows family owns this action.
@@ -41,6 +74,9 @@ pub(crate) fn windows_plan_available(remediation: EcRemediationId) -> bool {
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem12SmbShare
+            | EcRemediationId::Rem14ExposedService
             | EcRemediationId::Rem16DiscoveryProtocol
             | EcRemediationId::Rem17UpnpHost
             | EcRemediationId::Rem19UsbPolicy

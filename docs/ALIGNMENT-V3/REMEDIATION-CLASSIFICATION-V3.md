@@ -200,6 +200,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : extension absente du profil.
 - Rollback : réinstallation depuis une source approuvée, jamais automatique.
 
+> **Livraison P5** : REM20 reste `SPECIFIED_NOT_DELIVERED` tant qu'un rollback sûr n'est
+> pas qualifié (paquet pré-positionné ou sauvegarde vérifiée du profil). Un retrait sec sans
+> source de réinstallation ne respecte pas la règle M4.
+
 ### REM21 — Sauvegarde (MAINTENANCE)
 
 - Paramètre : `target_ref` = cible approuvée (volume externe ou emplacement local autorisé),

@@ -428,8 +428,16 @@ impl RemediationPort for RealRemediationAdapter {
         let current_text = Self::read_text(&plan.verify_command, budget, cancel)?;
         let current = projected_value(remediation, target, &current_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
+        let rollback_command =
+            match crate::ec_dispatch::rollback_command(remediation, target, before_text) {
+                crate::ec_dispatch::EcRollbackCommand::Fixed => plan.rollback_command.clone(),
+                crate::ec_dispatch::EcRollbackCommand::FromState(command) => command,
+                crate::ec_dispatch::EcRollbackCommand::Invalid => {
+                    return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
+                }
+            };
         if current != before_value {
-            Self::apply(&plan.rollback_command, budget, cancel)?;
+            Self::apply(&rollback_command, budget, cancel)?;
         }
         let after_text = Self::read_text(&plan.verify_command, budget, cancel)?;
         let (quality, observation_code) =
@@ -553,7 +561,7 @@ mod tests {
             CapabilitySupport::ImplementedUntested
         );
         assert_eq!(
-            lab.remediation_support(EcRemediationId::Rem12SmbShare, TargetOs::Windows),
+            lab.remediation_support(EcRemediationId::Rem20BrowserExtension, TargetOs::Windows),
             CapabilitySupport::SpecifiedNotDelivered
         );
         assert_eq!(

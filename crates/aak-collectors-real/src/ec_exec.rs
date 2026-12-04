@@ -41,6 +41,12 @@ pub fn post_condition(
         }
         // REM03 has no named backend: no post-condition is declared.
         EcRemediationId::Rem03SessionLockTimeout => None,
+        // REM11: `Enabled` is the local account state.
+        EcRemediationId::Rem11LocalAdminAccount => Some(("Enabled", false)),
+        // REM12: `Exists` is the share presence.
+        EcRemediationId::Rem12SmbShare => Some(("Exists", false)),
+        // REM14: `Enabled` means the selected service is still exposed.
+        EcRemediationId::Rem14ExposedService => Some(("Enabled", false)),
         // REM16: `Enabled` means the insecure protocol is still enabled, except SMB signing
         // where `Enabled` means signing is required.
         EcRemediationId::Rem16DiscoveryProtocol => match target {
@@ -58,12 +64,9 @@ pub fn post_condition(
             } => Some(("Enabled", true)),
             _ => None,
         },
-        // P5+ replace this single-boolean contract with a target-aware readback per family.
+        // P6+ replace this single-boolean contract with a target-aware readback per family.
         EcRemediationId::Rem07InstallUpdates
         | EcRemediationId::Rem09DiskEncryption
-        | EcRemediationId::Rem11LocalAdminAccount
-        | EcRemediationId::Rem12SmbShare
-        | EcRemediationId::Rem14ExposedService
         | EcRemediationId::Rem20BrowserExtension
         | EcRemediationId::Rem21Backup
         | EcRemediationId::Rem22AvInstall
