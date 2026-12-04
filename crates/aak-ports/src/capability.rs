@@ -70,7 +70,7 @@ pub enum CapabilityFunction {
     NetworkContext,
     /// One of the bounded network discovery operations (`NET02..NET08`).
     NetworkDiscovery(NetDiscoveryOp),
-    /// One of the 6 executable remediations (`REM01..REM06`).
+    /// One of the 18 executable remediations (`EC`).
     Remediation(EcRemediationId),
     /// T1–T7 export pipeline.
     Export,
@@ -89,7 +89,7 @@ impl fmt::Display for CapabilityFunction {
             Self::NetworkControl(control) => write!(f, "R{:02}", control.index() + 1),
             Self::NetworkContext => f.write_str("NET00_NET01"),
             Self::NetworkDiscovery(op) => write!(f, "NET{:02}", *op as u8),
-            Self::Remediation(remediation) => write!(f, "REM{:02}", *remediation as u8 + 1),
+            Self::Remediation(remediation) => write!(f, "REM{:02}", remediation.code()),
             Self::Export => f.write_str("EXPORT"),
             Self::BackupB => f.write_str("BACKUP_B"),
             Self::Alfred => f.write_str("ALFRED"),

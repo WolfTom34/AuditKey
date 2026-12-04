@@ -298,10 +298,10 @@ impl AlfredLocalPort for StaticAlfredLocalAdapter {
             "HST01" | "HST02" | "HST03" | "HST04" | "HST05" | "HST06" | "HST07" | "HST08" => (
                 "Étape 7 : Nous collectons d'abord l'état initial complet du poste avant toute correction.",
                 "Étape 7 : Les 8 modules M01..M08 figent la baseline immuable (P1/P2) avant toute remédiation EC vérifiée séparément (P3).",
-                "Étape 7 : 26 contrôles H01..H26 bornés en lecture seule, 6 actions EC avec approbation à usage unique et relecture indépendante.",
+                "Étape 7 : 26 contrôles H01..H26 bornés en lecture seule, 18 actions EC cataloguées avec approbation à usage unique et relecture indépendante.",
                 "Step 7: We first collect the complete initial host state before any correction.",
                 "Step 7: The 8 modules M01..M08 freeze the immutable baseline (P1/P2) before any separately verified EC remediation (P3).",
-                "Step 7: 26 read-only H01..H26 controls, 6 EC actions with single-use approval and independent reread.",
+                "Step 7: 26 read-only H01..H26 controls, 18 catalogued EC actions with single-use approval and independent reread.",
                 "HST01",
             ),
             "E8-RPT" | "E8-BKP" | "E8-CLS" => (

@@ -19,8 +19,8 @@ pub struct SimNetworkHostRemediationAdapter {
     target_os: TargetOs,
     /// Bitmask (`H01..H26`) of controls simulated as non-compliant (`observation_code = 0`).
     pub unfavorable_host_controls_mask: u32,
-    /// Bitmask (`REM01..REM06`) of remediations already applied in this simulation session.
-    pub remediated_ec_mask: u8,
+    /// Bitmask (`REM01..REM23`) of remediations already applied in this simulation session.
+    pub remediated_ec_mask: u32,
     /// Fault flag: refuses local network context or discovery (`NETWORK_REFUSED`).
     pub network_refused: bool,
     /// Fault flag: refuses elevated host controls (`ELEVATION_REFUSED`).
@@ -221,7 +221,19 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem05DisableExposedService
-            | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::SimulatedTestOnly,
+            | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem07InstallUpdates
+            | EcRemediationId::Rem09DiskEncryption
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem12SmbShare
+            | EcRemediationId::Rem14ExposedService
+            | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem17UpnpHost
+            | EcRemediationId::Rem19UsbPolicy
+            | EcRemediationId::Rem20BrowserExtension
+            | EcRemediationId::Rem21Backup
+            | EcRemediationId::Rem22AvInstall
+            | EcRemediationId::Rem23FirmwareUpdate => CapabilitySupport::SimulatedTestOnly,
         }
     }
 
@@ -255,6 +267,7 @@ impl RemediationPort for SimNetworkHostRemediationAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
+        _target: &aak_ports::EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
         self.check_sim_allowed(budget, &CancelToken::default())?;

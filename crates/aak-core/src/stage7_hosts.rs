@@ -105,11 +105,11 @@ pub struct HostCoverageSoA {
     pub baseline_state: [BaselineStatus; MAX_INCLUDED_HOSTS],
     /// Bitmask (`0..=7` for `M01..M08`) of modules with an explicit disposition (`64 B`).
     pub modules_disposition_mask: [u8; MAX_INCLUDED_HOSTS],
-    /// Bitmask (`0..=5` for `REM01..REM06`) of `EC` remediations verified by independent check (`64 B`).
-    pub ec_verified_mask: [u8; MAX_INCLUDED_HOSTS],
+    /// Bitmask (`0..=17` for the 18 `EC` remediations) verified by independent check (`256 B`).
+    pub ec_verified_mask: [u32; MAX_INCLUDED_HOSTS],
     /// Number of included hosts registered in the scope (`0..=64`).
     pub included_count: u16,
-    /// Explicit padding to keep total structure size an exact multiple of 64 bytes (`2,560 B`).
+    /// Explicit padding to keep total structure size an exact multiple of 64 bytes (`2,752 B`).
     pub pad: [u8; 62],
 }
 
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn stage7_host_coverage_soa_layout_and_49152_ec_admissibility_oracle() {
-        assert_eq!(size_of::<HostCoverageSoA>(), 2_560);
+        assert_eq!(size_of::<HostCoverageSoA>(), 2_752);
         assert_eq!(align_of::<HostCoverageSoA>(), 64);
 
         let modes = [

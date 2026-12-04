@@ -165,6 +165,10 @@ pub struct UiProjection {
     pub ec_proposal_consumed: bool,
     /// Whether the `EC` executor accepted and applied the write (rollback becomes available).
     pub ec_proposal_applied: bool,
+    /// Risk class of the pending proposal (`0` reversible, `1` maintenance, `2` irreversible).
+    pub ec_proposal_risk_class: Option<u8>,
+    /// Target kind code of the pending proposal (`1..=21`).
+    pub ec_proposal_target_kind: Option<u8>,
     /// Number of `EC` remediations verified by independent readback.
     pub ec_verified_count: u16,
     /// Number of `EC` rollbacks executed.
@@ -391,6 +395,14 @@ impl MissionOrchestrator {
                 .ec_proposal
                 .as_ref()
                 .is_some_and(|proposal| proposal.applied),
+            ec_proposal_risk_class: self
+                .ec_proposal
+                .as_ref()
+                .map(|proposal| proposal.remediation.risk_class() as u8),
+            ec_proposal_target_kind: self
+                .ec_proposal
+                .as_ref()
+                .map(|proposal| proposal.target.kind()),
             ec_verified_count: u16::try_from(
                 latest_ec
                     .values()

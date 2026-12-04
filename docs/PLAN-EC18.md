@@ -1,6 +1,6 @@
 # PLAN-EC18 — Extension des remédiations exécutables (18 EC / 9 AM / 0 HV1)
 
-Status: Draft
+Status: Validated
 Sources: `docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md` (Q0 validé),
 `docs/ALIGNMENT-V3/DECISIONS-D14.md`, `docs/CONTEXT.md`, `docs/DESIGN.md` (Validated).
 

@@ -13,6 +13,7 @@ impl MissionOrchestrator {
         profile: Option<&str>,
         sid: Option<&str>,
         rule_name: Option<&str>,
+        typed_target: Option<&crate::snapshot::EcTargetDto>,
     ) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
@@ -41,47 +42,75 @@ impl MissionOrchestrator {
         ) {
             return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
         }
-        let macos = self.config.target_os == aak_ports::TargetOs::MacOs;
-        let target = match remediation {
-            aak_ports::EcRemediationId::Rem01EnableFirewall => {
-                if macos {
-                    aak_ports::EcTargetParams::MacOsFirewall
-                } else {
-                    let profile = match profile {
-                        Some("DOMAIN") => aak_ports::FirewallProfileId::Domain,
-                        Some("PUBLIC") => aak_ports::FirewallProfileId::Public,
-                        Some("PRIVATE") | None => aak_ports::FirewallProfileId::Private,
-                        Some(_) => return Err(OrchestratorError::Workflow("EC_INVALID_PROFILE")),
-                    };
-                    aak_ports::EcTargetParams::FirewallProfile { profile }
+        let target = if let Some(dto) = typed_target {
+            let target = super::lifecycle::ec_target_from_dto(dto)
+                .ok_or(OrchestratorError::Workflow("EC_INVALID_TARGET"))?;
+            if !remediation.accepts_target_kind(target.kind()) {
+                return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+            }
+            target
+        } else {
+            let macos = self.config.target_os == aak_ports::TargetOs::MacOs;
+            match remediation {
+                aak_ports::EcRemediationId::Rem01EnableFirewall => {
+                    if macos {
+                        aak_ports::EcTargetParams::MacOsFirewall
+                    } else {
+                        let profile = match profile {
+                            Some("DOMAIN") => aak_ports::FirewallProfileId::Domain,
+                            Some("PUBLIC") => aak_ports::FirewallProfileId::Public,
+                            Some("PRIVATE") | None => aak_ports::FirewallProfileId::Private,
+                            Some(_) => {
+                                return Err(OrchestratorError::Workflow("EC_INVALID_PROFILE"));
+                            }
+                        };
+                        aak_ports::EcTargetParams::FirewallProfile { profile }
+                    }
                 }
-            }
-            aak_ports::EcRemediationId::Rem02EnableRealtimeAv => {
-                aak_ports::EcTargetParams::DefenderRealtime
-            }
-            aak_ports::EcRemediationId::Rem04DisableGuestAccount => {
-                if macos {
-                    aak_ports::EcTargetParams::MacOsGuestAccount
-                } else {
-                    let sid = sid.ok_or(OrchestratorError::Workflow("EC_SID_REQUIRED"))?;
-                    aak_ports::EcTargetParams::GuestAccount { sid: sid.into() }
+                aak_ports::EcRemediationId::Rem02EnableRealtimeAv => {
+                    aak_ports::EcTargetParams::DefenderRealtime
                 }
-            }
-            aak_ports::EcRemediationId::Rem06RestrictInboundRule => {
-                let rule_name = rule_name.ok_or(OrchestratorError::Workflow("EC_RULE_REQUIRED"))?;
-                aak_ports::EcTargetParams::InboundRule {
-                    rule_name: rule_name.into(),
+                aak_ports::EcRemediationId::Rem04DisableGuestAccount => {
+                    if macos {
+                        aak_ports::EcTargetParams::MacOsGuestAccount
+                    } else {
+                        let sid = sid.ok_or(OrchestratorError::Workflow("EC_SID_REQUIRED"))?;
+                        aak_ports::EcTargetParams::GuestAccount { sid: sid.into() }
+                    }
                 }
-            }
-            aak_ports::EcRemediationId::Rem05DisableExposedService => {
-                if macos {
-                    aak_ports::EcTargetParams::MacOsRemoteManagement
-                } else {
+                aak_ports::EcRemediationId::Rem06RestrictInboundRule => {
+                    let rule_name =
+                        rule_name.ok_or(OrchestratorError::Workflow("EC_RULE_REQUIRED"))?;
+                    aak_ports::EcTargetParams::InboundRule {
+                        rule_name: rule_name.into(),
+                    }
+                }
+                aak_ports::EcRemediationId::Rem05DisableExposedService => {
+                    if macos {
+                        aak_ports::EcTargetParams::MacOsRemoteManagement
+                    } else {
+                        return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+                    }
+                }
+                aak_ports::EcRemediationId::Rem03SessionLockTimeout => {
                     return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
                 }
-            }
-            aak_ports::EcRemediationId::Rem03SessionLockTimeout => {
-                return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+                // Every new EC requires the typed target variant: flat legacy parameters
+                // cannot carry a package, volume, service, or firmware reference.
+                aak_ports::EcRemediationId::Rem07InstallUpdates
+                | aak_ports::EcRemediationId::Rem09DiskEncryption
+                | aak_ports::EcRemediationId::Rem11LocalAdminAccount
+                | aak_ports::EcRemediationId::Rem12SmbShare
+                | aak_ports::EcRemediationId::Rem14ExposedService
+                | aak_ports::EcRemediationId::Rem16DiscoveryProtocol
+                | aak_ports::EcRemediationId::Rem17UpnpHost
+                | aak_ports::EcRemediationId::Rem19UsbPolicy
+                | aak_ports::EcRemediationId::Rem20BrowserExtension
+                | aak_ports::EcRemediationId::Rem21Backup
+                | aak_ports::EcRemediationId::Rem22AvInstall
+                | aak_ports::EcRemediationId::Rem23FirmwareUpdate => {
+                    return Err(OrchestratorError::Workflow("EC_TARGET_REQUIRED"));
+                }
             }
         };
         if !target.is_valid() {
@@ -191,8 +220,12 @@ impl MissionOrchestrator {
             auditor_session_valid: true,
             asset_in_scope: self.host_sessions.session(slot).is_some(),
             integrity_verified: integrity_ok,
-            // The lab profile is never qualified; ProductionQualified requires this to be true.
-            adapter_qualified: false,
+            // A qualified adapter declares `AvailableVerified` for this exact action and OS.
+            adapter_qualified: matches!(
+                self.ec_backend
+                    .remediation_support(remediation, self.config.target_os),
+                CapabilitySupport::AvailableVerified
+            ),
             // V1 executes only on the local host; no remote resource is manipulated.
             local_resource_owned: true,
             // V1 has no central MDM/GPO feed; the no-conflict precondition is a lab protocol.
@@ -249,9 +282,9 @@ impl MissionOrchestrator {
             rolled_back: false,
             evidence_sha: evidence.sha256,
         });
-        let verification = self
-            .ec_backend
-            .verify_remediation_independently(remediation, budget)?;
+        let verification =
+            self.ec_backend
+                .verify_remediation_independently(remediation, &target, budget)?;
         let verified = verification.observation_code == 1;
         let status = classify_ec_verification(true, true, verified, false);
         if let Some(outcome) = self.ec_outcomes.last_mut() {

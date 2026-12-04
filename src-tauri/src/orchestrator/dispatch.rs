@@ -393,7 +393,12 @@ impl MissionOrchestrator {
                 profile.as_deref(),
                 sid.as_deref(),
                 rule_name.as_deref(),
+                None,
             ),
+            UiEvent::Stage7ProposeEcTarget {
+                remediation,
+                target,
+            } => self.propose_ec(remediation, None, None, None, Some(target.as_ref())),
             UiEvent::Stage7ApproveEc => self.approve_ec(),
             UiEvent::Stage7ExecuteEc => self.execute_ec(),
             UiEvent::Stage7RollbackEc => self.rollback_ec(),

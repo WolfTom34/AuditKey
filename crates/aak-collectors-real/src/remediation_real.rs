@@ -350,6 +350,7 @@ impl RemediationPort for RealRemediationAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
+        _target: &EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
         if matches!(self.profile, EcExecutionProfile::Refused) {

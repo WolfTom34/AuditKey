@@ -499,6 +499,13 @@ pub enum UiEvent {
         /// Inbound rule name for `REM06`.
         rule_name: Option<String>,
     },
+    /// Propose one `EC` remediation with a fully typed target.
+    Stage7ProposeEcTarget {
+        /// Remediation catalogue code.
+        remediation: u8,
+        /// Exact typed target.
+        target: Box<crate::snapshot::EcTargetDto>,
+    },
     /// Approve the pending `EC` proposal.
     Stage7ApproveEc,
     /// Execute the approved `EC` remediation.

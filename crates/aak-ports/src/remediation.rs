@@ -18,7 +18,26 @@ pub enum EcExecutionProfile {
     ProductionQualified = 2,
 }
 
-/// The 6 executable host remediations (`EC` `REM01` to `REM06`, mapped to bits `0..=5`).
+/// Risk class attached to every executable remediation.
+///
+/// The class drives the confirmation level and the rollback promise. It never replaces
+/// the per-action qualification: a `REVERSIBLE` action on an unqualified OS is still refused.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum EcRiskClass {
+    /// The initial state can be restored without data loss.
+    Reversible = 0,
+    /// The action changes a software component and may require a maintenance window or reboot.
+    Maintenance = 1,
+    /// Rollback is not guaranteed; a recovery key or vendor recovery path is mandatory.
+    Irreversible = 2,
+}
+
+/// The 18 executable host remediations (`EC`), mapped to dense bits `0..=17`.
+///
+/// The numeric discriminants are internal bit indexes and must never move: existing
+/// `AAK-EC-EVIDENCE-V1` digests and `ec_verified_mask` bits depend on them. The persisted
+/// catalogue code is returned by [`u8::from`] and maps to the real `REMxx` number.
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum EcRemediationId {
@@ -34,27 +53,128 @@ pub enum EcRemediationId {
     Rem05DisableExposedService = 4,
     /// REM06: Restrict overly permissive local inbound firewall rule.
     Rem06RestrictInboundRule = 5,
+    /// REM07: Install a signed, pre-staged update package.
+    Rem07InstallUpdates = 6,
+    /// REM09: Enable system-volume disk encryption with an exported recovery key.
+    Rem09DiskEncryption = 7,
+    /// REM11: Disable one named local administrator account.
+    Rem11LocalAdminAccount = 8,
+    /// REM12: Remove one named SMB share.
+    Rem12SmbShare = 9,
+    /// REM14: Disable one named exposed service.
+    Rem14ExposedService = 10,
+    /// REM16: Disable one discovery protocol or require SMB signing.
+    Rem16DiscoveryProtocol = 11,
+    /// REM17: Disable host UPnP services.
+    Rem17UpnpHost = 12,
+    /// REM19: Apply a host USB mass-storage policy.
+    Rem19UsbPolicy = 13,
+    /// REM20: Remove one named browser extension.
+    Rem20BrowserExtension = 14,
+    /// REM21: Configure a backup job and verify its artifact.
+    Rem21Backup = 15,
+    /// REM22: Install a signed, pre-staged antivirus/EDR package.
+    Rem22AvInstall = 16,
+    /// REM23: Apply a signed vendor firmware update.
+    Rem23FirmwareUpdate = 17,
 }
 
 impl EcRemediationId {
-    /// Returns the bitmask (`1u8 << idx`) for this remediation inside `HostCoverageSoA::ec_verified_mask`.
+    /// Returns the dense bitmask (`1u32 << idx`) for this remediation inside
+    /// `HostCoverageSoA::ec_verified_mask`.
     #[must_use]
-    pub const fn bit(self) -> u8 {
-        1u8 << (self as u8)
+    pub const fn bit(self) -> u32 {
+        1u32 << (self as u8)
+    }
+
+    /// Returns the risk class declared by the V3 classification.
+    #[must_use]
+    pub const fn risk_class(self) -> EcRiskClass {
+        match self {
+            Self::Rem01EnableFirewall
+            | Self::Rem02EnableRealtimeAv
+            | Self::Rem03SessionLockTimeout
+            | Self::Rem04DisableGuestAccount
+            | Self::Rem05DisableExposedService
+            | Self::Rem06RestrictInboundRule
+            | Self::Rem11LocalAdminAccount
+            | Self::Rem12SmbShare
+            | Self::Rem14ExposedService
+            | Self::Rem16DiscoveryProtocol
+            | Self::Rem17UpnpHost
+            | Self::Rem19UsbPolicy
+            | Self::Rem20BrowserExtension => EcRiskClass::Reversible,
+            Self::Rem07InstallUpdates | Self::Rem21Backup | Self::Rem22AvInstall => {
+                EcRiskClass::Maintenance
+            }
+            Self::Rem09DiskEncryption | Self::Rem23FirmwareUpdate => EcRiskClass::Irreversible,
+        }
+    }
+
+    /// Whether this action must carry a recovery key or a vendor recovery path.
+    #[must_use]
+    pub const fn is_irreversible(self) -> bool {
+        matches!(self.risk_class(), EcRiskClass::Irreversible)
+    }
+
+    /// Whether `kind` is an acceptable target kind for this remediation.
+    ///
+    /// This binds the persisted target to the action and rejects a mismatched typed target
+    /// before any pre-state read.
+    #[must_use]
+    pub const fn accepts_target_kind(self, kind: u8) -> bool {
+        match self {
+            Self::Rem01EnableFirewall => matches!(kind, 1 | 7),
+            Self::Rem02EnableRealtimeAv => kind == 2,
+            Self::Rem03SessionLockTimeout => kind == 5,
+            Self::Rem04DisableGuestAccount => matches!(kind, 3 | 8),
+            Self::Rem05DisableExposedService => matches!(kind, 6 | 9),
+            Self::Rem06RestrictInboundRule => kind == 4,
+            Self::Rem07InstallUpdates => kind == 10,
+            Self::Rem09DiskEncryption => kind == 11,
+            Self::Rem11LocalAdminAccount => kind == 12,
+            Self::Rem12SmbShare => kind == 13,
+            Self::Rem14ExposedService => kind == 14,
+            Self::Rem16DiscoveryProtocol => kind == 15,
+            Self::Rem17UpnpHost => kind == 16,
+            Self::Rem19UsbPolicy => kind == 17,
+            Self::Rem20BrowserExtension => kind == 18,
+            Self::Rem21Backup => kind == 19,
+            Self::Rem22AvInstall => kind == 20,
+            Self::Rem23FirmwareUpdate => kind == 21,
+        }
+    }
+
+    /// Returns the persisted catalogue code (`REMxx` number).
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Rem01EnableFirewall => 1,
+            Self::Rem02EnableRealtimeAv => 2,
+            Self::Rem03SessionLockTimeout => 3,
+            Self::Rem04DisableGuestAccount => 4,
+            Self::Rem05DisableExposedService => 5,
+            Self::Rem06RestrictInboundRule => 6,
+            Self::Rem07InstallUpdates => 7,
+            Self::Rem09DiskEncryption => 9,
+            Self::Rem11LocalAdminAccount => 11,
+            Self::Rem12SmbShare => 12,
+            Self::Rem14ExposedService => 14,
+            Self::Rem16DiscoveryProtocol => 16,
+            Self::Rem17UpnpHost => 17,
+            Self::Rem19UsbPolicy => 19,
+            Self::Rem20BrowserExtension => 20,
+            Self::Rem21Backup => 21,
+            Self::Rem22AvInstall => 22,
+            Self::Rem23FirmwareUpdate => 23,
+        }
     }
 }
 
 impl From<EcRemediationId> for u8 {
-    /// Returns the persisted 1-based code used in snapshots, not the `repr(u8)` bit index.
+    /// Returns the persisted catalogue code used in snapshots, not the `repr(u8)` bit index.
     fn from(value: EcRemediationId) -> Self {
-        match value {
-            EcRemediationId::Rem01EnableFirewall => 1,
-            EcRemediationId::Rem02EnableRealtimeAv => 2,
-            EcRemediationId::Rem03SessionLockTimeout => 3,
-            EcRemediationId::Rem04DisableGuestAccount => 4,
-            EcRemediationId::Rem05DisableExposedService => 5,
-            EcRemediationId::Rem06RestrictInboundRule => 6,
-        }
+        value.code()
     }
 }
 
@@ -63,12 +183,24 @@ impl TryFrom<u8> for EcRemediationId {
 
     fn try_from(code: u8) -> Result<Self, Self::Error> {
         match code {
-            1 => Ok(EcRemediationId::Rem01EnableFirewall),
-            2 => Ok(EcRemediationId::Rem02EnableRealtimeAv),
-            3 => Ok(EcRemediationId::Rem03SessionLockTimeout),
-            4 => Ok(EcRemediationId::Rem04DisableGuestAccount),
-            5 => Ok(EcRemediationId::Rem05DisableExposedService),
-            6 => Ok(EcRemediationId::Rem06RestrictInboundRule),
+            1 => Ok(Self::Rem01EnableFirewall),
+            2 => Ok(Self::Rem02EnableRealtimeAv),
+            3 => Ok(Self::Rem03SessionLockTimeout),
+            4 => Ok(Self::Rem04DisableGuestAccount),
+            5 => Ok(Self::Rem05DisableExposedService),
+            6 => Ok(Self::Rem06RestrictInboundRule),
+            7 => Ok(Self::Rem07InstallUpdates),
+            9 => Ok(Self::Rem09DiskEncryption),
+            11 => Ok(Self::Rem11LocalAdminAccount),
+            12 => Ok(Self::Rem12SmbShare),
+            14 => Ok(Self::Rem14ExposedService),
+            16 => Ok(Self::Rem16DiscoveryProtocol),
+            17 => Ok(Self::Rem17UpnpHost),
+            19 => Ok(Self::Rem19UsbPolicy),
+            20 => Ok(Self::Rem20BrowserExtension),
+            21 => Ok(Self::Rem21Backup),
+            22 => Ok(Self::Rem22AvInstall),
+            23 => Ok(Self::Rem23FirmwareUpdate),
             other => Err(other),
         }
     }
@@ -119,6 +251,62 @@ impl FirewallProfileId {
     }
 }
 
+/// One exposed service that REM14 may disable.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExposedServiceId {
+    /// SMBv1 feature.
+    SmbV1 = 1,
+    /// Telnet server/client.
+    Telnet = 2,
+    /// FTP server.
+    Ftp = 3,
+    /// VNC server, only when catalogued.
+    Vnc = 4,
+    /// SNMP service.
+    Snmp = 5,
+    /// RTSP service.
+    Rtsp = 6,
+    /// Print spooler.
+    Printing = 7,
+}
+
+/// One discovery protocol that REM16 may change.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DiscoveryProtocolId {
+    /// LLMNR.
+    Llmnr = 1,
+    /// NetBIOS name service.
+    NbtNs = 2,
+    /// Multicast DNS.
+    Mdns = 3,
+    /// Require SMB signing.
+    SmbSigning = 4,
+}
+
+/// USB mass-storage policy that REM19 may apply.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UsbPolicyId {
+    /// Block mass storage.
+    Block = 1,
+    /// Mount mass storage read-only.
+    ReadOnly = 2,
+}
+
+/// Browser targeted by REM20.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BrowserId {
+    /// Google Chrome.
+    Chrome = 1,
+    /// Microsoft Edge.
+    Edge = 2,
+    /// Mozilla Firefox.
+    Firefox = 3,
+}
+
 /// Typed target parameters for an EC remediation.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum EcTargetParams {
@@ -154,10 +342,79 @@ pub enum EcTargetParams {
     MacOsGuestAccount,
     /// REM05 on macOS: screen sharing / remote management.
     MacOsRemoteManagement,
+    /// REM07: signed update package catalogued on `Clé A`.
+    UpdatePackage {
+        /// Catalogued package reference, never an arbitrary path.
+        package_ref: String,
+    },
+    /// REM09: system volume to encrypt.
+    DiskEncryption {
+        /// Catalogued volume reference (`C:`, `disk1s1`, UUID).
+        volume_ref: String,
+    },
+    /// REM11: one named local administrator account.
+    LocalAdminAccount {
+        /// Account name.
+        account_name: String,
+    },
+    /// REM12: one named SMB share.
+    SmbShare {
+        /// Share name.
+        share_name: String,
+    },
+    /// REM14: one named exposed service.
+    ExposedService {
+        /// Service identifier.
+        service: ExposedServiceId,
+    },
+    /// REM16: one discovery protocol.
+    DiscoveryProtocol {
+        /// Protocol identifier.
+        protocol: DiscoveryProtocolId,
+    },
+    /// REM17: host UPnP services.
+    UpnpHost,
+    /// REM19: host USB mass-storage policy.
+    UsbPolicy {
+        /// Policy identifier.
+        policy: UsbPolicyId,
+    },
+    /// REM20: one browser extension in one profile.
+    BrowserExtension {
+        /// Browser identifier.
+        browser: BrowserId,
+        /// Profile directory name.
+        profile: String,
+        /// Exact extension identifier.
+        extension_id: String,
+    },
+    /// REM21: catalogue-approved backup target.
+    BackupJob {
+        /// Catalogued target reference.
+        target_ref: String,
+    },
+    /// REM22: signed antivirus/EDR package catalogued on `Clé A`.
+    AvPackage {
+        /// Catalogued package reference.
+        package_ref: String,
+    },
+    /// REM23: exact vendor firmware package.
+    FirmwareUpdate {
+        /// Vendor name.
+        vendor: String,
+        /// Exact model.
+        model: String,
+        /// Currently installed version.
+        current_version: String,
+        /// Target version.
+        target_version: String,
+        /// Catalogued package reference.
+        package_ref: String,
+    },
 }
 
 impl EcTargetParams {
-    /// Stable target kind code.
+    /// Stable target kind code. New kinds start at `10` and are never reused.
     #[must_use]
     pub const fn kind(&self) -> u8 {
         match self {
@@ -170,10 +427,26 @@ impl EcTargetParams {
             Self::MacOsFirewall => 7,
             Self::MacOsGuestAccount => 8,
             Self::MacOsRemoteManagement => 9,
+            Self::UpdatePackage { .. } => 10,
+            Self::DiskEncryption { .. } => 11,
+            Self::LocalAdminAccount { .. } => 12,
+            Self::SmbShare { .. } => 13,
+            Self::ExposedService { .. } => 14,
+            Self::DiscoveryProtocol { .. } => 15,
+            Self::UpnpHost => 16,
+            Self::UsbPolicy { .. } => 17,
+            Self::BrowserExtension { .. } => 18,
+            Self::BackupJob { .. } => 19,
+            Self::AvPackage { .. } => 20,
+            Self::FirmwareUpdate { .. } => 21,
         }
     }
 
     /// Canonical SHA-256 digest binding the approval to the target.
+    ///
+    /// Existing kinds `1..=9` keep their historical byte layout: changing it would
+    /// invalidate approvals and proposals persisted before this extension. New kinds
+    /// use length-prefixed fields to avoid concatenation collisions.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
         let mut bytes = Vec::new();
@@ -184,12 +457,45 @@ impl EcTargetParams {
             | Self::RdpDisable
             | Self::MacOsFirewall
             | Self::MacOsGuestAccount
-            | Self::MacOsRemoteManagement => {}
+            | Self::MacOsRemoteManagement
+            | Self::UpnpHost => {}
             Self::GuestAccount { sid } => bytes.extend_from_slice(sid.as_bytes()),
             Self::InboundRule { rule_name } => bytes.extend_from_slice(rule_name.as_bytes()),
             Self::SessionLock { account, timeout_s } => {
                 bytes.extend_from_slice(account.as_bytes());
                 bytes.extend_from_slice(&timeout_s.to_le_bytes());
+            }
+            Self::UpdatePackage { package_ref } | Self::AvPackage { package_ref } => {
+                push_len_prefixed(&mut bytes, package_ref);
+            }
+            Self::DiskEncryption { volume_ref } => push_len_prefixed(&mut bytes, volume_ref),
+            Self::LocalAdminAccount { account_name } => {
+                push_len_prefixed(&mut bytes, account_name);
+            }
+            Self::SmbShare { share_name } => push_len_prefixed(&mut bytes, share_name),
+            Self::ExposedService { service } => bytes.push(*service as u8),
+            Self::DiscoveryProtocol { protocol } => bytes.push(*protocol as u8),
+            Self::UsbPolicy { policy } => bytes.push(*policy as u8),
+            Self::BrowserExtension {
+                browser,
+                profile,
+                extension_id,
+            } => {
+                bytes.push(*browser as u8);
+                push_len_prefixed(&mut bytes, profile);
+                push_len_prefixed(&mut bytes, extension_id);
+            }
+            Self::BackupJob { target_ref } => push_len_prefixed(&mut bytes, target_ref),
+            Self::FirmwareUpdate {
+                vendor,
+                model,
+                current_version,
+                target_version,
+                package_ref,
+            } => {
+                for field in [vendor, model, current_version, target_version, package_ref] {
+                    push_len_prefixed(&mut bytes, field);
+                }
             }
         }
         sha256_digest(&bytes)
@@ -197,8 +503,8 @@ impl EcTargetParams {
 
     /// Returns whether this target is safe for a bounded remediation adapter.
     ///
-    /// `REM03`/`REM05` targets are syntactically accepted but remain non-executable by decision;
-    /// [`crate::EcRemediationId`] and the orchestrator carry that policy.
+    /// Syntactic validation only: the adapter still checks the live target, policy, and
+    /// qualification. Ambiguous or path-like values are rejected here.
     #[must_use]
     pub fn is_valid(&self) -> bool {
         match self {
@@ -207,12 +513,48 @@ impl EcTargetParams {
             | Self::RdpDisable
             | Self::MacOsFirewall
             | Self::MacOsGuestAccount
-            | Self::MacOsRemoteManagement => true,
+            | Self::MacOsRemoteManagement
+            | Self::UpnpHost
+            | Self::ExposedService { .. }
+            | Self::DiscoveryProtocol { .. }
+            | Self::UsbPolicy { .. } => true,
             Self::GuestAccount { sid } => is_guest_sid(sid),
             Self::InboundRule { rule_name } => is_safe_ec_token(rule_name),
             Self::SessionLock { account, .. } => is_safe_ec_token(account),
+            Self::UpdatePackage { package_ref } | Self::AvPackage { package_ref } => {
+                is_safe_package_ref(package_ref)
+            }
+            Self::DiskEncryption { volume_ref } => is_safe_volume_ref(volume_ref),
+            Self::LocalAdminAccount { account_name } => is_safe_ec_token(account_name),
+            Self::SmbShare { share_name } => is_safe_ec_token(share_name),
+            Self::BrowserExtension {
+                profile,
+                extension_id,
+                ..
+            } => is_safe_ec_token(profile) && is_safe_extension_id(extension_id),
+            Self::BackupJob { target_ref } => is_safe_package_ref(target_ref),
+            Self::FirmwareUpdate {
+                vendor,
+                model,
+                current_version,
+                target_version,
+                package_ref,
+            } => {
+                is_safe_ec_token(vendor)
+                    && is_safe_ec_token(model)
+                    && is_safe_ec_token(current_version)
+                    && is_safe_ec_token(target_version)
+                    && is_safe_package_ref(package_ref)
+            }
         }
     }
+}
+
+/// Appends a UTF-8 field with a `u16` little-endian length prefix.
+fn push_len_prefixed(bytes: &mut Vec<u8>, value: &str) {
+    let length = u16::try_from(value.len()).unwrap_or(u16::MAX);
+    bytes.extend_from_slice(&length.to_le_bytes());
+    bytes.extend_from_slice(value.as_bytes());
 }
 
 /// Returns whether a remediation target token is safe for a bounded adapter command.
@@ -229,6 +571,48 @@ pub fn is_safe_ec_token(value: &str) -> bool {
         })
 }
 
+/// Returns whether a catalogued package/target reference is safe.
+///
+/// References are relative catalogue identifiers, never absolute paths. `..`, backslashes,
+/// leading slashes, and shell metacharacters are rejected.
+#[must_use]
+pub fn is_safe_package_ref(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.trim() == value
+        && !value.contains("..")
+        && !value.starts_with('/')
+        && !value.starts_with('.')
+        && !value.contains('\\')
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '/')
+        })
+}
+
+/// Returns whether a volume reference is safe (`C:`, `disk1s1`, UUID).
+#[must_use]
+pub fn is_safe_volume_ref(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value.trim() == value
+        && !value.contains("..")
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | ':')
+        })
+}
+
+/// Returns whether a browser extension identifier is syntactically bounded.
+#[must_use]
+pub fn is_safe_extension_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.trim() == value
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, '-' | '_' | '.' | '{' | '}' | '@')
+        })
+}
+
 /// Returns whether a value is a structurally plausible local guest SID (`S-1-...`).
 fn is_guest_sid(value: &str) -> bool {
     is_safe_ec_token(value)
@@ -240,7 +624,7 @@ fn is_guest_sid(value: &str) -> bool {
         && value.rsplit('-').next() == Some("501")
 }
 
-/// 9. `REMEDIATIONS` (Stage 7): Bounded `EC` remediations (`REM01..REM06`) and independent verification.
+/// 9. `REMEDIATIONS` (Stage 7): Bounded `EC` remediations (`REM01..REM23`) and independent verification.
 pub trait RemediationPort {
     /// Declares whether `remediation` is qualified on `os`.
     fn remediation_support(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport;
@@ -260,11 +644,15 @@ pub trait RemediationPort {
 
     /// Performs the mandatory independent post-remediation check (`HST07` — Guard P2/P3).
     ///
+    /// The target is required: REM14/REM16/REM20 select one service, protocol, or extension,
+    /// and REM09/REM21/REM23 verify several conditions.
+    ///
     /// # Errors
     /// Returns [`PortError`] if the verification read fails or times out.
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
+        target: &EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError>;
 

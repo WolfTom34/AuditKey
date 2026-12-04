@@ -173,6 +173,25 @@ impl RealMacRemediationAdapter {
             | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::Unavailable {
                 reason_code: EC_MACOS_NOT_VERIFIABLE,
             },
+            // D14: REM17 has no native host UPnP service on macOS.
+            EcRemediationId::Rem17UpnpHost => {
+                CapabilitySupport::NotApplicableWithReason { reason_code: 16 }
+            }
+            // D14: macOS has no supported global USB mass-storage policy.
+            EcRemediationId::Rem19UsbPolicy => CapabilitySupport::Unavailable {
+                reason_code: EC_MACOS_NOT_VERIFIABLE,
+            },
+            // The remaining EC are specified but have no macOS adapter yet.
+            EcRemediationId::Rem07InstallUpdates
+            | EcRemediationId::Rem09DiskEncryption
+            | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem12SmbShare
+            | EcRemediationId::Rem14ExposedService
+            | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem20BrowserExtension
+            | EcRemediationId::Rem21Backup
+            | EcRemediationId::Rem22AvInstall
+            | EcRemediationId::Rem23FirmwareUpdate => CapabilitySupport::SpecifiedNotDelivered,
         }
     }
 
@@ -318,6 +337,7 @@ impl RemediationPort for RealMacRemediationAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
+        _target: &EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
         if matches!(self.profile, EcExecutionProfile::Refused) {

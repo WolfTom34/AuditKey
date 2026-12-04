@@ -956,7 +956,7 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
         )
         .expect("rem01 executed");
     let post_check = sim_test
-        .verify_remediation_independently(EcRemediationId::Rem01EnableFirewall, budget)
+        .verify_remediation_independently(EcRemediationId::Rem01EnableFirewall, &target, budget)
         .expect("post check");
     assert_eq!(post_check.observation_code, 1);
 
@@ -1417,7 +1417,13 @@ fn should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_sessio
         Err(PortError::BudgetExceeded)
     );
     assert_eq!(
-        sim.verify_remediation_independently(EcRemediationId::Rem01EnableFirewall, zero_bytes),
+        sim.verify_remediation_independently(
+            EcRemediationId::Rem01EnableFirewall,
+            &aak_ports::EcTargetParams::FirewallProfile {
+                profile: aak_ports::FirewallProfileId::Private,
+            },
+            zero_bytes
+        ),
         Err(PortError::BudgetExceeded)
     );
 

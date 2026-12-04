@@ -34,9 +34,11 @@ impl RemediationPort for FailingRollbackAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
-        self.0.verify_remediation_independently(remediation, budget)
+        self.0
+            .verify_remediation_independently(remediation, target, budget)
     }
 
     fn read_pre_state(
@@ -579,7 +581,7 @@ fn ec_refuses_rem03_and_unknown_codes_on_macos() {
     orchestrator
         .dispatch(UiEvent::Stage7RunBaseline)
         .expect("baseline");
-    for code in [3_u8, 9] {
+    for code in [3_u8, 8] {
         assert!(matches!(
             orchestrator.dispatch(UiEvent::Stage7ProposeEc {
                 remediation: code,
@@ -590,6 +592,38 @@ fn ec_refuses_rem03_and_unknown_codes_on_macos() {
             Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))
         ));
     }
+}
+
+#[test]
+fn new_ec_actions_require_a_typed_target() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 9,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        }),
+        Err(OrchestratorError::Workflow("EC_TARGET_REQUIRED"))
+    ));
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEcTarget {
+            remediation: 9,
+            target: Box::new(crate::snapshot::EcTargetDto {
+                kind: 11,
+                volume_ref: Some("disk1s1".into()),
+                ..Default::default()
+            }),
+        })
+        .expect("typed REM09 target");
+    let projection = orchestrator.projection();
+    assert!(projection.ec_proposal_present);
+    assert_eq!(projection.ec_proposal_risk_class, Some(2));
+    assert_eq!(projection.ec_proposal_target_kind, Some(11));
 }
 
 #[test]
@@ -2892,6 +2926,35 @@ fn an_applied_ec_proposal_survives_reopen_and_can_be_rolled_back() {
         .expect("rollback after reopen");
     assert_eq!(reopened.projection().ec_rolled_back_count, 1);
     assert!(!reopened.projection().ec_proposal_present);
+}
+
+#[test]
+fn a_rem05_outcome_survives_reopen() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 5,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM05");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve REM05");
+    orchestrator
+        .dispatch(UiEvent::Stage7ExecuteEc)
+        .expect("execute REM05");
+    assert!(orchestrator.projection().ec_proposal_applied);
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen REM05 outcome");
+    assert_eq!(reopened.projection().ec_verified_count, 1);
 }
 
 #[test]

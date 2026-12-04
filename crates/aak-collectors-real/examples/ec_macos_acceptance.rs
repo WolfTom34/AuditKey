@@ -68,7 +68,7 @@ fn main() {
             )
             .unwrap_or_else(|error| fail(&format!("{remediation:?} execute: {error:?}")));
         let verification = adapter
-            .verify_remediation_independently(remediation, BUDGET)
+            .verify_remediation_independently(remediation, &target, BUDGET)
             .unwrap_or_else(|error| fail(&format!("{remediation:?} verify: {error:?}")));
         let rollback = adapter
             .rollback_ec_remediation(

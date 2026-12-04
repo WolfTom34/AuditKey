@@ -34,6 +34,19 @@ pub const fn post_condition(remediation: EcRemediationId) -> Option<(&'static st
         }
         // REM03 has no named backend: no post-condition is declared.
         EcRemediationId::Rem03SessionLockTimeout => None,
+        // P3 replaces this single-boolean contract with a target-aware readback for the 12 new EC.
+        EcRemediationId::Rem07InstallUpdates
+        | EcRemediationId::Rem09DiskEncryption
+        | EcRemediationId::Rem11LocalAdminAccount
+        | EcRemediationId::Rem12SmbShare
+        | EcRemediationId::Rem14ExposedService
+        | EcRemediationId::Rem16DiscoveryProtocol
+        | EcRemediationId::Rem17UpnpHost
+        | EcRemediationId::Rem19UsbPolicy
+        | EcRemediationId::Rem20BrowserExtension
+        | EcRemediationId::Rem21Backup
+        | EcRemediationId::Rem22AvInstall
+        | EcRemediationId::Rem23FirmwareUpdate => None,
     }
 }
 

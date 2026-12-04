@@ -522,17 +522,7 @@ impl MissionOrchestrator {
         let mut ec_outcomes = Vec::with_capacity(dto.ec_outcomes.len());
         for outcome in dto.ec_outcomes {
             let remediation = aak_ports::EcRemediationId::try_from(outcome.remediation)
-                .ok()
-                .filter(|remediation| {
-                    matches!(
-                        remediation,
-                        aak_ports::EcRemediationId::Rem01EnableFirewall
-                            | aak_ports::EcRemediationId::Rem02EnableRealtimeAv
-                            | aak_ports::EcRemediationId::Rem04DisableGuestAccount
-                            | aak_ports::EcRemediationId::Rem06RestrictInboundRule
-                    )
-                })
-                .ok_or(OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
+                .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
             let status = aak_core::RemediationLifecycleStatus::try_from(outcome.status)
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
             ec_outcomes.push(EcOutcome {
@@ -1010,6 +1000,21 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
         rule_name: None,
         account: None,
         timeout_s: None,
+        package_ref: None,
+        volume_ref: None,
+        account_name: None,
+        share_name: None,
+        service: None,
+        protocol: None,
+        policy: None,
+        browser: None,
+        browser_profile: None,
+        extension_id: None,
+        target_ref: None,
+        vendor: None,
+        model: None,
+        current_version: None,
+        target_version: None,
     };
     match target {
         EcTargetParams::FirewallProfile { profile } => dto.profile = Some(*profile as u8),
@@ -1017,19 +1022,62 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
         | EcTargetParams::RdpDisable
         | EcTargetParams::MacOsFirewall
         | EcTargetParams::MacOsGuestAccount
-        | EcTargetParams::MacOsRemoteManagement => {}
+        | EcTargetParams::MacOsRemoteManagement
+        | EcTargetParams::UpnpHost => {}
         EcTargetParams::GuestAccount { sid } => dto.sid = Some(sid.clone()),
         EcTargetParams::InboundRule { rule_name } => dto.rule_name = Some(rule_name.clone()),
         EcTargetParams::SessionLock { account, timeout_s } => {
             dto.account = Some(account.clone());
             dto.timeout_s = Some(*timeout_s);
         }
+        EcTargetParams::UpdatePackage { package_ref }
+        | EcTargetParams::AvPackage { package_ref } => {
+            dto.package_ref = Some(package_ref.clone());
+        }
+        EcTargetParams::DiskEncryption { volume_ref } => {
+            dto.volume_ref = Some(volume_ref.clone());
+        }
+        EcTargetParams::LocalAdminAccount { account_name } => {
+            dto.account_name = Some(account_name.clone());
+        }
+        EcTargetParams::SmbShare { share_name } => dto.share_name = Some(share_name.clone()),
+        EcTargetParams::ExposedService { service } => dto.service = Some(*service as u8),
+        EcTargetParams::DiscoveryProtocol { protocol } => dto.protocol = Some(*protocol as u8),
+        EcTargetParams::UsbPolicy { policy } => dto.policy = Some(*policy as u8),
+        EcTargetParams::BrowserExtension {
+            browser,
+            profile,
+            extension_id,
+        } => {
+            dto.browser = Some(*browser as u8);
+            dto.browser_profile = Some(profile.clone());
+            dto.extension_id = Some(extension_id.clone());
+        }
+        EcTargetParams::BackupJob { target_ref } => dto.target_ref = Some(target_ref.clone()),
+        EcTargetParams::FirmwareUpdate {
+            vendor,
+            model,
+            current_version,
+            target_version,
+            package_ref,
+        } => {
+            dto.vendor = Some(vendor.clone());
+            dto.model = Some(model.clone());
+            dto.current_version = Some(current_version.clone());
+            dto.target_version = Some(target_version.clone());
+            dto.package_ref = Some(package_ref.clone());
+        }
     }
     dto
 }
 
-fn ec_target_from_dto(dto: &crate::snapshot::EcTargetDto) -> Option<aak_ports::EcTargetParams> {
-    use aak_ports::{EcTargetParams, FirewallProfileId};
+pub(super) fn ec_target_from_dto(
+    dto: &crate::snapshot::EcTargetDto,
+) -> Option<aak_ports::EcTargetParams> {
+    use aak_ports::{
+        BrowserId, DiscoveryProtocolId, EcTargetParams, ExposedServiceId, FirewallProfileId,
+        UsbPolicyId,
+    };
     let target = match dto.kind {
         1 => EcTargetParams::FirewallProfile {
             profile: match dto.profile? {
@@ -1054,6 +1102,70 @@ fn ec_target_from_dto(dto: &crate::snapshot::EcTargetDto) -> Option<aak_ports::E
         7 => EcTargetParams::MacOsFirewall,
         8 => EcTargetParams::MacOsGuestAccount,
         9 => EcTargetParams::MacOsRemoteManagement,
+        10 => EcTargetParams::UpdatePackage {
+            package_ref: dto.package_ref.clone()?,
+        },
+        11 => EcTargetParams::DiskEncryption {
+            volume_ref: dto.volume_ref.clone()?,
+        },
+        12 => EcTargetParams::LocalAdminAccount {
+            account_name: dto.account_name.clone()?,
+        },
+        13 => EcTargetParams::SmbShare {
+            share_name: dto.share_name.clone()?,
+        },
+        14 => EcTargetParams::ExposedService {
+            service: match dto.service? {
+                1 => ExposedServiceId::SmbV1,
+                2 => ExposedServiceId::Telnet,
+                3 => ExposedServiceId::Ftp,
+                4 => ExposedServiceId::Vnc,
+                5 => ExposedServiceId::Snmp,
+                6 => ExposedServiceId::Rtsp,
+                7 => ExposedServiceId::Printing,
+                _ => return None,
+            },
+        },
+        15 => EcTargetParams::DiscoveryProtocol {
+            protocol: match dto.protocol? {
+                1 => DiscoveryProtocolId::Llmnr,
+                2 => DiscoveryProtocolId::NbtNs,
+                3 => DiscoveryProtocolId::Mdns,
+                4 => DiscoveryProtocolId::SmbSigning,
+                _ => return None,
+            },
+        },
+        16 => EcTargetParams::UpnpHost,
+        17 => EcTargetParams::UsbPolicy {
+            policy: match dto.policy? {
+                1 => UsbPolicyId::Block,
+                2 => UsbPolicyId::ReadOnly,
+                _ => return None,
+            },
+        },
+        18 => EcTargetParams::BrowserExtension {
+            browser: match dto.browser? {
+                1 => BrowserId::Chrome,
+                2 => BrowserId::Edge,
+                3 => BrowserId::Firefox,
+                _ => return None,
+            },
+            profile: dto.browser_profile.clone()?,
+            extension_id: dto.extension_id.clone()?,
+        },
+        19 => EcTargetParams::BackupJob {
+            target_ref: dto.target_ref.clone()?,
+        },
+        20 => EcTargetParams::AvPackage {
+            package_ref: dto.package_ref.clone()?,
+        },
+        21 => EcTargetParams::FirmwareUpdate {
+            vendor: dto.vendor.clone()?,
+            model: dto.model.clone()?,
+            current_version: dto.current_version.clone()?,
+            target_version: dto.target_version.clone()?,
+            package_ref: dto.package_ref.clone()?,
+        },
         _ => return None,
     };
     target.is_valid().then_some(target)

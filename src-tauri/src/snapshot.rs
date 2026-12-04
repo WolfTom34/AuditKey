@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 9;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 10;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -342,7 +342,7 @@ pub struct CidrDto {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcOutcomeDto {
-    /// Remediation code (`1`, `2`, `4`, `6`).
+    /// Remediation catalogue code (`REMxx`, e.g. `7`, `9`, `11`).
     pub remediation: u8,
     /// Lifecycle status code.
     pub status: u8,
@@ -355,10 +355,10 @@ pub struct EcOutcomeDto {
 }
 
 /// One persisted `EC` target (bounded, no raw secret).
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcTargetDto {
-    /// Target kind code (`1..=9`).
+    /// Target kind code (`1..=21`).
     pub kind: u8,
     /// Firewall profile code for `REM01`.
     #[serde(default)]
@@ -375,13 +375,58 @@ pub struct EcTargetDto {
     /// Idle timeout for `REM03`.
     #[serde(default)]
     pub timeout_s: Option<u32>,
+    /// Catalogued package reference for `REM07`/`REM22`.
+    #[serde(default)]
+    pub package_ref: Option<String>,
+    /// Volume reference for `REM09`.
+    #[serde(default)]
+    pub volume_ref: Option<String>,
+    /// Account name for `REM11`.
+    #[serde(default)]
+    pub account_name: Option<String>,
+    /// Share name for `REM12`.
+    #[serde(default)]
+    pub share_name: Option<String>,
+    /// Service code for `REM14`.
+    #[serde(default)]
+    pub service: Option<u8>,
+    /// Protocol code for `REM16`.
+    #[serde(default)]
+    pub protocol: Option<u8>,
+    /// USB policy code for `REM19`.
+    #[serde(default)]
+    pub policy: Option<u8>,
+    /// Browser code for `REM20`.
+    #[serde(default)]
+    pub browser: Option<u8>,
+    /// Browser profile for `REM20`.
+    #[serde(default)]
+    pub browser_profile: Option<String>,
+    /// Extension identifier for `REM20`.
+    #[serde(default)]
+    pub extension_id: Option<String>,
+    /// Backup target reference for `REM21`.
+    #[serde(default)]
+    pub target_ref: Option<String>,
+    /// Firmware vendor for `REM23`.
+    #[serde(default)]
+    pub vendor: Option<String>,
+    /// Firmware model for `REM23`.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Firmware current version for `REM23`.
+    #[serde(default)]
+    pub current_version: Option<String>,
+    /// Firmware target version for `REM23`.
+    #[serde(default)]
+    pub target_version: Option<String>,
 }
 
 /// One persisted `EC` proposal and its pre-state (bounded to 4 KiB).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EcProposalDto {
-    /// Remediation code (`1`, `2`, `4`, `6`).
+    /// Remediation catalogue code (`REMxx`).
     pub remediation: u8,
     /// Exact target.
     pub target: EcTargetDto,
@@ -924,7 +969,7 @@ pub struct HostSoaDto {
     /// Module dispositions.
     pub modules_disposition_mask: Vec<u8>,
     /// EC verified masks.
-    pub ec_verified_mask: Vec<u8>,
+    pub ec_verified_mask: Vec<u32>,
     /// Included count.
     pub included_count: u16,
 }
@@ -2122,7 +2167,7 @@ mod tests {
             origin_sim_mask: vec![0u32; MAX_INCLUDED_HOSTS],
             baseline_state: vec![0u8; MAX_INCLUDED_HOSTS],
             modules_disposition_mask: vec![0u8; MAX_INCLUDED_HOSTS],
-            ec_verified_mask: vec![0u8; MAX_INCLUDED_HOSTS],
+            ec_verified_mask: vec![0u32; MAX_INCLUDED_HOSTS],
             included_count: 0,
         }
     }
@@ -2142,8 +2187,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v9_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 9);
+    fn snapshot_v10_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 10);
     }
 
     #[test]

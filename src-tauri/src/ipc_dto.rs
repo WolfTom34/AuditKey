@@ -423,6 +423,13 @@ pub enum UiEventDto {
         /// Inbound rule name for `REM06`.
         rule_name: Option<String>,
     },
+    /// Propose one `EC` remediation with a fully typed target.
+    Stage7ProposeEcTarget {
+        /// Remediation catalogue code.
+        remediation: u8,
+        /// Exact typed target.
+        target: Box<crate::snapshot::EcTargetDto>,
+    },
     /// Approve the pending `EC` proposal.
     Stage7ApproveEc,
     /// Execute the approved `EC` remediation.
@@ -579,6 +586,13 @@ impl UiEventDto {
                 profile,
                 sid,
                 rule_name,
+            },
+            Self::Stage7ProposeEcTarget {
+                remediation,
+                target,
+            } => UiEvent::Stage7ProposeEcTarget {
+                remediation,
+                target,
             },
             Self::Stage7ApproveEc => UiEvent::Stage7ApproveEc,
             Self::Stage7ExecuteEc => UiEvent::Stage7ExecuteEc,
@@ -1080,6 +1094,10 @@ pub struct UiProjectionDto {
     pub ec_proposal_consumed: bool,
     /// Whether the `EC` executor accepted and applied the write.
     pub ec_proposal_applied: bool,
+    /// Risk class of the pending proposal.
+    pub ec_proposal_risk_class: Option<u8>,
+    /// Target kind code of the pending proposal.
+    pub ec_proposal_target_kind: Option<u8>,
     /// Verified `EC` count.
     pub ec_verified_count: u16,
     /// Rolled-back `EC` count.
@@ -1223,6 +1241,8 @@ impl From<UiProjection> for UiProjectionDto {
             ec_proposal_approved: value.ec_proposal_approved,
             ec_proposal_consumed: value.ec_proposal_consumed,
             ec_proposal_applied: value.ec_proposal_applied,
+            ec_proposal_risk_class: value.ec_proposal_risk_class,
+            ec_proposal_target_kind: value.ec_proposal_target_kind,
             ec_verified_count: value.ec_verified_count,
             ec_rolled_back_count: value.ec_rolled_back_count,
             target_list_digest: value.target_list_digest.map(|digest| hex32(&digest)),
@@ -1899,6 +1919,8 @@ mod tests {
             ec_proposal_approved: false,
             ec_proposal_consumed: false,
             ec_proposal_applied: false,
+            ec_proposal_risk_class: None,
+            ec_proposal_target_kind: None,
             ec_verified_count: 0,
             ec_rolled_back_count: 0,
             target_list_digest: None,

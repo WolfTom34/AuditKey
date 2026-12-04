@@ -790,10 +790,22 @@ mod tests {
             EcRemediationId::Rem04DisableGuestAccount,
             EcRemediationId::Rem05DisableExposedService,
             EcRemediationId::Rem06RestrictInboundRule,
+            EcRemediationId::Rem07InstallUpdates,
+            EcRemediationId::Rem09DiskEncryption,
+            EcRemediationId::Rem11LocalAdminAccount,
+            EcRemediationId::Rem12SmbShare,
+            EcRemediationId::Rem14ExposedService,
+            EcRemediationId::Rem16DiscoveryProtocol,
+            EcRemediationId::Rem17UpnpHost,
+            EcRemediationId::Rem19UsbPolicy,
+            EcRemediationId::Rem20BrowserExtension,
+            EcRemediationId::Rem21Backup,
+            EcRemediationId::Rem22AvInstall,
+            EcRemediationId::Rem23FirmwareUpdate,
         ];
-        let rem_mask = all_rems.iter().fold(0u8, |acc, r| acc | r.bit());
-        assert_eq!(rem_mask, 0x3F);
-        assert_eq!(rem_mask.count_ones(), 6);
+        let rem_mask = all_rems.iter().fold(0u32, |acc, r| acc | r.bit());
+        assert_eq!(rem_mask, 0x0003_FFFF);
+        assert_eq!(rem_mask.count_ones(), 18);
     }
 
     #[test]
@@ -855,12 +867,26 @@ mod tests {
             (4, EcRemediationId::Rem04DisableGuestAccount),
             (5, EcRemediationId::Rem05DisableExposedService),
             (6, EcRemediationId::Rem06RestrictInboundRule),
+            (7, EcRemediationId::Rem07InstallUpdates),
+            (9, EcRemediationId::Rem09DiskEncryption),
+            (11, EcRemediationId::Rem11LocalAdminAccount),
+            (12, EcRemediationId::Rem12SmbShare),
+            (14, EcRemediationId::Rem14ExposedService),
+            (16, EcRemediationId::Rem16DiscoveryProtocol),
+            (17, EcRemediationId::Rem17UpnpHost),
+            (19, EcRemediationId::Rem19UsbPolicy),
+            (20, EcRemediationId::Rem20BrowserExtension),
+            (21, EcRemediationId::Rem21Backup),
+            (22, EcRemediationId::Rem22AvInstall),
+            (23, EcRemediationId::Rem23FirmwareUpdate),
         ] {
             assert_eq!(u8::from(remediation), code);
             assert_eq!(EcRemediationId::try_from(code), Ok(remediation));
         }
         assert_eq!(EcRemediationId::try_from(0), Err(0));
-        assert_eq!(EcRemediationId::try_from(7), Err(7));
+        for am_code in [8, 10, 13, 15, 18, 24, 25, 26, 27] {
+            assert_eq!(EcRemediationId::try_from(am_code), Err(am_code));
+        }
     }
 
     #[test]
