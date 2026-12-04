@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod ec_dispatch;
 pub mod ec_exec;
 pub mod local_identity;
 pub mod m01_to_m03_collectors;

@@ -37,10 +37,19 @@ pub struct EcCommandPlan {
 
 /// Builds the exact command plan for a supported Windows EC.
 ///
-/// Read and verify commands project a single boolean as JSON so the readback is unambiguous.
-/// Returns `None` for REM03/REM05 (no named backend) and unsupported targets.
+/// Dispatches to the registered action families. Read and verify commands project a single
+/// boolean as JSON so the readback is unambiguous.
 #[must_use]
 pub fn plan_for(remediation: EcRemediationId, target: &EcTargetParams) -> Option<EcCommandPlan> {
+    crate::ec_dispatch::windows_plan(remediation, target)
+}
+
+/// Legacy Windows family: REM01, REM02, REM04, and REM06.
+#[must_use]
+pub(crate) fn legacy_plan(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+) -> Option<EcCommandPlan> {
     match (remediation, target) {
         (EcRemediationId::Rem01EnableFirewall, EcTargetParams::FirewallProfile { profile }) => {
             let profile = profile.windows_name();
@@ -114,7 +123,6 @@ pub struct RealRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
-    last_target: Option<EcTargetParams>,
 }
 
 impl RealRemediationAdapter {
@@ -125,7 +133,6 @@ impl RealRemediationAdapter {
             target_os,
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
-            last_target: None,
         }
     }
 
@@ -142,7 +149,6 @@ impl RealRemediationAdapter {
             target_os: TargetOs::Windows,
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
-            last_target: None,
         }
     }
 
@@ -153,7 +159,6 @@ impl RealRemediationAdapter {
             target_os: TargetOs::Windows,
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
-            last_target: None,
         }
     }
 
@@ -176,10 +181,13 @@ impl RealRemediationAdapter {
         self.profile
     }
 
-    /// Declared support for `os`, independent of any runtime guard.
-    fn support_for(&self, os: TargetOs) -> CapabilitySupport {
+    /// Declared support for one remediation on `os`, independent of any runtime guard.
+    fn support_for(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport {
         if os != TargetOs::Windows {
             return CapabilitySupport::NotApplicableWithReason { reason_code: 16 };
+        }
+        if !crate::ec_dispatch::windows_plan_available(remediation) {
+            return CapabilitySupport::SpecifiedNotDelivered;
         }
         match self.profile {
             EcExecutionProfile::Refused => CapabilitySupport::Unavailable {
@@ -221,7 +229,7 @@ impl RealRemediationAdapter {
         {
             return Err(PortError::CapabilityUnavailable(EC_TARGET_MISMATCH));
         }
-        if post_condition(approval.remediation).is_none() {
+        if post_condition(approval.remediation, target).is_none() {
             return Err(PortError::CapabilityUnavailable(EC_NO_PLAN));
         }
         Ok(())
@@ -301,12 +309,8 @@ impl RealRemediationAdapter {
 }
 
 impl RemediationPort for RealRemediationAdapter {
-    fn remediation_support(
-        &self,
-        _remediation: EcRemediationId,
-        os: TargetOs,
-    ) -> CapabilitySupport {
-        self.support_for(os)
+    fn remediation_support(&self, remediation: EcRemediationId, os: TargetOs) -> CapabilitySupport {
+        self.support_for(remediation, os)
     }
 
     fn execute_ec_remediation(
@@ -335,8 +339,8 @@ impl RemediationPort for RealRemediationAdapter {
         // Past the effect boundary, cancellation must not skip the readback: use a fresh token
         // and let the bounded verification command decide from the actual post-state.
         let post_text = Self::read_text(&plan.verify_command, budget, &CancelToken::new())?;
-        let verified = condition_verified(approval.remediation, &post_text).unwrap_or(false);
-        self.last_target = Some(target.clone());
+        let verified =
+            condition_verified(approval.remediation, target, &post_text).unwrap_or(false);
         Ok(Self::evidence(
             approval.remediation,
             target,
@@ -350,20 +354,16 @@ impl RemediationPort for RealRemediationAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
-        _target: &EcTargetParams,
+        target: &EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
         if matches!(self.profile, EcExecutionProfile::Refused) {
             return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
         }
-        let target = self
-            .last_target
-            .as_ref()
-            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let plan =
             plan_for(remediation, target).ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let text = Self::read_text(&plan.verify_command, budget, &CancelToken::default())?;
-        let (quality, observation_code) = match condition_verified(remediation, &text) {
+        let (quality, observation_code) = match condition_verified(remediation, target, &text) {
             Some(true) => (DataQuality::Valid, 1),
             Some(false) => (DataQuality::Valid, 3),
             None => (DataQuality::Unknown, 0),
@@ -378,7 +378,7 @@ impl RemediationPort for RealRemediationAdapter {
                 origin_tag: OriginTag::Real,
                 kind: ArtifactKind::HostEvidence,
             },
-            support: self.support_for(self.target_os),
+            support: self.support_for(remediation, self.target_os),
             quality,
             origin: EvidenceOrigin::Real,
             observation_code,
@@ -421,19 +421,19 @@ impl RemediationPort for RealRemediationAdapter {
         // An unreadable pre-state is refused: no default value is restored in its place.
         let before_text = std::str::from_utf8(before_state)
             .map_err(|_| PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
-        let before_value = projected_value(remediation, before_text)
+        let before_value = projected_value(remediation, target, before_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         let plan =
             plan_for(remediation, target).ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let current_text = Self::read_text(&plan.verify_command, budget, cancel)?;
-        let current = projected_value(remediation, &current_text)
+        let current = projected_value(remediation, target, &current_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         if current != before_value {
             Self::apply(&plan.rollback_command, budget, cancel)?;
         }
         let after_text = Self::read_text(&plan.verify_command, budget, cancel)?;
         let (quality, observation_code) =
-            match rollback_verified(remediation, before_text, &after_text) {
+            match rollback_verified(remediation, target, before_text, &after_text) {
                 Some(true) => (DataQuality::Valid, 1),
                 Some(false) => (DataQuality::Valid, 3),
                 None => (DataQuality::Unknown, 0),
@@ -448,7 +448,7 @@ impl RemediationPort for RealRemediationAdapter {
                 origin_tag: OriginTag::Real,
                 kind: ArtifactKind::HostEvidence,
             },
-            support: self.support_for(self.target_os),
+            support: self.support_for(remediation, self.target_os),
             quality,
             origin: EvidenceOrigin::Real,
             observation_code,
@@ -545,6 +545,14 @@ mod tests {
         );
         assert!(!lab.is_qualified());
         assert_eq!(
+            lab.remediation_support(EcRemediationId::Rem09DiskEncryption, TargetOs::Windows),
+            CapabilitySupport::SpecifiedNotDelivered
+        );
+        assert_eq!(
+            lab.remediation_support(EcRemediationId::Rem16DiscoveryProtocol, TargetOs::Windows),
+            CapabilitySupport::SpecifiedNotDelivered
+        );
+        assert_eq!(
             lab.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::MacOs),
             CapabilitySupport::NotApplicableWithReason { reason_code: 16 }
         );
@@ -604,9 +612,16 @@ mod tests {
 
     #[test]
     fn rem03_has_no_declared_post_condition() {
-        assert!(post_condition(EcRemediationId::Rem03SessionLockTimeout).is_none());
+        assert!(post_condition(
+            EcRemediationId::Rem03SessionLockTimeout,
+            &EcTargetParams::DefenderRealtime
+        )
+        .is_none());
         assert_eq!(
-            post_condition(EcRemediationId::Rem05DisableExposedService),
+            post_condition(
+                EcRemediationId::Rem05DisableExposedService,
+                &EcTargetParams::RdpDisable
+            ),
             Some(("Enabled", false))
         );
     }

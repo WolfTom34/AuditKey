@@ -22,9 +22,15 @@ pub const POWERSHELL_ARGS: [&str; 5] = [
 
 /// Expected post-condition for one `EC`.
 ///
-/// Returns the projected PowerShell field and the required boolean value.
+/// Returns the projected field and the required boolean value. The target is part of the
+/// contract because parameterized actions (REM14/REM16/REM20) read a different field per
+/// service, protocol, or extension. Actions with a non-boolean or multi-condition readback
+/// return `None` here and are verified by their family adapter.
 #[must_use]
-pub const fn post_condition(remediation: EcRemediationId) -> Option<(&'static str, bool)> {
+pub fn post_condition(
+    remediation: EcRemediationId,
+    _target: &EcTargetParams,
+) -> Option<(&'static str, bool)> {
     match remediation {
         EcRemediationId::Rem01EnableFirewall => Some(("Enabled", true)),
         EcRemediationId::Rem02EnableRealtimeAv => Some(("RealTimeProtectionEnabled", true)),
@@ -55,16 +61,24 @@ pub const fn post_condition(remediation: EcRemediationId) -> Option<(&'static st
 /// Returns `None` when the payload is not a readable projected state, so an unparsable readback
 /// can never be mistaken for success.
 #[must_use]
-pub fn condition_verified(remediation: EcRemediationId, json: &str) -> Option<bool> {
-    let (_, expected) = post_condition(remediation)?;
-    let actual = projected_value(remediation, json)?;
+pub fn condition_verified(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+    json: &str,
+) -> Option<bool> {
+    let (_, expected) = post_condition(remediation, target)?;
+    let actual = projected_value(remediation, target, json)?;
     Some(actual == expected)
 }
 
 /// Reads the projected boolean for `remediation` from a readback payload.
 #[must_use]
-pub fn projected_value(remediation: EcRemediationId, json: &str) -> Option<bool> {
-    let (field, _) = post_condition(remediation)?;
+pub fn projected_value(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+    json: &str,
+) -> Option<bool> {
+    let (field, _) = post_condition(remediation, target)?;
     first_object(json)?.get(field)?.as_bool()
 }
 
@@ -74,11 +88,12 @@ pub fn projected_value(remediation: EcRemediationId, json: &str) -> Option<bool>
 #[must_use]
 pub fn rollback_verified(
     remediation: EcRemediationId,
+    target: &EcTargetParams,
     before_json: &str,
     after_json: &str,
 ) -> Option<bool> {
-    let before = projected_value(remediation, before_json)?;
-    let after = projected_value(remediation, after_json)?;
+    let before = projected_value(remediation, target, before_json)?;
+    let after = projected_value(remediation, target, after_json)?;
     Some(before == after)
 }
 
@@ -185,19 +200,34 @@ mod tests {
     use super::*;
     use aak_ports::FirewallProfileId;
 
+    fn firewall_target() -> EcTargetParams {
+        EcTargetParams::FirewallProfile {
+            profile: FirewallProfileId::Public,
+        }
+    }
+
     #[test]
     fn projected_states_are_read_or_refused_never_guessed() {
         assert_eq!(
-            condition_verified(EcRemediationId::Rem01EnableFirewall, r#"{"Enabled":true}"#),
+            condition_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
+                r#"{"Enabled":true}"#
+            ),
             Some(true)
         );
         assert_eq!(
-            condition_verified(EcRemediationId::Rem01EnableFirewall, r#"{"Enabled":false}"#),
+            condition_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
+                r#"{"Enabled":false}"#
+            ),
             Some(false)
         );
         assert_eq!(
             condition_verified(
                 EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
                 r#"[{"Enabled":true}]"#
             ),
             Some(true)
@@ -205,6 +235,9 @@ mod tests {
         assert_eq!(
             condition_verified(
                 EcRemediationId::Rem04DisableGuestAccount,
+                &EcTargetParams::GuestAccount {
+                    sid: "S-1-5-21-1-2-3-501".into(),
+                },
                 r#"{"Enabled":false}"#
             ),
             Some(true)
@@ -212,17 +245,23 @@ mod tests {
         assert_eq!(
             condition_verified(
                 EcRemediationId::Rem02EnableRealtimeAv,
+                &EcTargetParams::DefenderRealtime,
                 r#"{"Enabled":true}"#
             ),
             None
         );
         assert_eq!(
-            condition_verified(EcRemediationId::Rem01EnableFirewall, "Enabled : True"),
+            condition_verified(
+                EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
+                "Enabled : True"
+            ),
             None
         );
         assert_eq!(
             condition_verified(
                 EcRemediationId::Rem03SessionLockTimeout,
+                &EcTargetParams::DefenderRealtime,
                 r#"{"Enabled":true}"#
             ),
             None
@@ -271,6 +310,7 @@ mod tests {
         assert_eq!(
             rollback_verified(
                 EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
                 r#"{"Enabled":false}"#,
                 r#"{"Enabled":false}"#
             ),
@@ -279,6 +319,7 @@ mod tests {
         assert_eq!(
             rollback_verified(
                 EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
                 r#"{"Enabled":false}"#,
                 r#"{"Enabled":true}"#
             ),
@@ -287,6 +328,7 @@ mod tests {
         assert_eq!(
             rollback_verified(
                 EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
                 "Enabled : False",
                 r#"{"Enabled":false}"#
             ),
@@ -295,6 +337,7 @@ mod tests {
         assert_eq!(
             projected_value(
                 EcRemediationId::Rem02EnableRealtimeAv,
+                &EcTargetParams::DefenderRealtime,
                 r#"{"RealTimeProtectionEnabled":false}"#
             ),
             Some(false)
@@ -302,6 +345,7 @@ mod tests {
         assert_eq!(
             projected_value(
                 EcRemediationId::Rem03SessionLockTimeout,
+                &EcTargetParams::DefenderRealtime,
                 r#"{"Enabled":true}"#
             ),
             None

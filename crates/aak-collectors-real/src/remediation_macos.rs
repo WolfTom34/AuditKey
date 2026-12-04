@@ -43,9 +43,18 @@ pub struct MacEcCommandPlan {
 
 /// Builds the exact macOS plan for a supported EC and target.
 ///
-/// Returns `None` for `REM02`/`REM03`/`REM06` and for Windows-shaped targets.
+/// Dispatches to the registered macOS action families.
 #[must_use]
 pub fn plan_for_macos(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+) -> Option<MacEcCommandPlan> {
+    crate::ec_dispatch::macos_plan(remediation, target)
+}
+
+/// Legacy macOS family: REM01, REM04, and REM05.
+#[must_use]
+pub(crate) fn legacy_plan_macos(
     remediation: EcRemediationId,
     target: &EcTargetParams,
 ) -> Option<MacEcCommandPlan> {
@@ -91,7 +100,6 @@ pub struct RealMacRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
-    last_target: Option<EcTargetParams>,
 }
 
 impl RealMacRemediationAdapter {
@@ -102,7 +110,6 @@ impl RealMacRemediationAdapter {
             target_os,
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
-            last_target: None,
         }
     }
 
@@ -119,7 +126,6 @@ impl RealMacRemediationAdapter {
             target_os: TargetOs::MacOs,
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
-            last_target: None,
         }
     }
 
@@ -130,7 +136,6 @@ impl RealMacRemediationAdapter {
             target_os: TargetOs::MacOs,
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
-            last_target: None,
         }
     }
 
@@ -159,15 +164,15 @@ impl RealMacRemediationAdapter {
             return CapabilitySupport::NotApplicableWithReason { reason_code: 16 };
         }
         match remediation {
-            EcRemediationId::Rem01EnableFirewall
-            | EcRemediationId::Rem04DisableGuestAccount
-            | EcRemediationId::Rem05DisableExposedService => match self.profile {
-                EcExecutionProfile::Refused => CapabilitySupport::Unavailable {
-                    reason_code: EC_PROFILE_REFUSED,
-                },
-                EcExecutionProfile::LabUnqualified => CapabilitySupport::ImplementedUntested,
-                EcExecutionProfile::ProductionQualified => CapabilitySupport::AvailableVerified,
-            },
+            remediation if crate::ec_dispatch::macos_plan_available(remediation) => {
+                match self.profile {
+                    EcExecutionProfile::Refused => CapabilitySupport::Unavailable {
+                        reason_code: EC_PROFILE_REFUSED,
+                    },
+                    EcExecutionProfile::LabUnqualified => CapabilitySupport::ImplementedUntested,
+                    EcExecutionProfile::ProductionQualified => CapabilitySupport::AvailableVerified,
+                }
+            }
             EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem06RestrictInboundRule => CapabilitySupport::Unavailable {
@@ -192,6 +197,9 @@ impl RealMacRemediationAdapter {
             | EcRemediationId::Rem21Backup
             | EcRemediationId::Rem22AvInstall
             | EcRemediationId::Rem23FirmwareUpdate => CapabilitySupport::SpecifiedNotDelivered,
+            // The guard arm above covers every registered macOS family; this keeps the match
+            // total if a future variant is added before its family.
+            _ => CapabilitySupport::SpecifiedNotDelivered,
         }
     }
 
@@ -309,8 +317,7 @@ impl RemediationPort for RealMacRemediationAdapter {
             return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_DIVERGED));
         }
         approval.consumed = true;
-        self.last_target = Some(target.clone());
-        if condition_verified(approval.remediation, &pre_text) == Some(true) {
+        if condition_verified(approval.remediation, target, &pre_text) == Some(true) {
             // Already compliant: consume the approval but perform no write.
             return Ok(evidence_ref(
                 approval.remediation,
@@ -323,7 +330,8 @@ impl RemediationPort for RealMacRemediationAdapter {
         }
         let exit_code = Self::apply(&plan.write_script, budget, cancel)?;
         let post_text = Self::read_text(&plan.read_script, budget, &CancelToken::new())?;
-        let verified = condition_verified(approval.remediation, &post_text).unwrap_or(false);
+        let verified =
+            condition_verified(approval.remediation, target, &post_text).unwrap_or(false);
         Ok(evidence_ref(
             approval.remediation,
             target,
@@ -337,20 +345,16 @@ impl RemediationPort for RealMacRemediationAdapter {
     fn verify_remediation_independently(
         &self,
         remediation: EcRemediationId,
-        _target: &EcTargetParams,
+        target: &EcTargetParams,
         budget: ExecutionBudget,
     ) -> Result<BoundedCollectorOutput, PortError> {
         if matches!(self.profile, EcExecutionProfile::Refused) {
             return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
         }
-        let target = self
-            .last_target
-            .as_ref()
-            .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
-        let (quality, observation_code) = match condition_verified(remediation, &text) {
+        let (quality, observation_code) = match condition_verified(remediation, target, &text) {
             Some(true) => (DataQuality::Valid, 1),
             Some(false) => (DataQuality::Valid, 3),
             None => (DataQuality::Unknown, 0),
@@ -404,19 +408,19 @@ impl RemediationPort for RealMacRemediationAdapter {
         }
         let before_text = std::str::from_utf8(before_state)
             .map_err(|_| PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
-        let before_value = projected_value(remediation, before_text)
+        let before_value = projected_value(remediation, target, before_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let current_text = Self::read_text(&plan.read_script, budget, cancel)?;
-        let current = projected_value(remediation, &current_text)
+        let current = projected_value(remediation, target, &current_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         if current != before_value {
             Self::apply(&plan.rollback_script, budget, cancel)?;
         }
         let after_text = Self::read_text(&plan.read_script, budget, cancel)?;
         let (quality, observation_code) =
-            match rollback_verified(remediation, before_text, &after_text) {
+            match rollback_verified(remediation, target, before_text, &after_text) {
                 Some(true) => (DataQuality::Valid, 1),
                 Some(false) => (DataQuality::Valid, 3),
                 None => (DataQuality::Unknown, 0),
@@ -549,7 +553,11 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{remediation:?}: {error:?}"));
             assert_ne!(digest, [0u8; 32]);
             assert!(!raw.is_empty());
-            let projected = projected_value(remediation, std::str::from_utf8(&raw).expect("utf8"));
+            let projected = projected_value(
+                remediation,
+                &target,
+                std::str::from_utf8(&raw).expect("utf8"),
+            );
             if remediation == EcRemediationId::Rem05DisableExposedService && projected.is_none() {
                 // A CI host may not expose the screen-sharing launchd override. The adapter
                 // reports it as unreadable rather than inventing a state; acceptance must run on
