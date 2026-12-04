@@ -187,10 +187,10 @@ Chaque phase est séquentielle, `cargo`-vérifiable, et limitée à 3–5 fichie
 
 | Élément | Détail |
 |---|---|
-| Fichiers | `remediation_windows_encryption.rs` (REM09), `remediation_macos_encryption.rs` |
-| Contenu | FileVault/BitLocker + clé de récupération via `SECRET_UI` ; firmware constructeur signé + modèle exact ; double confirmation ; garde de classe dans l'orchestrateur, sans modifier l'oracle des 14 gardes |
-| Tests | Refus sans clé confirmée ; refus modèle inconnu ; refus alimentation ; `IRREVERSIBLE` annoncé |
-| Sortie | 2 EC irréversibles par OS, jamais activées en PRODUCTION sans preuve |
+| Fichiers | `remediation_windows_encryption.rs` (REM09 Windows) |
+| Contenu | BitLocker + clé de récupération via `SECRET_UI` ; macOS FileVault `UNAVAILABLE` (secure token/MDM) avec repli AM ; REM23 reclassée AM (D15) ; double confirmation ; garde de classe dans l'orchestrateur, sans modifier l'oracle des 14 gardes |
+| Tests | Clé révélée une fois, expirée à 60 s, jamais sérialisée ; chiffrement en cours → `VERIFICATION_DEFERRED` ; rollback non promis ; macOS refusé avec motif |
+| Sortie | 1 EC irréversible Windows (REM09) ; macOS `UNAVAILABLE` + AM ; REM23 AM |
 
 ### P9 — UI et AM guidées
 
