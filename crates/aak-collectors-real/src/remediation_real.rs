@@ -5,8 +5,8 @@
 //! trusts the independent readback — never the command exit code.
 
 use crate::ec_exec::{
-    condition_verified, elevation_launcher, elevation_reported, post_condition, projected_value,
-    rollback_verified, POWERSHELL, POWERSHELL_ARGS,
+    condition_verified, deferred, elevation_launcher, elevation_reported, post_condition,
+    projected_value, rollback_verified, POWERSHELL, POWERSHELL_ARGS,
 };
 use crate::local_identity::run_bounded_command;
 use crate::reason_codes::{
@@ -363,10 +363,14 @@ impl RemediationPort for RealRemediationAdapter {
         let plan =
             plan_for(remediation, target).ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let text = Self::read_text(&plan.verify_command, budget, &CancelToken::default())?;
-        let (quality, observation_code) = match condition_verified(remediation, target, &text) {
-            Some(true) => (DataQuality::Valid, 1),
-            Some(false) => (DataQuality::Valid, 3),
-            None => (DataQuality::Unknown, 0),
+        let (quality, observation_code) = if deferred(&text) {
+            (DataQuality::Valid, 2)
+        } else {
+            match condition_verified(remediation, target, &text) {
+                Some(true) => (DataQuality::Valid, 1),
+                Some(false) => (DataQuality::Valid, 3),
+                None => (DataQuality::Unknown, 0),
+            }
         };
         Ok(BoundedCollectorOutput {
             evidence_ref: EvidenceRef {

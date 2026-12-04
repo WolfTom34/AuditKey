@@ -1400,6 +1400,48 @@ describe("CockpitApp — report and closure", () => {
     });
   });
 
+  it("proposes package targets for REM07 and REM22", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    setValue("ecRemediation", "7");
+    setValue("ecPackageRef", "upd-1");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 7,
+      target: { kind: 10, packageRef: "upd-1" }
+    });
+
+    setValue("ecRemediation", "22");
+    setValue("ecPackageRef", "av-1");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 22,
+      target: { kind: 20, packageRef: "av-1" }
+    });
+
+    setValue("ecRemediation", "7");
+    setValue("ecPackageRef", "../evil");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(text("notices")).toContain("Référence paquet invalide");
+  });
+
   it("blocks built-in admin and system share targets before dispatch", async () => {
     const projection = baseProjection({
       phase: "HOSTS",

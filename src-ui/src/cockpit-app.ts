@@ -36,6 +36,7 @@ import {
 } from "./dom";
 import {
   isSafeEcToken,
+  isSafePackageRef,
   ecProposalForm,
   h26DeclarationForm,
   newMissionForm
@@ -1720,6 +1721,7 @@ export class CockpitApp {
     const ruleName = trimmedValue("ecRule");
     const account = trimmedValue("ecAccount");
     const share = trimmedValue("ecShare");
+    const packageRef = trimmedValue("ecPackageRef");
     const service = Number(value("ecService"));
     const protocol = Number(value("ecProtocol"));
     const policy = Number(value("ecPolicy"));
@@ -1743,6 +1745,20 @@ export class CockpitApp {
     }
     if (remediation === 1) {
       await this.dispatch({ type: "stage7ProposeEc", remediation, profile });
+      return;
+    }
+    if (remediation === 7 || remediation === 22) {
+      if (!isSafePackageRef(packageRef)) {
+        this.showError(
+          "Référence paquet invalide : identifiant du catalogue, sans chemin absolu ni « .. », 128 caractères maximum."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: remediation === 7 ? 10 : 20, packageRef }
+      });
       return;
     }
     if (remediation === 11) {

@@ -307,6 +307,20 @@ pub enum BrowserId {
     Firefox = 3,
 }
 
+/// Closed verification vocabulary for a catalogued package.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EcPackageVerifyKind {
+    /// A Windows hotfix identifier is installed (`Get-HotFix`).
+    KbInstalled = 1,
+    /// A Windows service is running (`Get-Service`).
+    ServiceRunning = 2,
+    /// A macOS package receipt exists (`pkgutil --pkg-info`).
+    PkgReceipt = 3,
+    /// A macOS process name is running (`pgrep -x`).
+    ProcessRunning = 4,
+}
+
 /// Typed target parameters for an EC remediation.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum EcTargetParams {
@@ -346,6 +360,16 @@ pub enum EcTargetParams {
     UpdatePackage {
         /// Catalogued package reference, never an arbitrary path.
         package_ref: String,
+        /// Absolute path resolved by the orchestrator from the package catalogue.
+        package_path: String,
+        /// SHA-256 of the package file, bound by the approval.
+        package_sha256: [u8; 32],
+        /// Version expected after installation.
+        target_version: String,
+        /// Closed verification probe.
+        verify_kind: EcPackageVerifyKind,
+        /// Probe value (KB id, service name, receipt id, process name).
+        verify_value: String,
     },
     /// REM09: system volume to encrypt.
     DiskEncryption {
@@ -397,6 +421,16 @@ pub enum EcTargetParams {
     AvPackage {
         /// Catalogued package reference.
         package_ref: String,
+        /// Absolute path resolved by the orchestrator from the package catalogue.
+        package_path: String,
+        /// SHA-256 of the package file, bound by the approval.
+        package_sha256: [u8; 32],
+        /// Version expected after installation.
+        target_version: String,
+        /// Closed verification probe.
+        verify_kind: EcPackageVerifyKind,
+        /// Probe value (service name or process name).
+        verify_value: String,
     },
     /// REM23: exact vendor firmware package.
     FirmwareUpdate {
@@ -465,8 +499,28 @@ impl EcTargetParams {
                 bytes.extend_from_slice(account.as_bytes());
                 bytes.extend_from_slice(&timeout_s.to_le_bytes());
             }
-            Self::UpdatePackage { package_ref } | Self::AvPackage { package_ref } => {
+            Self::UpdatePackage {
+                package_ref,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+            }
+            | Self::AvPackage {
+                package_ref,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+            } => {
                 push_len_prefixed(&mut bytes, package_ref);
+                push_len_prefixed(&mut bytes, package_path);
+                bytes.extend_from_slice(package_sha256);
+                push_len_prefixed(&mut bytes, target_version);
+                bytes.push(*verify_kind as u8);
+                push_len_prefixed(&mut bytes, verify_value);
             }
             Self::DiskEncryption { volume_ref } => push_len_prefixed(&mut bytes, volume_ref),
             Self::LocalAdminAccount { account_name } => {
@@ -521,8 +575,27 @@ impl EcTargetParams {
             Self::GuestAccount { sid } => is_guest_sid(sid),
             Self::InboundRule { rule_name } => is_safe_ec_token(rule_name),
             Self::SessionLock { account, .. } => is_safe_ec_token(account),
-            Self::UpdatePackage { package_ref } | Self::AvPackage { package_ref } => {
+            Self::UpdatePackage {
+                package_ref,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_value,
+                ..
+            }
+            | Self::AvPackage {
+                package_ref,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_value,
+                ..
+            } => {
                 is_safe_package_ref(package_ref)
+                    && is_safe_absolute_package_path(package_path)
+                    && *package_sha256 != [0u8; 32]
+                    && is_safe_ec_token(target_version)
+                    && is_safe_ec_token(verify_value)
             }
             Self::DiskEncryption { volume_ref } => is_safe_volume_ref(volume_ref),
             Self::LocalAdminAccount { account_name } => is_safe_ec_token(account_name),
@@ -586,6 +659,26 @@ pub fn is_safe_package_ref(value: &str) -> bool {
         && !value.contains('\\')
         && value.chars().all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '/')
+        })
+}
+
+/// Returns whether an absolute package path is safe for a bounded installer command.
+///
+/// The path is resolved by the orchestrator from the package catalogue, never supplied by the
+/// UI. Both POSIX and Windows forms are accepted; quotes, shell metacharacters, and `..` are
+/// rejected. Adapters still re-check the file digest before execution.
+#[must_use]
+pub fn is_safe_absolute_package_path(value: &str) -> bool {
+    let absolute = value.starts_with('/')
+        || (value.len() >= 3
+            && value.as_bytes()[1] == b':'
+            && matches!(value.as_bytes()[2], b'\\' | b'/'));
+    absolute
+        && value.len() <= 260
+        && !value.contains("..")
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, ' ' | '-' | '_' | '.' | ':' | '\\' | '/')
         })
 }
 

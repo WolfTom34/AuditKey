@@ -43,12 +43,52 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
         }
         let target = if let Some(dto) = typed_target {
-            let target = super::lifecycle::ec_target_from_dto(dto)
-                .ok_or(OrchestratorError::Workflow("EC_INVALID_TARGET"))?;
-            if !remediation.accepts_target_kind(target.kind()) {
-                return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+            if dto.kind == 10 || dto.kind == 20 {
+                if !remediation.accepts_target_kind(dto.kind) {
+                    return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+                }
+                let package_ref = dto
+                    .package_ref
+                    .clone()
+                    .ok_or(OrchestratorError::Workflow("EC_PACKAGE_REF_REQUIRED"))?;
+                let kind = if dto.kind == 10 {
+                    super::ec_packages::EcPackageKind::Update
+                } else {
+                    super::ec_packages::EcPackageKind::Av
+                };
+                let resolved = super::ec_packages::resolve(
+                    self.config.root_dir(),
+                    &package_ref,
+                    self.config.target_os,
+                    kind,
+                )?;
+                if dto.kind == 10 {
+                    aak_ports::EcTargetParams::UpdatePackage {
+                        package_ref,
+                        package_path: resolved.package_path,
+                        package_sha256: resolved.package_sha256,
+                        target_version: resolved.target_version,
+                        verify_kind: resolved.verify_kind,
+                        verify_value: resolved.verify_value,
+                    }
+                } else {
+                    aak_ports::EcTargetParams::AvPackage {
+                        package_ref,
+                        package_path: resolved.package_path,
+                        package_sha256: resolved.package_sha256,
+                        target_version: resolved.target_version,
+                        verify_kind: resolved.verify_kind,
+                        verify_value: resolved.verify_value,
+                    }
+                }
+            } else {
+                let target = super::lifecycle::ec_target_from_dto(dto)
+                    .ok_or(OrchestratorError::Workflow("EC_INVALID_TARGET"))?;
+                if !remediation.accepts_target_kind(target.kind()) {
+                    return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+                }
+                target
             }
-            target
         } else {
             let macos = self.config.target_os == aak_ports::TargetOs::MacOs;
             match remediation {
@@ -285,8 +325,9 @@ impl MissionOrchestrator {
         let verification =
             self.ec_backend
                 .verify_remediation_independently(remediation, &target, budget)?;
+        let deferred = verification.observation_code == 2;
         let verified = verification.observation_code == 1;
-        let status = classify_ec_verification(true, true, verified, false);
+        let status = classify_ec_verification(true, true, verified, deferred);
         if let Some(outcome) = self.ec_outcomes.last_mut() {
             outcome.status = status;
             outcome.verified = verified;

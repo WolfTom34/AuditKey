@@ -1001,6 +1001,10 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
         account: None,
         timeout_s: None,
         package_ref: None,
+        package_path: None,
+        package_sha256: None,
+        verify_kind: None,
+        verify_value: None,
         volume_ref: None,
         account_name: None,
         share_name: None,
@@ -1030,9 +1034,28 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
             dto.account = Some(account.clone());
             dto.timeout_s = Some(*timeout_s);
         }
-        EcTargetParams::UpdatePackage { package_ref }
-        | EcTargetParams::AvPackage { package_ref } => {
+        EcTargetParams::UpdatePackage {
+            package_ref,
+            package_path,
+            package_sha256,
+            target_version,
+            verify_kind,
+            verify_value,
+        }
+        | EcTargetParams::AvPackage {
+            package_ref,
+            package_path,
+            package_sha256,
+            target_version,
+            verify_kind,
+            verify_value,
+        } => {
             dto.package_ref = Some(package_ref.clone());
+            dto.package_path = Some(package_path.clone());
+            dto.package_sha256 = Some(aak_ports::hex_encode(package_sha256));
+            dto.target_version = Some(target_version.clone());
+            dto.verify_kind = Some(*verify_kind as u8);
+            dto.verify_value = Some(verify_value.clone());
         }
         EcTargetParams::DiskEncryption { volume_ref } => {
             dto.volume_ref = Some(volume_ref.clone());
@@ -1071,6 +1094,37 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
     dto
 }
 
+fn package_fields_from_dto(
+    dto: &crate::snapshot::EcTargetDto,
+) -> Option<(
+    String,
+    [u8; 32],
+    String,
+    aak_ports::EcPackageVerifyKind,
+    String,
+)> {
+    use aak_ports::EcPackageVerifyKind;
+    let package_path = dto.package_path.clone()?;
+    let sha = aak_ports::hex_decode(dto.package_sha256.as_deref()?).ok()?;
+    let package_sha256: [u8; 32] = sha.try_into().ok()?;
+    let target_version = dto.target_version.clone()?;
+    let verify_kind = match dto.verify_kind? {
+        1 => EcPackageVerifyKind::KbInstalled,
+        2 => EcPackageVerifyKind::ServiceRunning,
+        3 => EcPackageVerifyKind::PkgReceipt,
+        4 => EcPackageVerifyKind::ProcessRunning,
+        _ => return None,
+    };
+    let verify_value = dto.verify_value.clone()?;
+    Some((
+        package_path,
+        package_sha256,
+        target_version,
+        verify_kind,
+        verify_value,
+    ))
+}
+
 pub(super) fn ec_target_from_dto(
     dto: &crate::snapshot::EcTargetDto,
 ) -> Option<aak_ports::EcTargetParams> {
@@ -1102,9 +1156,18 @@ pub(super) fn ec_target_from_dto(
         7 => EcTargetParams::MacOsFirewall,
         8 => EcTargetParams::MacOsGuestAccount,
         9 => EcTargetParams::MacOsRemoteManagement,
-        10 => EcTargetParams::UpdatePackage {
-            package_ref: dto.package_ref.clone()?,
-        },
+        10 => {
+            let (package_path, package_sha256, target_version, verify_kind, verify_value) =
+                package_fields_from_dto(dto)?;
+            EcTargetParams::UpdatePackage {
+                package_ref: dto.package_ref.clone()?,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+            }
+        }
         11 => EcTargetParams::DiskEncryption {
             volume_ref: dto.volume_ref.clone()?,
         },
@@ -1156,9 +1219,18 @@ pub(super) fn ec_target_from_dto(
         19 => EcTargetParams::BackupJob {
             target_ref: dto.target_ref.clone()?,
         },
-        20 => EcTargetParams::AvPackage {
-            package_ref: dto.package_ref.clone()?,
-        },
+        20 => {
+            let (package_path, package_sha256, target_version, verify_kind, verify_value) =
+                package_fields_from_dto(dto)?;
+            EcTargetParams::AvPackage {
+                package_ref: dto.package_ref.clone()?,
+                package_path,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+            }
+        }
         21 => EcTargetParams::FirmwareUpdate {
             vendor: dto.vendor.clone()?,
             model: dto.model.clone()?,

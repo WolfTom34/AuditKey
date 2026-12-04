@@ -20,6 +20,7 @@ pub(crate) fn windows_plan(
         .or_else(|| crate::remediation_windows_services::plan(remediation, target))
         .or_else(|| crate::remediation_windows_shares::plan(remediation, target))
         .or_else(|| crate::remediation_windows_identity::plan(remediation, target))
+        .or_else(|| crate::remediation_windows_maintenance::plan(remediation, target))
         .or_else(|| crate::remediation_windows_usb::plan(remediation, target))
 }
 
@@ -33,6 +34,7 @@ pub(crate) fn macos_plan(
         .or_else(|| crate::remediation_macos_network::plan(remediation, target))
         .or_else(|| crate::remediation_macos_services::plan(remediation, target))
         .or_else(|| crate::remediation_macos_identity::plan(remediation, target))
+        .or_else(|| crate::remediation_macos_maintenance::plan(remediation, target))
 }
 
 /// How the adapter must obtain the rollback command.
@@ -77,12 +79,14 @@ pub(crate) fn windows_plan_available(remediation: EcRemediationId) -> bool {
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem14ExposedService
             | EcRemediationId::Rem16DiscoveryProtocol
             | EcRemediationId::Rem17UpnpHost
             | EcRemediationId::Rem19UsbPolicy
+            | EcRemediationId::Rem22AvInstall
     )
 }
 
@@ -94,8 +98,10 @@ pub(crate) fn macos_plan_available(remediation: EcRemediationId) -> bool {
         EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem05DisableExposedService
+            | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem14ExposedService
             | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem22AvInstall
     )
 }

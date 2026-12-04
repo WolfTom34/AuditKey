@@ -143,7 +143,7 @@ condition, pas le seul code retour.
 | REM04 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Historique |
 | REM05 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | macOS seulement |
 | REM06 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | — |
-| REM07 | `SPECIFIED` | `SPECIFIED` | Paquet signé pré-positionné |
+| REM07 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
 | REM09 | `SPECIFIED` | `SPECIFIED` | Clé de récupération requise |
 | REM11 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Garde dernier admin |
 | REM12 | `SPECIFIED` | `IMPLEMENTED_UNTESTED` | ACL macOS non qualifiée |
@@ -152,8 +152,8 @@ condition, pas le seul code retour.
 | REM17 | `NOT_APPLICABLE_WITH_REASON:16` | `IMPLEMENTED_UNTESTED` | Pas d’UPnP hôte macOS |
 | REM19 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de politique USB macOS |
 | REM20 | `SPECIFIED` | `SPECIFIED` | Rollback extension non qualifié |
-| REM21 | `SPECIFIED` | `SPECIFIED` | Sauvegarde + artefact |
-| REM22 | `SPECIFIED` | `SPECIFIED` | Paquet AV/EDR signé |
+| REM21 | `SPECIFIED` | `SPECIFIED` | Cible approuvée manquante |
+| REM22 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
 | REM23 | `SPECIFIED` | `SPECIFIED` | Firmware constructeur |
 
 Aucune entrée `TESTED_ON_IDENTIFIED_CONFIG` n'existe encore : la qualification de laboratoire

@@ -450,12 +450,14 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
             | EcRemediationId::Rem02EnableRealtimeAv
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem06RestrictInboundRule
+            | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem14ExposedService
             | EcRemediationId::Rem16DiscoveryProtocol
             | EcRemediationId::Rem17UpnpHost
-            | EcRemediationId::Rem19UsbPolicy,
+            | EcRemediationId::Rem19UsbPolicy
+            | EcRemediationId::Rem22AvInstall,
             TargetOs::Windows,
         ) => ImplementedUntested,
         // Windows: no named backend for REM03/REM05.
@@ -468,9 +470,11 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
             EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem05DisableExposedService
+            | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem11LocalAdminAccount
             | EcRemediationId::Rem14ExposedService
-            | EcRemediationId::Rem16DiscoveryProtocol,
+            | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem22AvInstall,
             TargetOs::MacOs,
         ) => ImplementedUntested,
         // macOS: no verifiable native backend for these Windows-oriented actions.

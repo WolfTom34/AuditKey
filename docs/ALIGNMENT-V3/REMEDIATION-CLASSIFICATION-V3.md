@@ -122,6 +122,10 @@ l'adaptateur qualifié, jamais dans l'UI.
   exécution**.
 - Redémarrage : jamais automatique ; REM08 reste AM.
 
+> **Livraison P7** : catalogue `ec-packages/catalog.json` sur la Clé A
+> (`EC-PACKAGE-CATALOG.md`). Le paquet, son chemin, son SHA-256, sa version et le probe fermé
+> sont liés à l’approbation ; la signature et le digest sont revérifiés avant écriture.
+
 ### REM09 — Chiffrement du disque système (IRREVERSIBLE)
 
 - Paramètre : `volume_id` = volume système uniquement.
@@ -226,6 +230,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Rollback : suppression de la tâche et de la configuration ajoutée.
 - Hors périmètre : restauration réelle (REM25, AM), rotation de supports.
 
+> **Livraison P7** : REM21 reste `SPECIFIED_NOT_DELIVERED`. Il manque un catalogue de cibles de
+> sauvegarde approuvées et, sous Windows 11 client, la fonctionnalité Windows Server Backup
+> n’est pas disponible par défaut. Configurer une tâche planifiée arbitraire ne respecte pas T7.
+
 ### REM22 — Antivirus/EDR (MAINTENANCE)
 
 - Paramètre : `package_ref` = paquet signé pré-positionné sur la Clé A.
@@ -234,6 +242,9 @@ l'adaptateur qualifié, jamais dans l'UI.
   désinstallable, absence de désinstalleur.
 - Relecture : service actif, version, état temps réel si l'API l'expose.
 - Rollback : désinstallation du paquet ; redémarrage éventuel **demandé**, jamais automatique.
+
+> **Livraison P7** : même catalogue que REM07. Windows `.msi` uniquement ; macOS `.pkg` avec
+> probe receipt/processus. Le rollback macOS reste explicitement non générique.
 
 ### REM23 — Firmware/BIOS/UEFI (IRREVERSIBLE)
 
@@ -277,7 +288,7 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 | Action | macOS 27.2.1 | Windows 26H2 | Statut V3 |
 |---|---|---|---|
 | REM01–REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
-| REM07 | SD | SD | Adapter offline à qualifier |
+| REM07 | IU (`.pkg`) | IU (`.msu`/`.msi`) | Catalogue + signature |
 | REM09 | SD (`fdesetup`) | SD (`manage-bde`) | Adapter + recovery key |
 | REM11 | IU (`pwpolicy`) | IU (`Get-LocalUser`) | Livré, garde dernier admin |
 | REM12 | SD (`sharing`, ACL non qualifiée) | IU (`Remove-SmbShare` + ACL) | Windows livré |
@@ -286,8 +297,8 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 | REM17 | NA — pas de service UPnP hôte natif | IU | Windows livré |
 | REM19 | UN — pas de politique globale supportée | IU (BLOCK/READ_ONLY) | Allowlist AM |
 | REM20 | SD (profils) | SD (profils) | Rollback non qualifié |
-| REM21 | SD (`tmutil`) | SD (`wbadmin`) | Adapter + artefact vérifié |
-| REM22 | SD (`installer`) | SD (`msiexec`) | Adapter + paquet signé |
+| REM21 | SD (`tmutil`) | SD (`wbadmin`) | Cible approuvée manquante |
+| REM22 | IU (`.pkg`) | IU (`.msi`) | Catalogue + signature |
 | REM23 | SD (constructeur) | SD (constructeur) | Modèle exact obligatoire |
 
 **Une ligne `SD` n'est pas une EC disponible.** L'UI affiche « spécifiée, non livrée » et

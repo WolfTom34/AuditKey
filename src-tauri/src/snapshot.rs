@@ -378,6 +378,18 @@ pub struct EcTargetDto {
     /// Catalogued package reference for `REM07`/`REM22`.
     #[serde(default)]
     pub package_ref: Option<String>,
+    /// Resolved absolute package path for `REM07`/`REM22`.
+    #[serde(default)]
+    pub package_path: Option<String>,
+    /// Package SHA-256 as hex for `REM07`/`REM22`.
+    #[serde(default)]
+    pub package_sha256: Option<String>,
+    /// Closed verification kind for `REM07`/`REM22`.
+    #[serde(default)]
+    pub verify_kind: Option<u8>,
+    /// Verification probe value.
+    #[serde(default)]
+    pub verify_value: Option<String>,
     /// Volume reference for `REM09`.
     #[serde(default)]
     pub volume_ref: Option<String>,
@@ -417,7 +429,7 @@ pub struct EcTargetDto {
     /// Firmware current version for `REM23`.
     #[serde(default)]
     pub current_version: Option<String>,
-    /// Firmware target version for `REM23`.
+    /// Target version (package `REM07`/`REM22` or firmware `REM23`).
     #[serde(default)]
     pub target_version: Option<String>,
 }

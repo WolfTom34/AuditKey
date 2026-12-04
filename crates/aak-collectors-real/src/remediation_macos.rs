@@ -4,7 +4,9 @@
 //! readback. `REM02`, `REM03`, and `REM06` return an explicit refusal because no verifiable
 //! macOS backend is qualified. No command is inferred from a Windows plan.
 
-use crate::ec_exec::{condition_verified, evidence_ref, projected_value, rollback_verified};
+use crate::ec_exec::{
+    condition_verified, deferred, evidence_ref, projected_value, rollback_verified,
+};
 use crate::local_identity::run_bounded_command;
 use crate::reason_codes::{
     EC_ELEVATION_REFUSED, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN, EC_PRE_STATE_DIVERGED,
@@ -351,10 +353,14 @@ impl RemediationPort for RealMacRemediationAdapter {
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
-        let (quality, observation_code) = match condition_verified(remediation, target, &text) {
-            Some(true) => (DataQuality::Valid, 1),
-            Some(false) => (DataQuality::Valid, 3),
-            None => (DataQuality::Unknown, 0),
+        let (quality, observation_code) = if deferred(&text) {
+            (DataQuality::Valid, 2)
+        } else {
+            match condition_verified(remediation, target, &text) {
+                Some(true) => (DataQuality::Valid, 1),
+                Some(false) => (DataQuality::Valid, 3),
+                None => (DataQuality::Unknown, 0),
+            }
         };
         Ok(BoundedCollectorOutput {
             evidence_ref: EvidenceRef {

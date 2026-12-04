@@ -7,6 +7,18 @@ export function isSafeEcToken(value: string): boolean {
   );
 }
 
+export function isSafePackageRef(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 128 &&
+    value.trim() === value &&
+    !value.includes("..") &&
+    !value.startsWith("/") &&
+    !value.startsWith(".") &&
+    /^[A-Za-z0-9._/-]+$/.test(value)
+  );
+}
+
 export function ecProposalForm(): string {
   return `
     <div class="field-row">
@@ -16,12 +28,14 @@ export function ecProposalForm(): string {
           <option value="2">REM02 — Defender temps réel</option>
           <option value="4">REM04 — compte invité</option>
           <option value="6">REM06 — règle entrante</option>
+          <option value="7">REM07 — correctifs signés</option>
           <option value="11">REM11 — admin local nommé</option>
           <option value="12">REM12 — partage SMB nommé</option>
           <option value="14">REM14 — service exposé</option>
           <option value="16">REM16 — protocole de découverte</option>
           <option value="17">REM17 — UPnP hôte</option>
           <option value="19">REM19 — politique USB</option>
+          <option value="22">REM22 — antivirus/EDR signé</option>
         </select></div>
     </div>
     <div class="field-row" data-ec-param="1">
@@ -33,6 +47,9 @@ export function ecProposalForm(): string {
     </div>
     <div class="field-row" data-ec-param="6">
       <div class="field"><label for="ecRule">Nom de règle (REM06)</label><input id="ecRule" maxlength="128" placeholder="Nom exact de la règle entrante" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="7,22">
+      <div class="field"><label for="ecPackageRef">Référence paquet (REM07/REM22)</label><input id="ecPackageRef" maxlength="128" placeholder="Référence du catalogue" spellcheck="false"></div>
     </div>
     <div class="field-row" data-ec-param="11">
       <div class="field"><label for="ecAccount">Compte admin local (REM11)</label><input id="ecAccount" maxlength="128" placeholder="Nom exact du compte" spellcheck="false"></div>

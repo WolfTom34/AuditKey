@@ -64,12 +64,14 @@ pub fn post_condition(
             } => Some(("Enabled", true)),
             _ => None,
         },
-        // P6+ replace this single-boolean contract with a target-aware readback per family.
-        EcRemediationId::Rem07InstallUpdates
-        | EcRemediationId::Rem09DiskEncryption
+        // REM07/REM22: `Enabled` means the package probe now succeeds.
+        EcRemediationId::Rem07InstallUpdates | EcRemediationId::Rem22AvInstall => {
+            Some(("Enabled", true))
+        }
+        // P8+ replace this single-boolean contract with a target-aware readback per family.
+        EcRemediationId::Rem09DiskEncryption
         | EcRemediationId::Rem20BrowserExtension
         | EcRemediationId::Rem21Backup
-        | EcRemediationId::Rem22AvInstall
         | EcRemediationId::Rem23FirmwareUpdate => None,
     }
 }
@@ -113,6 +115,13 @@ pub fn rollback_verified(
     let before = projected_value(remediation, target, before_json)?;
     let after = projected_value(remediation, target, after_json)?;
     Some(before == after)
+}
+
+/// Returns whether a readback explicitly defers verification until a reboot.
+#[must_use]
+pub fn deferred(json: &str) -> bool {
+    first_object(json).and_then(|value| value.get("Deferred").and_then(serde_json::Value::as_bool))
+        == Some(true)
 }
 
 fn first_object(json: &str) -> Option<serde_json::Value> {
