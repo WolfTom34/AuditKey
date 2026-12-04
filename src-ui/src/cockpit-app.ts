@@ -1609,7 +1609,8 @@ export class CockpitApp {
       }
       form.remove();
     });
-    button.insertAdjacentElement("afterend", form);
+    const device = button.closest(".parc-device");
+    (device ?? button).insertAdjacentElement("afterend", form);
     input.focus();
   }
 
