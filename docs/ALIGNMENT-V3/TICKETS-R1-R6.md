@@ -78,6 +78,24 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R5-05 | PDF après code dirigeant | R5-02 — **fait** |
 | R5-06 | Tests expurgation | R5-03 — **fait** |
 
+## EC-18 — Extension des remédiations exécutables
+
+Décision : `DECISIONS-D14.md` — cible **18 EC / 9 AM / 0 HV1**.
+Registre : `REMEDIATION-CLASSIFICATION-V3.md`.
+
+| ID | Tâche | Dépendance |
+|---|---|---|
+| EC18-00 | Figer le registre 18/9/0, les paramètres et les classes | D14 — **fait** |
+| EC18-01 | Harnais de qualification (pré-état, relecture, rollback) | EC18-00 |
+| EC18-02 | Étendre `EcRemediationId` et le masque de vérification | EC18-00, plan technique |
+| EC18-03 | Adaptateurs réversibles : REM16, REM19, REM14, REM12, REM20, REM11, REM17 | EC18-02 |
+| EC18-04 | Adaptateurs maintenance : REM07, REM21, REM22 | EC18-03 |
+| EC18-05 | Adaptateurs irréversibles : REM09, REM23 | EC18-04 |
+| EC18-06 | UI : badges de classe, paramètre exact, confirmations renforcées | EC18-03 |
+| EC18-07 | AM guidées : REM08, REM10, REM13, REM15, REM18, REM24–REM27 | EC18-00 |
+| EC18-08 | Acceptance par OS/build et revue Security | EC18-03…07 |
+| EC18-09 | Catalogue, manifeste, rapport et matrice alignés | EC18-08 |
+
 ## R6 — Essai réel
 
 | ID | Tâche | Dépendance |

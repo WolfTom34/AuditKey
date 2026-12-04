@@ -113,6 +113,12 @@ montage. `R20` est actif et séparé. `R17` est hors produit.
 
 ## 4. EC REM01–REM06
 
+> **Note D14 (4 décembre 2026)** : la cible de classification est **18 EC / 9 AM / 0 HV1**
+> (`docs/ALIGNMENT-V3/REMEDIATION-CLASSIFICATION-V3.md`). La matrice ci-dessous reste l'état
+> **qualifié à ce jour**. Les 12 nouvelles EC sont `SPECIFIED_NOT_DELIVERED` tant que leur
+> adaptateur et leur preuve de laboratoire ne sont pas livrés ; elles ne comptent pas comme
+> disponibles dans l'acceptance.
+
 | EC | macOS 27.2.1 | Windows 26H2 | Catalogue |
 |---|---|---|---|
 | REM01 | S | TQ | B |
