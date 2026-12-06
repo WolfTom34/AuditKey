@@ -562,6 +562,13 @@ mod tests {
             EcRemediationId::Rem05DisableExposedService,
             &EcTargetParams::RdpDisable,
         )
+        .is_some());
+        assert!(plan_for(
+            EcRemediationId::Rem21Backup,
+            &EcTargetParams::BackupJob {
+                target_ref: "backup-1".into(),
+            },
+        )
         .is_none());
     }
 
@@ -589,7 +596,7 @@ mod tests {
             CapabilitySupport::ImplementedUntested
         );
         assert_eq!(
-            lab.remediation_support(EcRemediationId::Rem20BrowserExtension, TargetOs::Windows),
+            lab.remediation_support(EcRemediationId::Rem21Backup, TargetOs::Windows),
             CapabilitySupport::SpecifiedNotDelivered
         );
         assert_eq!(
@@ -651,12 +658,17 @@ mod tests {
     }
 
     #[test]
-    fn rem03_has_no_declared_post_condition() {
-        assert!(post_condition(
-            EcRemediationId::Rem03SessionLockTimeout,
-            &EcTargetParams::DefenderRealtime
-        )
-        .is_none());
+    fn rem03_and_rem05_declare_post_conditions() {
+        assert_eq!(
+            post_condition(
+                EcRemediationId::Rem03SessionLockTimeout,
+                &EcTargetParams::SessionLock {
+                    account: "auditor".into(),
+                    timeout_s: 600,
+                }
+            ),
+            Some(("Enabled", true))
+        );
         assert_eq!(
             post_condition(
                 EcRemediationId::Rem05DisableExposedService,
@@ -664,15 +676,26 @@ mod tests {
             ),
             Some(("Enabled", false))
         );
+        assert_eq!(
+            post_condition(
+                EcRemediationId::Rem21Backup,
+                &EcTargetParams::BackupJob {
+                    target_ref: "backup-1".into(),
+                }
+            ),
+            Some(("Enabled", true))
+        );
     }
 
     #[test]
     fn named_backend_gap_is_refused_before_any_execution() {
         let mut lab = RealRemediationAdapter::lab_unqualified();
-        let target = EcTargetParams::DefenderRealtime;
+        let target = EcTargetParams::BackupJob {
+            target_ref: "backup-1".into(),
+        };
         let mut approval = approval_for(&target, [0u8; 32]);
-        approval.remediation = EcRemediationId::Rem03SessionLockTimeout;
-        assert_eq!(
+        approval.remediation = EcRemediationId::Rem21Backup;
+        assert!(matches!(
             lab.execute_ec_remediation(
                 &mut approval,
                 &target,
@@ -680,8 +703,8 @@ mod tests {
                 crate::NETWORK_PROBE_BUDGET,
                 &CancelToken::default(),
             ),
-            Err(PortError::CapabilityUnavailable(EC_NO_PLAN))
-        );
+            Err(PortError::CapabilityUnavailable(132 | 136))
+        ));
     }
 
     #[test]

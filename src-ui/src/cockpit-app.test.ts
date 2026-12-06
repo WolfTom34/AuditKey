@@ -1522,6 +1522,60 @@ describe("CockpitApp — report and closure", () => {
     expect(text("notices")).toContain("Partage REM12 invalide");
   });
 
+  it("proposes REM03, REM20 and REM21 typed targets and REM05 legacy", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      routeStage: 7,
+      actor: "AUDITOR",
+      stage5Completed: true,
+      auditorSessionActive: true,
+      h26DeclarationPresent: true,
+      hostIncluded: 1
+    });
+    const dispatch = vi.fn(async () => projection);
+    await startCockpit(
+      makeBridge({ getProjection: vi.fn(async () => projection), dispatch })
+    );
+
+    setValue("ecRemediation", "3");
+    setValue("ecSessionAccount", "auditor");
+    setValue("ecTimeout", "600");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 3,
+      target: { kind: 5, account: "auditor", timeoutS: 600 }
+    });
+
+    setValue("ecRemediation", "5");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage7ProposeEc", remediation: 5 });
+
+    setValue("ecRemediation", "20");
+    setValue("ecBrowser", "1");
+    setValue("ecBrowserProfile", "Default");
+    setValue("ecExtension", "a".repeat(32));
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 20,
+      target: { kind: 18, browser: 1, browserProfile: "Default", extensionId: "a".repeat(32) }
+    });
+
+    setValue("ecRemediation", "21");
+    setValue("ecBackupTarget", "/Volumes/AAK-BACKUP");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 21,
+      target: { kind: 19, targetRef: "/Volumes/AAK-BACKUP" }
+    });
+  });
+
   it("blocks REM04 without a valid SID and REM06 without a safe rule name", async () => {
     const projection = baseProjection({
       phase: "HOSTS",

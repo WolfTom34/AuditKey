@@ -129,11 +129,11 @@ impl MissionOrchestrator {
                     if macos {
                         aak_ports::EcTargetParams::MacOsRemoteManagement
                     } else {
-                        return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+                        aak_ports::EcTargetParams::RdpDisable
                     }
                 }
                 aak_ports::EcRemediationId::Rem03SessionLockTimeout => {
-                    return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
+                    return Err(OrchestratorError::Workflow("EC_TARGET_REQUIRED"));
                 }
                 // Every new EC requires the typed target variant: flat legacy parameters
                 // cannot carry a package, volume, service, or firmware reference.

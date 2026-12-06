@@ -139,20 +139,20 @@ condition, pas le seul code retour.
 |---|---|---|---|
 | REM01 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Historique, à rejouer |
 | REM02 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de backend macOS vérifiable |
-| REM03 | `UNAVAILABLE:138` | `UNAVAILABLE:7` | Pas de backend nommé |
+| REM03 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Verrouillage de session |
 | REM04 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Historique |
-| REM05 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | macOS seulement |
+| REM05 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | RDP Windows / partage d’écran macOS |
 | REM06 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | — |
 | REM07 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
 | REM09 | `UNAVAILABLE:138` + AM | `IMPLEMENTED_UNTESTED` | BitLocker + RecoveryKey |
 | REM11 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Garde dernier admin |
-| REM12 | `SPECIFIED` | `IMPLEMENTED_UNTESTED` | ACL macOS non qualifiée |
+| REM12 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | ACL Windows / flags macOS limités |
 | REM14 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : SNMP/imprimante |
 | REM16 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : signature SMB |
 | REM17 | `NOT_APPLICABLE_WITH_REASON:16` | `IMPLEMENTED_UNTESTED` | Pas d’UPnP hôte macOS |
 | REM19 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de politique USB macOS |
-| REM20 | `SPECIFIED` | `SPECIFIED` | Rollback extension non qualifié |
-| REM21 | `SPECIFIED` | `SPECIFIED` | Cible approuvée manquante |
+| REM20 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Chrome/Edge, renommage réversible |
+| REM21 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | Time Machine macOS ; client Windows sans backend |
 | REM22 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
 | REM23 | — | — | **AM** (D15) : firmware constructeur |
 

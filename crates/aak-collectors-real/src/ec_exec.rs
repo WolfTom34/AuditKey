@@ -39,8 +39,8 @@ pub fn post_condition(
         EcRemediationId::Rem05DisableExposedService | EcRemediationId::Rem06RestrictInboundRule => {
             Some(("Enabled", false))
         }
-        // REM03 has no named backend: no post-condition is declared.
-        EcRemediationId::Rem03SessionLockTimeout => None,
+        // REM03: `Enabled` means the machine inactivity timeout is configured to the target.
+        EcRemediationId::Rem03SessionLockTimeout => Some(("Enabled", true)),
         // REM11: `Enabled` is the local account state.
         EcRemediationId::Rem11LocalAdminAccount => Some(("Enabled", false)),
         // REM12: `Exists` is the share presence.
@@ -70,8 +70,10 @@ pub fn post_condition(
         }
         // REM09: `Enabled` means the system volume is encrypted or encrypting.
         EcRemediationId::Rem09DiskEncryption => Some(("Enabled", true)),
-        // P8+ replace this single-boolean contract with a target-aware readback per family.
-        EcRemediationId::Rem20BrowserExtension | EcRemediationId::Rem21Backup => None,
+        // REM20: `Enabled` means the extension directory is still active.
+        EcRemediationId::Rem20BrowserExtension => Some(("Enabled", false)),
+        // REM21: `Enabled` means a Time Machine destination is configured.
+        EcRemediationId::Rem21Backup => Some(("Enabled", true)),
     }
 }
 
@@ -286,9 +288,9 @@ mod tests {
         );
         assert_eq!(
             condition_verified(
-                EcRemediationId::Rem03SessionLockTimeout,
-                &EcTargetParams::DefenderRealtime,
-                r#"{"Enabled":true}"#
+                EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
+                "{}"
             ),
             None
         );
@@ -370,9 +372,9 @@ mod tests {
         );
         assert_eq!(
             projected_value(
-                EcRemediationId::Rem03SessionLockTimeout,
-                &EcTargetParams::DefenderRealtime,
-                r#"{"Enabled":true}"#
+                EcRemediationId::Rem01EnableFirewall,
+                &firewall_target(),
+                "{}"
             ),
             None
         );

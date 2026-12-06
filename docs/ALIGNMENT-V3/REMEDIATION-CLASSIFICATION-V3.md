@@ -220,9 +220,9 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : extension absente du profil.
 - Rollback : réinstallation depuis une source approuvée, jamais automatique.
 
-> **Livraison P5** : REM20 reste `SPECIFIED_NOT_DELIVERED` tant qu'un rollback sûr n'est
-> pas qualifié (paquet pré-positionné ou sauvegarde vérifiée du profil). Un retrait sec sans
-> source de réinstallation ne respecte pas la règle M4.
+> **Livraison finale** : REM20 est livrée pour Chrome/Edge sur Windows et macOS. L’extension
+> est **renommée** en `<id>.aak-disabled`, jamais supprimée ; le rollback la renomme. Firefox
+> reste AM (format différent). Les extensions forcées par politique sont refusées.
 
 ### REM21 — Sauvegarde (MAINTENANCE)
 
@@ -235,9 +235,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Rollback : suppression de la tâche et de la configuration ajoutée.
 - Hors périmètre : restauration réelle (REM25, AM), rotation de supports.
 
-> **Livraison P7** : REM21 reste `SPECIFIED_NOT_DELIVERED`. Il manque un catalogue de cibles de
-> sauvegarde approuvées et, sous Windows 11 client, la fonctionnalité Windows Server Backup
-> n’est pas disponible par défaut. Configurer une tâche planifiée arbitraire ne respecte pas T7.
+> **Livraison finale** : REM21 est livrée sur macOS via `tmutil setdestination` vers un volume
+> monté sous `/Volumes/`, avec relecture de la destination. Le test de restauration reste AM
+> (REM25). Sous Windows 11 client, aucun backend de sauvegarde natif : `UNAVAILABLE:7`, repli AM.
+> Aucune tâche planifiée arbitraire n’est créée.
 
 ### REM22 — Antivirus/EDR (MAINTENANCE)
 
@@ -295,17 +296,19 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 
 | Action | macOS 27.2.1 | Windows 26H2 | Statut V3 |
 |---|---|---|---|
-| REM01–REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
+| REM01–REM02, REM04, REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
+| REM03 | IU (`defaults`) | IU (`InactivityTimeoutSecs`) | Verrouillage de session |
+| REM05 | IU (partage d’écran) | IU (`fDenyTSConnections`) | RDP Windows |
 | REM07 | IU (`.pkg`) | IU (`.msu`/`.msi`) | Catalogue + signature |
 | REM09 | UN — secure token/MDM requis, repli AM | IU (BitLocker + RecoveryKey) | Windows livré |
 | REM11 | IU (`pwpolicy`) | IU (`Get-LocalUser`) | Livré, garde dernier admin |
-| REM12 | SD (`sharing`, ACL non qualifiée) | IU (`Remove-SmbShare` + ACL) | Windows livré |
+| REM12 | IU (`sharing`, flags limités) | IU (`Remove-SmbShare` + ACL) | Les deux OS |
 | REM14 | IU (SNMP/imprimante) | IU (6 services) | VNC refusé |
 | REM16 | IU (signature SMB) | IU (LLMNR/NBT-NS/mDNS/SMB) | macOS limité à SMB |
 | REM17 | NA — pas de service UPnP hôte natif | IU | Windows livré |
 | REM19 | UN — pas de politique globale supportée | IU (BLOCK/READ_ONLY) | Allowlist AM |
-| REM20 | SD (profils) | SD (profils) | Rollback non qualifié |
-| REM21 | SD (`tmutil`) | SD (`wbadmin`) | Cible approuvée manquante |
+| REM20 | IU (Chrome/Edge) | IU (Chrome/Edge) | Renommage réversible |
+| REM21 | IU (`tmutil`) | UN — client sans backend | Time Machine macOS |
 | REM22 | IU (`.pkg`) | IU (`.msi`) | Catalogue + signature |
 
 **Une ligne `SD` n'est pas une EC disponible.** L'UI affiche « spécifiée, non livrée » et

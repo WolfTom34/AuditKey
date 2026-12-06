@@ -545,7 +545,9 @@ impl EcTargetParams {
             | Self::UsbPolicy { .. } => true,
             Self::GuestAccount { sid } => is_guest_sid(sid),
             Self::InboundRule { rule_name } => is_safe_ec_token(rule_name),
-            Self::SessionLock { account, .. } => is_safe_ec_token(account),
+            Self::SessionLock { account, timeout_s } => {
+                is_safe_ec_token(account) && (60..=3600).contains(timeout_s)
+            }
             Self::UpdatePackage {
                 package_ref,
                 package_path,

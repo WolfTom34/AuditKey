@@ -26,7 +26,9 @@ export function ecProposalForm(): string {
         <select id="ecRemediation">
           <option value="1">REM01 — pare-feu local</option>
           <option value="2">REM02 — Defender temps réel</option>
+          <option value="3">REM03 — verrouillage de session</option>
           <option value="4">REM04 — compte invité</option>
+          <option value="5">REM05 — accès RDP / partage d’écran</option>
           <option value="6">REM06 — règle entrante</option>
           <option value="7">REM07 — correctifs signés</option>
           <option value="11">REM11 — admin local nommé</option>
@@ -35,6 +37,8 @@ export function ecProposalForm(): string {
           <option value="16">REM16 — protocole de découverte</option>
           <option value="17">REM17 — UPnP hôte</option>
           <option value="19">REM19 — politique USB</option>
+          <option value="20">REM20 — extension navigateur</option>
+          <option value="21">REM21 — sauvegarde Time Machine</option>
           <option value="22">REM22 — antivirus/EDR signé</option>
         </select></div>
     </div>
@@ -44,6 +48,10 @@ export function ecProposalForm(): string {
     </div>
     <div class="field-row" data-ec-param="4">
       <div class="field"><label for="ecSid">SID (REM04)</label><input id="ecSid" maxlength="128" placeholder="S-1-5-21-…" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="3">
+      <div class="field"><label for="ecSessionAccount">Compte interactif (REM03)</label><input id="ecSessionAccount" maxlength="128" placeholder="Compte de session" spellcheck="false"></div>
+      <div class="field"><label for="ecTimeout">Délai (secondes)</label><input id="ecTimeout" type="number" min="60" max="3600" value="600"></div>
     </div>
     <div class="field-row" data-ec-param="6">
       <div class="field"><label for="ecRule">Nom de règle (REM06)</label><input id="ecRule" maxlength="128" placeholder="Nom exact de la règle entrante" spellcheck="false"></div>
@@ -83,6 +91,15 @@ export function ecProposalForm(): string {
           <option value="1">BLOCK</option>
           <option value="2">READ_ONLY</option>
         </select></div>
+    </div>
+    <div class="field-row" data-ec-param="20">
+      <div class="field"><label for="ecBrowser">Navigateur (REM20)</label>
+        <select id="ecBrowser"><option value="1">Chrome</option><option value="2">Edge</option></select></div>
+      <div class="field"><label for="ecBrowserProfile">Profil navigateur</label><input id="ecBrowserProfile" maxlength="128" placeholder="Default" spellcheck="false"></div>
+      <div class="field"><label for="ecExtension">ID extension</label><input id="ecExtension" maxlength="32" placeholder="32 lettres a–p" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="21">
+      <div class="field"><label for="ecBackupTarget">Volume de sauvegarde (REM21)</label><input id="ecBackupTarget" maxlength="260" placeholder="/Volumes/AAK-BACKUP" spellcheck="false"></div>
     </div>
     <p class="hint">Le pré-état est relu avant la proposition. L’approbation reste à usage unique et l’exécution exige une vérification indépendante. La cible doit être exacte : un partage, un compte, un service ou un protocole à la fois. VNC et les extensions navigateur restent non livrés.</p>
     <div class="form-actions"><button id="ecProposeBtn" type="button">Proposer l’EC</button></div>

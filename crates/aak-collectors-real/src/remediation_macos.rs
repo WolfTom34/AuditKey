@@ -176,7 +176,6 @@ impl RealMacRemediationAdapter {
                 }
             }
             EcRemediationId::Rem02EnableRealtimeAv
-            | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem06RestrictInboundRule
             | EcRemediationId::Rem09DiskEncryption => CapabilitySupport::Unavailable {
                 reason_code: EC_MACOS_NOT_VERIFIABLE,
@@ -417,8 +416,16 @@ impl RemediationPort for RealMacRemediationAdapter {
         let current_text = Self::read_text(&plan.read_script, budget, cancel)?;
         let current = projected_value(remediation, target, &current_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
+        let rollback_script =
+            match crate::ec_dispatch::macos_rollback_command(remediation, target, before_text) {
+                crate::ec_dispatch::EcRollbackCommand::Fixed => plan.rollback_script.clone(),
+                crate::ec_dispatch::EcRollbackCommand::FromState(script) => script,
+                crate::ec_dispatch::EcRollbackCommand::Invalid => {
+                    return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
+                }
+            };
         if current != before_value {
-            Self::apply(&plan.rollback_script, budget, cancel)?;
+            Self::apply(&rollback_script, budget, cancel)?;
         }
         let after_text = Self::read_text(&plan.read_script, budget, cancel)?;
         let (quality, observation_code) =

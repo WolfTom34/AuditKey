@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "manifestVersion": 6,
-  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026; D15 REM23 reclassified AM, 4 December 2026; REM09 Windows BitLocker P8, 4 December 2026",
+  "manifestVersion": 7,
+  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026; D15 REM23 reclassified AM, 4 December 2026; REM09 Windows BitLocker P8, 4 December 2026; REM03/05/12/20/21 completion, 4 December 2026",
   "builds": {
     "macos": {
       "reference": {
@@ -629,8 +629,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "UNAVAILABLE",
-      "reasonCode": 138
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM04",
@@ -695,7 +694,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM14",
@@ -742,7 +741,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM21",
@@ -751,7 +750,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM22",
@@ -1353,8 +1352,7 @@
       "arch": "X86_64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "UNAVAILABLE",
-      "reasonCode": 7
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM04",
@@ -1372,8 +1370,7 @@
       "arch": "X86_64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "UNAVAILABLE",
-      "reasonCode": 7
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM06",
@@ -1463,7 +1460,7 @@
       "arch": "X86_64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "REM21",
@@ -1472,7 +1469,8 @@
       "arch": "X86_64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "UNAVAILABLE",
+      "reasonCode": 7
     },
     {
       "function": "REM22",

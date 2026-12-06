@@ -1,0 +1,77 @@
+//! macOS `EC` family: configure a Time Machine destination (REM21).
+//!
+//! Scope is limited to adding a mounted `/Volumes/...` destination and verifying it is listed by
+//! `tmutil`. The restore test remains AM (REM25). Rollback removes the destination.
+
+use aak_ports::{EcRemediationId, EcTargetParams};
+
+use crate::remediation_macos::MacEcCommandPlan;
+
+/// Builds the exact macOS plan for REM21.
+#[must_use]
+pub(crate) fn plan(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+) -> Option<MacEcCommandPlan> {
+    let EcTargetParams::BackupJob { target_ref } = target else {
+        return None;
+    };
+    if remediation != EcRemediationId::Rem21Backup
+        || !target_ref.starts_with("/Volumes/")
+        || !aak_ports::is_safe_absolute_package_path(target_ref)
+    {
+        return None;
+    }
+    let mut read = String::from("t='");
+    read.push_str(target_ref);
+    read.push_str(
+        r#"'; if tmutil destinationinfo 2>/dev/null | grep -Fq "$t"; then printf '{"Enabled":true}\n'; else printf '{"Enabled":false}\n'; fi"#,
+    );
+    let mut write = String::from("tmutil setdestination -a '");
+    write.push_str(target_ref);
+    write.push('\'');
+    let mut rollback = String::from("tmutil removedestination '");
+    rollback.push_str(target_ref);
+    rollback.push_str("' 2>/dev/null || true");
+    Some(MacEcCommandPlan {
+        remediation,
+        read_script: read,
+        write_script: write,
+        rollback_script: rollback,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_machine_destination_plan_is_bounded() {
+        let plan = plan(
+            EcRemediationId::Rem21Backup,
+            &EcTargetParams::BackupJob {
+                target_ref: "/Volumes/AAK-BACKUP".into(),
+            },
+        )
+        .expect("plan");
+        assert!(plan.read_script.contains("tmutil destinationinfo"));
+        assert!(plan.write_script.contains("tmutil setdestination -a"));
+        assert!(plan.rollback_script.contains("tmutil removedestination"));
+    }
+
+    #[test]
+    fn non_volume_targets_are_refused() {
+        for target_ref in ["/tmp/backup", "/Volumes/../etc", "relative"] {
+            assert!(
+                plan(
+                    EcRemediationId::Rem21Backup,
+                    &EcTargetParams::BackupJob {
+                        target_ref: target_ref.into(),
+                    }
+                )
+                .is_none(),
+                "{target_ref}"
+            );
+        }
+    }
+}

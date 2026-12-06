@@ -447,7 +447,9 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
         (
             EcRemediationId::Rem01EnableFirewall
             | EcRemediationId::Rem02EnableRealtimeAv
+            | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem04DisableGuestAccount
+            | EcRemediationId::Rem05DisableExposedService
             | EcRemediationId::Rem06RestrictInboundRule
             | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem09DiskEncryption
@@ -457,30 +459,31 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
             | EcRemediationId::Rem16DiscoveryProtocol
             | EcRemediationId::Rem17UpnpHost
             | EcRemediationId::Rem19UsbPolicy
+            | EcRemediationId::Rem20BrowserExtension
             | EcRemediationId::Rem22AvInstall,
             TargetOs::Windows,
         ) => ImplementedUntested,
-        // Windows: no named backend for REM03/REM05.
-        (
-            EcRemediationId::Rem03SessionLockTimeout | EcRemediationId::Rem05DisableExposedService,
-            TargetOs::Windows,
-        ) => Unavailable { reason_code: 7 },
+        // Windows: no native client backup backend.
+        (EcRemediationId::Rem21Backup, TargetOs::Windows) => Unavailable { reason_code: 7 },
         // macOS: legacy REM01/04/05 plus the P6 families.
         (
             EcRemediationId::Rem01EnableFirewall
+            | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem04DisableGuestAccount
             | EcRemediationId::Rem05DisableExposedService
             | EcRemediationId::Rem07InstallUpdates
             | EcRemediationId::Rem11LocalAdminAccount
+            | EcRemediationId::Rem12SmbShare
             | EcRemediationId::Rem14ExposedService
             | EcRemediationId::Rem16DiscoveryProtocol
+            | EcRemediationId::Rem20BrowserExtension
+            | EcRemediationId::Rem21Backup
             | EcRemediationId::Rem22AvInstall,
             TargetOs::MacOs,
         ) => ImplementedUntested,
         // macOS: no verifiable native backend for these Windows-oriented actions.
         (
             EcRemediationId::Rem02EnableRealtimeAv
-            | EcRemediationId::Rem03SessionLockTimeout
             | EcRemediationId::Rem06RestrictInboundRule
             | EcRemediationId::Rem09DiskEncryption
             | EcRemediationId::Rem19UsbPolicy,

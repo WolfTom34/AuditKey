@@ -1765,6 +1765,12 @@ export class CockpitApp {
     const account = trimmedValue("ecAccount");
     const share = trimmedValue("ecShare");
     const packageRef = trimmedValue("ecPackageRef");
+    const sessionAccount = trimmedValue("ecSessionAccount");
+    const timeoutS = Number(value("ecTimeout"));
+    const browser = Number(value("ecBrowser"));
+    const browserProfile = trimmedValue("ecBrowserProfile");
+    const extensionId = trimmedValue("ecExtension");
+    const backupTarget = trimmedValue("ecBackupTarget");
     const service = Number(value("ecService"));
     const protocol = Number(value("ecProtocol"));
     const policy = Number(value("ecPolicy"));
@@ -1801,6 +1807,52 @@ export class CockpitApp {
         type: "stage7ProposeEcTarget",
         remediation,
         target: { kind: remediation === 7 ? 10 : 20, packageRef }
+      });
+      return;
+    }
+    if (remediation === 3) {
+      if (!isSafeEcToken(sessionAccount) || timeoutS < 60 || timeoutS > 3600) {
+        this.showError(
+          "REM03 invalide : compte de session exact et délai entre 60 et 3600 secondes requis."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 5, account: sessionAccount, timeoutS }
+      });
+      return;
+    }
+    if (remediation === 5) {
+      await this.dispatch({ type: "stage7ProposeEc", remediation });
+      return;
+    }
+    if (remediation === 20) {
+      if (!isSafeEcToken(browserProfile) || !/^[a-p]{32}$/.test(extensionId)) {
+        this.showError(
+          "REM20 invalide : profil navigateur exact et identifiant d’extension de 32 lettres a–p requis."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 18, browser, browserProfile, extensionId }
+      });
+      return;
+    }
+    if (remediation === 21) {
+      if (!backupTarget.startsWith("/Volumes/") || !isSafePackageRef(backupTarget.slice(1))) {
+        this.showError(
+          "REM21 invalide : volume monté sous /Volumes/ attendu, sans « .. » ni caractère non autorisé."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 19, targetRef: backupTarget }
       });
       return;
     }
