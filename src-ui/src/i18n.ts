@@ -156,7 +156,7 @@ export const messages: Record<string, string> = {
   "Navigateur (REM20)": "Browser (REM20)",
   "Profil navigateur": "Browser profile",
   "ID extension": "Extension ID",
-  "Volume de sauvegarde (REM21)": "Backup volume (REM21)",
+  "Référence cible (REM21)": "Backup target reference (REM21)",
   "Imprimante": "Printer",
   "Signature SMB obligatoire": "Required SMB signing",
   "Proposer l’EC": "Propose EC",

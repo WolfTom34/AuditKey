@@ -1566,13 +1566,13 @@ describe("CockpitApp — report and closure", () => {
     });
 
     setValue("ecRemediation", "21");
-    setValue("ecBackupTarget", "/Volumes/AAK-BACKUP");
+    setValue("ecBackupTarget", "backup-1");
     await tapId("ecProposeBtn");
     await flush();
     expect(dispatch).toHaveBeenCalledWith({
       type: "stage7ProposeEcTarget",
       remediation: 21,
-      target: { kind: 19, targetRef: "/Volumes/AAK-BACKUP" }
+      target: { kind: 19, targetRef: "backup-1" }
     });
   });
 

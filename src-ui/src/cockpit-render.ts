@@ -99,7 +99,7 @@ export function ecProposalForm(): string {
       <div class="field"><label for="ecExtension">ID extension</label><input id="ecExtension" maxlength="32" placeholder="32 lettres a–p" spellcheck="false"></div>
     </div>
     <div class="field-row" data-ec-param="21">
-      <div class="field"><label for="ecBackupTarget">Volume de sauvegarde (REM21)</label><input id="ecBackupTarget" maxlength="260" placeholder="/Volumes/AAK-BACKUP" spellcheck="false"></div>
+      <div class="field"><label for="ecBackupTarget">Référence cible (REM21)</label><input id="ecBackupTarget" maxlength="128" placeholder="sauvegarde-aak" spellcheck="false"></div>
     </div>
     <p class="hint">Le pré-état est relu avant la proposition. L’approbation reste à usage unique et l’exécution exige une vérification indépendante. La cible doit être exacte : un partage, un compte, un service ou un protocole à la fois. VNC et les extensions navigateur restent non livrés.</p>
     <div class="form-actions"><button id="ecProposeBtn" type="button">Proposer l’EC</button></div>

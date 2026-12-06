@@ -1019,6 +1019,7 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
         browser_profile: None,
         extension_id: None,
         target_ref: None,
+        backup_path: None,
         target_version: None,
     };
     match target {
@@ -1077,7 +1078,13 @@ fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTa
             dto.browser_profile = Some(profile.clone());
             dto.extension_id = Some(extension_id.clone());
         }
-        EcTargetParams::BackupJob { target_ref } => dto.target_ref = Some(target_ref.clone()),
+        EcTargetParams::BackupJob {
+            target_ref,
+            target_path,
+        } => {
+            dto.target_ref = Some(target_ref.clone());
+            dto.backup_path = Some(target_path.clone());
+        }
     }
     dto
 }
@@ -1206,6 +1213,7 @@ pub(super) fn ec_target_from_dto(
         },
         19 => EcTargetParams::BackupJob {
             target_ref: dto.target_ref.clone()?,
+            target_path: dto.backup_path.clone()?,
         },
         20 => {
             let (package_path, package_sha256, target_version, verify_kind, verify_value) =

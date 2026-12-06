@@ -13,25 +13,29 @@ pub(crate) fn plan(
     remediation: EcRemediationId,
     target: &EcTargetParams,
 ) -> Option<MacEcCommandPlan> {
-    let EcTargetParams::BackupJob { target_ref } = target else {
+    let EcTargetParams::BackupJob {
+        target_ref: _,
+        target_path,
+    } = target
+    else {
         return None;
     };
     if remediation != EcRemediationId::Rem21Backup
-        || !target_ref.starts_with("/Volumes/")
-        || !aak_ports::is_safe_absolute_package_path(target_ref)
+        || !target_path.starts_with("/Volumes/")
+        || !aak_ports::is_safe_absolute_package_path(target_path)
     {
         return None;
     }
     let mut read = String::from("t='");
-    read.push_str(target_ref);
+    read.push_str(target_path);
     read.push_str(
         r#"'; if tmutil destinationinfo 2>/dev/null | grep -Fq "$t"; then printf '{"Enabled":true}\n'; else printf '{"Enabled":false}\n'; fi"#,
     );
     let mut write = String::from("tmutil setdestination -a '");
-    write.push_str(target_ref);
+    write.push_str(target_path);
     write.push('\'');
     let mut rollback = String::from("tmutil removedestination '");
-    rollback.push_str(target_ref);
+    rollback.push_str(target_path);
     rollback.push_str("' 2>/dev/null || true");
     Some(MacEcCommandPlan {
         remediation,
@@ -50,7 +54,8 @@ mod tests {
         let plan = plan(
             EcRemediationId::Rem21Backup,
             &EcTargetParams::BackupJob {
-                target_ref: "/Volumes/AAK-BACKUP".into(),
+                target_ref: "backup-1".into(),
+                target_path: "/Volumes/AAK-BACKUP".into(),
             },
         )
         .expect("plan");
@@ -66,7 +71,8 @@ mod tests {
                 plan(
                     EcRemediationId::Rem21Backup,
                     &EcTargetParams::BackupJob {
-                        target_ref: target_ref.into(),
+                        target_ref: "backup-1".into(),
+                        target_path: target_ref.into(),
                     }
                 )
                 .is_none(),

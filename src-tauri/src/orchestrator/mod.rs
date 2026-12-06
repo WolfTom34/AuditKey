@@ -1235,6 +1235,7 @@ mod closure;
 mod export;
 
 mod ec;
+mod ec_backup_targets;
 mod ec_packages;
 
 mod host_review;

@@ -34,6 +34,7 @@ sécurité/acceptance.
 | `DECISIONS-D15.md` | Amendement : REM23 reclassée AM (17 / 10 / 0) |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
+| `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |
 
 ## Règles
 

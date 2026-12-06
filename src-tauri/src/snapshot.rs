@@ -420,6 +420,9 @@ pub struct EcTargetDto {
     /// Backup target reference for `REM21`.
     #[serde(default)]
     pub target_ref: Option<String>,
+    /// Resolved backup volume path for `REM21`.
+    #[serde(default)]
+    pub backup_path: Option<String>,
     /// Target version (package `REM07`/`REM22`).
     #[serde(default)]
     pub target_version: Option<String>,

@@ -567,6 +567,7 @@ mod tests {
             EcRemediationId::Rem21Backup,
             &EcTargetParams::BackupJob {
                 target_ref: "backup-1".into(),
+                target_path: "/Volumes/AAK-BACKUP".into(),
             },
         )
         .is_none());
@@ -681,6 +682,7 @@ mod tests {
                 EcRemediationId::Rem21Backup,
                 &EcTargetParams::BackupJob {
                     target_ref: "backup-1".into(),
+                    target_path: "/Volumes/AAK-BACKUP".into(),
                 }
             ),
             Some(("Enabled", true))
@@ -692,6 +694,7 @@ mod tests {
         let mut lab = RealRemediationAdapter::lab_unqualified();
         let target = EcTargetParams::BackupJob {
             target_ref: "backup-1".into(),
+            target_path: "/Volumes/AAK-BACKUP".into(),
         };
         let mut approval = approval_for(&target, [0u8; 32]);
         approval.remediation = EcRemediationId::Rem21Backup;

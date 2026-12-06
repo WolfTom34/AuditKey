@@ -412,6 +412,8 @@ pub enum EcTargetParams {
     BackupJob {
         /// Catalogued target reference.
         target_ref: String,
+        /// Absolute volume path resolved by the orchestrator from the backup catalogue.
+        target_path: String,
     },
     /// REM22: signed antivirus/EDR package catalogued on `Clé A`.
     AvPackage {
@@ -521,7 +523,13 @@ impl EcTargetParams {
                 push_len_prefixed(&mut bytes, profile);
                 push_len_prefixed(&mut bytes, extension_id);
             }
-            Self::BackupJob { target_ref } => push_len_prefixed(&mut bytes, target_ref),
+            Self::BackupJob {
+                target_ref,
+                target_path,
+            } => {
+                push_len_prefixed(&mut bytes, target_ref);
+                push_len_prefixed(&mut bytes, target_path);
+            }
         }
         sha256_digest(&bytes)
     }
@@ -578,7 +586,14 @@ impl EcTargetParams {
                 extension_id,
                 ..
             } => is_safe_ec_token(profile) && is_safe_extension_id(extension_id),
-            Self::BackupJob { target_ref } => is_safe_package_ref(target_ref),
+            Self::BackupJob {
+                target_ref,
+                target_path,
+            } => {
+                is_safe_package_ref(target_ref)
+                    && target_path.starts_with("/Volumes/")
+                    && is_safe_absolute_package_path(target_path)
+            }
         }
     }
 }

@@ -235,10 +235,10 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Rollback : suppression de la tâche et de la configuration ajoutée.
 - Hors périmètre : restauration réelle (REM25, AM), rotation de supports.
 
-> **Livraison finale** : REM21 est livrée sur macOS via `tmutil setdestination` vers un volume
-> monté sous `/Volumes/`, avec relecture de la destination. Le test de restauration reste AM
-> (REM25). Sous Windows 11 client, aucun backend de sauvegarde natif : `UNAVAILABLE:7`, repli AM.
-> Aucune tâche planifiée arbitraire n’est créée.
+> **Livraison finale** : REM21 est livrée sur macOS via `tmutil setdestination` vers une cible
+> résolue depuis `<Clé A>/ec-backup-targets.json` (`EC-BACKUP-TARGETS.md`), avec relecture de la
+> destination. Le test de restauration reste AM (REM25). Sous Windows 11 client, aucun backend de
+> sauvegarde natif : `UNAVAILABLE:7`, repli AM. Aucune tâche planifiée arbitraire n’est créée.
 
 ### REM22 — Antivirus/EDR (MAINTENANCE)
 

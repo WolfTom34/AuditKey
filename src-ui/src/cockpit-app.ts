@@ -1843,9 +1843,9 @@ export class CockpitApp {
       return;
     }
     if (remediation === 21) {
-      if (!backupTarget.startsWith("/Volumes/") || !isSafePackageRef(backupTarget.slice(1))) {
+      if (!isSafePackageRef(backupTarget)) {
         this.showError(
-          "REM21 invalide : volume monté sous /Volumes/ attendu, sans « .. » ni caractère non autorisé."
+          "REM21 invalide : référence de cible du catalogue attendue, sans chemin absolu ni « .. »."
         );
         return;
       }

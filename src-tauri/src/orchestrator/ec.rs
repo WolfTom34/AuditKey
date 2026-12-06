@@ -43,7 +43,24 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("EC_NOT_EXECUTABLE"));
         }
         let target = if let Some(dto) = typed_target {
-            if dto.kind == 10 || dto.kind == 20 {
+            if dto.kind == 19 {
+                if !remediation.accepts_target_kind(19) {
+                    return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
+                }
+                let target_ref = dto
+                    .target_ref
+                    .clone()
+                    .ok_or(OrchestratorError::Workflow("EC_BACKUP_REF_REQUIRED"))?;
+                let target_path = super::ec_backup_targets::resolve(
+                    self.config.root_dir(),
+                    &target_ref,
+                    self.config.target_os,
+                )?;
+                aak_ports::EcTargetParams::BackupJob {
+                    target_ref,
+                    target_path,
+                }
+            } else if dto.kind == 10 || dto.kind == 20 {
                 if !remediation.accepts_target_kind(dto.kind) {
                     return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
                 }
