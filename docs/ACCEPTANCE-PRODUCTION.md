@@ -17,10 +17,10 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
    Le petit LAN OD-4 minimal couvre SMB/DB/R20/R23 ; NAS, imprimantes et Wi-Fi
    d'infrastructure restent `BEST_EFFORT` avec réserves signées.
 4. Hôte H01–H26 : couverture ≥ 70 % des couples applicables, sans compensation réseau.
-5. EC : 10 actions Windows et 6 actions macOS livrées avec relecture, ou refus documenté ;
-   macOS `REM01/04/05/11/14/16` avec relecture, `REM02/03/06/19` refusés, REM17 `N/A` ;
-   Windows `REM03/05` sans backend nommé ; `SUCCESS_VERIFIED` après relecture ; rollback ;
-   acceptance EC sur machine réelle jetable. Les actions non livrées restent `SPECIFIED`.
+5. EC : 16 actions Windows et 12 actions macOS livrées avec relecture, ou refus documenté ;
+   macOS `REM01/03/04/05/07/11/12/14/16/20/21/22` avec relecture, `REM02/06/09/19` refusés,
+   REM17 `N/A` ; Windows seul REM21 est `UNAVAILABLE:7` ; `SUCCESS_VERIFIED` après relecture ;
+   rollback ; acceptance EC sur machine réelle jetable. Aucun identifiant EC ne reste `SPECIFIED`.
 6. Export signé/ancré, chiffré `SECRET-SCRYPT-V1`, relu ; CLI T1.1 portable `UNBOUND` ;
    cycle 60/600/4200/600 ; Backup B chiffrée standalone, écrite/relue/restaurée sans `A`,
    excluant codes/credentials/secret, signature vérifiée contre l'ancre racine.
