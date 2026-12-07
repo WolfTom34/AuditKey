@@ -98,12 +98,26 @@ pub(crate) fn legacy_plan_macos(
 }
 
 /// Guarded macOS EC adapter; refused until an explicit lab or qualified profile is selected.
-#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct RealMacRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
     qualified_actions: Vec<EcRemediationId>,
+    helper_path: Option<std::path::PathBuf>,
+    helper: std::cell::RefCell<Option<crate::macos_helper::MacHelperClient>>,
+}
+
+impl std::fmt::Debug for RealMacRemediationAdapter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RealMacRemediationAdapter")
+            .field("target_os", &self.target_os)
+            .field("profile", &self.profile)
+            .field("environment", &self.environment)
+            .field("qualified_actions", &self.qualified_actions)
+            .field("helper", &self.helper_path.is_some())
+            .finish()
+    }
 }
 
 impl RealMacRemediationAdapter {
@@ -115,6 +129,8 @@ impl RealMacRemediationAdapter {
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
             qualified_actions: Vec::new(),
+            helper_path: None,
+            helper: std::cell::RefCell::new(None),
         }
     }
 
@@ -132,6 +148,8 @@ impl RealMacRemediationAdapter {
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
             qualified_actions: Vec::new(),
+            helper_path: None,
+            helper: std::cell::RefCell::new(None),
         }
     }
 
@@ -143,6 +161,8 @@ impl RealMacRemediationAdapter {
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
             qualified_actions: actions.into_iter().collect(),
+            helper_path: None,
+            helper: std::cell::RefCell::new(None),
         }
     }
 
@@ -151,6 +171,29 @@ impl RealMacRemediationAdapter {
     pub const fn with_environment(mut self, environment: EnvironmentMode) -> Self {
         self.environment = environment;
         self
+    }
+
+    /// Uses the short-lived privileged helper for all reads and writes.
+    #[must_use]
+    pub fn with_helper_path(mut self, path: std::path::PathBuf) -> Self {
+        self.helper_path = Some(path);
+        self
+    }
+
+    fn helper_client(
+        &self,
+    ) -> Result<std::cell::RefMut<'_, crate::macos_helper::MacHelperClient>, PortError> {
+        let mut slot = self.helper.borrow_mut();
+        if slot.is_none() {
+            let path = self
+                .helper_path
+                .as_ref()
+                .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
+            *slot = Some(crate::macos_helper::MacHelperClient::start(path)?);
+        }
+        Ok(std::cell::RefMut::map(slot, |value| {
+            value.as_mut().expect("helper initialized")
+        }))
     }
 
     /// Whether the adapter claims a qualified backend.
@@ -300,6 +343,42 @@ impl RealMacRemediationAdapter {
         }
         Ok(0)
     }
+
+    fn read_script_text(
+        &self,
+        remediation: EcRemediationId,
+        target: &EcTargetParams,
+        operation: &str,
+        script: &str,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<String, PortError> {
+        if self.helper_path.is_some() {
+            let mut helper = self.helper_client()?;
+            let output = helper.request(operation, remediation, target, None)?;
+            if output.exit != 0 {
+                return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
+            }
+            return Ok(output.stdout.trim().to_owned());
+        }
+        Self::read_text(script, budget, cancel)
+    }
+
+    fn apply_script(
+        &self,
+        remediation: EcRemediationId,
+        target: &EcTargetParams,
+        script: &str,
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<i32, PortError> {
+        if self.helper_path.is_some() {
+            let mut helper = self.helper_client()?;
+            let output = helper.request("write", remediation, target, None)?;
+            return Ok(output.exit);
+        }
+        Self::apply(script, budget, cancel)
+    }
 }
 
 /// Escapes a fixed shell script for embedding in one AppleScript string literal.
@@ -326,7 +405,14 @@ impl RemediationPort for RealMacRemediationAdapter {
         }
         let plan = plan_for_macos(approval.remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
-        let pre_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let pre_text = self.read_script_text(
+            approval.remediation,
+            target,
+            "read",
+            &plan.read_script,
+            budget,
+            cancel,
+        )?;
         let pre_digest = sha256_digest(pre_text.as_bytes());
         if pre_digest != current_before_digest || pre_digest != approval.before_state_digest {
             return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_DIVERGED));
@@ -343,8 +429,21 @@ impl RemediationPort for RealMacRemediationAdapter {
                 true,
             ));
         }
-        let exit_code = Self::apply(&plan.write_script, budget, cancel)?;
-        let post_text = Self::read_text(&plan.read_script, budget, &CancelToken::new())?;
+        let exit_code = self.apply_script(
+            approval.remediation,
+            target,
+            &plan.write_script,
+            budget,
+            cancel,
+        )?;
+        let post_text = self.read_script_text(
+            approval.remediation,
+            target,
+            "verify",
+            &plan.read_script,
+            budget,
+            &CancelToken::new(),
+        )?;
         let verified =
             condition_verified(approval.remediation, target, &post_text).unwrap_or(false);
         Ok(evidence_ref(
@@ -368,7 +467,14 @@ impl RemediationPort for RealMacRemediationAdapter {
         }
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
-        let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
+        let text = self.read_script_text(
+            remediation,
+            target,
+            "verify",
+            &plan.read_script,
+            budget,
+            &CancelToken::default(),
+        )?;
         let (quality, observation_code) = if deferred(&text) {
             (DataQuality::Valid, 2)
         } else {
@@ -403,7 +509,14 @@ impl RemediationPort for RealMacRemediationAdapter {
     ) -> Result<([u8; 32], Vec<u8>), PortError> {
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
-        let text = Self::read_text(&plan.read_script, budget, &CancelToken::default())?;
+        let text = self.read_script_text(
+            remediation,
+            target,
+            "read",
+            &plan.read_script,
+            budget,
+            &CancelToken::default(),
+        )?;
         Ok((sha256_digest(text.as_bytes()), text.into_bytes()))
     }
 
@@ -434,7 +547,14 @@ impl RemediationPort for RealMacRemediationAdapter {
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         let plan = plan_for_macos(remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
-        let current_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let current_text = self.read_script_text(
+            remediation,
+            target,
+            "verify",
+            &plan.read_script,
+            budget,
+            cancel,
+        )?;
         let current = projected_value(remediation, target, &current_text)
             .ok_or(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE))?;
         let rollback_script =
@@ -446,9 +566,21 @@ impl RemediationPort for RealMacRemediationAdapter {
                 }
             };
         if current != before_value {
-            Self::apply(&rollback_script, budget, cancel)?;
+            if self.helper_path.is_some() {
+                let mut helper = self.helper_client()?;
+                let _ = helper.request("rollback", remediation, target, Some(before_state))?;
+            } else {
+                Self::apply(&rollback_script, budget, cancel)?;
+            }
         }
-        let after_text = Self::read_text(&plan.read_script, budget, cancel)?;
+        let after_text = self.read_script_text(
+            remediation,
+            target,
+            "verify",
+            &plan.read_script,
+            budget,
+            cancel,
+        )?;
         let (quality, observation_code) =
             match rollback_verified(remediation, target, before_text, &after_text) {
                 Some(true) => (DataQuality::Valid, 1),

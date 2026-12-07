@@ -73,7 +73,7 @@ réserves qui interdisent une clôture PRODUCTION.
 | E2 — probes M2 navigateurs | **Implémenté** (HKLM/HKCU + managed prefs, write re-check) |
 | E3 — rollback `StartType` REM14/REM17 | **Implémenté** Windows + launchd macOS |
 | E4a — élévation Windows | **Implémenté** : détection et blocage `EC_ELEVATION_REQUIRED` |
-| E4a — helper macOS | **Non livré** : élévation ponctuelle actuelle conservée |
+| E4a — helper macOS | **Implémenté** : helper `aak-ec-helper`, socket 0600, autorisation unique, scripts fixes |
 | E4b — intention / `COMMIT_UNKNOWN` | **Implémenté** : intention de dispatch, erreurs après effet → `ReconciliationRequired` |
 
 ### Réserves restantes
@@ -83,8 +83,8 @@ réserves qui interdisent une clôture PRODUCTION.
 | Fichier de qualification non signé | **Corrigé** : signature Ed25519 obligatoire, clé dédiée, digest v12 |
 | M2 politique centrale | Navigateurs couverts ; autres actions encore attestatives |
 | Fidélité de rollback | REM12/REM16/REM14/REM17 corrigés ; cas exotiques à qualifier |
-| Pré-état privilégié | Windows REM05 fail-closed ; lecture élevée générique non livrée |
-| Helper macOS | Non livré ; les écritures utilisent encore `osascript` par opération |
+| Pré-état privilégié | Windows REM05 fail-closed ; helper macOS livré pour les lectures/écritures |
+| Helper macOS | **Livré** ; revue Security dédiée et packaging signé restent à faire |
 | Secrets IPC | `Debug` redigé ; sérialisation IPC non zeroizée |
 
 Ces réserves devront être soldées avant toute qualification PRODUCTION.

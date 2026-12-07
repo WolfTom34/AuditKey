@@ -28,6 +28,8 @@ dependencies = [
  "aak-core",
  "aak-ports",
  "aak-test-doubles",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "toml 0.8.2",
@@ -65,6 +67,7 @@ dependencies = [
 name = "aak-ports"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "zeroize",
 ]

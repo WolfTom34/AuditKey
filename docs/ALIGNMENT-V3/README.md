@@ -37,6 +37,7 @@ sécurité/acceptance.
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |
 | `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action et par OS |
 | `EC-QUALIFICATION-KEY-CEREMONY.md` | Clé dédiée, signature et rotation |
+| `MACOS-EC-HELPER.md` | Helper privilégié de session macOS |
 | `qualification-keys.toml` | Clés publiques épinglées |
 | `QUALIFICATION-STATUS.md` | Q3/Q4 — pré-état macOS, 0 action qualifiée |
 

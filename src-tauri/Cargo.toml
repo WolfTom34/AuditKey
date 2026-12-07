@@ -15,6 +15,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "aak-tauri"
 path = "src/main.rs"
 
+[[bin]]
+name = "aak-ec-helper"
+path = "src/bin/aak_ec_helper.rs"
+
 [features]
 default = []
 test-harness = ["aak-adapters-sim/test-harness", "dep:aak-test-doubles"]

@@ -15,10 +15,14 @@ mod m05_exposure_collectors;
 mod m06_peripherals_collectors;
 mod m07_software_collectors;
 mod m08_backup_collectors;
+#[cfg(target_os = "macos")]
+pub mod macos_helper;
 pub mod network_real;
 mod probe;
 pub mod reason_codes;
 pub mod remediation_macos;
+#[cfg(target_os = "macos")]
+pub use macos_helper::{MacHelperClient, MacHelperOutput};
 pub mod remediation_macos_backup;
 pub mod remediation_macos_browser;
 pub mod remediation_macos_identity;
@@ -43,6 +47,7 @@ pub mod update_check;
 pub mod verified_deliverable;
 
 pub use aak_ports::EcTargetParams;
+pub use ec_dispatch::macos_rollback_script;
 pub use local_identity::{
     detect_target_os, parse_first_ipv4, parse_first_mac, parse_physical_interface,
     parse_quoted_value, parse_windows_adapter_pair, read_minimal_identity, stable_hash64,

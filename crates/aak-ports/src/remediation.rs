@@ -1,6 +1,7 @@
 //! `EC` remediation identifiers, targets, approval, and the bounded remediation port.
 
 use crate::*;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 /// Execution profile governing whether `EC` remediations may run at all.
@@ -225,7 +226,8 @@ pub struct SingleUseEcApproval {
 
 /// Firewall profile for an EC target.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum FirewallProfileId {
     /// Domain profile.
     Domain = 1,
@@ -249,7 +251,8 @@ impl FirewallProfileId {
 
 /// One exposed service that REM14 may disable.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExposedServiceId {
     /// SMBv1 feature.
     SmbV1 = 1,
@@ -269,7 +272,8 @@ pub enum ExposedServiceId {
 
 /// One discovery protocol that REM16 may change.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DiscoveryProtocolId {
     /// LLMNR.
     Llmnr = 1,
@@ -283,7 +287,8 @@ pub enum DiscoveryProtocolId {
 
 /// USB mass-storage policy that REM19 may apply.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum UsbPolicyId {
     /// Block mass storage.
     Block = 1,
@@ -293,7 +298,8 @@ pub enum UsbPolicyId {
 
 /// Browser targeted by REM20.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum BrowserId {
     /// Google Chrome.
     Chrome = 1,
@@ -305,7 +311,8 @@ pub enum BrowserId {
 
 /// Closed verification vocabulary for a catalogued package.
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum EcPackageVerifyKind {
     /// A Windows hotfix identifier is installed (`Get-HotFix`).
     KbInstalled = 1,
@@ -318,7 +325,8 @@ pub enum EcPackageVerifyKind {
 }
 
 /// Typed target parameters for an EC remediation.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
 pub enum EcTargetParams {
     /// REM01: exact firewall profile.
     FirewallProfile {

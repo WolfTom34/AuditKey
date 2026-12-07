@@ -861,10 +861,21 @@ fn ec_backend(
                     .with_environment(EnvironmentMode::Test),
             )
         } else if let Some(evidence) = qualification {
-            Box::new(
-                RealMacRemediationAdapter::qualified(evidence.actions.clone())
-                    .with_environment(EnvironmentMode::Production),
-            )
+            let adapter = RealMacRemediationAdapter::qualified(evidence.actions.clone())
+                .with_environment(EnvironmentMode::Production);
+            let helper = std::env::current_exe()
+                .ok()
+                .and_then(|executable| {
+                    executable
+                        .parent()
+                        .map(|parent| parent.join("aak-ec-helper"))
+                })
+                .filter(|path| path.is_file());
+            if let Some(path) = helper {
+                Box::new(adapter.with_helper_path(path))
+            } else {
+                Box::new(adapter)
+            }
         } else {
             Box::new(
                 RealMacRemediationAdapter::for_os(config.target_os)

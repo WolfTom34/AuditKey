@@ -234,6 +234,21 @@ pub(crate) fn macos_rollback_command(
     EcRollbackCommand::FromState(script)
 }
 
+/// Returns the exact rollback script for a macOS action, including state-derived cases.
+#[must_use]
+pub fn macos_rollback_script(
+    remediation: EcRemediationId,
+    target: &EcTargetParams,
+    before_json: &str,
+) -> Option<String> {
+    match macos_rollback_command(remediation, target, before_json) {
+        EcRollbackCommand::FromState(script) => Some(script),
+        EcRollbackCommand::Fixed => crate::remediation_macos::plan_for_macos(remediation, target)
+            .map(|plan| plan.rollback_script),
+        EcRollbackCommand::Invalid => None,
+    }
+}
+
 /// Whether a macOS family owns this action.
 #[must_use]
 pub(crate) fn macos_plan_available(remediation: EcRemediationId) -> bool {
