@@ -185,6 +185,7 @@ impl MissionOrchestrator {
         self.notices.clear();
         match event {
             UiEvent::Activate { envelope_id } => self.activate(&envelope_id),
+            UiEvent::Stage3UnlockOrder { order_passphrase } => self.unlock_order(order_passphrase),
             UiEvent::Stage4(event) => self.stage4_event(event),
             UiEvent::Stage5D01 { risk } => {
                 let actor = self.actor()?;

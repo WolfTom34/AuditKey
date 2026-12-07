@@ -701,7 +701,14 @@ export class CockpitApp {
         this.choices.innerHTML = this.orderMarkup(projection) + `
           <div class="field"><label for="activationEnvelope">Envelope ID</label>
           <input id="activationEnvelope" placeholder="ENV-…" spellcheck="false" autocomplete="off"></div>`;
-        add("Activer la mission", () => void this.activate(), "selected");
+        if (
+          projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED" ||
+          projection.orderStatus === "ORDER_DECRYPT_FAILED"
+        ) {
+          add("Déverrouiller la commande", () => void this.unlockOrder(), "selected");
+        } else if (projection.orderStatus === "VERIFIED" || projection.orderStatus === "ABSENT") {
+          add("Activer la mission", () => void this.activate(), "selected");
+        }
         this.trace.textContent = t("Aucun scan ni collecte ne démarre à l’activation.");
         return;
       case "PRESENTATION":
@@ -1242,12 +1249,20 @@ export class CockpitApp {
     await this.dispatch({ type: "activate", envelopeId: envelope });
   }
 
+  private async unlockOrder(): Promise<void> {
+    const handle = await this.promptCode("ORDER_PASSPHRASE", "Mot de passe de commande");
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({ type: "stage3UnlockOrder", orderPassphrase: handle });
+  }
+
   private async stage4(event: Stage4EventDto): Promise<void> {
     await this.dispatch({ type: "stage4", event });
   }
 
   private async promptCode(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (this.bridge.promptSecret) {
@@ -1559,6 +1574,18 @@ export class CockpitApp {
     }
     if (projection.orderStatus === "ABSENT") {
       return '<div class="order-recap warn"><strong>Votre commande</strong><span>Commande non disponible sur cette clé.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED") {
+      return '<div class="order-recap warn"><strong>Votre commande</strong><span>Commande chiffrée : déverrouillez-la avec votre mot de passe.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_DECRYPT_FAILED") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Mot de passe incorrect ou commande altérée.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_IDENTITY_MISSING") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Identité AAK absente sur la Clé A.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_PLAINTEXT_REFUSED") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Commande en clair refusée en PRODUCTION.</span></div>';
     }
     return `<div class="order-recap danger"><strong>Votre commande</strong><span>Signature ou liaison invalide : ${escapeHtml(projection.orderStatus)}.</span></div>`;
   }

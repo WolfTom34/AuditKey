@@ -3,6 +3,43 @@
 use super::*;
 
 impl MissionOrchestrator {
+    /// Decrypts an encrypted order with the command password staged by `SECRET_UI`.
+    ///
+    /// The password bytes are read once from the slab, used to decrypt the identity and the
+    /// order in memory, then the slab slot is zeroized. The decrypted JSON is never persisted.
+    pub(super) fn unlock_order(
+        &mut self,
+        handle: SecretHandle,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.ensure_commit_gate()?;
+        if self.phase != MissionPhase::Activation {
+            return Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_ACTIVATION"));
+        }
+        if handle.kind != 7 || handle.role_tag != 1 {
+            return Err(OrchestratorError::Unauthorized);
+        }
+        let bytes = self
+            .auth
+            .slab
+            .read_secret_for_ui(handle)
+            .map_err(OrchestratorError::Port)?;
+        let production = self.config.environment == EnvironmentMode::Production;
+        let state = crate::order::load_encrypted_order(
+            self.config.root_dir(),
+            production,
+            self.config.audit_id.0,
+            &self.config.envelope_id_expected,
+            self.config.key_a_id.0,
+            bytes.as_slice(),
+        );
+        self.auth
+            .slab
+            .zeroize_slot(handle.slot as usize)
+            .map_err(OrchestratorError::Port)?;
+        self.order = state;
+        Ok(self.projection())
+    }
+
     pub(super) fn activate(
         &mut self,
         envelope_id: &str,
@@ -112,6 +149,10 @@ impl MissionOrchestrator {
                     "ORDER_FILE_TEST_KEY_IN_PRODUCTION"
                 }
                 crate::order::OrderStatus::Changed => "ORDER_CHANGED_AFTER_ACTIVATION",
+                crate::order::OrderStatus::PassphraseRequired => "ORDER_PASSPHRASE_REQUIRED",
+                crate::order::OrderStatus::IdentityMissing => "ORDER_IDENTITY_MISSING",
+                crate::order::OrderStatus::DecryptFailed => "ORDER_DECRYPT_FAILED",
+                crate::order::OrderStatus::PlaintextRefused => "ORDER_PLAINTEXT_REFUSED",
                 crate::order::OrderStatus::Verified => "ORDER_FILE_VERIFIED",
             };
             return Err(OrchestratorError::Workflow(reason));

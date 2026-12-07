@@ -213,6 +213,73 @@ fn simulated_network_mode_is_refused_in_production() {
 }
 
 #[test]
+fn encrypted_order_is_unlocked_with_the_command_password() {
+    use aak_order_keygen::{encrypt_order_for_public_key, generate_order_key};
+
+    let mission = config();
+    let payload = fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/ALIGNMENT-V3/test-vectors/valid/commande.json"),
+    )
+    .expect("valid order");
+    let key = generate_order_key().expect("key");
+    let ciphertext = encrypt_order_for_public_key(&key.public_key, &payload).expect("encrypt");
+    fs::create_dir_all(mission.key_a_dir.join("order")).expect("order dir");
+    fs::write(mission.key_a_dir.join("order/commande.age"), ciphertext).expect("ciphertext");
+    fs::write(
+        mission.key_a_dir.join("order/order-identity.age"),
+        &key.encrypted_identity,
+    )
+    .expect("identity");
+
+    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    assert_eq!(
+        orchestrator.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED"
+    );
+
+    let wrong = orchestrator
+        .submit_secret_ui(
+            SecretPurpose::OrderPassphrase,
+            b"wrong-password-0000000000000000000000000000",
+        )
+        .expect("wrong handle");
+    assert_eq!(
+        orchestrator
+            .dispatch(UiEvent::Stage3UnlockOrder {
+                order_passphrase: wrong
+            })
+            .expect("wrong attempt")
+            .order_status,
+        "ORDER_DECRYPT_FAILED"
+    );
+
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::OrderPassphrase, key.password.as_bytes())
+        .expect("password handle");
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: handle,
+        })
+        .expect("unlock");
+    assert_eq!(projection.order_status, "VERIFIED");
+    assert_eq!(
+        projection.order_recap.expect("recap").company,
+        "Menuiserie Durand SAS"
+    );
+
+    let snapshot = String::from_utf8(
+        orchestrator
+            .snapshot_dto()
+            .to_json()
+            .expect("snapshot json"),
+    )
+    .expect("utf8");
+    assert!(!snapshot.contains("Menuiserie Durand SAS"));
+    assert!(!snapshot.contains(key.password.as_str()));
+}
+
+#[test]
 fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_auditor_entry(&mut orchestrator);

@@ -103,6 +103,7 @@ dependencies = [
  "aak-collectors-real",
  "aak-core",
  "aak-export",
+ "aak-order-keygen",
  "aak-ports",
  "aak-test-doubles",
  "aak-testkit",

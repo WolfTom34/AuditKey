@@ -405,6 +405,14 @@ export const messages: Record<string, string> = {
   "Autre": "Other",
   "Simulé (TEST)": "Simulated (TEST)",
   "Réel borné (TEST uniquement)": "Bounded real (TEST only)",
+  "Déverrouiller la commande": "Unlock order",
+  "Mot de passe de commande": "Order password",
+  "Commande chiffrée : déverrouillez-la avec votre mot de passe.": "Encrypted order: unlock it with your password.",
+  "Mot de passe incorrect ou commande altérée.": "Incorrect password or altered order.",
+  "Identité AAK absente sur la Clé A.": "AAK identity missing on Key A.",
+  "Commande en clair refusée en PRODUCTION.": "Plaintext order refused in PRODUCTION.",
+  "Le mot de passe n’est pas conservé après le déchiffrement.": "The password is not retained after decryption.",
+  "Mot de passe": "Password",
 };
 
 const normalized = new Map<string, string>();

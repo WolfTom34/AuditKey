@@ -6,11 +6,15 @@ use base64::Engine;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::Deserialize;
 
+use aak_order_keygen::{decrypt_identity_with_password, decrypt_order_with_identity};
+
 /// TEST order key pinned in the release profile.
 const TEST_ORDER_KEY_HEX: &str = "1358e2ce6a33ec7e7198a5cbb2d423a9db6ade6c8535b2d22c0ace9b436f145d";
 const TEST_ORDER_KEY_ID: &str = "test-order-2026-01";
 const MAX_PAYLOAD_BYTES: u64 = 64 * 1024;
 const MAX_SIGNATURE_BYTES: u64 = 4 * 1024;
+const MAX_ENCRYPTED_ORDER_BYTES: u64 = 128 * 1024;
+const MAX_IDENTITY_BYTES: u64 = 16 * 1024;
 
 /// Order verification status.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,6 +41,14 @@ pub enum OrderStatus {
     TestKeyInProduction,
     /// Files changed after activation.
     Changed,
+    /// Encrypted order detected; command password required.
+    PassphraseRequired,
+    /// Encrypted order detected but the AAK identity is absent.
+    IdentityMissing,
+    /// Command password is wrong or the encrypted order is corrupted.
+    DecryptFailed,
+    /// Plaintext legacy order refused in PRODUCTION.
+    PlaintextRefused,
 }
 
 impl OrderStatus {
@@ -55,6 +67,10 @@ impl OrderStatus {
             Self::ProductionKeyMissing => "PRODUCTION_KEY_MISSING",
             Self::TestKeyInProduction => "TEST_KEY_IN_PRODUCTION",
             Self::Changed => "ORDER_CHANGED_AFTER_ACTIVATION",
+            Self::PassphraseRequired => "ORDER_PASSPHRASE_REQUIRED",
+            Self::IdentityMissing => "ORDER_IDENTITY_MISSING",
+            Self::DecryptFailed => "ORDER_DECRYPT_FAILED",
+            Self::PlaintextRefused => "ORDER_PLAINTEXT_REFUSED",
         }
     }
 
@@ -84,6 +100,29 @@ pub struct OrderRecap {
     pub license_days: u16,
 }
 
+/// How the order was protected at load time.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OrderProtectionMode {
+    /// No order files.
+    None,
+    /// Legacy Ed25519-signed plaintext order.
+    SignedLegacy,
+    /// X25519/age encrypted order.
+    EncryptedAge,
+}
+
+impl OrderProtectionMode {
+    /// Stable label for UI and report.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "NONE",
+            Self::SignedLegacy => "SIGNED_LEGACY",
+            Self::EncryptedAge => "ENCRYPTED_AGE",
+        }
+    }
+}
+
 /// Verified order state.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct OrderState {
@@ -95,6 +134,8 @@ pub struct OrderState {
     pub detail: Option<String>,
     /// SHA-256 of the exact payload and signature files, when verified.
     pub digest: Option<[u8; 32]>,
+    /// Protection mode detected at load time.
+    pub protection: OrderProtectionMode,
 }
 
 impl OrderState {
@@ -109,12 +150,17 @@ impl OrderState {
         }
     }
 
-    fn status(status: OrderStatus, detail: impl Into<String>) -> Self {
+    fn status_with_mode(
+        status: OrderStatus,
+        detail: impl Into<String>,
+        protection: OrderProtectionMode,
+    ) -> Self {
         Self {
             status,
             recap: None,
             detail: Some(detail.into()),
             digest: None,
+            protection,
         }
     }
 }
@@ -174,6 +220,30 @@ pub fn load_order(
     envelope_id: &str,
     key_a_id: [u8; 16],
 ) -> OrderState {
+    let encrypted_path = root.join("order/commande.age");
+    if encrypted_path.exists() {
+        if !encrypted_path.is_file() {
+            return OrderState::status_with_mode(
+                OrderStatus::Unreadable,
+                "Le fichier de commande chiffrée doit être un fichier régulier.",
+                OrderProtectionMode::EncryptedAge,
+            );
+        }
+        let identity_path = root.join("order/order-identity.age");
+        if !identity_path.is_file() {
+            return OrderState::status_with_mode(
+                OrderStatus::IdentityMissing,
+                "Identité AAK absente : impossible de déchiffrer la commande.",
+                OrderProtectionMode::EncryptedAge,
+            );
+        }
+        return OrderState::status_with_mode(
+            OrderStatus::PassphraseRequired,
+            "Commande chiffrée : mot de passe de commande requis.",
+            OrderProtectionMode::EncryptedAge,
+        );
+    }
+
     let payload_path = root.join("order/commande.json");
     let signature_path = root.join("order/commande.sig.json");
     let payload_exists = payload_path.is_file();
@@ -184,25 +254,33 @@ pub fn load_order(
             recap: None,
             detail: Some("Fichiers de commande absents.".to_owned()),
             digest: None,
+            protection: OrderProtectionMode::None,
         };
     }
+    if production {
+        return OrderState::status_with_mode(
+            OrderStatus::PlaintextRefused,
+            "Commande en clair refusée en PRODUCTION : utilisez commande.age.",
+            OrderProtectionMode::SignedLegacy,
+        );
+    }
     if !payload_exists || !signature_exists {
-        return OrderState::status(OrderStatus::Incomplete, "Paire de fichiers incomplète.");
+        return signed_status(OrderStatus::Incomplete, "Paire de fichiers incomplète.");
     }
     let payload_bytes = match read_bounded(&payload_path, MAX_PAYLOAD_BYTES) {
         Ok(bytes) => bytes,
-        Err(error) => return OrderState::status(OrderStatus::Unreadable, error),
+        Err(error) => return signed_status(OrderStatus::Unreadable, error),
     };
     let signature_bytes = match read_bounded(&signature_path, MAX_SIGNATURE_BYTES) {
         Ok(bytes) => bytes,
-        Err(error) => return OrderState::status(OrderStatus::Unreadable, error),
+        Err(error) => return signed_status(OrderStatus::Unreadable, error),
     };
     let signature_file: SignatureFile = match serde_json::from_slice(&signature_bytes) {
         Ok(value) => value,
-        Err(error) => return OrderState::status(OrderStatus::InvalidSignature, error.to_string()),
+        Err(error) => return signed_status(OrderStatus::InvalidSignature, error.to_string()),
     };
     if signature_file.schema != "AAK-ORDER-SIG-V1" || signature_file.algorithm != "ED25519" {
-        return OrderState::status(
+        return signed_status(
             OrderStatus::InvalidSignature,
             "Profil de signature non supporté.",
         );
@@ -216,38 +294,38 @@ pub fn load_order(
         (key.public_key_hex, true)
     } else {
         return if production && crate::order_keys::PRODUCTION_ORDER_KEYS.is_empty() {
-            OrderState::status(OrderStatus::ProductionKeyMissing, "Clé PRODUCTION absente.")
+            signed_status(OrderStatus::ProductionKeyMissing, "Clé PRODUCTION absente.")
         } else {
-            OrderState::status(OrderStatus::UnknownKey, "key_id inconnu.")
+            signed_status(OrderStatus::UnknownKey, "key_id inconnu.")
         };
     };
     if production && !key_production {
-        return OrderState::status(
+        return signed_status(
             OrderStatus::TestKeyInProduction,
             "Clé TEST refusée en PRODUCTION.",
         );
     }
     let key_bytes = match aak_ports::hex_decode(key_hex) {
         Ok(bytes) => bytes,
-        Err(_) => return OrderState::status(OrderStatus::Unreadable, "Clé publique invalide."),
+        Err(_) => return signed_status(OrderStatus::Unreadable, "Clé publique invalide."),
     };
     let key_bytes: [u8; 32] = match key_bytes.try_into() {
         Ok(bytes) => bytes,
-        Err(_) => return OrderState::status(OrderStatus::Unreadable, "Clé publique invalide."),
+        Err(_) => return signed_status(OrderStatus::Unreadable, "Clé publique invalide."),
     };
     let verifying_key = match VerifyingKey::from_bytes(&key_bytes) {
         Ok(key) => key,
-        Err(_) => return OrderState::status(OrderStatus::Unreadable, "Clé publique invalide."),
+        Err(_) => return signed_status(OrderStatus::Unreadable, "Clé publique invalide."),
     };
     let signature = match base64::engine::general_purpose::STANDARD
         .decode(signature_file.signature_b64.as_bytes())
     {
         Ok(bytes) => bytes,
-        Err(error) => return OrderState::status(OrderStatus::InvalidSignature, error.to_string()),
+        Err(error) => return signed_status(OrderStatus::InvalidSignature, error.to_string()),
     };
     let signature = match Signature::from_slice(&signature) {
         Ok(signature) => signature,
-        Err(error) => return OrderState::status(OrderStatus::InvalidSignature, error.to_string()),
+        Err(error) => return signed_status(OrderStatus::InvalidSignature, error.to_string()),
     };
     let mut message = Vec::with_capacity(payload_bytes.len() + 64);
     message.extend_from_slice(b"AAK-ORDER-V1\0");
@@ -255,21 +333,21 @@ pub fn load_order(
     message.push(0);
     message.extend_from_slice(&payload_bytes);
     if verifying_key.verify(&message, &signature).is_err() {
-        return OrderState::status(OrderStatus::InvalidSignature, "Signature invalide.");
+        return signed_status(OrderStatus::InvalidSignature, "Signature invalide.");
     }
     let payload: OrderPayload = match serde_json::from_slice(&payload_bytes) {
         Ok(value) => value,
-        Err(error) => return OrderState::status(OrderStatus::InvalidSchema, error.to_string()),
+        Err(error) => return signed_status(OrderStatus::InvalidSchema, error.to_string()),
     };
     if payload.schema != "AAK-ORDER-V1" {
-        return OrderState::status(OrderStatus::InvalidSchema, "Schéma de commande inconnu.");
+        return signed_status(OrderStatus::InvalidSchema, "Schéma de commande inconnu.");
     }
     if payload.audit_id != aak_ports::hex_encode(&audit_id)
         || payload.key_a_id != aak_ports::hex_encode(&key_a_id)
         || aak_core::compare_envelope_id(&payload.envelope_id, envelope_id)
             != aak_core::EnvelopeComparison::Match
     {
-        return OrderState::status(
+        return signed_status(
             OrderStatus::Mismatch,
             "Liaison mission/enveloppe/clé divergente.",
         );
@@ -293,6 +371,110 @@ pub fn load_order(
         recap: Some(recap),
         detail: None,
         digest: Some(digest),
+        protection: OrderProtectionMode::SignedLegacy,
+    }
+}
+
+fn signed_status(status: OrderStatus, detail: impl Into<String>) -> OrderState {
+    OrderState::status_with_mode(status, detail, OrderProtectionMode::SignedLegacy)
+}
+
+fn encrypted_status(status: OrderStatus, detail: impl Into<String>) -> OrderState {
+    OrderState::status_with_mode(status, detail, OrderProtectionMode::EncryptedAge)
+}
+
+/// Loads and decrypts `order/commande.age` with the command password.
+///
+/// The password is used in memory only. The encrypted identity is read from
+/// `order/order-identity.age`; the decrypted JSON is never written to disk.
+#[must_use]
+pub fn load_encrypted_order(
+    root: &Path,
+    _production: bool,
+    audit_id: [u8; 16],
+    envelope_id: &str,
+    key_a_id: [u8; 16],
+    passphrase: &[u8],
+) -> OrderState {
+    let identity_path = root.join("order/order-identity.age");
+    let encrypted_path = root.join("order/commande.age");
+    let identity_bytes = match read_bounded(&identity_path, MAX_IDENTITY_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) => return encrypted_status(OrderStatus::Unreadable, error),
+    };
+    let ciphertext = match read_bounded(&encrypted_path, MAX_ENCRYPTED_ORDER_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) => return encrypted_status(OrderStatus::Unreadable, error),
+    };
+    let password = match std::str::from_utf8(passphrase) {
+        Ok(value) => value.trim_end_matches(['\r', '\n']),
+        Err(_) => {
+            return encrypted_status(
+                OrderStatus::DecryptFailed,
+                "Mot de passe de commande invalide.",
+            );
+        }
+    };
+    if password.is_empty() {
+        return encrypted_status(OrderStatus::DecryptFailed, "Mot de passe de commande vide.");
+    }
+    let identity = match decrypt_identity_with_password(&identity_bytes, password) {
+        Ok(identity) => identity,
+        Err(_) => {
+            return encrypted_status(
+                OrderStatus::DecryptFailed,
+                "Mot de passe incorrect ou identité chiffrée altérée.",
+            );
+        }
+    };
+    let plaintext = match decrypt_order_with_identity(&identity, &ciphertext) {
+        Ok(plaintext) => zeroize::Zeroizing::new(plaintext),
+        Err(_) => {
+            return encrypted_status(
+                OrderStatus::DecryptFailed,
+                "Commande chiffrée illisible ou altérée.",
+            );
+        }
+    };
+    let payload: OrderPayload = match serde_json::from_slice(plaintext.as_slice()) {
+        Ok(value) => value,
+        Err(error) => {
+            return encrypted_status(OrderStatus::InvalidSchema, error.to_string());
+        }
+    };
+    if payload.schema != "AAK-ORDER-V1" {
+        return encrypted_status(OrderStatus::InvalidSchema, "Schéma de commande inconnu.");
+    }
+    if payload.audit_id != aak_ports::hex_encode(&audit_id)
+        || payload.key_a_id != aak_ports::hex_encode(&key_a_id)
+        || aak_core::compare_envelope_id(&payload.envelope_id, envelope_id)
+            != aak_core::EnvelopeComparison::Match
+    {
+        return encrypted_status(
+            OrderStatus::Mismatch,
+            "Liaison mission/enveloppe/clé divergente.",
+        );
+    }
+    let recap = OrderRecap {
+        order_id: payload.order_id,
+        company: payload.company.legal_name,
+        director: payload.director.name,
+        contract_reference: payload.contract.reference,
+        documents: payload.contract.documents.len(),
+        product: payload.offer.product,
+        license_days: payload.offer.license_days,
+    };
+    let mut digest_input = Vec::with_capacity(ciphertext.len() + identity_bytes.len());
+    digest_input.extend_from_slice(&ciphertext);
+    digest_input.extend_from_slice(&identity_bytes);
+    let digest = aak_ports::sha256_digest(&digest_input);
+    digest_input.fill(0);
+    OrderState {
+        status: OrderStatus::Verified,
+        recap: Some(recap),
+        detail: None,
+        digest: Some(digest),
+        protection: OrderProtectionMode::EncryptedAge,
     }
 }
 
@@ -336,6 +518,36 @@ mod tests {
         load_order(root, production, [0x11; 16], "ENV-2026-001", [0xa1; 16])
     }
 
+    fn valid_order_bytes() -> Vec<u8> {
+        std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/ALIGNMENT-V3/test-vectors/valid/commande.json"),
+        )
+        .expect("valid order")
+    }
+
+    fn encrypted_root(tag: &str, payload: &[u8]) -> (std::path::PathBuf, String) {
+        use aak_order_keygen::{encrypt_order_for_public_key, generate_order_key};
+
+        let root = std::env::temp_dir().join(format!(
+            "aak-order-encrypted-{}-{}",
+            tag,
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("order")).expect("dir");
+        let key = generate_order_key().expect("key");
+        let ciphertext =
+            encrypt_order_for_public_key(&key.public_key, payload).expect("encrypt order");
+        std::fs::write(root.join("order/commande.age"), ciphertext).expect("ciphertext");
+        std::fs::write(
+            root.join("order/order-identity.age"),
+            &key.encrypted_identity,
+        )
+        .expect("identity");
+        (root, key.password.to_string())
+    }
+
     #[test]
     fn order_vector_valid_verifies() {
         let root = copy_vector("valid", "valid");
@@ -360,12 +572,111 @@ mod tests {
     }
 
     #[test]
+    fn encrypted_order_requires_passphrase() {
+        let (root, _) = encrypted_root("required", &valid_order_bytes());
+        let state = load(&root, false);
+        assert_eq!(state.status, OrderStatus::PassphraseRequired);
+        assert_eq!(state.protection, OrderProtectionMode::EncryptedAge);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_decrypts_with_the_password() {
+        let (root, password) = encrypted_root("decrypt", &valid_order_bytes());
+        let state = load_encrypted_order(
+            &root,
+            false,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            password.as_bytes(),
+        );
+        assert_eq!(state.status, OrderStatus::Verified);
+        assert_eq!(state.protection, OrderProtectionMode::EncryptedAge);
+        assert_eq!(state.recap.expect("recap").company, "Menuiserie Durand SAS");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_bad_password_is_rejected() {
+        let (root, _) = encrypted_root("bad-password", &valid_order_bytes());
+        let state = load_encrypted_order(
+            &root,
+            false,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            b"wrong-password-0000000000000000000000000000",
+        );
+        assert_eq!(state.status, OrderStatus::DecryptFailed);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_missing_identity_is_explicit() {
+        let (root, _) = encrypted_root("missing-identity", &valid_order_bytes());
+        std::fs::remove_file(root.join("order/order-identity.age")).expect("remove identity");
+        let state = load(&root, false);
+        assert_eq!(state.status, OrderStatus::IdentityMissing);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_tampered_is_rejected() {
+        let (root, password) = encrypted_root("tampered", &valid_order_bytes());
+        let path = root.join("order/commande.age");
+        let mut ciphertext = std::fs::read(&path).expect("ciphertext");
+        let last = ciphertext.len() - 1;
+        ciphertext[last] ^= 0x01;
+        std::fs::write(&path, ciphertext).expect("tamper");
+        let state = load_encrypted_order(
+            &root,
+            false,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            password.as_bytes(),
+        );
+        assert_eq!(state.status, OrderStatus::DecryptFailed);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_mismatch_is_rejected() {
+        let payload = String::from_utf8(valid_order_bytes())
+            .expect("utf8")
+            .replace(
+                "11111111111111111111111111111111",
+                "22222222222222222222222222222222",
+            );
+        let (root, password) = encrypted_root("mismatch", payload.as_bytes());
+        let state = load_encrypted_order(
+            &root,
+            false,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            password.as_bytes(),
+        );
+        assert_eq!(state.status, OrderStatus::Mismatch);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn plaintext_order_is_refused_in_production() {
+        let root = copy_vector("valid", "plaintext-production");
+        assert_eq!(load(&root, true).status, OrderStatus::PlaintextRefused);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn post_activation_change_is_detected() {
         let mut state = OrderState {
             status: OrderStatus::Verified,
             recap: None,
             detail: None,
             digest: Some([0xAA; 32]),
+            protection: OrderProtectionMode::SignedLegacy,
         };
         state.apply_activation_digest(Some([0xAA; 32]));
         assert_eq!(state.status, OrderStatus::Verified);
@@ -381,12 +692,5 @@ mod tests {
         assert!(OrderStatus::Absent.activation_allowed(false));
         assert!(!OrderStatus::InvalidSignature.activation_allowed(false));
         assert!(!OrderStatus::Mismatch.activation_allowed(true));
-    }
-
-    #[test]
-    fn test_key_is_refused_in_production() {
-        let root = copy_vector("valid", "production");
-        assert_eq!(load(&root, true).status, OrderStatus::TestKeyInProduction);
-        let _ = std::fs::remove_dir_all(root);
     }
 }

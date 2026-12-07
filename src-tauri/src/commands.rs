@@ -667,7 +667,11 @@ pub fn open_secret_window(
         let purpose = purpose.ok_or("SECRET_INPUT_PURPOSE_REQUIRED")?;
         if !matches!(
             purpose.as_str(),
-            "DIRECTOR_CODE" | "AUDITOR_CODE" | "KEY_PASSPHRASE" | "BACKUP_PASSPHRASE"
+            "DIRECTOR_CODE"
+                | "AUDITOR_CODE"
+                | "KEY_PASSPHRASE"
+                | "BACKUP_PASSPHRASE"
+                | "ORDER_PASSPHRASE"
         ) {
             return Err("UNKNOWN_SECRET_PURPOSE".to_owned());
         }
@@ -683,6 +687,7 @@ pub fn open_secret_window(
         let title = match purpose.as_str() {
             "KEY_PASSPHRASE" => "Phrase de passe — Clé A",
             "BACKUP_PASSPHRASE" => "Phrase de passe — Backup B",
+            "ORDER_PASSPHRASE" => "Mot de passe — commande",
             _ => "Saisie du code",
         };
         (

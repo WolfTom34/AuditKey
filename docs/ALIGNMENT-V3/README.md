@@ -38,6 +38,7 @@ sécurité/acceptance.
 | `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action et par OS |
 | `UX-COMMANDE.md` | Décisions UX de protection de la commande client |
 | `ORDER-KEY-UPLOAD-CONTRACT.md` | H3 — contrat d'envoi de la clé publique au site |
+| `ORDER-PROTECTION-CONTRACT.md` | Déchiffrement `commande.age` dans l'application AAK |
 
 ## Règles
 

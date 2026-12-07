@@ -299,6 +299,11 @@ pub enum UiEventDto {
         /// Envelope ID.
         envelope_id: String,
     },
+    /// Unlock an encrypted order with the command password handle.
+    Stage3UnlockOrder {
+        /// Opaque command password handle.
+        order_passphrase: SecretHandleDto,
+    },
     /// Stage 4 event.
     Stage4 {
         /// Nested event.
@@ -507,6 +512,9 @@ impl UiEventDto {
     pub fn into_event(self) -> Result<UiEvent, String> {
         Ok(match self {
             Self::Activate { envelope_id } => UiEvent::Activate { envelope_id },
+            Self::Stage3UnlockOrder { order_passphrase } => UiEvent::Stage3UnlockOrder {
+                order_passphrase: order_passphrase.into(),
+            },
             Self::Stage4 { event } => UiEvent::Stage4(event.into_event()?),
             Self::Stage5D01 { risk } => UiEvent::Stage5D01 {
                 risk: parse_risk(&risk)?,

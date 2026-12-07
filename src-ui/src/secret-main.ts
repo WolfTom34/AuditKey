@@ -48,7 +48,9 @@ async function inputSecret(): Promise<void> {
   const purpose = params.get("purpose");
   const request = params.get("request");
   if (
-    (purpose !== "DIRECTOR_CODE" && purpose !== "AUDITOR_CODE") ||
+    (purpose !== "DIRECTOR_CODE" &&
+      purpose !== "AUDITOR_CODE" &&
+      purpose !== "ORDER_PASSPHRASE") ||
     !request ||
     !/^[A-Za-z0-9-]{1,64}$/.test(request)
   ) {
@@ -56,9 +58,13 @@ async function inputSecret(): Promise<void> {
     return;
   }
   title.textContent =
-    purpose === "DIRECTOR_CODE" ? "Code dirigeant" : "Code auditeur";
+    purpose === "DIRECTOR_CODE"
+      ? "Code dirigeant"
+      : purpose === "AUDITOR_CODE"
+        ? "Code auditeur"
+        : "Mot de passe de commande";
   value.innerHTML =
-    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" aria-label="Code" />';
+    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-label="Code" />';
   close.textContent = "Valider";
   const field = document.getElementById("secretInput") as HTMLInputElement;
   field.focus();
@@ -78,7 +84,8 @@ async function inputSecret(): Promise<void> {
       return;
     }
     const body = new Uint8Array(bytes.length + 1);
-    body[0] = purpose === "DIRECTOR_CODE" ? 1 : 2;
+    body[0] =
+      purpose === "DIRECTOR_CODE" ? 1 : purpose === "AUDITOR_CODE" ? 2 : 7;
     body.set(bytes, 1);
     bytes.fill(0);
     field.value = "";

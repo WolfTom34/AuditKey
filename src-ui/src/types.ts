@@ -338,6 +338,10 @@ export interface EcTargetDto {
 
 export type UiEventDto =
   | { type: "activate"; envelopeId: string }
+  | {
+      type: "stage3UnlockOrder";
+      orderPassphrase: SecretHandleDto;
+    }
   | { type: "stage4"; event: Stage4EventDto }
   | { type: "stage5D01"; risk: string }
   | { type: "stage5D02"; designation: string }

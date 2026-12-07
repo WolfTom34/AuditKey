@@ -360,6 +360,9 @@ export class MockBridge implements CockpitBridge {
     if (purpose === "AUDITOR_CODE") {
       return { slot: 1, generation: 1, kind: 2, roleTag: 2 };
     }
+    if (purpose === "ORDER_PASSPHRASE") {
+      return { slot: 3, generation: 1, kind: 7, roleTag: 1 };
+    }
     return { slot: 3, generation: 1, kind: 3, roleTag: 2 };
   }
 

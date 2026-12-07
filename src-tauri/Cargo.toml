@@ -31,6 +31,7 @@ aak-adapters-sim = { path = "../crates/aak-adapters-sim" }
 aak-test-doubles = { path = "../crates/aak-test-doubles", optional = true }
 aak-collectors-real = { path = "../crates/aak-collectors-real" }
 aak-export = { path = "../crates/aak-export" }
+aak-order-keygen = { path = "../crates/aak-order-keygen" }
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true

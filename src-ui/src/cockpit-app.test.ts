@@ -182,6 +182,70 @@ describe("CockpitApp — order recap", () => {
 
     expect(text("choices")).toContain("Commande non disponible");
   });
+
+  it("asks for the order password when the order is encrypted", async () => {
+    const projection = baseProjection({ orderStatus: "ORDER_PASSPHRASE_REQUIRED" });
+    const dispatch = vi.fn(async () => projection);
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => projection),
+      dispatch,
+      promptSecret: vi.fn(async () => ({
+        slot: 3,
+        generation: 1,
+        kind: 7,
+        roleTag: 1
+      }))
+    });
+    await startCockpit(bridge);
+
+    expect(text("choices")).toContain("Commande chiffrée");
+    expect(text("choices")).toContain("Déverrouiller la commande");
+    await tapChoice("Déverrouiller la commande");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage3UnlockOrder",
+      orderPassphrase: { slot: 3, generation: 1, kind: 7, roleTag: 1 }
+    });
+  });
+
+  it("does not offer activation when the AAK identity is missing", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_IDENTITY_MISSING" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Identité AAK absente");
+    expect(text("choices")).not.toContain("Déverrouiller la commande");
+    expect(text("choices")).not.toContain("Activer la mission");
+  });
+
+  it("shows a decryption failure and allows a retry", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_DECRYPT_FAILED" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Mot de passe incorrect ou commande altérée");
+    expect(text("choices")).toContain("Déverrouiller la commande");
+  });
+
+  it("shows the plaintext refusal in production", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_PLAINTEXT_REFUSED" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Commande en clair refusée en PRODUCTION");
+  });
 });
 
 describe("CockpitApp — mission creation and activation", () => {
