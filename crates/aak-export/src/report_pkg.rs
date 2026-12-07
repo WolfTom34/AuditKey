@@ -1184,6 +1184,61 @@ mod tests {
     }
 
     #[test]
+    fn malformed_headers_and_package_limits_are_refused() {
+        let package = build_report_package(
+            ReportAudience::Internal,
+            &metadata_for(ReportAudience::Internal),
+            &entries(b"pdf", b"json", b"md"),
+            ReportPackageLimits::TEST,
+            &authority(),
+            ReportPackageEncryption::MissionKey(&KEY),
+        )
+        .expect("build");
+        let mut schema = package.clone();
+        schema[7] = 2;
+        assert_eq!(
+            open_report_package_with_mission_key(
+                &schema,
+                &KEY,
+                &AUDIT_ID,
+                &KEY_A_ID,
+                &authority().verifying_key(),
+                ReportPackageLimits::TEST,
+            )
+            .expect_err("schema"),
+            ReportPackageError::UnsupportedSchema
+        );
+        assert_eq!(
+            open_report_package_with_mission_key(
+                &package[..10],
+                &KEY,
+                &AUDIT_ID,
+                &KEY_A_ID,
+                &authority().verifying_key(),
+                ReportPackageLimits::TEST,
+            )
+            .expect_err("truncated"),
+            ReportPackageError::InvalidPackage
+        );
+        let tight = ReportPackageLimits {
+            max_package_bytes: (package.len() as u64) - 1,
+            ..ReportPackageLimits::TEST
+        };
+        assert_eq!(
+            open_report_package_with_mission_key(
+                &package,
+                &KEY,
+                &AUDIT_ID,
+                &KEY_A_ID,
+                &authority().verifying_key(),
+                tight,
+            )
+            .expect_err("package limit"),
+            ReportPackageError::LimitsExceeded
+        );
+    }
+
+    #[test]
     fn invalid_entries_and_limits_are_refused() {
         let mut bad = entries(b"pdf", b"json", b"md");
         bad[0].relative_path = "../report.pdf";
