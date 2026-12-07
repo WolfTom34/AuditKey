@@ -428,6 +428,7 @@ impl MissionOrchestrator {
                 presented_candidate_digest,
                 director_secret,
             } => self.stage8_validate(presented_candidate_digest, director_secret),
+            UiEvent::Stage8PrepareDeliverables => self.stage8_prepare_plan(),
             UiEvent::Stage8PublishDeliverables => self.stage8_publish(),
             UiEvent::Stage8RevealExportSecret => self.stage8_reveal_secret(),
             UiEvent::Stage8CloseExportSecret => self.stage8_close_secret(),

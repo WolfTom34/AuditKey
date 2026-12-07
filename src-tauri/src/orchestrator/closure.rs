@@ -432,6 +432,7 @@ impl MissionOrchestrator {
             &closure_body,
         )?;
         self.closure_record = Some(closure);
+        self.zeroize_report_key();
         self.advance_phase(MissionTransitionEvent::ReportClosed)?;
         let notice = if backup_state == BackupBState::Simulated {
             "Backup B SIMULÉE (V1 limitée) : clôture V1 avec réserve, aucune vérification réelle revendiquée."
@@ -501,6 +502,7 @@ impl MissionOrchestrator {
     }
 
     pub(super) fn stage8_finalize(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.stage8_prepare_plan()?;
         self.stage8_publish()?;
         self.stage8_reveal_secret()?;
         self.stage8_close_secret()?;

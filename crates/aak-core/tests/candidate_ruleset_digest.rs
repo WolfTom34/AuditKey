@@ -18,7 +18,7 @@ fn report(version: u32, digest: [u8; 32]) -> ReportCandidate {
         AuditId([7; 16]),
         version,
         digest,
-        aak_core::ReportBindings::default(),
+        aak_core::ReportBindings::UNBOUND_TEST,
         coverage(),
         1,
         2,

@@ -43,6 +43,8 @@ pub const SIGNATURE_PROFILE: &str = "AAK-ED25519-SHA256-TEST-V1";
 pub const ENCRYPTION_PROFILE: &str = "SECRET-SCRYPT-V1-TEST";
 /// Signature statement context for the export manifest.
 pub const MANIFEST_CONTEXT: &str = "aak-export-manifest";
+/// Signature statement context for report packages.
+pub const REPORT_PACKAGE_CONTEXT: &str = "aak-report-package-manifest";
 
 const SECRET_MARKERS: [&[u8]; 4] = [b"Dir#", b"Auditor#", b"EXPORT-SECRET", b"PRIVATE KEY"];
 const PDF_ACTIVE_MARKERS: [&[u8]; 6] = [
@@ -399,6 +401,55 @@ pub fn sign_manifest_with_authority(
     })
 }
 
+/// Signs a report package manifest with the organization authority.
+///
+/// # Errors
+/// Returns [`TrustError`] when the authority is unavailable or refuses the operation.
+pub fn sign_report_package_manifest(
+    manifest_bytes: &[u8],
+    authority: &dyn SigningAuthority,
+) -> Result<SignedArtifact, TrustError> {
+    let identity = authority.identity()?.clone();
+    let statement_json =
+        statement_json_t3_with_context(manifest_bytes, &identity, REPORT_PACKAGE_CONTEXT);
+    let signature = authority.sign(statement_json.as_bytes())?;
+    Ok(SignedArtifact {
+        statement_json,
+        signature_hex: hex_encode(&signature),
+        fingerprint: identity.fingerprint,
+        identity: Some(identity),
+    })
+}
+
+/// Verifies a report package manifest signature; legacy v1 signatures are refused.
+///
+/// # Errors
+/// Returns [`ExportError::SignatureInvalid`] for a missing identity, wrong domain,
+/// mismatched statement, or bad signature.
+pub fn verify_report_package_manifest(
+    manifest_bytes: &[u8],
+    artifact: &SignedArtifact,
+    verifying_key: &VerifyingKey,
+) -> Result<(), ExportError> {
+    let Some(identity) = artifact.identity.as_ref() else {
+        return Err(ExportError::SignatureInvalid);
+    };
+    let expected_fingerprint = fingerprint(verifying_key);
+    if identity.fingerprint != expected_fingerprint
+        || artifact.fingerprint != expected_fingerprint
+        || identity.domain != TrustDomain::ExportSigning
+        || artifact.statement_json
+            != statement_json_t3_with_context(manifest_bytes, identity, REPORT_PACKAGE_CONTEXT)
+    {
+        return Err(ExportError::SignatureInvalid);
+    }
+    verify_ed25519_statement(
+        &artifact.statement_json,
+        &artifact.signature_hex,
+        verifying_key,
+    )
+}
+
 /// Verifies a package, decrypts it, and checks the manifest digest/signature.
 ///
 /// # Errors
@@ -661,9 +712,17 @@ pub fn read_package(
 }
 
 fn statement_json_t3(manifest_bytes: &[u8], identity: &SigningIdentity) -> String {
+    statement_json_t3_with_context(manifest_bytes, identity, MANIFEST_CONTEXT)
+}
+
+fn statement_json_t3_with_context(
+    manifest_bytes: &[u8],
+    identity: &SigningIdentity,
+    context: &str,
+) -> String {
     let digest = sha256_digest(manifest_bytes);
     format!(
-        "{{\"schema\":\"aak-signature-statement-v2\",\"context\":\"{MANIFEST_CONTEXT}\",\"object_name\":\"manifest.json\",\"object_sha256\":\"{}\",\"object_size_bytes\":{},\"signing_key_fingerprint\":\"{}\",\"signing_profile\":\"{}\",\"trust_domain\":\"{}\",\"sequence\":{},\"issued_at_utc_s\":{},\"expires_at_utc_s\":{},\"trust_until_utc_s\":{}}}",
+        "{{\"schema\":\"aak-signature-statement-v2\",\"context\":\"{context}\",\"object_name\":\"manifest.json\",\"object_sha256\":\"{}\",\"object_size_bytes\":{},\"signing_key_fingerprint\":\"{}\",\"signing_profile\":\"{}\",\"trust_domain\":\"{}\",\"sequence\":{},\"issued_at_utc_s\":{},\"expires_at_utc_s\":{},\"trust_until_utc_s\":{}}}",
         hex_encode(&digest),
         manifest_bytes.len(),
         hex_encode(&identity.fingerprint),

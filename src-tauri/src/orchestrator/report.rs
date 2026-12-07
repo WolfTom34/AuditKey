@@ -1,6 +1,19 @@
 //! Report candidate, action plan, Director validation, and Stage 8 steps.
 
 use super::*;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+type HmacSha256 = Hmac<Sha256>;
+
+fn keyed_digest(key: &[u8; 32], bytes: &[u8]) -> [u8; 32] {
+    let mut mac = HmacSha256::new_from_slice(key).expect("fixed HMAC key length");
+    mac.update(bytes);
+    let result = mac.finalize().into_bytes();
+    let mut digest = [0u8; 32];
+    digest.copy_from_slice(&result);
+    digest
+}
 
 fn push_len_prefixed(bytes: &mut Vec<u8>, value: &[u8]) {
     bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
@@ -27,8 +40,8 @@ fn push_opt_text(bytes: &mut Vec<u8>, value: Option<&str>) {
     }
 }
 
-fn hash_identity(order: &crate::order::OrderState) -> [u8; 32] {
-    let mut bytes = Vec::new();
+fn hash_identity(key: &[u8; 32], order: &crate::order::OrderState) -> [u8; 32] {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(512));
     bytes.extend_from_slice(b"AAK-IDENTITY-V1");
     match order.recap.as_ref() {
         Some(recap) => {
@@ -43,13 +56,11 @@ fn hash_identity(order: &crate::order::OrderState) -> [u8; 32] {
         }
         None => bytes.push(0),
     }
-    let digest = aak_ports::sha256_digest(&bytes);
-    bytes.fill(0);
-    digest
+    keyed_digest(key, &bytes)
 }
 
-fn hash_parc(parc: &aak_core::Parc) -> [u8; 32] {
-    let mut bytes = Vec::new();
+fn hash_parc(key: &[u8; 32], parc: &aak_core::Parc) -> [u8; 32] {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(512));
     bytes.extend_from_slice(b"AAK-PARC-V1");
     bytes.extend_from_slice(
         &u32::try_from(parc.rooms().len())
@@ -85,13 +96,11 @@ fn hash_parc(parc: &aak_core::Parc) -> [u8; 32] {
         }
         push_opt_text(&mut bytes, device.exclusion_reason.as_deref());
     }
-    let digest = aak_ports::sha256_digest(&bytes);
-    bytes.fill(0);
-    digest
+    keyed_digest(key, &bytes)
 }
 
-fn hash_host_names(registry: &aak_core::HostSessionRegistry) -> [u8; 32] {
-    let mut bytes = Vec::new();
+fn hash_host_names(key: &[u8; 32], registry: &aak_core::HostSessionRegistry) -> [u8; 32] {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(512));
     bytes.extend_from_slice(b"AAK-HOSTNAMES-V1");
     bytes.extend_from_slice(
         &u32::try_from(registry.sessions().len())
@@ -106,13 +115,11 @@ fn hash_host_names(registry: &aak_core::HostSessionRegistry) -> [u8; 32] {
         push_len_prefixed(&mut bytes, session.hardware_id.as_bytes());
         bytes.push(u8::from(session.identity_verified));
     }
-    let digest = aak_ports::sha256_digest(&bytes);
-    bytes.fill(0);
-    digest
+    keyed_digest(key, &bytes)
 }
 
-fn hash_ec(outcomes: &[EcOutcome]) -> [u8; 32] {
-    let mut bytes = Vec::new();
+fn hash_ec(key: &[u8; 32], outcomes: &[EcOutcome]) -> [u8; 32] {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(512));
     bytes.extend_from_slice(b"AAK-EC-V1");
     bytes.extend_from_slice(
         &u32::try_from(outcomes.len())
@@ -126,13 +133,14 @@ fn hash_ec(outcomes: &[EcOutcome]) -> [u8; 32] {
         bytes.push(u8::from(outcome.rolled_back));
         bytes.extend_from_slice(&outcome.evidence_sha);
     }
-    let digest = aak_ports::sha256_digest(&bytes);
-    bytes.fill(0);
-    digest
+    keyed_digest(key, &bytes)
 }
 
 impl MissionOrchestrator {
     pub(super) fn build_report_candidate(&self) -> Result<ReportCandidate, OrchestratorError> {
+        if self.config.environment == EnvironmentMode::Production && self.order.recap.is_none() {
+            return Err(OrchestratorError::Workflow("REPORT_ORDER_UNLOCK_REQUIRED"));
+        }
         let coverage = compute_global_host_coverage(&self.host_soa);
         let findings = self.current_findings();
         let mut reserves = vec![ReportReserve {
@@ -189,10 +197,10 @@ impl MissionOrchestrator {
             self.rules.rules_catalog_version(),
             self.rules.ruleset_digest(),
             aak_core::ReportBindings {
-                identity_digest: hash_identity(&self.order),
-                parc_digest: hash_parc(&self.parc),
-                host_names_digest: hash_host_names(&self.host_sessions),
-                ec_digest: hash_ec(&self.ec_outcomes),
+                identity_digest: hash_identity(self.report_key(), &self.order),
+                parc_digest: hash_parc(self.report_key(), &self.parc),
+                host_names_digest: hash_host_names(self.report_key(), &self.host_sessions),
+                ec_digest: hash_ec(self.report_key(), &self.ec_outcomes),
             },
             coverage,
             self.host_soa.included_count,

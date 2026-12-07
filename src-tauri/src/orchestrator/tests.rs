@@ -252,6 +252,15 @@ fn report_digest_binds_identity_parc_and_ec() {
         .build_report_candidate()
         .expect("candidate")
         .digest();
+    assert_eq!(
+        base,
+        MissionOrchestrator::new(config())
+            .expect("fresh")
+            .build_report_candidate()
+            .expect("fresh candidate")
+            .digest(),
+        "binding digests must be deterministic"
+    );
 
     let mut identity = MissionOrchestrator::new(config()).expect("identity");
     identity.order.recap = Some(crate::order::OrderRecap {
@@ -280,6 +289,19 @@ fn report_digest_binds_identity_parc_and_ec() {
         base
     );
 
+    let mut hosts = MissionOrchestrator::new(config()).expect("hosts");
+    hosts
+        .host_sessions
+        .include_host(&mut hosts.host_soa, AssetId([0x55; 16]), "Poste test", 1)
+        .expect("host");
+    assert_ne!(
+        hosts
+            .build_report_candidate()
+            .expect("hosts candidate")
+            .digest(),
+        base
+    );
+
     let mut ec = MissionOrchestrator::new(config()).expect("ec");
     ec.ec_outcomes.push(EcOutcome {
         remediation: aak_ports::EcRemediationId::Rem01EnableFirewall,
@@ -302,8 +324,10 @@ fn report_key_is_stable_across_restart_and_mission_scoped() {
         orchestrator.persist_snapshot().expect("snapshot");
         *orchestrator.report_key()
     };
-    let orchestrator = MissionOrchestrator::open_existing(mission).expect("reopen");
+    let mut orchestrator = MissionOrchestrator::open_existing(mission).expect("reopen");
     assert_eq!(*orchestrator.report_key(), expected);
+    orchestrator.zeroize_report_key();
+    assert_eq!(*orchestrator.report_key(), [0u8; 32]);
 
     let mut other = config();
     other.audit_id = AuditId([0x12; 16]);
@@ -2044,6 +2068,7 @@ fn publication_refuses_a_report_changed_after_director_validation() {
             director_secret,
         })
         .expect("validated");
+    prepare_deliverables(&mut orchestrator);
 
     // Simulate a forged/restored state change after validation: the publication must refuse it.
     orchestrator.actions[0].status = ActionBusinessState::Refusee;
@@ -2201,6 +2226,7 @@ fn h26_declaration_rejects_incomplete_fields() {
 fn real_backup_b_test_writes_a_verified_package_and_closes() {
     let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2230,6 +2256,7 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
 
     let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2411,6 +2438,12 @@ fn supervisor_detects_key_removal_and_auditor_expiry() {
 }
 
 /// Drives Stage 3 to the Stage 8 director validation, leaving the candidate frozen.
+fn prepare_deliverables(orchestrator: &mut MissionOrchestrator) {
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareDeliverables)
+        .expect("prepared deliverables");
+}
+
 fn run_to_director_validation(
     orchestrator: &mut MissionOrchestrator,
 ) -> zeroize::Zeroizing<Vec<u8>> {
@@ -2692,6 +2725,16 @@ fn backup_b_failure_is_proven_and_blocks_the_v1_closure() {
 fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    orchestrator
+        .dispatch(UiEvent::Stage8CloseExportSecret)
+        .expect("secret closed");
 
     // Simulate an interruption during the side effect: the durable intent is written first,
     // then the Backup B commit itself returns UNKNOWN.
@@ -2702,7 +2745,7 @@ fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically()
         .inject_lab_incident(LabIncidentKind::CommitUnknown)
         .expect("incident");
     let error = orchestrator
-        .dispatch_inner(UiEvent::Stage8Finalize)
+        .dispatch_inner(UiEvent::Stage8BackupAndClose)
         .expect_err("an UNKNOWN outcome must block the closure");
     assert_eq!(error, OrchestratorError::ReconciliationRequired);
     let projection = orchestrator.projection();
@@ -2713,7 +2756,7 @@ fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically()
 
     // Zero automatic replay: the same event is refused, the uncertainty stays pending.
     assert_eq!(
-        orchestrator.dispatch(UiEvent::Stage8Finalize),
+        orchestrator.dispatch(UiEvent::Stage8BackupAndClose),
         Err(OrchestratorError::ReconciliationRequired)
     );
     assert_eq!(
@@ -2855,6 +2898,7 @@ fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
 fn granular_publish_reveal_is_one_shot_and_destroys_the_secret_session() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2899,6 +2943,7 @@ fn interrupted_publication_is_reconciled_after_restart() {
     let mission = config();
     let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
     let auditor_code = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2928,8 +2973,10 @@ fn interrupted_publication_is_reconciled_after_restart() {
     assert!(reopened.stage8_view().pending_uncertainty.is_none());
     assert!(!reconciled.export_secret_available);
     assert_eq!(
-        reopened.dispatch(UiEvent::Stage8PublishDeliverables),
-        Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"))
+        reopened.dispatch(UiEvent::Stage8PrepareDeliverables),
+        Err(OrchestratorError::Stage8(
+            Stage8Error::InvalidWorkflowState("EXPORT_ALREADY_PUBLISHED")
+        ))
     );
 }
 
@@ -2938,6 +2985,7 @@ fn interrupted_publication_is_reconciled_after_restart() {
 fn unknown_backup_b_is_reconciled_from_the_read_only_file() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2997,6 +3045,7 @@ fn a_publication_write_failure_marks_the_pending_uncertainty() {
     use std::os::unix::fs::PermissionsExt;
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     let export_root = orchestrator
         .export_dir()
         .parent()
@@ -3043,6 +3092,7 @@ fn partial_publication_requires_a_new_plan_and_can_retry() {
         ExportState::FailedPartialOrUnknown
     ));
 
+    prepare_deliverables(&mut orchestrator);
     let republished = orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("new plan after partial publication");
@@ -3146,9 +3196,20 @@ fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
 }
 
 #[test]
+fn publication_requires_a_prepared_plan() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8PublishDeliverables),
+        Err(OrchestratorError::Workflow("EXPORT_PLAN_NOT_PREPARED"))
+    );
+}
+
+#[test]
 fn inactivity_after_publication_destroys_the_secret_and_allows_backup() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -3636,6 +3697,7 @@ fn activation_guards_before_commit_refuse_any_write() {
 fn export_secret_staging_cannot_overwrite_the_core_generated_handle() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     let _ = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish");
@@ -3656,6 +3718,7 @@ fn export_secret_staging_cannot_overwrite_the_core_generated_handle() {
 fn mission_snapshot_never_contains_codes_or_export_secret() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     let auditor_code = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish");
@@ -3962,6 +4025,7 @@ fn report_reopens_and_both_roles_can_finish_publication() {
         .expect("auditor resume");
     assert!(reopened.projection().auditor_session_active);
 
+    prepare_deliverables(&mut reopened);
     reopened
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish after dual resume");

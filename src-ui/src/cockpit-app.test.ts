@@ -96,6 +96,7 @@ async function driveToClosure(): Promise<void> {
   await tapChoice("Soumettre le candidat");
   await tapChoice("Valider le candidat");
   await submitSecretCode("Dir#2026");
+  await tapChoice("Préparer les livrables");
   await tapChoice("Publier les livrables");
   await tapChoice("Révéler le secret 60 s");
   expect(text("secretValue")).toBe("EXPORT-SECRET-DEMO");
@@ -1271,6 +1272,7 @@ describe("CockpitApp — report and closure", () => {
     await tapChoice("Soumettre le candidat");
     await tapChoice("Valider le candidat");
     await submitSecretCode("Dir#2026");
+    await tapChoice("Préparer les livrables");
     await tapChoice("Publier les livrables");
     await tapChoice("Révéler le secret 60 s");
     modalSubmit().click();

@@ -62,6 +62,7 @@ impl MissionOrchestrator {
             self.actor = None;
             self.director_actor = None;
             self.mask_secrets_and_forget_handles(aak_core::SecretEndReason::KeyRemoved);
+            self.zeroize_report_key();
             self.header
                 .set_commit_gate(aak_ports::CommitGateState::HaltedKeyRemoved);
             self.notices

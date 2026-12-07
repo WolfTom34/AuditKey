@@ -321,6 +321,10 @@ export class MockBridge implements CockpitBridge {
         p.reportState = "VALIDATED";
         p.step8State = "DELIVERABLES";
         break;
+      case "stage8PrepareDeliverables":
+        p.exportState = "AWAITING_CONFIRMATION";
+        p.step8State = "DELIVERABLES";
+        break;
       case "stage8PublishDeliverables":
         p.exportState = "PUBLISHED_VERIFIED";
         p.step8State = "SECRET_REMITTANCE_PENDING";

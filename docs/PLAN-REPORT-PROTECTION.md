@@ -36,7 +36,7 @@ et rendre Backup B autonome avec le rapport interne.
 | Fichiers | `crates/aak-export/src/report_pkg.rs` (nouveau), `crates/aak-export/src/lib.rs`, `crates/aak-adapters-sim/src/key_a_protection.rs`, `src-tauri/src/orchestrator/lifecycle.rs`, `src-tauri/src/orchestrator/mod.rs` |
 | Contenu | Framing strict, manifeste canonique, signature Ed25519, chiffrement interne XChaCha20-Poly1305 avec `K_report`, chiffrement shareable age scrypt, lecteur des deux profils, bornes explicites. Dérivation et rétention de `K_report`. |
 | Tests | Round-trip des deux audiences ; hash/taille/nom/traversée/framing altérés refusés ; mauvaise clé et mauvais secret refusés ; index déterministe ; `K_report` identique après redémarrage TEST ; audience croisée refusée. |
-| État | **Fait le 7 décembre 2026** — `report_pkg` (7 tests) + `K_report` (test adaptateur + redémarrage) |
+| État | **Fait le 7 décembre 2026** — `report_pkg` (7 tests) + `K_report` (test adaptateur + redémarrage) ; intégration à P2 |
 
 ### P1 — Gel du candidat et approbation préalable
 
@@ -45,7 +45,7 @@ et rendre Backup B autonome avec le rapport interne.
 | Fichiers | `crates/aak-core/src/report.rs`, `src-tauri/src/orchestrator/presentation.rs`, `src-tauri/src/orchestrator/report.rs`, `crates/aak-core/src/stage8_report_and_closure.rs`, `src-tauri/src/orchestrator/export.rs` |
 | Contenu | Digests opaques identité/parc/hôtes/EC, magie 6 ; aperçus interne/shareable gelés ; `prepare` produit plan + digests ; `approve` consomme l'approbation avant écriture ; reprise après redémarrage avec commande déverrouillée. |
 | Tests | Digest modifié par identité/parc/hôtes/EC ; publication refusée après validation si un champ change ; approbation consommée avant le premier octet ; magie v5 refusée. |
-| État | **Partiel au 7 décembre 2026** — `AAKREPORT6` + bindings identité/parc/hôtes/EC, approbation consommée avant la première écriture et preview liée aux octets JSON. Reste : gel de la présentation et écran prepare/approve séparé. |
+| État | **Fait le 7 décembre 2026** — `AAKREPORT6`, bindings HMAC, aperçu gelé en mémoire, boutons Préparer/Publier, approbation consommée avant écriture et `begin_publication` persistant avant le premier octet. Le plan préparé est local à la session ; après redémarrage, l’opérateur prépare à nouveau. |
 
 ### P2 — Publication chiffrée, Backup B, lecteur et UI
 

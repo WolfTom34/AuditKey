@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::age_profile::{decrypt_age, encrypt_age, SCRYPT_LOG_N};
 use crate::trust::{SigningAuthority, SigningIdentity};
-use crate::{sign_manifest_with_authority, verify_manifest_signature_any, SignedArtifact};
+use crate::{sign_report_package_manifest, verify_report_package_manifest, SignedArtifact};
 
 /// Report package magic.
 pub const REPORT_PACKAGE_MAGIC: &[u8; 7] = b"AAKRP1\n";
@@ -374,6 +374,19 @@ pub fn build_report_package(
         (ReportAudience::Shareable, ReportPackageEncryption::ScryptSecret(_)) => 2u8,
         _ => return Err(ReportPackageError::AudienceMismatch),
     };
+    if metadata.ruleset_digest == [0u8; 32]
+        || metadata.report_digest == [0u8; 32]
+        || metadata.presentation_digest == [0u8; 32]
+        || metadata.redaction_policy_id.is_empty()
+    {
+        return Err(ReportPackageError::InvalidManifest);
+    }
+    if matches!(audience, ReportAudience::Internal) && metadata.redaction_policy_id != "INTERNAL"
+        || matches!(audience, ReportAudience::Shareable)
+            && metadata.redaction_policy_id == "INTERNAL"
+    {
+        return Err(ReportPackageError::InvalidManifest);
+    }
     let sorted = sorted_entries(entries, limits)?;
     let total = sorted.iter().try_fold(0u64, |acc, index| {
         let size = u64::try_from(entries[*index].bytes.len())
@@ -390,7 +403,7 @@ pub fn build_report_package(
     if manifest_json.len() as u64 > limits.max_manifest_bytes {
         return Err(ReportPackageError::LimitsExceeded);
     }
-    let artifact = sign_manifest_with_authority(&manifest_json, authority)
+    let artifact = sign_report_package_manifest(&manifest_json, authority)
         .map_err(|_| ReportPackageError::SignatureInvalid)?;
     let signature = ReportPackageSignature::from_artifact(&artifact);
     let signature_json =
@@ -402,7 +415,14 @@ pub fn build_report_package(
     if payload.len() as u64 > limits.max_package_bytes {
         return Err(ReportPackageError::LimitsExceeded);
     }
-    let package = seal_payload(audience, profile, &payload, &metadata.key_a_id, encryption)?;
+    let package = seal_payload(
+        audience,
+        profile,
+        payload.as_slice(),
+        &metadata.audit_id,
+        &metadata.key_a_id,
+        encryption,
+    )?;
     if package.len() as u64 > limits.max_package_bytes {
         return Err(ReportPackageError::LimitsExceeded);
     }
@@ -417,6 +437,7 @@ pub fn build_report_package(
 pub fn open_report_package_with_mission_key(
     package: &[u8],
     key: &[u8; 32],
+    audit_id: &[u8; 16],
     key_a_id: &[u8; 16],
     verifying_key: &VerifyingKey,
     limits: ReportPackageLimits,
@@ -432,8 +453,9 @@ pub fn open_report_package_with_mission_key(
     let nonce_start = PREFIX_LEN;
     let nonce_end = nonce_start + MISSION_NONCE_LEN;
     let nonce = &package[nonce_start..nonce_end];
-    let mut aad = Vec::with_capacity(nonce_end - 8 + 16);
+    let mut aad = Vec::with_capacity(nonce_end - 7 + 32);
     aad.extend_from_slice(&package[7..nonce_end]);
+    aad.extend_from_slice(audit_id);
     aad.extend_from_slice(key_a_id);
     let cipher =
         XChaCha20Poly1305::new_from_slice(key).map_err(|_| ReportPackageError::CryptoFailure)?;
@@ -448,7 +470,7 @@ pub fn open_report_package_with_mission_key(
         .map_err(|_| ReportPackageError::WrongKeyOrCorrupt)?;
     let plaintext = Zeroizing::new(plaintext);
     let opened = parse_payload(&plaintext, ReportAudience::Internal, verifying_key, limits)?;
-    if opened.manifest.key_a_id != *key_a_id {
+    if opened.manifest.audit_id != *audit_id || opened.manifest.key_a_id != *key_a_id {
         return Err(ReportPackageError::BindingMismatch);
     }
     Ok(opened)
@@ -476,7 +498,8 @@ pub fn open_report_package_with_secret(
     if header.audience != ReportAudience::Shareable {
         return Err(ReportPackageError::AudienceMismatch);
     }
-    let identity = age::scrypt::Identity::new(SecretString::from(secret.to_owned()));
+    let mut identity = age::scrypt::Identity::new(SecretString::from(secret.to_owned()));
+    identity.set_max_work_factor(SCRYPT_LOG_N);
     let plaintext =
         decrypt_age(header.body, &identity).map_err(|_| ReportPackageError::WrongKeyOrCorrupt)?;
     let plaintext = Zeroizing::new(plaintext);
@@ -639,8 +662,8 @@ fn frame_payload(
     signature_json: &[u8],
     entries: &[ReportPackageEntry<'_>],
     sorted: &[usize],
-) -> Result<Vec<u8>, ReportPackageError> {
-    let mut payload = Vec::new();
+) -> Result<Zeroizing<Vec<u8>>, ReportPackageError> {
+    let mut payload = Zeroizing::new(Vec::new());
     write_u32(&mut payload, manifest_json.len())?;
     payload.extend_from_slice(manifest_json);
     write_u32(&mut payload, signature_json.len())?;
@@ -661,6 +684,7 @@ fn seal_payload(
     audience: ReportAudience,
     profile: u8,
     payload: &[u8],
+    audit_id: &[u8; 16],
     key_a_id: &[u8; 16],
     encryption: ReportPackageEncryption<'_>,
 ) -> Result<Vec<u8>, ReportPackageError> {
@@ -677,8 +701,9 @@ fn seal_payload(
             let mut nonce = [0u8; MISSION_NONCE_LEN];
             getrandom::fill(&mut nonce).map_err(|_| ReportPackageError::CryptoFailure)?;
             header.extend_from_slice(&nonce);
-            let mut aad = Vec::with_capacity(PREFIX_LEN + MISSION_NONCE_LEN + 16);
+            let mut aad = Vec::with_capacity(PREFIX_LEN + MISSION_NONCE_LEN + 32);
             aad.extend_from_slice(&header[7..]);
+            aad.extend_from_slice(audit_id);
             aad.extend_from_slice(key_a_id);
             let cipher = XChaCha20Poly1305::new_from_slice(key)
                 .map_err(|_| ReportPackageError::CryptoFailure)?;
@@ -733,7 +758,7 @@ fn parse_payload(
     }
     let signature: ReportPackageSignature =
         serde_json::from_slice(signature_json).map_err(|_| ReportPackageError::InvalidManifest)?;
-    verify_manifest_signature_any(manifest_json, &signature.to_artifact(), verifying_key)
+    verify_report_package_manifest(manifest_json, &signature.to_artifact(), verifying_key)
         .map_err(|_| ReportPackageError::SignatureInvalid)?;
     validate_manifest_entries(&manifest.entries, limits)?;
     let count = read_u16(payload, &mut cursor)? as usize;
@@ -892,6 +917,15 @@ mod tests {
         }
     }
 
+    fn metadata_for(audience: ReportAudience) -> ReportPackageMetadata {
+        let mut metadata = metadata();
+        metadata.redaction_policy_id = match audience {
+            ReportAudience::Internal => "INTERNAL".to_owned(),
+            ReportAudience::Shareable => "O7-minimal".to_owned(),
+        };
+        metadata
+    }
+
     fn authority() -> SoftwareTestSigningAuthority {
         SoftwareTestSigningAuthority::new(&[0x55; 32], 1_700_000_000, 1)
     }
@@ -926,7 +960,7 @@ mod tests {
         let md = b"# Rapport interne";
         let package = build_report_package(
             ReportAudience::Internal,
-            &metadata(),
+            &metadata_for(ReportAudience::Internal),
             &entries(pdf, json, md),
             ReportPackageLimits::TEST,
             &authority(),
@@ -936,6 +970,7 @@ mod tests {
         let opened = open_report_package_with_mission_key(
             &package,
             &KEY,
+            &AUDIT_ID,
             &KEY_A_ID,
             &authority().verifying_key(),
             ReportPackageLimits::TEST,
@@ -953,7 +988,7 @@ mod tests {
     fn shareable_package_round_trips_with_secret() {
         let package = build_report_package(
             ReportAudience::Shareable,
-            &metadata(),
+            &metadata_for(ReportAudience::Shareable),
             &entries(b"%PDF shareable", b"{}", b"# shareable"),
             ReportPackageLimits::TEST,
             &authority(),
@@ -975,7 +1010,7 @@ mod tests {
     fn wrong_key_secret_and_audience_are_refused() {
         let package = build_report_package(
             ReportAudience::Internal,
-            &metadata(),
+            &metadata_for(ReportAudience::Internal),
             &entries(b"pdf", b"json", b"md"),
             ReportPackageLimits::TEST,
             &authority(),
@@ -986,6 +1021,7 @@ mod tests {
             open_report_package_with_mission_key(
                 &package,
                 &[0x43; 32],
+                &AUDIT_ID,
                 &KEY_A_ID,
                 &authority().verifying_key(),
                 ReportPackageLimits::TEST,
@@ -997,11 +1033,24 @@ mod tests {
             open_report_package_with_mission_key(
                 &package,
                 &KEY,
+                &AUDIT_ID,
                 &[0xA2; 16],
                 &authority().verifying_key(),
                 ReportPackageLimits::TEST,
             )
             .expect_err("wrong key A"),
+            ReportPackageError::WrongKeyOrCorrupt
+        );
+        assert_eq!(
+            open_report_package_with_mission_key(
+                &package,
+                &KEY,
+                &[0x12; 16],
+                &KEY_A_ID,
+                &authority().verifying_key(),
+                ReportPackageLimits::TEST,
+            )
+            .expect_err("wrong audit"),
             ReportPackageError::WrongKeyOrCorrupt
         );
         assert_eq!(
@@ -1017,7 +1066,7 @@ mod tests {
         assert_eq!(
             build_report_package(
                 ReportAudience::Shareable,
-                &metadata(),
+                &metadata_for(ReportAudience::Shareable),
                 &entries(b"pdf", b"json", b"md"),
                 ReportPackageLimits::TEST,
                 &authority(),
@@ -1032,7 +1081,7 @@ mod tests {
     fn wrong_signature_and_tampering_are_refused() {
         let package = build_report_package(
             ReportAudience::Internal,
-            &metadata(),
+            &metadata_for(ReportAudience::Internal),
             &entries(b"pdf", b"json", b"md"),
             ReportPackageLimits::TEST,
             &authority(),
@@ -1044,6 +1093,7 @@ mod tests {
             open_report_package_with_mission_key(
                 &package,
                 &KEY,
+                &AUDIT_ID,
                 &KEY_A_ID,
                 &other.verifying_key(),
                 ReportPackageLimits::TEST,
@@ -1058,6 +1108,7 @@ mod tests {
             open_report_package_with_mission_key(
                 &tampered,
                 &KEY,
+                &AUDIT_ID,
                 &KEY_A_ID,
                 &authority().verifying_key(),
                 ReportPackageLimits::TEST,
@@ -1071,7 +1122,7 @@ mod tests {
     fn header_audience_tampering_is_refused() {
         let package = build_report_package(
             ReportAudience::Shareable,
-            &metadata(),
+            &metadata_for(ReportAudience::Shareable),
             &entries(b"pdf", b"json", b"md"),
             ReportPackageLimits::TEST,
             &authority(),
@@ -1096,9 +1147,14 @@ mod tests {
     fn entry_hash_mismatch_is_refused() {
         let original = entries(b"pdf", b"json", b"md");
         let sorted = sorted_entries(&original, ReportPackageLimits::TEST).expect("sorted");
-        let manifest = build_manifest(ReportAudience::Internal, &metadata(), &original, &sorted);
+        let manifest = build_manifest(
+            ReportAudience::Internal,
+            &metadata_for(ReportAudience::Internal),
+            &original,
+            &sorted,
+        );
         let manifest_json = serde_json::to_vec(&manifest).expect("manifest");
-        let artifact = sign_manifest_with_authority(&manifest_json, &authority()).expect("sign");
+        let artifact = sign_report_package_manifest(&manifest_json, &authority()).expect("sign");
         let signature_json = serde_json::to_vec(&ReportPackageSignature::from_artifact(&artifact))
             .expect("signature");
         let changed = entries(b"tampered pdf", b"json", b"md");
@@ -1107,7 +1163,8 @@ mod tests {
         let package = seal_payload(
             ReportAudience::Internal,
             1,
-            &payload,
+            payload.as_slice(),
+            &AUDIT_ID,
             &metadata().key_a_id,
             ReportPackageEncryption::MissionKey(&KEY),
         )
@@ -1116,6 +1173,7 @@ mod tests {
             open_report_package_with_mission_key(
                 &package,
                 &KEY,
+                &AUDIT_ID,
                 &KEY_A_ID,
                 &authority().verifying_key(),
                 ReportPackageLimits::TEST,
@@ -1132,7 +1190,7 @@ mod tests {
         assert_eq!(
             build_report_package(
                 ReportAudience::Internal,
-                &metadata(),
+                &metadata_for(ReportAudience::Internal),
                 &bad,
                 ReportPackageLimits::TEST,
                 &authority(),
@@ -1149,7 +1207,7 @@ mod tests {
         assert_eq!(
             build_report_package(
                 ReportAudience::Internal,
-                &metadata(),
+                &metadata_for(ReportAudience::Internal),
                 &entries(b"pdf", b"json", b"md"),
                 tight,
                 &authority(),

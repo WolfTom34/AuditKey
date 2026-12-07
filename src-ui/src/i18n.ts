@@ -413,6 +413,13 @@ export const messages: Record<string, string> = {
   "Commande en clair refusée en PRODUCTION.": "Plaintext order refused in PRODUCTION.",
   "Le mot de passe n’est pas conservé après le déchiffrement.": "The password is not retained after decryption.",
   "Mot de passe": "Password",
+  "Le plan est préparé. Vérifiez l’aperçu exact puis confirmez la publication.":
+    "The plan is prepared. Verify the exact preview, then confirm publication.",
+  "L’approbation est à usage unique et consommée avant toute écriture.":
+    "Approval is single-use and consumed before any write.",
+  "Le rapport est validé. Préparez le plan exact des livrables.":
+    "The report is validated. Prepare the exact deliverable plan.",
+  "Préparer les livrables": "Prepare deliverables",
 };
 
 const normalized = new Map<string, string>();

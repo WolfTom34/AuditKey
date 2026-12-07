@@ -128,7 +128,7 @@ pub struct R19Summary {
 }
 
 /// Opaque digests binding the report to non-candidate mission context.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ReportBindings {
     /// Company/director/order recap digest (PII never stored, only hashed).
     pub identity_digest: [u8; 32],
@@ -138,6 +138,19 @@ pub struct ReportBindings {
     pub host_names_digest: [u8; 32],
     /// `EC` outcomes digest.
     pub ec_digest: [u8; 32],
+}
+
+impl ReportBindings {
+    /// Explicit unbound value for TEST-constructed candidates only.
+    ///
+    /// The orchestrator always populates keyed digests; this constant must never be used
+    /// for a PRODUCTION report.
+    pub const UNBOUND_TEST: Self = Self {
+        identity_digest: [0; 32],
+        parc_digest: [0; 32],
+        host_names_digest: [0; 32],
+        ec_digest: [0; 32],
+    };
 }
 
 /// Frozen report candidate presented to the Director.
@@ -337,7 +350,7 @@ mod tests {
             AuditId([7; 16]),
             1,
             [0xAA; 32],
-            ReportBindings::default(),
+            ReportBindings::UNBOUND_TEST,
             coverage(),
             1,
             2,
@@ -366,7 +379,7 @@ mod tests {
             AuditId([7; 16]),
             1,
             [0xAA; 32],
-            ReportBindings::default(),
+            ReportBindings::UNBOUND_TEST,
             coverage(),
             1,
             2,

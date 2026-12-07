@@ -15,13 +15,11 @@ fn report_key_for(
     match protection {
         Some(unlocked) => Zeroizing::new(*unlocked.k_report()),
         None => {
-            let mut material = Vec::with_capacity(64);
+            let mut material = Zeroizing::new(Vec::with_capacity(64));
             material.extend_from_slice(b"AAK-REPORT-TEST-KEY-V1");
             material.extend_from_slice(&audit_id.0);
             material.extend_from_slice(&key_a_id.0);
-            let derived = aak_ports::sha256_digest(&material);
-            material.fill(0);
-            Zeroizing::new(derived)
+            Zeroizing::new(aak_ports::sha256_digest(&material))
         }
     }
 }
@@ -140,6 +138,7 @@ impl MissionOrchestrator {
             store,
             auth,
             report_key,
+            prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]
             network,
@@ -585,6 +584,7 @@ impl MissionOrchestrator {
             store,
             auth,
             report_key,
+            prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]
             network,

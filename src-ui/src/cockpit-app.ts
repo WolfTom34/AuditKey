@@ -1252,8 +1252,14 @@ export class CockpitApp {
         add("Valider le candidat", () => void this.validateCandidate(), "selected");
         return;
       case "VALIDATED":
-        this.question.textContent = t("Le rapport est validé. Publiez les livrables vérifiés.");
-        add("Publier les livrables", () => void this.dispatch({ type: "stage8PublishDeliverables" }), "selected");
+        if (projection.exportState === "AWAITING_CONFIRMATION") {
+          this.question.textContent = t("Le plan est préparé. Vérifiez l’aperçu exact puis confirmez la publication.");
+          this.help.textContent = t("L’approbation est à usage unique et consommée avant toute écriture.");
+          add("Publier les livrables", () => void this.dispatch({ type: "stage8PublishDeliverables" }), "selected");
+        } else {
+          this.question.textContent = t("Le rapport est validé. Préparez le plan exact des livrables.");
+          add("Préparer les livrables", () => void this.dispatch({ type: "stage8PrepareDeliverables" }), "selected");
+        }
         return;
       default:
         break;

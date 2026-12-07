@@ -489,6 +489,8 @@ pub enum UiEventDto {
         /// Fresh Director code handle.
         director_secret: SecretHandleDto,
     },
+    /// Prepare deliverables.
+    Stage8PrepareDeliverables,
     /// Publish deliverables.
     Stage8PublishDeliverables,
     /// Reveal export secret.
@@ -648,6 +650,7 @@ impl UiEventDto {
                     .map_err(|error| format!("presentedCandidateDigest: {error}"))?,
                 director_secret: director_secret.into(),
             },
+            Self::Stage8PrepareDeliverables => UiEvent::Stage8PrepareDeliverables,
             Self::Stage8PublishDeliverables => UiEvent::Stage8PublishDeliverables,
             Self::Stage8RevealExportSecret => UiEvent::Stage8RevealExportSecret,
             Self::Stage8CloseExportSecret => UiEvent::Stage8CloseExportSecret,

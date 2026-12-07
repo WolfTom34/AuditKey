@@ -438,6 +438,7 @@ export type UiEventDto =
       presentedCandidateDigest: string;
       directorSecret: SecretHandleDto;
     }
+  | { type: "stage8PrepareDeliverables" }
   | { type: "stage8PublishDeliverables" }
   | { type: "stage8RevealExportSecret" }
   | { type: "stage8CloseExportSecret" }

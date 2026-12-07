@@ -611,7 +611,9 @@ pub enum UiEvent {
         /// Fresh Director code handle used to authorize this decision.
         director_secret: SecretHandle,
     },
-    /// Stage 8 write and verify deliverables, then publish with an ephemeral secret window.
+    /// Stage 8 prepare the exact deliverable plan and preview digests.
+    Stage8PrepareDeliverables,
+    /// Stage 8 confirm the prepared plan and publish with an ephemeral secret window.
     Stage8PublishDeliverables,
     /// Stage 8 reveal the ephemeral export secret for at most 60 seconds.
     Stage8RevealExportSecret,
@@ -708,6 +710,8 @@ pub struct MissionOrchestrator {
     /// Mission-scoped `K_report` for internal report packages.
     #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.
     report_key: Zeroizing<[u8; 32]>,
+    /// Prepared deliverable bytes awaiting Auditor confirmation (session-local).
+    prepared_publication: Option<export::PublicationPlan>,
     time: RuntimeTimeAdapter,
     #[cfg(feature = "test-harness")]
     network: SimNetworkHostRemediationAdapter,
@@ -794,6 +798,12 @@ impl MissionOrchestrator {
     #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.
     pub(super) fn report_key(&self) -> &[u8; 32] {
         &self.report_key
+    }
+
+    /// Zeroizes the mission report key on Key A removal or mission closure.
+    pub(super) fn zeroize_report_key(&mut self) {
+        use zeroize::Zeroize;
+        self.report_key.zeroize();
     }
 
     /// Execution environment of the current mission.
