@@ -62,6 +62,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "aak-order-keygen"
+version = "0.1.0"
+dependencies = [
+ "age",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "aak-ports"
 version = "0.1.0"
 dependencies = [
