@@ -43,6 +43,7 @@ Périmètre : H1 → H6. Aucun changement du cœur AAK, de la Phase C ou de PR8.
 | Fichiers | `crates/aak-order-helper/` (nouvelle app Tauri), `src-ui-helper/` |
 | Contenu | 3 écrans, génération, téléchargement obligatoire du kit, copier/coller, upload |
 | Tests | tests UI, parcours complet, annulation, sauvegarde |
+| État | **H2 livré le 7 décembre 2026** — GUI Tauri minimale, `cargo build` et bundles `.app`/DMG debug+release verts. Tests UI automatisés et validation visuelle à faire ; signature en H4. |
 
 ### H3 — Upload
 

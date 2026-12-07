@@ -62,6 +62,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aak-order-helper"
+version = "0.1.0"
+dependencies = [
+ "aak-order-keygen",
+ "serde",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
 name = "aak-order-keygen"
 version = "0.1.0"
 dependencies = [

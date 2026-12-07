@@ -289,7 +289,11 @@ fn now_utc_s() -> Result<u64, OrderKeygenError> {
         .map_err(|_| OrderKeygenError::Clock)
 }
 
-fn is_safe_order_id(value: &str) -> bool {
+/// Returns whether an order identifier is safe for a recovery file and directory name.
+///
+/// Allowed: ASCII alphanumeric, `-`, `_`, `.`, 1–128 bytes, no surrounding whitespace.
+#[must_use]
+pub fn is_safe_order_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value.trim() == value

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AAK Order Helper</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="card" aria-labelledby="app-title">
+      <header>
+        <p class="eyebrow">Alliance Audit Key</p>
+        <h1 id="app-title">Protection de votre commande</h1>
+        <p class="lede">
+          Cet assistant crée une clé qui reste sur cet appareil. Elle permet de lire votre
+          commande ; personne d'autre ne peut la lire sans votre mot de passe.
+        </p>
+      </header>
+
+      <section id="welcome" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">Commencer</h2>
+        <label for="orderId">Identifiant de commande</label>
+        <input id="orderId" maxlength="128" placeholder="Ex. AAK-2026-0001" spellcheck="false" />
+        <p class="hint">Vous le trouverez sur votre confirmation de commande.</p>
+        <p id="error" class="error" role="alert" aria-live="assertive"></p>
+        <button id="generateBtn" type="button">Générer ma protection</button>
+      </section>
+
+      <section id="protect" hidden aria-labelledby="protect-title">
+        <h2 id="protect-title">Votre kit de récupération</h2>
+        <p>
+          Un fichier <code>recovery.json</code> a été enregistré. Il contient votre mot de
+          passe de commande. Conservez-le hors de la Clé A.
+        </p>
+
+        <div class="secret-row">
+          <div>
+            <span class="label">Mot de passe de commande</span>
+            <code id="password" class="secret"></code>
+          </div>
+          <button id="copyPassword" type="button" class="secondary">Copier</button>
+        </div>
+
+        <p class="path">Enregistré dans <code id="path"></code></p>
+        <button id="openFolder" type="button" class="secondary">Ouvrir le dossier</button>
+
+        <label class="check">
+          <input id="saved" type="checkbox" />
+          J'ai sauvegardé mon kit de récupération
+        </label>
+
+        <button id="continueBtn" type="button" disabled>Continuer</button>
+      </section>
+
+      <section id="done" hidden aria-labelledby="done-title">
+        <h2 id="done-title">Commande protégée</h2>
+        <p>
+          Votre commande peut maintenant être préparée. La clé publique ci-dessous sera
+          utilisée par le site pour chiffrer la commande.
+        </p>
+        <div class="secret-row">
+          <div>
+            <span class="label">Clé publique</span>
+            <code id="publicKey" class="secret"></code>
+          </div>
+          <button id="copyPublicKey" type="button" class="secondary">Copier</button>
+        </div>
+        <p class="hint">
+          Conservez <code>recovery.json</code> dans un endroit sûr. Sans lui, la commande
+          est illisible, même par Alliance.
+        </p>
+        <button id="closeBtn" type="button">Fermer</button>
+      </section>
+
+      <footer>
+        <p>Aucune clé privée n'est transmise. Aucun réseau n'est utilisé.</p>
+        <p id="status" class="status" aria-live="polite"></p>
+      </footer>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

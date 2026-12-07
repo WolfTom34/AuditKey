@@ -1,0 +1,16 @@
+[package]
+name = "aak-order-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "AAK Order Helper — local X25519 order protection and recovery bundle."
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aak-order-keygen = { path = "../aak-order-keygen" }
+tauri = { version = "2", features = [] }
+serde.workspace = true
