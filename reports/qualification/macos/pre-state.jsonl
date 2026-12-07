@@ -1,0 +1,11 @@
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem01EnableFirewall","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false,\"AskForPassword\":null,\"AskForPasswordDelay\":null,\"IdleTime\":null}","beforeSha256":"f3d233d584e6f75a7011589e6707ac1f80dcb7bd6f7fbeecafd0e904b12cdee6","remediation":"Rem03SessionLockTimeout","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false}","beforeSha256":"fb93a9e022dd8c388e7fa5ffd4cf559d37e71906cd9ecf2c15fc0016f79d3aba","remediation":"Rem04DisableGuestAccount","status":"PRE_STATE"}
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem05DisableExposedService","status":"PRE_STATE"}
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem11LocalAdminAccount","status":"PRE_STATE"}
+{"before":"{\"Exists\":false}","beforeSha256":"b67f38b47ff5bad855e1a45bcb9dc801e4dd7d4a38d1e784f2f30a9b1fa92615","remediation":"Rem12SmbShare","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false}","beforeSha256":"fb93a9e022dd8c388e7fa5ffd4cf559d37e71906cd9ecf2c15fc0016f79d3aba","remediation":"Rem14ExposedService","status":"PRE_STATE"}
+{"before":"{\"Enabled\":true}","beforeSha256":"b0b73e234fb26f096291241ba66a9a9e964b5aefb952660de1d5bcd860aa5618","remediation":"Rem14ExposedService","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false}","beforeSha256":"fb93a9e022dd8c388e7fa5ffd4cf559d37e71906cd9ecf2c15fc0016f79d3aba","remediation":"Rem16DiscoveryProtocol","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false}","beforeSha256":"fb93a9e022dd8c388e7fa5ffd4cf559d37e71906cd9ecf2c15fc0016f79d3aba","remediation":"Rem20BrowserExtension","status":"PRE_STATE"}
+{"before":"{\"Enabled\":false,\"DestinationPresent\":0,\"Writable\":0,\"LatestBackup\":\"\",\"ArtifactVerified\":false}","beforeSha256":"ec307bc6248eef891baf7b430d16f7303c6a20ec46b23d542e033a9f280c6b9b","remediation":"Rem21Backup","status":"PRE_STATE"}
