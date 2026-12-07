@@ -177,6 +177,30 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the generate_bundle command.",
+          "type": "string",
+          "const": "allow-generate-bundle",
+          "markdownDescription": "Enables the generate_bundle command."
+        },
+        {
+          "description": "Enables the open_last_folder command.",
+          "type": "string",
+          "const": "allow-open-last-folder",
+          "markdownDescription": "Enables the open_last_folder command."
+        },
+        {
+          "description": "Denies the generate_bundle command.",
+          "type": "string",
+          "const": "deny-generate-bundle",
+          "markdownDescription": "Denies the generate_bundle command."
+        },
+        {
+          "description": "Denies the open_last_folder command.",
+          "type": "string",
+          "const": "deny-open-last-folder",
+          "markdownDescription": "Denies the open_last_folder command."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",
