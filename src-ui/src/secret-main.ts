@@ -64,7 +64,9 @@ async function inputSecret(): Promise<void> {
         ? "Code auditeur"
         : "Mot de passe de commande";
   value.innerHTML =
-    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-label="Code" />';
+    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-label="' +
+    (purpose === "ORDER_PASSPHRASE" ? "Mot de passe" : "Code") +
+    '" />';
   close.textContent = "Valider";
   const field = document.getElementById("secretInput") as HTMLInputElement;
   field.focus();
