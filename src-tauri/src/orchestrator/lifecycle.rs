@@ -2,6 +2,30 @@
 
 use super::*;
 
+/// Derives the mission report key.
+///
+/// Production uses the `K_report` subkey from the unlocked Key A protection envelope.
+/// TEST without an envelope uses a named deterministic hypothesis so restarts remain
+/// reproducible; it is not a secret and never applies to PRODUCTION.
+fn report_key_for(
+    audit_id: AuditId,
+    key_a_id: OperationalKeyAId,
+    protection: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+) -> Zeroizing<[u8; 32]> {
+    match protection {
+        Some(unlocked) => Zeroizing::new(*unlocked.k_report()),
+        None => {
+            let mut material = Vec::with_capacity(64);
+            material.extend_from_slice(b"AAK-REPORT-TEST-KEY-V1");
+            material.extend_from_slice(&audit_id.0);
+            material.extend_from_slice(&key_a_id.0);
+            let derived = aak_ports::sha256_digest(&material);
+            material.fill(0);
+            Zeroizing::new(derived)
+        }
+    }
+}
+
 impl MissionOrchestrator {
     /// Creates a new orchestrator bound to mounted volumes `Clé A` and `Clé B`.
     ///
@@ -57,6 +81,7 @@ impl MissionOrchestrator {
             origin,
         )?;
         let protection = require_key_protection(&config, unlocked)?;
+        let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
                 VolumeAuthSecretAdapter::with_mac(config.key_a_dir.clone(), *unlocked.k_mac())
@@ -114,6 +139,7 @@ impl MissionOrchestrator {
             phase: MissionPhase::Activation,
             store,
             auth,
+            report_key,
             time,
             #[cfg(feature = "test-harness")]
             network,
@@ -245,6 +271,7 @@ impl MissionOrchestrator {
         let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
         let protection = require_key_protection(&config, unlocked)?;
+        let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
                 VolumeAuthSecretAdapter::with_mac(config.key_a_dir.clone(), *unlocked.k_mac())
@@ -557,6 +584,7 @@ impl MissionOrchestrator {
             cancel,
             store,
             auth,
+            report_key,
             time,
             #[cfg(feature = "test-harness")]
             network,

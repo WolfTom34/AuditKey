@@ -705,6 +705,9 @@ pub struct MissionOrchestrator {
     cancel: CancelToken,
     store: MountedVolumeAdapter,
     auth: VolumeAuthSecretAdapter,
+    /// Mission-scoped `K_report` for internal report packages.
+    #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.
+    report_key: Zeroizing<[u8; 32]>,
     time: RuntimeTimeAdapter,
     #[cfg(feature = "test-harness")]
     network: SimNetworkHostRemediationAdapter,
@@ -784,6 +787,13 @@ impl MissionOrchestrator {
     #[must_use]
     pub const fn audit_id(&self) -> AuditId {
         self.config.audit_id
+    }
+
+    /// Mission-scoped `K_report` used to open internal report packages.
+    #[must_use]
+    #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.
+    pub(super) fn report_key(&self) -> &[u8; 32] {
+        &self.report_key
     }
 
     /// Execution environment of the current mission.

@@ -12,6 +12,7 @@
 
 pub mod age_profile;
 pub mod backup_v2;
+pub mod report_pkg;
 pub mod trust;
 
 pub use trust::{

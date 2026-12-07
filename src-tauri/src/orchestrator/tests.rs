@@ -246,6 +246,26 @@ fn unlock_with(
 }
 
 #[test]
+fn report_key_is_stable_across_restart_and_mission_scoped() {
+    let mission = config();
+    let expected = {
+        let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+        orchestrator.persist_snapshot().expect("snapshot");
+        *orchestrator.report_key()
+    };
+    let orchestrator = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(*orchestrator.report_key(), expected);
+
+    let mut other = config();
+    other.audit_id = AuditId([0x12; 16]);
+    let other_key = {
+        let orchestrator = MissionOrchestrator::new(other).expect("other mission");
+        *orchestrator.report_key()
+    };
+    assert_ne!(other_key, expected);
+}
+
+#[test]
 fn encrypted_order_is_unlocked_with_the_command_password() {
     let (mission, key) = encrypted_mission();
 

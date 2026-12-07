@@ -36,7 +36,7 @@ et rendre Backup B autonome avec le rapport interne.
 | Fichiers | `crates/aak-export/src/report_pkg.rs` (nouveau), `crates/aak-export/src/lib.rs`, `crates/aak-adapters-sim/src/key_a_protection.rs`, `src-tauri/src/orchestrator/lifecycle.rs`, `src-tauri/src/orchestrator/mod.rs` |
 | Contenu | Framing strict, manifeste canonique, signature Ed25519, chiffrement interne XChaCha20-Poly1305 avec `K_report`, chiffrement shareable age scrypt, lecteur des deux profils, bornes explicites. Dérivation et rétention de `K_report`. |
 | Tests | Round-trip des deux audiences ; hash/taille/nom/traversée/framing altérés refusés ; mauvaise clé et mauvais secret refusés ; index déterministe ; `K_report` identique après redémarrage TEST ; audience croisée refusée. |
-| État | À faire |
+| État | **Fait le 7 décembre 2026** — `report_pkg` (7 tests) + `K_report` (test adaptateur + redémarrage) |
 
 ### P1 — Gel du candidat et approbation préalable
 
