@@ -37,6 +37,7 @@ sécurité/acceptance.
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |
 | `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action et par OS |
 | `UX-COMMANDE.md` | Décisions UX de protection de la commande client |
+| `ORDER-KEY-UPLOAD-CONTRACT.md` | H3 — contrat d'envoi de la clé publique au site |
 
 ## Règles
 

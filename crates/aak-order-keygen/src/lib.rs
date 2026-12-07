@@ -62,6 +62,9 @@ pub enum OrderKeygenError {
     /// JSON serialization failure.
     #[error("JSON failure: {0}")]
     Json(#[from] serde_json::Error),
+    /// Order payload exceeds the 1 MiB CLI limit.
+    #[error("payload exceeds the 1 MiB limit")]
+    PayloadTooLarge,
     /// CLI usage error.
     #[error("usage: aak-order-keygen generate --order-id <id> [--out <dir>]")]
     Usage,
@@ -197,6 +200,12 @@ pub fn decrypt_order_with_identity(
     Ok(age::decrypt(identity, ciphertext)?)
 }
 
+/// Returns the base64 standard encoding of the encrypted identity.
+#[must_use]
+pub fn encrypted_identity_base64(key: &GeneratedOrderKey) -> String {
+    STANDARD.encode(&key.encrypted_identity)
+}
+
 /// Builds the clear `recovery.json` document.
 ///
 /// The document intentionally contains the generated password so a novice client can
@@ -219,7 +228,7 @@ pub fn recovery_json(
         created_at_utc_s: now_utc_s()?,
         public_key: &key.public_key,
         password: key.password.as_str(),
-        encrypted_identity_b64: STANDARD.encode(&key.encrypted_identity),
+        encrypted_identity_b64: encrypted_identity_base64(key),
         helper_version: env!("CARGO_PKG_VERSION"),
         instructions: RECOVERY_INSTRUCTIONS,
     };

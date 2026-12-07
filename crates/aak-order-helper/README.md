@@ -43,9 +43,29 @@ Sous macOS, le dossier `Téléchargements` est utilisé ; sous Windows, le dossi
 - Aucun réseau, aucune télémétrie, aucun auto-update.
 - Le mot de passe n'est jamais journalisé.
 
+## Envoi au site
+
+Le helper peut envoyer la clé publique et l'identité chiffrée au site avec un code
+d'envoi à usage unique. L'URL est configurée à la compilation :
+
+```bash
+AAK_ORDER_UPLOAD_URL="https://<site>/api/order-key-upload" \
+  cargo build -p aak-order-helper --release
+```
+
+Ou à l'exécution pour un test :
+
+```bash
+AAK_ORDER_UPLOAD_URL="https://<site>/api/order-key-upload" \
+  ./target/release/aak-order-helper
+```
+
+Sans URL configurée, le bouton affiche un message et la clé publique reste copiable pour
+un collage manuel. Contrat : `docs/ALIGNMENT-V3/ORDER-KEY-UPLOAD-CONTRACT.md`.
+
 ## État
 
 H2 : GUI minimale livrée ; `cargo build` et bundles `.app`/DMG (debug et release) construits.
-Les bundles sont **non signés** : signature/notarisation, packaging de release et upload
-one-time token restent en H3/H4 (voir `docs/PLAN-ORDER-HELPER.md`). Les tests UI automatisés
-et la validation visuelle restent à faire.
+H3 : client d'envoi et contrat livrés ; l'endpoint site reste à implémenter.
+Les bundles sont **non signés** : signature/notarisation, packaging de release et acceptance
+restent en H4/H6. Les tests UI automatisés et la validation visuelle restent à faire.

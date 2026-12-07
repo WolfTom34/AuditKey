@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-upload-bundle"
+description = "Enables the one-time public key upload command."
+commands.allow = ["upload_bundle"]
+
+[[permission]]
+identifier = "deny-upload-bundle"
+description = "Denies the one-time public key upload command."
+commands.deny = ["upload_bundle"]

@@ -52,6 +52,7 @@ Périmètre : H1 → H6. Aucun changement du cœur AAK, de la Phase C ou de PR8.
 | Fichiers | endpoint site, client HTTP helper, token one-time |
 | Contenu | token lié au compte/commande, TTL 15 min, usage unique, taille bornée |
 | Tests | token expiré/réutilisé, mauvais compte, schéma, taille |
+| État | **H3 client + contrat livrés le 7 décembre 2026** — commande `upload_bundle`, validation token/HTTPS, contrat `ORDER-KEY-UPLOAD-CONTRACT.md`, CLI `encrypt`. L'endpoint site reste à implémenter hors de ce dépôt. |
 
 ### H4 — Signature et packaging
 

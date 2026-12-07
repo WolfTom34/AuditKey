@@ -189,6 +189,12 @@
           "markdownDescription": "Enables the open_last_folder command."
         },
         {
+          "description": "Enables the one-time public key upload command.",
+          "type": "string",
+          "const": "allow-upload-bundle",
+          "markdownDescription": "Enables the one-time public key upload command."
+        },
+        {
           "description": "Denies the generate_bundle command.",
           "type": "string",
           "const": "deny-generate-bundle",
@@ -199,6 +205,12 @@
           "type": "string",
           "const": "deny-open-last-folder",
           "markdownDescription": "Denies the open_last_folder command."
+        },
+        {
+          "description": "Denies the one-time public key upload command.",
+          "type": "string",
+          "const": "deny-upload-bundle",
+          "markdownDescription": "Denies the one-time public key upload command."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

@@ -167,6 +167,23 @@ button.secondary {
   height: 18px;
 }
 
+.upload {
+  margin-top: 20px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(151, 235, 255, 0.03);
+}
+
+.upload h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.upload input {
+  width: 100%;
+}
+
 footer {
   margin-top: 28px;
   padding-top: 14px;

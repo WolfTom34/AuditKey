@@ -5,6 +5,8 @@ const byId = (id) => document.getElementById(id);
 
 let password = "";
 let publicKey = "";
+let encryptedIdentityB64 = "";
+let currentOrderId = "";
 
 function showSection(id) {
   for (const section of ["welcome", "protect", "done"]) {
@@ -18,6 +20,10 @@ function showError(message) {
 
 function setStatus(message) {
   byId("status").textContent = message;
+}
+
+function setUploadStatus(message) {
+  byId("uploadStatus").textContent = message;
 }
 
 async function copyText(text, button) {
@@ -55,11 +61,15 @@ async function generate() {
     const result = await invoke("generate_bundle", { orderId });
     password = result.password;
     publicKey = result.publicKey;
+    encryptedIdentityB64 = result.encryptedIdentityB64;
+    currentOrderId = orderId;
     byId("password").textContent = password;
     byId("publicKey").textContent = publicKey;
     byId("path").textContent = result.recoveryPath;
     byId("saved").checked = false;
     byId("continueBtn").disabled = true;
+    byId("uploadToken").value = "";
+    setUploadStatus("");
     showSection("protect");
     setStatus("Kit généré. Sauvegardez-le avant de continuer.");
   } catch (error) {
@@ -67,6 +77,38 @@ async function generate() {
     setStatus("");
   } finally {
     byId("generateBtn").disabled = false;
+  }
+}
+
+async function upload() {
+  if (!invoke) {
+    setUploadStatus("Interface locale indisponible.");
+    return;
+  }
+  const token = byId("uploadToken").value.trim();
+  if (!token) {
+    setUploadStatus("Saisissez le code d'envoi fourni par le site.");
+    return;
+  }
+  if (!currentOrderId || !encryptedIdentityB64) {
+    setUploadStatus("Générez d'abord votre protection.");
+    return;
+  }
+
+  byId("uploadBtn").disabled = true;
+  setUploadStatus("Envoi en cours…");
+  try {
+    const result = await invoke("upload_bundle", {
+      orderId: currentOrderId,
+      publicKey,
+      encryptedIdentityB64,
+      token
+    });
+    setUploadStatus(result.message || "Clé publique envoyée au site.");
+  } catch (error) {
+    setUploadStatus(String(error));
+  } finally {
+    byId("uploadBtn").disabled = false;
   }
 }
 
@@ -78,6 +120,7 @@ function wire() {
   byId("copyPublicKey").addEventListener("click", () =>
     copyText(publicKey, byId("copyPublicKey"))
   );
+  byId("uploadBtn").addEventListener("click", upload);
   byId("openFolder").addEventListener("click", async () => {
     try {
       await invoke("open_last_folder");
@@ -95,6 +138,8 @@ function wire() {
   byId("closeBtn").addEventListener("click", () => {
     password = "";
     publicKey = "";
+    encryptedIdentityB64 = "";
+    currentOrderId = "";
     if (getCurrentWindow) {
       getCurrentWindow().close();
     } else {

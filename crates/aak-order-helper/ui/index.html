@@ -49,6 +49,18 @@
           J'ai sauvegardé mon kit de récupération
         </label>
 
+        <div class="upload">
+          <h3>Envoyer au site</h3>
+          <p class="hint">
+            Collez le code d'envoi fourni par le site pour transmettre la clé publique.
+            Vous pouvez aussi la copier et la coller manuellement.
+          </p>
+          <label for="uploadToken">Code d'envoi</label>
+          <input id="uploadToken" maxlength="512" spellcheck="false" autocomplete="off" />
+          <button id="uploadBtn" type="button" class="secondary">Envoyer au site</button>
+          <p id="uploadStatus" class="hint" role="status" aria-live="polite"></p>
+        </div>
+
         <button id="continueBtn" type="button" disabled>Continuer</button>
       </section>
 
