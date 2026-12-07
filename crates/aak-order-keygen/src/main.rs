@@ -4,12 +4,15 @@
 //! secret: the generated password is only written to `recovery.json`.
 
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use aak_order_keygen::{
-    encrypt_order_for_public_key, generate_order_key, write_recovery_bundle, OrderKeygenError,
+    decrypt_identity_with_password, decrypt_order_with_identity, encrypt_order_for_public_key,
+    generate_order_key, write_recovery_bundle, OrderKeygenError,
 };
+use zeroize::Zeroizing;
 
 const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
@@ -33,6 +36,7 @@ fn run() -> Result<(), OrderKeygenError> {
     match command.as_str() {
         "generate" => generate(arguments),
         "encrypt" => encrypt(arguments),
+        "decrypt" => decrypt(arguments),
         "--help" | "-h" => {
             print_usage();
             Ok(())
@@ -107,14 +111,73 @@ fn encrypt(mut arguments: impl Iterator<Item = String>) -> Result<(), OrderKeyge
     Ok(())
 }
 
+fn decrypt(mut arguments: impl Iterator<Item = String>) -> Result<(), OrderKeygenError> {
+    let mut identity_file = None;
+    let mut input = None;
+    let mut output = None;
+    let mut password_stdin = false;
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--identity-file" => identity_file = arguments.next(),
+            "--in" => input = arguments.next(),
+            "--out" => output = arguments.next(),
+            "--password-stdin" => password_stdin = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(());
+            }
+            _ => return Err(OrderKeygenError::Usage),
+        }
+    }
+    if !password_stdin {
+        return Err(OrderKeygenError::Usage);
+    }
+    let identity_file = PathBuf::from(identity_file.ok_or(OrderKeygenError::Usage)?);
+    let input = PathBuf::from(input.ok_or(OrderKeygenError::Usage)?);
+    let output = PathBuf::from(output.ok_or(OrderKeygenError::Usage)?);
+
+    let mut password = Zeroizing::new(String::new());
+    std::io::stdin().read_to_string(&mut password)?;
+    let password = Zeroizing::new(password.trim_end_matches(['\r', '\n']).to_owned());
+
+    let encrypted_identity = fs::read(&identity_file)?;
+    let identity = decrypt_identity_with_password(&encrypted_identity, password.as_str())?;
+    let ciphertext = fs::read(&input)?;
+    let plaintext = Zeroizing::new(decrypt_order_with_identity(&identity, &ciphertext)?);
+    write_private_output(&output, plaintext.as_slice())?;
+    println!(
+        "decrypted: {} (0600; delete after verification)",
+        output.display()
+    );
+    Ok(())
+}
+
+fn write_private_output(path: &std::path::Path, bytes: &[u8]) -> Result<(), OrderKeygenError> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    Ok(())
+}
+
 fn print_usage() {
     eprintln!("usage:");
     eprintln!("  aak-order-keygen generate --order-id <id> [--out <dir>]");
     eprintln!(
         "  aak-order-keygen encrypt (--public-key <age1...> | --public-key-file <path>) --in <commande.json> --out <commande.age>"
     );
+    eprintln!(
+        "  aak-order-keygen decrypt --identity-file <order-identity.age> --in <commande.age> --out <commande.json> --password-stdin"
+    );
     eprintln!();
     eprintln!("generate writes order-public.age, order-identity.age, and recovery.json.");
     eprintln!("The generated password is only written to recovery.json.");
     eprintln!("encrypt is used by the build pipeline; it needs only the public key.");
+    eprintln!("decrypt is a test/ops tool; the password is read from stdin.");
 }
