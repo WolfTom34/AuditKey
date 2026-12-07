@@ -1,4 +1,4 @@
-//! O2 — signed order recap verification.
+//! O2 — command recap verification and encrypted order loading.
 
 use std::path::Path;
 
@@ -390,7 +390,6 @@ fn encrypted_status(status: OrderStatus, detail: impl Into<String>) -> OrderStat
 #[must_use]
 pub fn load_encrypted_order(
     root: &Path,
-    _production: bool,
     audit_id: [u8; 16],
     envelope_id: &str,
     key_a_id: [u8; 16],
@@ -585,7 +584,6 @@ mod tests {
         let (root, password) = encrypted_root("decrypt", &valid_order_bytes());
         let state = load_encrypted_order(
             &root,
-            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -602,7 +600,6 @@ mod tests {
         let (root, _) = encrypted_root("bad-password", &valid_order_bytes());
         let state = load_encrypted_order(
             &root,
-            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -631,7 +628,6 @@ mod tests {
         std::fs::write(&path, ciphertext).expect("tamper");
         let state = load_encrypted_order(
             &root,
-            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -652,7 +648,6 @@ mod tests {
         let (root, password) = encrypted_root("mismatch", payload.as_bytes());
         let state = load_encrypted_order(
             &root,
-            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],

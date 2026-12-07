@@ -232,7 +232,7 @@ fn encrypted_order_is_unlocked_with_the_command_password() {
     )
     .expect("identity");
 
-    let mut orchestrator = MissionOrchestrator::new(mission).expect("orchestrator");
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
     assert_eq!(
         orchestrator.projection().order_status,
         "ORDER_PASSPHRASE_REQUIRED"
@@ -268,15 +268,57 @@ fn encrypted_order_is_unlocked_with_the_command_password() {
         "Menuiserie Durand SAS"
     );
 
-    let snapshot = String::from_utf8(
-        orchestrator
-            .snapshot_dto()
-            .to_json()
-            .expect("snapshot json"),
-    )
-    .expect("utf8");
+    drop(orchestrator);
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(
+        reopened.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED",
+        "the password must be requested again after a restart"
+    );
+    let handle = reopened
+        .submit_secret_ui(SecretPurpose::OrderPassphrase, key.password.as_bytes())
+        .expect("password handle after restart");
+    assert_eq!(
+        reopened
+            .dispatch(UiEvent::Stage3UnlockOrder {
+                order_passphrase: handle,
+            })
+            .expect("re-unlock")
+            .order_status,
+        "VERIFIED"
+    );
+
+    let snapshot =
+        String::from_utf8(reopened.snapshot_dto().to_json().expect("snapshot json")).expect("utf8");
     assert!(!snapshot.contains("Menuiserie Durand SAS"));
     assert!(!snapshot.contains(key.password.as_str()));
+}
+
+#[test]
+fn order_unlock_refuses_non_order_handles_and_plain_missions() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let passphrase = orchestrator
+        .submit_secret_ui(
+            SecretPurpose::OrderPassphrase,
+            b"password-000000000000000000000000000000",
+        )
+        .expect("handle");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: passphrase
+        }),
+        Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_REQUIRED"))
+    ));
+
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"12345678")
+        .expect("director handle");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: director
+        }),
+        Err(OrchestratorError::Unauthorized)
+    ));
 }
 
 #[test]

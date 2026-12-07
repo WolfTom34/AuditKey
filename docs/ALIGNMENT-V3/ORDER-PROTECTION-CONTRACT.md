@@ -93,6 +93,7 @@ Le helper et le contrat d'upload sont décrits dans `UX-COMMANDE.md` et
 - [x] Ciphertext altéré → `ORDER_DECRYPT_FAILED`.
 - [x] IDs incohérents → `ORDER_MISMATCH`.
 - [x] Format clair en PRODUCTION → `ORDER_PLAINTEXT_REFUSED`.
+- [x] Redémarrage : le mot de passe est redemandé, puis le déchiffrement réussit.
 - [x] Snapshot sans nom du dirigeant ni mot de passe.
 - [x] UI : bouton « Déverrouiller la commande », erreurs, absence d'activation.
 - [ ] Acceptance manuelle macOS/Windows.

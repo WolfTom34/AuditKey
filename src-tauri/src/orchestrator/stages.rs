@@ -18,15 +18,16 @@ impl MissionOrchestrator {
         if handle.kind != 7 || handle.role_tag != 1 {
             return Err(OrchestratorError::Unauthorized);
         }
+        if self.order.protection != crate::order::OrderProtectionMode::EncryptedAge {
+            return Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_REQUIRED"));
+        }
         let bytes = self
             .auth
             .slab
             .read_secret_for_ui(handle)
             .map_err(OrchestratorError::Port)?;
-        let production = self.config.environment == EnvironmentMode::Production;
         let state = crate::order::load_encrypted_order(
             self.config.root_dir(),
-            production,
             self.config.audit_id.0,
             &self.config.envelope_id_expected,
             self.config.key_a_id.0,
@@ -37,6 +38,8 @@ impl MissionOrchestrator {
             .zeroize_slot(handle.slot as usize)
             .map_err(OrchestratorError::Port)?;
         self.order = state;
+        self.order
+            .apply_activation_digest(self.order_digest_at_activation);
         Ok(self.projection())
     }
 
