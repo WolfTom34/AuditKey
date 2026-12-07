@@ -32,7 +32,7 @@ récapitulatif. Le mot de passe et le JSON clair ne sont jamais persistés.
 | Fichiers | `src-tauri/Cargo.toml`, `src-tauri/src/order.rs` |
 | Contenu | Statuts `PassphraseRequired`, `IdentityMissing`, `DecryptFailed` ; `OrderProtectionMode` ; `load_encrypted_order` ; détection `commande.age` |
 | Tests | commande chiffrée + bon mot de passe, mauvais mot de passe, identité absente, ciphertext altéré, IDs incohérents, legacy TEST/PROD |
-| État | **D1 fait le 7 décembre 2026** — 12 tests `order::tests` verts |
+| État | **D1 fait le 7 décembre 2026** — 13 tests `order::tests` verts |
 
 ### D2 — Orchestrateur et SECRET_UI
 

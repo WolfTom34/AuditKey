@@ -134,6 +134,7 @@ Le helper et le contrat d'upload sont décrits dans `UX-COMMANDE.md` et
 - [x] Ciphertext altéré → `ORDER_DECRYPT_FAILED`.
 - [x] IDs incohérents → `MISMATCH`.
 - [x] Format clair en PRODUCTION → `ORDER_PLAINTEXT_REFUSED`.
+- [x] Commande chiffrée acceptée en PRODUCTION → `ORDER_PASSPHRASE_REQUIRED` puis `VERIFIED`.
 - [x] Redémarrage avant activation : mot de passe redemandé, déchiffrement réussi.
 - [x] Redémarrage après activation : déverrouillage possible, `VERIFIED`, digest inchangé.
 - [x] Ciphertext remplacé après activation → `ORDER_CHANGED_AFTER_ACTIVATION`.
