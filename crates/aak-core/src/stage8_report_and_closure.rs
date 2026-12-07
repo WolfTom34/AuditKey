@@ -729,24 +729,19 @@ impl Stage8Context {
         Ok(())
     }
 
-    /// Consumes the single-use approval and verifies written deliverable objects (`GenerateVerifyPublish` §9).
+    /// Consumes the single-use export approval before any artifact is written.
     ///
-    /// Invariants:
-    /// - Requires the Auditor and a locally `Validated` report.
-    /// - Consumes the approval *before* publication (cannot be replayed on failure!).
-    /// - The realized content must match the exact approved preview.
-    /// - Partial copy or readback mismatch never yields `PublishedVerified`.
+    /// The realized content must match the exact approved preview. A consumed approval cannot
+    /// be replayed after a failed or partial publication.
     ///
     /// # Errors
-    /// Returns [`Stage8Error`] if approval is missing/consumed, digests mismatch, or state is `UNKNOWN`.
-    pub fn execute_and_verify_publication(
+    /// Returns [`Stage8Error`] if the approval is missing/consumed or digests differ.
+    pub fn consume_export_approval(
         &mut self,
         actor: AuthorityContext,
         plan_digest: [u8; 32],
         realized_content_digest: [u8; 32],
-        observed_destination_digest: Option<[u8; 32]>,
-        uses_ephemeral_secret: bool,
-    ) -> Result<ExportState, Stage8Error> {
+    ) -> Result<(), Stage8Error> {
         self.check_ready()?;
         Self::require_auditor(actor)?;
         if !matches!(self.report_state, ReportState::Validated) {
@@ -761,9 +756,32 @@ impl Stage8Context {
         if approval.preview_content_digest != realized_content_digest {
             return Err(Stage8Error::PreviewDigestMismatch);
         }
-        // Single-use approval is consumed immediately upon attempt start (§9 line 385).
         if let Some(pending) = self.approval.as_mut() {
             pending.consumed = true;
+        }
+        Ok(())
+    }
+
+    /// Verifies an already consumed approval against the observed published artifacts.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if the approval is not consumed or the secret is no longer usable.
+    pub fn verify_published_publication(
+        &mut self,
+        actor: AuthorityContext,
+        observed_destination_digest: Option<[u8; 32]>,
+        uses_ephemeral_secret: bool,
+    ) -> Result<ExportState, Stage8Error> {
+        self.check_ready()?;
+        Self::require_auditor(actor)?;
+        if !matches!(self.report_state, ReportState::Validated) {
+            return Err(Stage8Error::InvalidWorkflowState("REPORT_NOT_VALIDATED"));
+        }
+        let approval = self
+            .approval
+            .ok_or(Stage8Error::InvalidOrConsumedExportApproval)?;
+        if !approval.consumed {
+            return Err(Stage8Error::InvalidOrConsumedExportApproval);
         }
 
         let Some(expected) = self.expected_published_artifacts_digest else {
@@ -796,6 +814,28 @@ impl Stage8Context {
             self.step8_state = Step8State::BackupPending;
         }
         Ok(ExportState::PublishedVerified)
+    }
+
+    /// Consumes the approval and verifies written deliverable objects (`GenerateVerifyPublish` §9).
+    ///
+    /// Invariants:
+    /// - Requires the Auditor and a locally `Validated` report.
+    /// - Consumes the approval *before* publication (cannot be replayed on failure!).
+    /// - The realized content must match the exact approved preview.
+    /// - Partial copy or readback mismatch never yields `PublishedVerified`.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if approval is missing/consumed, digests mismatch, or state is `UNKNOWN`.
+    pub fn execute_and_verify_publication(
+        &mut self,
+        actor: AuthorityContext,
+        plan_digest: [u8; 32],
+        realized_content_digest: [u8; 32],
+        observed_destination_digest: Option<[u8; 32]>,
+        uses_ephemeral_secret: bool,
+    ) -> Result<ExportState, Stage8Error> {
+        self.consume_export_approval(actor, plan_digest, realized_content_digest)?;
+        self.verify_published_publication(actor, observed_destination_digest, uses_ephemeral_secret)
     }
 
     /// Marks a publication as interrupted by a supervisor signal (`CATCH interruption` §9).

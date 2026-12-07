@@ -2,6 +2,135 @@
 
 use super::*;
 
+fn push_len_prefixed(bytes: &mut Vec<u8>, value: &[u8]) {
+    bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
+    bytes.extend_from_slice(value);
+}
+
+fn push_opt_fixed<const N: usize>(bytes: &mut Vec<u8>, value: Option<[u8; N]>) {
+    match value {
+        Some(value) => {
+            bytes.push(1);
+            bytes.extend_from_slice(&value);
+        }
+        None => bytes.push(0),
+    }
+}
+
+fn push_opt_text(bytes: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        Some(value) => {
+            bytes.push(1);
+            push_len_prefixed(bytes, value.as_bytes());
+        }
+        None => bytes.push(0),
+    }
+}
+
+fn hash_identity(order: &crate::order::OrderState) -> [u8; 32] {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"AAK-IDENTITY-V1");
+    match order.recap.as_ref() {
+        Some(recap) => {
+            bytes.push(1);
+            push_len_prefixed(&mut bytes, recap.order_id.as_bytes());
+            push_len_prefixed(&mut bytes, recap.company.as_bytes());
+            push_len_prefixed(&mut bytes, recap.director.as_bytes());
+            push_len_prefixed(&mut bytes, recap.contract_reference.as_bytes());
+            bytes.extend_from_slice(&(recap.documents as u64).to_le_bytes());
+            push_len_prefixed(&mut bytes, recap.product.as_bytes());
+            bytes.extend_from_slice(&recap.license_days.to_le_bytes());
+        }
+        None => bytes.push(0),
+    }
+    let digest = aak_ports::sha256_digest(&bytes);
+    bytes.fill(0);
+    digest
+}
+
+fn hash_parc(parc: &aak_core::Parc) -> [u8; 32] {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"AAK-PARC-V1");
+    bytes.extend_from_slice(
+        &u32::try_from(parc.rooms().len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for room in parc.rooms() {
+        bytes.extend_from_slice(&room.id.to_le_bytes());
+        bytes.extend_from_slice(&room.order.to_le_bytes());
+        push_len_prefixed(&mut bytes, room.name.as_bytes());
+    }
+    bytes.extend_from_slice(
+        &u32::try_from(parc.devices().len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for device in parc.devices() {
+        bytes.extend_from_slice(&device.id.to_le_bytes());
+        bytes.extend_from_slice(&device.room_id.to_le_bytes());
+        push_len_prefixed(&mut bytes, device.label.as_bytes());
+        push_opt_fixed(&mut bytes, device.asset_id.map(|asset| asset.0));
+        push_opt_fixed(&mut bytes, device.ipv4);
+        push_opt_fixed(&mut bytes, device.mac);
+        push_opt_text(&mut bytes, device.serial.as_deref());
+        bytes.push(device.source as u8);
+        bytes.push(device.state as u8);
+        match device.observed_at_utc_s {
+            Some(value) => {
+                bytes.push(1);
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            None => bytes.push(0),
+        }
+        push_opt_text(&mut bytes, device.exclusion_reason.as_deref());
+    }
+    let digest = aak_ports::sha256_digest(&bytes);
+    bytes.fill(0);
+    digest
+}
+
+fn hash_host_names(registry: &aak_core::HostSessionRegistry) -> [u8; 32] {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"AAK-HOSTNAMES-V1");
+    bytes.extend_from_slice(
+        &u32::try_from(registry.sessions().len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for session in registry.sessions() {
+        bytes.extend_from_slice(&session.slot.to_le_bytes());
+        bytes.extend_from_slice(&session.asset_id.0);
+        push_len_prefixed(&mut bytes, session.display_name.as_bytes());
+        push_len_prefixed(&mut bytes, session.hostname.as_bytes());
+        push_len_prefixed(&mut bytes, session.hardware_id.as_bytes());
+        bytes.push(u8::from(session.identity_verified));
+    }
+    let digest = aak_ports::sha256_digest(&bytes);
+    bytes.fill(0);
+    digest
+}
+
+fn hash_ec(outcomes: &[EcOutcome]) -> [u8; 32] {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"AAK-EC-V1");
+    bytes.extend_from_slice(
+        &u32::try_from(outcomes.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for outcome in outcomes {
+        bytes.push(outcome.remediation as u8);
+        bytes.push(outcome.status as u8);
+        bytes.push(u8::from(outcome.verified));
+        bytes.push(u8::from(outcome.rolled_back));
+        bytes.extend_from_slice(&outcome.evidence_sha);
+    }
+    let digest = aak_ports::sha256_digest(&bytes);
+    bytes.fill(0);
+    digest
+}
+
 impl MissionOrchestrator {
     pub(super) fn build_report_candidate(&self) -> Result<ReportCandidate, OrchestratorError> {
         let coverage = compute_global_host_coverage(&self.host_soa);
@@ -59,6 +188,12 @@ impl MissionOrchestrator {
             self.config.audit_id,
             self.rules.rules_catalog_version(),
             self.rules.ruleset_digest(),
+            aak_core::ReportBindings {
+                identity_digest: hash_identity(&self.order),
+                parc_digest: hash_parc(&self.parc),
+                host_names_digest: hash_host_names(&self.host_sessions),
+                ec_digest: hash_ec(&self.ec_outcomes),
+            },
             coverage,
             self.host_soa.included_count,
             self.network_soa.count,

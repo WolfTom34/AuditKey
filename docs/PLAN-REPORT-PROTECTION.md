@@ -45,7 +45,7 @@ et rendre Backup B autonome avec le rapport interne.
 | Fichiers | `crates/aak-core/src/report.rs`, `src-tauri/src/orchestrator/presentation.rs`, `src-tauri/src/orchestrator/report.rs`, `crates/aak-core/src/stage8_report_and_closure.rs`, `src-tauri/src/orchestrator/export.rs` |
 | Contenu | Digests opaques identité/parc/hôtes/EC, magie 6 ; aperçus interne/shareable gelés ; `prepare` produit plan + digests ; `approve` consomme l'approbation avant écriture ; reprise après redémarrage avec commande déverrouillée. |
 | Tests | Digest modifié par identité/parc/hôtes/EC ; publication refusée après validation si un champ change ; approbation consommée avant le premier octet ; magie v5 refusée. |
-| État | À faire |
+| État | **Partiel au 7 décembre 2026** — `AAKREPORT6` + bindings identité/parc/hôtes/EC, approbation consommée avant la première écriture et preview liée aux octets JSON. Reste : gel de la présentation et écran prepare/approve séparé. |
 
 ### P2 — Publication chiffrée, Backup B, lecteur et UI
 

@@ -549,6 +549,9 @@ impl MissionOrchestrator {
             &os_build,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
+        let plan = package.manifest_digest;
+        let preview = aak_ports::sha256_digest(&json);
+        let expected = package.descriptor.ciphertext_sha256;
         let publication_intent = u64::from_le_bytes(
             package
                 .manifest_digest
@@ -568,6 +571,11 @@ impl MissionOrchestrator {
         if export_dir.exists() && !recovering_partial {
             return Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"));
         }
+        self.stage8
+            .prepare_and_confirm_deliverable_plan(auditor, plan, preview, expected, now)?;
+        // The single-use approval is consumed before the first publication byte.
+        self.stage8
+            .consume_export_approval(auditor, plan, preview)?;
         let pdf_path = export_dir.join("report.pdf");
         self.write_publication_file(&pdf_path, &pdf, publication_intent)?;
         self.write_publication_file(&export_dir.join("report.json"), &json, publication_intent)?;
@@ -646,18 +654,9 @@ impl MissionOrchestrator {
             &anchor_json,
             publication_intent,
         )?;
-        let plan = package.manifest_digest;
-        let preview = package.manifest_digest;
-        let expected = package.descriptor.ciphertext_sha256;
-        self.stage8
-            .prepare_and_confirm_deliverable_plan(auditor, plan, preview, expected, now)?;
-        let export_state = self.stage8.execute_and_verify_publication(
-            auditor,
-            plan,
-            preview,
-            Some(observed),
-            true,
-        )?;
+        let export_state =
+            self.stage8
+                .verify_published_publication(auditor, Some(observed), true)?;
         if export_state != ExportState::PublishedVerified {
             return Err(OrchestratorError::Workflow("PUBLICATION_UNVERIFIED"));
         }

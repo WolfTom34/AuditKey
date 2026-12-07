@@ -127,6 +127,19 @@ pub struct R19Summary {
     pub cache_partial: bool,
 }
 
+/// Opaque digests binding the report to non-candidate mission context.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ReportBindings {
+    /// Company/director/order recap digest (PII never stored, only hashed).
+    pub identity_digest: [u8; 32],
+    /// Parc rooms and devices digest.
+    pub parc_digest: [u8; 32],
+    /// Host display/hostname/hardware identity digest.
+    pub host_names_digest: [u8; 32],
+    /// `EC` outcomes digest.
+    pub ec_digest: [u8; 32],
+}
+
 /// Frozen report candidate presented to the Director.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ReportCandidate {
@@ -136,6 +149,8 @@ pub struct ReportCandidate {
     pub ruleset_version: u32,
     /// SHA-256 of the exact ruleset TOML.
     pub ruleset_digest: [u8; 32],
+    /// Opaque mission context bindings.
+    pub bindings: ReportBindings,
     /// Frozen host coverage.
     pub coverage: GlobalHostCoverage,
     /// Number of included hosts.
@@ -166,6 +181,7 @@ impl ReportCandidate {
         audit_id: AuditId,
         ruleset_version: u32,
         ruleset_digest: [u8; 32],
+        bindings: ReportBindings,
         coverage: GlobalHostCoverage,
         host_included: u16,
         network_assets: u16,
@@ -187,6 +203,7 @@ impl ReportCandidate {
             audit_id,
             ruleset_version,
             ruleset_digest,
+            bindings,
             coverage,
             host_included,
             network_assets,
@@ -204,8 +221,12 @@ impl ReportCandidate {
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
         let mut bytes = Vec::with_capacity(256);
-        bytes.extend_from_slice(b"AAKREPORT5");
+        bytes.extend_from_slice(b"AAKREPORT6");
         bytes.extend_from_slice(&self.audit_id.0);
+        bytes.extend_from_slice(&self.bindings.identity_digest);
+        bytes.extend_from_slice(&self.bindings.parc_digest);
+        bytes.extend_from_slice(&self.bindings.host_names_digest);
+        bytes.extend_from_slice(&self.bindings.ec_digest);
         bytes.extend_from_slice(&self.ruleset_version.to_le_bytes());
         bytes.extend_from_slice(&self.ruleset_digest);
         push_u32(&mut bytes, self.coverage.numerator);
@@ -316,6 +337,7 @@ mod tests {
             AuditId([7; 16]),
             1,
             [0xAA; 32],
+            ReportBindings::default(),
             coverage(),
             1,
             2,
@@ -344,6 +366,7 @@ mod tests {
             AuditId([7; 16]),
             1,
             [0xAA; 32],
+            ReportBindings::default(),
             coverage(),
             1,
             2,
@@ -373,12 +396,29 @@ mod tests {
     }
 
     #[test]
+    fn digest_binds_opaque_context() {
+        let base = report();
+        let mut identity = report();
+        identity.bindings.identity_digest = [0x11; 32];
+        assert_ne!(base.digest(), identity.digest());
+        let mut parc = report();
+        parc.bindings.parc_digest = [0x22; 32];
+        assert_ne!(base.digest(), parc.digest());
+        let mut hosts = report();
+        hosts.bindings.host_names_digest = [0x33; 32];
+        assert_ne!(base.digest(), hosts.digest());
+        let mut ec = report();
+        ec.bindings.ec_digest = [0x44; 32];
+        assert_ne!(base.digest(), ec.digest());
+    }
+
+    #[test]
     fn report_digest_is_a_frozen_known_vector() {
         let digest = report().digest();
         let hex = aak_ports::hex_encode(&digest);
         assert_eq!(
-            hex, "8ca2112690c0754c73fd27e1b39bb1c96a56c94250de2ca10b0f4219737b5816",
-            "AAKREPORT5 layout changed: bump the domain prefix and document the migration"
+            hex, "c3bd9bacdb2d41f4bf9594e58bc434ec4a71a129d25231f366f86552be492ef1",
+            "AAKREPORT6 layout changed: bump the domain prefix and document the migration"
         );
     }
 

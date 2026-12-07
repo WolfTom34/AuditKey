@@ -246,6 +246,55 @@ fn unlock_with(
 }
 
 #[test]
+fn report_digest_binds_identity_parc_and_ec() {
+    let base = MissionOrchestrator::new(config())
+        .expect("base")
+        .build_report_candidate()
+        .expect("candidate")
+        .digest();
+
+    let mut identity = MissionOrchestrator::new(config()).expect("identity");
+    identity.order.recap = Some(crate::order::OrderRecap {
+        order_id: "TEST-ORDER-0001".into(),
+        company: "Menuiserie Durand SAS".into(),
+        director: "Paul Durand".into(),
+        contract_reference: "CTR-TEST-0001".into(),
+        documents: 1,
+        product: "AAK-V1".into(),
+        license_days: 365,
+    });
+    assert_ne!(
+        identity
+            .build_report_candidate()
+            .expect("identity candidate")
+            .digest(),
+        base
+    );
+
+    let mut parc = MissionOrchestrator::new(config()).expect("parc");
+    parc.parc.add_room("Atelier").expect("room");
+    assert_ne!(
+        parc.build_report_candidate()
+            .expect("parc candidate")
+            .digest(),
+        base
+    );
+
+    let mut ec = MissionOrchestrator::new(config()).expect("ec");
+    ec.ec_outcomes.push(EcOutcome {
+        remediation: aak_ports::EcRemediationId::Rem01EnableFirewall,
+        status: aak_core::RemediationLifecycleStatus::VerifiedSuccess,
+        verified: true,
+        rolled_back: false,
+        evidence_sha: [0x77; 32],
+    });
+    assert_ne!(
+        ec.build_report_candidate().expect("ec candidate").digest(),
+        base
+    );
+}
+
+#[test]
 fn report_key_is_stable_across_restart_and_mission_scoped() {
     let mission = config();
     let expected = {
