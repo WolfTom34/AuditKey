@@ -2,17 +2,19 @@
 //!
 //! LLMNR and NBT-NS are Windows discovery protocols; macOS has no native equivalent to disable.
 //! mDNS is the system Bonjour responder and is not a bounded EC target. Only client SMB signing
-//! is executable, through `/etc/nsmb.conf`.
+//! is executable, through the `[default]` section of `/etc/nsmb.conf`.
 
 use aak_ports::{DiscoveryProtocolId, EcRemediationId, EcTargetParams};
 
 use crate::remediation_macos::MacEcCommandPlan;
 
-const READ_SCRIPT: &str = r#"f=/etc/nsmb.conf; if [ -r "$f" ] && grep -qiE '^[[:space:]]*signing_required[[:space:]]*=[[:space:]]*yes[[:space:]]*$' "$f"; then printf '{"Enabled":true}\n'; else printf '{"Enabled":false}\n'; fi"#;
+const READ_SCRIPT: &str = r#"f=/etc/nsmb.conf; [ -r "$f" ] || { printf '{"Enabled":false}\n'; exit 0; }; awk -v found=0 '/^[[:space:]]*\[/ { sec=$0; gsub(/[[:space:]]/,"",sec); in_default=(sec=="[default]"); next } in_default && /^[[:space:]]*signing_required[[:space:]]*=/ { line=$0; sub(/^[^=]*=[[:space:]]*/,"",line); gsub(/[[:space:]]/,"",line); if (tolower(line)=="yes") found=1 } END { if (found) print "{\"Enabled\":true}"; else print "{\"Enabled\":false}" }' "$f""#;
 
-const WRITE_SCRIPT: &str = r#"f=/etc/nsmb.conf; touch "$f"; grep -qiE '^\[default\]' "$f" || printf '[default]\n' >> "$f"; if grep -qiE '^[[:space:]]*signing_required[[:space:]]*=' "$f"; then sed -i '' -E 's/^[[:space:]]*signing_required[[:space:]]*=.*/signing_required=yes/' "$f"; else printf 'signing_required=yes\n' >> "$f"; fi"#;
-
-const ROLLBACK_SCRIPT: &str = r#"f=/etc/nsmb.conf; touch "$f"; grep -qiE '^\[default\]' "$f" || printf '[default]\n' >> "$f"; if grep -qiE '^[[:space:]]*signing_required[[:space:]]*=' "$f"; then sed -i '' -E 's/^[[:space:]]*signing_required[[:space:]]*=.*/signing_required=no/' "$f"; else printf 'signing_required=no\n' >> "$f"; fi"#;
+fn write_script(value: &str) -> String {
+    format!(
+        "f=/etc/nsmb.conf; touch \"$f\"; tmp=$(mktemp /tmp/aak-nsmb.XXXXXX) || exit 1; awk -v val={value} 'BEGIN {{ in_default=0; done=0; seen=0 }} /^[[:space:]]*\\[/ {{ if (in_default && !done) print \"signing_required=\" val; sec=$0; gsub(/[[:space:]]/,\"\",sec); in_default=(sec==\"[default]\"); if (in_default) seen=1; print; next }} in_default && /^[[:space:]]*signing_required[[:space:]]*=/ {{ print \"signing_required=\" val; done=1; next }} {{ print }} END {{ if (in_default && !done) print \"signing_required=\" val; if (!seen) {{ print \"[default]\"; print \"signing_required=\" val }} }}' \"$f\" > \"$tmp\" && mv \"$tmp\" \"$f\" && chmod 644 \"$f\""
+    )
+}
 
 /// Builds the exact macOS plan for REM16.
 #[must_use]
@@ -31,8 +33,8 @@ pub(crate) fn plan(
     Some(MacEcCommandPlan {
         remediation,
         read_script: READ_SCRIPT.into(),
-        write_script: WRITE_SCRIPT.into(),
-        rollback_script: ROLLBACK_SCRIPT.into(),
+        write_script: write_script("yes"),
+        rollback_script: write_script("no"),
     })
 }
 
@@ -45,15 +47,17 @@ mod tests {
     }
 
     #[test]
-    fn smb_signing_plan_is_bounded() {
+    fn smb_signing_plan_is_bounded_to_default_section() {
         let plan = plan(
             EcRemediationId::Rem16DiscoveryProtocol,
             &target(DiscoveryProtocolId::SmbSigning),
         )
         .expect("plan");
         assert!(plan.read_script.contains("/etc/nsmb.conf"));
-        assert!(plan.write_script.contains("signing_required=yes"));
-        assert!(plan.rollback_script.contains("signing_required=no"));
+        assert!(plan.read_script.contains("[default]"));
+        assert!(plan.write_script.contains("signing_required="));
+        assert!(plan.write_script.contains("in_default"));
+        assert!(plan.rollback_script.contains("val=no"));
     }
 
     #[test]

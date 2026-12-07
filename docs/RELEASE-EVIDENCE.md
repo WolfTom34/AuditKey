@@ -77,8 +77,9 @@ obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
 
 ## 6. Qualification EC
 
-Le profil `ProductionQualified` n'est activé que si `AAK_EC_QUALIFICATION_FILE` pointe vers
-une preuve **par action** :
+Le profil `ProductionQualified` n'est activé que si la Clé A contient
+`qualification/<os>.json` (`macos.json` ou `windows.json`), lisible uniquement par son
+propriétaire (`0600`). Le fichier est une preuve **par action** :
 
 ```json
 {
@@ -95,10 +96,11 @@ une preuve **par action** :
 }
 ```
 
-Chaque entrée est indépendante : une action absente, `FAIL` ou sans digest valide reste
-`IMPLEMENTED_UNTESTED` et est refusée en PRODUCTION. Il n'existe plus de booléen `accepted`
-global ni de liste minimale imposée. Pour Windows : `"os": "windows"` et la build
-`26300.9974`. Sans fichier, tous les adaptateurs réels restent `Refused`.
+Chaque entrée est indépendante : une action absente, `FAIL`, sans digest valide ou sans
+`artifact` invalide le fichier entier. Il n'existe plus de booléen `accepted` global ni de
+variable d'environnement. La build doit être exactement `26B131` (macOS) ou `26300.9974`
+(Windows). Pour Windows : `"os": "windows"`. Sans fichier valide, tous les adaptateurs réels
+restent `Refused`.
 
 Protocole détaillé : `docs/ALIGNMENT-V3/QUALIFICATION-PROTOCOL.md`.
 

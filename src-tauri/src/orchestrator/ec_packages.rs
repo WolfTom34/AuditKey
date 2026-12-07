@@ -105,16 +105,27 @@ pub(super) fn resolve(
         return Err(OrchestratorError::Workflow("EC_PACKAGE_FILENAME_INVALID"));
     }
     let package_path = package_dir_path.join(&entry.filename);
-    let metadata = std::fs::metadata(&package_path)
+    let metadata = std::fs::symlink_metadata(&package_path)
         .map_err(|_| OrchestratorError::Workflow("EC_PACKAGE_FILE_ABSENT"))?;
-    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > 2 * 1024 * 1024 * 1024 {
+    if metadata.file_type().is_symlink()
+        || !metadata.is_file()
+        || metadata.len() == 0
+        || metadata.len() > 2 * 1024 * 1024 * 1024
+    {
+        return Err(OrchestratorError::Workflow("EC_PACKAGE_FILE_INVALID"));
+    }
+    let canonical_dir = std::fs::canonicalize(&package_dir_path)
+        .map_err(|_| OrchestratorError::Workflow("EC_PACKAGE_FILE_INVALID"))?;
+    let canonical_file = std::fs::canonicalize(&package_path)
+        .map_err(|_| OrchestratorError::Workflow("EC_PACKAGE_FILE_INVALID"))?;
+    if canonical_file.parent() != Some(canonical_dir.as_path()) {
         return Err(OrchestratorError::Workflow("EC_PACKAGE_FILE_INVALID"));
     }
     let expected: [u8; 32] = hex_decode(&entry.sha256)
         .ok()
         .and_then(|value| value.try_into().ok())
         .ok_or(OrchestratorError::Workflow("EC_PACKAGE_DIGEST_INVALID"))?;
-    let actual = hash_file(&package_path)?;
+    let actual = hash_file(&canonical_file)?;
     if actual != expected {
         return Err(OrchestratorError::Workflow("EC_PACKAGE_DIGEST_MISMATCH"));
     }
@@ -122,7 +133,7 @@ pub(super) fn resolve(
     if !verify_kind_compatible(verify_kind, os) {
         return Err(OrchestratorError::Workflow("EC_PACKAGE_VERIFY_MISMATCH"));
     }
-    let package_path = package_path
+    let package_path = canonical_file
         .to_str()
         .ok_or(OrchestratorError::Workflow("EC_PACKAGE_PATH_INVALID"))?
         .to_owned();

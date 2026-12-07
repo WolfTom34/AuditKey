@@ -72,7 +72,7 @@ pub enum EcRemediationId {
     Rem19UsbPolicy = 13,
     /// REM20: Remove one named browser extension.
     Rem20BrowserExtension = 14,
-    /// REM21: Configure a backup job and verify its artifact.
+    /// REM21: Configure a Time Machine destination and verify it is listed.
     Rem21Backup = 15,
     /// REM22: Install a signed, pre-staged antivirus/EDR package.
     Rem22AvInstall = 16,

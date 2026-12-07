@@ -11,10 +11,10 @@ use crate::remediation_macos::MacEcCommandPlan;
 fn read_for(kind: EcPackageVerifyKind, value: &str) -> Option<String> {
     match kind {
         EcPackageVerifyKind::PkgReceipt => Some(format!(
-            "pkgutil --pkg-info {value} >/dev/null 2>&1 && printf '{{\"Enabled\":true}}\\n' || printf '{{\"Enabled\":false}}\\n'"
+            "pkgutil --pkg-info '{value}' >/dev/null 2>&1 && printf '{{\"Enabled\":true}}\\n' || printf '{{\"Enabled\":false}}\\n'"
         )),
         EcPackageVerifyKind::ProcessRunning => Some(format!(
-            "pgrep -x {value} >/dev/null 2>&1 && printf '{{\"Enabled\":true}}\\n' || printf '{{\"Enabled\":false}}\\n'"
+            "pgrep -x '{value}' >/dev/null 2>&1 && printf '{{\"Enabled\":true}}\\n' || printf '{{\"Enabled\":false}}\\n'"
         )),
         _ => None,
     }

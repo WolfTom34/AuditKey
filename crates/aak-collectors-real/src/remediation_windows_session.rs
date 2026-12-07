@@ -36,7 +36,7 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
         }
         (EcRemediationId::Rem05DisableExposedService, EcTargetParams::RdpDisable) => {
             let read = format!(
-                "$p='{RDP_KEY}'; $v=(Get-ItemProperty -Path $p -Name fDenyTSConnections -ErrorAction SilentlyContinue).fDenyTSConnections; $rules=@(Get-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue | Select-Object -Property Name,Enabled); $fw=@($rules | Where-Object {{ $_.Enabled.ToString() -eq 'True' }}).Count -gt 0; $on=($null -eq $v -or $v -eq 0) -or $fw; [pscustomobject]@{{Enabled=$on;Value=$v;Rules=$rules}} | ConvertTo-Json -Compress -Depth 4"
+                "$p='{RDP_KEY}'; $v=(Get-ItemProperty -Path $p -Name fDenyTSConnections -ErrorAction SilentlyContinue).fDenyTSConnections; $rules=@(Get-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction Stop | Select-Object -Property Name,Enabled); $fw=@($rules | Where-Object {{ $_.Enabled.ToString() -eq 'True' }}).Count -gt 0; $on=($null -eq $v -or $v -eq 0) -or $fw; [pscustomobject]@{{Enabled=$on;Value=$v;Rules=$rules}} | ConvertTo-Json -Compress -Depth 4"
             );
             let write = format!(
                 "$p='{RDP_KEY}'; Set-ItemProperty -Path $p -Name fDenyTSConnections -Type DWord -Value 1; Get-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue | ForEach-Object {{ Set-NetFirewallRule -Name $_.Name -Enabled False -ErrorAction SilentlyContinue }}"
@@ -91,6 +91,7 @@ fn parse_enabled(value: &Value) -> Option<bool> {
         Value::Number(number) => match number.as_u64()? {
             0 => Some(false),
             1 => Some(true),
+            2 => Some(false),
             _ => None,
         },
         Value::String(value) if value.eq_ignore_ascii_case("true") => Some(true),

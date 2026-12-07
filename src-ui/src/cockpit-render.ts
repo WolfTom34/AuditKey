@@ -31,6 +31,7 @@ export function ecProposalForm(): string {
           <option value="5">REM05 — accès RDP / partage d’écran</option>
           <option value="6">REM06 — règle entrante</option>
           <option value="7">REM07 — correctifs signés</option>
+          <option value="9">REM09 — chiffrement BitLocker</option>
           <option value="11">REM11 — admin local nommé</option>
           <option value="12">REM12 — partage SMB nommé</option>
           <option value="14">REM14 — service exposé</option>
@@ -58,6 +59,10 @@ export function ecProposalForm(): string {
     </div>
     <div class="field-row" data-ec-param="7,22">
       <div class="field"><label for="ecPackageRef">Référence paquet (REM07/REM22)</label><input id="ecPackageRef" maxlength="128" placeholder="Référence du catalogue" spellcheck="false"></div>
+    </div>
+    <div class="field-row" data-ec-param="9">
+      <div class="field"><label for="ecVolume">Volume système (REM09)</label><input id="ecVolume" maxlength="64" value="C:" spellcheck="false"></div>
+      <div class="field"><label for="ecIrreversibleConsent"><input id="ecIrreversibleConsent" type="checkbox"> Je comprends que le chiffrement est irréversible et que la clé de récupération doit être conservée hors de l’application.</label></div>
     </div>
     <div class="field-row" data-ec-param="11">
       <div class="field"><label for="ecAccount">Compte admin local (REM11)</label><input id="ecAccount" maxlength="128" placeholder="Nom exact du compte" spellcheck="false"></div>
@@ -96,7 +101,7 @@ export function ecProposalForm(): string {
       <div class="field"><label for="ecBrowser">Navigateur (REM20)</label>
         <select id="ecBrowser"><option value="1">Chrome</option><option value="2">Edge</option><option value="3">Firefox</option></select></div>
       <div class="field"><label for="ecBrowserProfile">Profil navigateur</label><input id="ecBrowserProfile" maxlength="128" placeholder="Default" spellcheck="false"></div>
-      <div class="field"><label for="ecExtension">ID extension</label><input id="ecExtension" maxlength="32" placeholder="32 lettres a–p" spellcheck="false"></div>
+      <div class="field"><label for="ecExtension">ID extension</label><input id="ecExtension" maxlength="128" placeholder="32 lettres a–p (Chrome/Edge) ou ID Firefox" spellcheck="false"></div>
     </div>
     <div class="field-row" data-ec-param="21">
       <div class="field"><label for="ecBackupTarget">Référence cible (REM21)</label><input id="ecBackupTarget" maxlength="128" placeholder="sauvegarde-aak" spellcheck="false"></div>

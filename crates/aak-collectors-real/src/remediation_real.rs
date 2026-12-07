@@ -119,13 +119,29 @@ pub(crate) fn legacy_plan(
 ///
 /// `Refused` is the default. `LabUnqualified` executes only in `TEST`, marks every result
 /// `IMPLEMENTED_UNTESTED`, and never claims qualification.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RealRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
     generated_secret: Option<Zeroizing<Vec<u8>>>,
     qualified_actions: Vec<EcRemediationId>,
+}
+
+impl std::fmt::Debug for RealRemediationAdapter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RealRemediationAdapter")
+            .field("target_os", &self.target_os)
+            .field("profile", &self.profile)
+            .field("environment", &self.environment)
+            .field(
+                "generated_secret",
+                &self.generated_secret.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("qualified_actions", &self.qualified_actions)
+            .finish()
+    }
 }
 
 impl RealRemediationAdapter {
@@ -180,8 +196,9 @@ impl RealRemediationAdapter {
 
     /// Whether the adapter claims a qualified backend.
     #[must_use]
-    pub const fn is_qualified(&self) -> bool {
+    pub fn has_any_qualification(&self) -> bool {
         matches!(self.profile, EcExecutionProfile::ProductionQualified)
+            && !self.qualified_actions.is_empty()
     }
 
     /// Current execution profile.
@@ -234,6 +251,13 @@ impl RealRemediationAdapter {
             }
         };
         if !profile_allowed {
+            return Err(PortError::CapabilityUnavailable(
+                EC_UNQUALIFIED_IN_PRODUCTION,
+            ));
+        }
+        if self.profile == EcExecutionProfile::ProductionQualified
+            && !self.qualified_actions.contains(&approval.remediation)
+        {
             return Err(PortError::CapabilityUnavailable(
                 EC_UNQUALIFIED_IN_PRODUCTION,
             ));
@@ -351,6 +375,17 @@ impl RemediationPort for RealRemediationAdapter {
             return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_DIVERGED));
         }
         approval.consumed = true;
+        if condition_verified(approval.remediation, target, &pre_text) == Some(true) {
+            // Already compliant: consume the approval but perform no write.
+            return Ok(Self::evidence(
+                approval.remediation,
+                target,
+                &pre_digest,
+                &pre_text,
+                0,
+                true,
+            ));
+        }
 
         let exit_code = Self::apply(&plan.write_command, budget, cancel)?;
         // Past the effect boundary, cancellation must not skip the readback: use a fresh token
@@ -599,7 +634,7 @@ mod tests {
             lab.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::Windows),
             CapabilitySupport::ImplementedUntested
         );
-        assert!(!lab.is_qualified());
+        assert!(!lab.has_any_qualification());
         assert_eq!(
             lab.remediation_support(EcRemediationId::Rem21Backup, TargetOs::Windows),
             CapabilitySupport::SpecifiedNotDelivered
@@ -617,7 +652,7 @@ mod tests {
             CapabilitySupport::NotApplicableWithReason { reason_code: 16 }
         );
         let qualified = RealRemediationAdapter::qualified([EcRemediationId::Rem01EnableFirewall]);
-        assert!(qualified.is_qualified());
+        assert!(qualified.has_any_qualification());
         assert_eq!(
             qualified.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::Windows),
             CapabilitySupport::AvailableVerified

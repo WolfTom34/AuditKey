@@ -1098,6 +1098,8 @@ pub struct UiProjectionDto {
     pub ec_proposal_risk_class: Option<u8>,
     /// Target kind code of the pending proposal.
     pub ec_proposal_target_kind: Option<u8>,
+    /// Exact non-secret target of the pending proposal.
+    pub ec_proposal_target: Option<crate::snapshot::EcTargetDto>,
     /// Verified `EC` count.
     pub ec_verified_count: u16,
     /// Rolled-back `EC` count.
@@ -1245,6 +1247,7 @@ impl From<UiProjection> for UiProjectionDto {
             ec_proposal_applied: value.ec_proposal_applied,
             ec_proposal_risk_class: value.ec_proposal_risk_class,
             ec_proposal_target_kind: value.ec_proposal_target_kind,
+            ec_proposal_target: value.ec_proposal_target,
             ec_verified_count: value.ec_verified_count,
             ec_rolled_back_count: value.ec_rolled_back_count,
             recovery_key_pending: value.recovery_key_pending,
@@ -1924,6 +1927,7 @@ mod tests {
             ec_proposal_applied: false,
             ec_proposal_risk_class: None,
             ec_proposal_target_kind: None,
+            ec_proposal_target: None,
             ec_verified_count: 0,
             ec_rolled_back_count: 0,
             recovery_key_pending: false,

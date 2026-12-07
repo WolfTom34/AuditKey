@@ -4,7 +4,7 @@
 //! read/write/verify/rollback plan. The public adapter shell stays small and every new family
 //! lands in its own module. No family is registered before its plan and tests exist.
 
-use aak_ports::{EcRemediationId, EcTargetParams};
+use aak_ports::{DiscoveryProtocolId, EcRemediationId, EcTargetParams};
 
 use crate::remediation_macos::{legacy_plan_macos, MacEcCommandPlan};
 use crate::remediation_real::{legacy_plan, EcCommandPlan};
@@ -87,6 +87,18 @@ pub(crate) fn rollback_command(
                 return EcRollbackCommand::Invalid;
             };
             match crate::remediation_windows_shares::rollback_command(before_json, share_name) {
+                Some(command) => EcRollbackCommand::FromState(command),
+                None => EcRollbackCommand::Invalid,
+            }
+        }
+        EcRemediationId::Rem16DiscoveryProtocol => {
+            let EcTargetParams::DiscoveryProtocol {
+                protocol: DiscoveryProtocolId::NbtNs,
+            } = target
+            else {
+                return EcRollbackCommand::Fixed;
+            };
+            match crate::remediation_windows_network::nbt_rollback_command(before_json) {
                 Some(command) => EcRollbackCommand::FromState(command),
                 None => EcRollbackCommand::Invalid,
             }

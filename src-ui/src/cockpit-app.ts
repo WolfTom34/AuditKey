@@ -795,7 +795,10 @@ export class CockpitApp {
               risk === 2 ? "irréversible" : risk === 1 ? "maintenance" : risk === 0 ? "réversible" : "classe non résolue";
             this.choices.insertAdjacentHTML(
               "beforeend",
-              `<p class="hint">EC en attente · risque ${riskLabel} · cible ${projection.ecProposalTargetKind ?? "?"}</p>`
+              `<p class="hint">EC en attente · risque ${riskLabel} · cible ${projection.ecProposalTargetKind ?? "?"}</p>` +
+                (projection.ecProposalTarget
+                  ? `<pre class="hint">${escapeHtml(JSON.stringify(projection.ecProposalTarget, null, 2))}</pre>`
+                  : "")
             );
             if (projection.ecProposalApplied) {
               add("Retour arrière", () => void this.dispatch({ type: "stage7RollbackEc" }), "");
@@ -811,7 +814,7 @@ export class CockpitApp {
             this.insertEcForm();
           }
           if (projection.ecVerifiedCount > 0) {
-            this.trace.textContent = `EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
+            this.trace.textContent += ` · EC vérifiée(s) : ${projection.ecVerifiedCount} · retour(s) arrière : ${projection.ecRolledBackCount}.`;
           }
           this.choices.insertAdjacentHTML("beforeend", amGuidanceSection());
           if (projection.recoveryKeyPending) {
@@ -1710,7 +1713,6 @@ export class CockpitApp {
       `<section class="recovery-key">
         <p class="hint"><strong>Clé de récupération BitLocker en attente.</strong> Affichez-la maintenant et conservez-la hors de l’application. Elle ne sera plus accessible après 60 secondes et n’est jamais enregistrée dans le rapport, le snapshot ou la sauvegarde B.</p>
         <div class="form-actions"><button id="recoveryKeyBtn" type="button">Afficher la clé de récupération</button></div>
-        <pre id="recoveryKeyValue" hidden></pre>
       </section>`
     );
     el<HTMLButtonElement>("recoveryKeyBtn").addEventListener("click", () => void this.revealRecoveryKey());
@@ -1720,20 +1722,22 @@ export class CockpitApp {
     try {
       const bytes = await this.bridge.readRecoveryKey();
       const key = new TextDecoder().decode(bytes);
-      const value = document.getElementById("recoveryKeyValue") as HTMLPreElement | null;
+      const container = document.getElementById("secret-reveal");
       const button = document.getElementById("recoveryKeyBtn") as HTMLButtonElement | null;
-      if (!value) {
+      if (!container) {
         return;
       }
+      container.replaceChildren();
+      const value = document.createElement("pre");
+      value.id = "recoveryKeyValue";
       value.textContent = key;
-      value.hidden = false;
+      container.appendChild(value);
       if (button) {
         button.disabled = true;
       }
       this.trace.textContent += " · Clé de récupération affichée : conservez-la hors de l’application.";
       window.setTimeout(() => {
-        value.replaceChildren();
-        value.hidden = true;
+        container.replaceChildren();
       }, 60_000);
     } catch (error) {
       this.showError(
@@ -1771,6 +1775,10 @@ export class CockpitApp {
     const browserProfile = trimmedValue("ecBrowserProfile");
     const extensionId = trimmedValue("ecExtension");
     const backupTarget = trimmedValue("ecBackupTarget");
+    const volumeRef = trimmedValue("ecVolume");
+    const irreversibleConsent =
+      (document.getElementById("ecIrreversibleConsent") as HTMLInputElement | null)?.checked ===
+      true;
     const service = Number(value("ecService"));
     const protocol = Number(value("ecProtocol"));
     const policy = Number(value("ecPolicy"));
@@ -1856,6 +1864,24 @@ export class CockpitApp {
         type: "stage7ProposeEcTarget",
         remediation,
         target: { kind: 19, targetRef: backupTarget }
+      });
+      return;
+    }
+    if (remediation === 9) {
+      if (!/^[A-Za-z0-9_.:-]{1,64}$/.test(volumeRef) || volumeRef.includes("..")) {
+        this.showError("REM09 invalide : volume système exact attendu (ex. C:).");
+        return;
+      }
+      if (!irreversibleConsent) {
+        this.showError(
+          "REM09 exige la confirmation explicite du caractère irréversible et de la conservation de la clé de récupération."
+        );
+        return;
+      }
+      await this.dispatch({
+        type: "stage7ProposeEcTarget",
+        remediation,
+        target: { kind: 11, volumeRef }
       });
       return;
     }

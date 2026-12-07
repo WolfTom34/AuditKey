@@ -835,7 +835,7 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
                 RealMacRemediationAdapter::lab_unqualified()
                     .with_environment(EnvironmentMode::Test),
             )
-        } else if let Some(actions) = ec_qualification_evidence("macos") {
+        } else if let Some(actions) = ec_qualification_evidence(config.root_dir(), "macos") {
             Box::new(
                 RealMacRemediationAdapter::qualified(actions)
                     .with_environment(EnvironmentMode::Production),
@@ -848,7 +848,7 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
         }
     } else if config.environment == EnvironmentMode::Test {
         Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
-    } else if let Some(actions) = ec_qualification_evidence("windows") {
+    } else if let Some(actions) = ec_qualification_evidence(config.root_dir(), "windows") {
         Box::new(
             RealRemediationAdapter::qualified(actions)
                 .with_environment(EnvironmentMode::Production),
@@ -866,46 +866,79 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
 /// The file is supplied by the PR8 acceptance ceremony (`AAK_EC_QUALIFICATION_FILE`). It must
 /// bind the OS, the build, and a per-action evidence digest. Absence keeps every real adapter
 /// refused; an action without a valid entry stays unqualified.
-fn ec_qualification_evidence(os: &str) -> Option<Vec<aak_ports::EcRemediationId>> {
-    let path = std::env::var("AAK_EC_QUALIFICATION_FILE").ok()?;
+fn ec_qualification_evidence(
+    root: &std::path::Path,
+    os: &str,
+) -> Option<Vec<aak_ports::EcRemediationId>> {
+    let path = root.join("qualification").join(format!("{os}.json"));
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return None;
+        }
+    }
     let bytes = std::fs::read(path).ok()?;
     let value = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
+    parse_qualification(&value, os)
+}
+
+/// Parses a per-action qualification file.
+///
+/// Any malformed `PASS` entry invalidates the whole file. Non-`PASS` entries are ignored.
+fn parse_qualification(
+    value: &serde_json::Value,
+    os: &str,
+) -> Option<Vec<aak_ports::EcRemediationId>> {
     if value.get("os").and_then(serde_json::Value::as_str) != Some(os) {
         return None;
     }
-    if value
-        .get("build")
-        .and_then(serde_json::Value::as_str)
-        .is_none_or(str::is_empty)
-    {
+    let expected_build = match os {
+        "macos" => "26B131",
+        "windows" => "26300.9974",
+        _ => return None,
+    };
+    if value.get("build").and_then(serde_json::Value::as_str) != Some(expected_build) {
         return None;
     }
     let actions = value.get("actions")?.as_array()?;
+    let mut seen = std::collections::BTreeSet::new();
     let mut qualified = Vec::new();
     for action in actions {
+        let id = action.get("id").and_then(serde_json::Value::as_str)?;
+        let code = id
+            .strip_prefix("REM")
+            .and_then(|code| code.parse::<u8>().ok())?;
+        let remediation = aak_ports::EcRemediationId::try_from(code).ok()?;
+        if !seen.insert(remediation) {
+            return None;
+        }
         if action.get("result").and_then(serde_json::Value::as_str) != Some("PASS") {
             continue;
         }
-        let Some(code) = action
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|id| id.strip_prefix("REM"))
-            .and_then(|code| code.parse::<u8>().ok())
-        else {
-            continue;
-        };
-        let Ok(remediation) = aak_ports::EcRemediationId::try_from(code) else {
-            continue;
-        };
         let digest_ok = action
             .get("evidenceSha256")
             .and_then(serde_json::Value::as_str)
             .is_some_and(|digest| {
                 digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
             });
-        if digest_ok {
-            qualified.push(remediation);
+        let artifact_ok = action
+            .get("artifact")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|artifact| {
+                !artifact.is_empty()
+                    && artifact.len() <= 512
+                    && !artifact.contains("..")
+                    && !artifact.starts_with('/')
+            });
+        if !digest_ok || !artifact_ok {
+            return None;
         }
+        qualified.push(remediation);
     }
     if qualified.is_empty() {
         None
@@ -1011,7 +1044,7 @@ fn time_adapter(
     }
 }
 
-fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTargetDto {
+pub(super) fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::snapshot::EcTargetDto {
     use aak_ports::EcTargetParams;
     let mut dto = crate::snapshot::EcTargetDto {
         kind: target.kind(),
@@ -1273,6 +1306,19 @@ fn restore_ec_proposal(dto: crate::snapshot::EcProposalDto) -> Option<EcProposal
     }
     let remediation = aak_ports::EcRemediationId::try_from(dto.remediation).ok()?;
     let target = ec_target_from_dto(&dto.target)?;
+    if !remediation.accepts_target_kind(target.kind()) {
+        return None;
+    }
+    // Package and backup targets are resolved from the mission catalogues at proposal time.
+    // A restored path/digest must not be trusted; the operator re-proposes.
+    if matches!(
+        target,
+        aak_ports::EcTargetParams::UpdatePackage { .. }
+            | aak_ports::EcTargetParams::AvPackage { .. }
+            | aak_ports::EcTargetParams::BackupJob { .. }
+    ) {
+        return None;
+    }
     // A restored proposal never reuses a pre-restart approval; a new pre-state read and a new
     // single-use approval are mandatory. An applied proposal stays consumed so it cannot re-execute.
     Some(EcProposal {
@@ -1286,4 +1332,85 @@ fn restore_ec_proposal(dto: crate::snapshot::EcProposalDto) -> Option<EcProposal
         applied: dto.applied,
         restored_from_snapshot: true,
     })
+}
+
+#[cfg(test)]
+mod qualification_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn digest() -> String {
+        "0".repeat(64)
+    }
+
+    #[test]
+    fn accepts_a_complete_pass_entry() {
+        let value = json!({
+            "os": "macos",
+            "build": "26B131",
+            "actions": [{
+                "id": "REM01",
+                "result": "PASS",
+                "evidenceSha256": digest(),
+                "artifact": "reports/qualification/macos/REM01.json"
+            }]
+        });
+        assert_eq!(
+            parse_qualification(&value, "macos"),
+            Some(vec![aak_ports::EcRemediationId::Rem01EnableFirewall])
+        );
+    }
+
+    #[test]
+    fn rejects_missing_digest_artifact_duplicate_and_wrong_build() {
+        let base = json!({
+            "os": "macos",
+            "build": "26B131",
+            "actions": [{
+                "id": "REM01",
+                "result": "PASS",
+                "evidenceSha256": digest(),
+                "artifact": "reports/qualification/macos/REM01.json"
+            }]
+        });
+        let mut missing_digest = base.clone();
+        missing_digest["actions"][0]
+            .as_object_mut()
+            .expect("action")
+            .remove("evidenceSha256");
+        assert!(parse_qualification(&missing_digest, "macos").is_none());
+        let mut missing_artifact = base.clone();
+        missing_artifact["actions"][0]
+            .as_object_mut()
+            .expect("action")
+            .remove("artifact");
+        assert!(parse_qualification(&missing_artifact, "macos").is_none());
+        let mut duplicate = base.clone();
+        duplicate["actions"] = json!([base["actions"][0], base["actions"][0]]);
+        assert!(parse_qualification(&duplicate, "macos").is_none());
+        let mut wrong_build = base;
+        wrong_build["build"] = json!("other");
+        assert!(parse_qualification(&wrong_build, "macos").is_none());
+    }
+
+    #[test]
+    fn ignores_non_pass_entries() {
+        let value = json!({
+            "os": "macos",
+            "build": "26B131",
+            "actions": [
+                {"id": "REM01", "result": "FAIL"},
+                {
+                    "id": "REM03",
+                    "result": "PASS",
+                    "evidenceSha256": digest(),
+                    "artifact": "reports/qualification/macos/REM03.json"
+                }
+            ]
+        });
+        assert_eq!(
+            parse_qualification(&value, "macos"),
+            Some(vec![aak_ports::EcRemediationId::Rem03SessionLockTimeout])
+        );
+    }
 }

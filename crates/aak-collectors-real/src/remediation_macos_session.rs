@@ -26,7 +26,7 @@ pub(crate) fn plan(
     let mut read = String::from("u='");
     read.push_str(account);
     read.push_str(
-        r#"'; id -u "$u" >/dev/null 2>&1 || { printf '{"Enabled":false}\n'; exit 0; }; uid=$(id -u "$u"); [ "$uid" -ge 501 ] || { echo 'system account' >&2; exit 1; }; home=$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | awk '{print $2}'); [ -n "$home" ] || { echo 'no home' >&2; exit 1; }; plist="$home/Library/Preferences/com.apple.screensaver"; f="$plist.plist"; if [ -e "$f" ] && [ ! -r "$f" ]; then echo 'preferences unreadable' >&2; exit 1; fi; a=$(defaults read "$plist" askForPassword 2>/dev/null) || a=null; d=$(defaults read "$plist" askForPasswordDelay 2>/dev/null) || d=null; i=$(defaults read "$plist" idleTime 2>/dev/null) || i=null; if [ "$a" = "1" ] && [ "$d" = "0" ] && [ "$i" -gt 0 ] 2>/dev/null && [ "$i" -le "#,
+        r#"'; id -u "$u" >/dev/null 2>&1 || { echo 'account absent' >&2; exit 1; }; uid=$(id -u "$u"); [ "$uid" -ge 501 ] || { echo 'system account' >&2; exit 1; }; home=$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | awk '{print $2}'); [ -n "$home" ] || { echo 'no home' >&2; exit 1; }; plist="$home/Library/Preferences/com.apple.screensaver"; f="$plist.plist"; if [ -e "$f" ] && [ ! -r "$f" ]; then echo 'preferences unreadable' >&2; exit 1; fi; a=$(defaults read "$plist" askForPassword 2>/dev/null) || a=null; d=$(defaults read "$plist" askForPasswordDelay 2>/dev/null) || d=null; i=$(defaults read "$plist" idleTime 2>/dev/null) || i=null; if [ "$a" = "1" ] && [ "$d" = "0" ] && [ "$i" -gt 0 ] 2>/dev/null && [ "$i" -le "#,
     );
     read.push_str(&timeout_s.to_string());
     read.push_str(

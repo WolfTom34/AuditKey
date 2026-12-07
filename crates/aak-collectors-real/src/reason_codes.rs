@@ -41,6 +41,8 @@ pub const EC_NO_PLAN: u16 = 136;
 pub const EC_ELEVATION_REFUSED: u16 = 137;
 /// `EC` has no verifiable macOS backend for this remediation (best-effort/refusal).
 pub const EC_MACOS_NOT_VERIFIABLE: u16 = 138;
+/// `EC` targets the local macOS host; another host OS is unsupported.
+pub const EC_HOST_NOT_MACOS: u16 = 139;
 
 /// `H10` local administrator group unreadable.
 pub const H10_ADMIN_GROUP_UNREADABLE: u16 = 1110;

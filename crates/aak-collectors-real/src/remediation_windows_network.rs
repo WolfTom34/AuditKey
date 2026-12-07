@@ -5,6 +5,7 @@
 //! condition to a single `Enabled` boolean so the shared independent readback contract applies.
 
 use aak_ports::{DiscoveryProtocolId, EcRemediationId, EcTargetParams};
+use serde_json::Value;
 
 use crate::remediation_real::EcCommandPlan;
 
@@ -16,7 +17,7 @@ const MDNS_READ: &str = r#"$p='HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSC
 const MDNS_WRITE: &str = r#"$p='HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient'; New-Item -Path $p -Force | Out-Null; Set-ItemProperty -Path $p -Name EnableMDNS -Type DWord -Value 0"#;
 const MDNS_ROLLBACK: &str = r#"$p='HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient'; New-Item -Path $p -Force | Out-Null; Set-ItemProperty -Path $p -Name EnableMDNS -Type DWord -Value 1"#;
 
-const NBT_READ: &str = r#"$base='HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces'; $s=@(Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object { (Get-ItemProperty $_.PSPath -Name NetbiosOptions -ErrorAction SilentlyContinue).NetbiosOptions }); if ($s.Count -eq 0 -or @($s | Where-Object { $_ -ne 2 }).Count -gt 0) { '{"Enabled":true}' } else { '{"Enabled":false}' }"#;
+const NBT_READ: &str = r#"$base='HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces'; $s=@(Get-ChildItem $base -ErrorAction Stop | ForEach-Object { $v=(Get-ItemProperty $_.PSPath -Name NetbiosOptions -ErrorAction SilentlyContinue).NetbiosOptions; [pscustomobject]@{Name=$_.PSChildName;Value=$v} }); $on=($s.Count -eq 0) -or (@($s | Where-Object { $null -eq $_.Value -or $_.Value -ne 2 }).Count -gt 0); [pscustomobject]@{Enabled=$on;Interfaces=$s} | ConvertTo-Json -Compress -Depth 4"#;
 const NBT_WRITE: &str = r#"$base='HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces'; Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object { Set-ItemProperty -Path $_.PSPath -Name NetbiosOptions -Type DWord -Value 2 }"#;
 const NBT_ROLLBACK: &str = r#"$base='HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces'; Get-ChildItem $base -ErrorAction SilentlyContinue | ForEach-Object { Set-ItemProperty -Path $_.PSPath -Name NetbiosOptions -Type DWord -Value 0 }"#;
 
@@ -70,6 +71,48 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
     })
 }
 
+/// Rebuilds the per-interface NBT-NS state captured by the read command.
+#[must_use]
+pub(crate) fn nbt_rollback_command(before_json: &str) -> Option<String> {
+    const BASE: &str = "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters\\Interfaces";
+    let root: Value = serde_json::from_str(before_json).ok()?;
+    let interfaces = root.get("Interfaces")?.as_array()?;
+    if interfaces.is_empty() {
+        return Some("true".into());
+    }
+    let mut script = String::new();
+    for interface in interfaces {
+        let name = interface.get("Name")?.as_str()?;
+        if !is_safe_interface_name(name) {
+            return None;
+        }
+        match interface.get("Value") {
+            Some(Value::Null) | None => script.push_str(&format!(
+                "Remove-ItemProperty -Path '{BASE}\\{name}' -Name NetbiosOptions -ErrorAction SilentlyContinue; "
+            )),
+            Some(Value::Number(number)) => {
+                let value = number.as_u64()?;
+                if !matches!(value, 0..=2) {
+                    return None;
+                }
+                script.push_str(&format!(
+                    "Set-ItemProperty -Path '{BASE}\\{name}' -Name NetbiosOptions -Type DWord -Value {value} -ErrorAction SilentlyContinue; "
+                ));
+            }
+            _ => return None,
+        }
+    }
+    Some(script)
+}
+
+fn is_safe_interface_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '{' | '}')
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +151,17 @@ mod tests {
         assert!(plan.write_command.contains("SSDPSRV,upnphost"));
         assert!(plan.write_command.contains("Set-Service"));
         assert!(!plan.write_command.contains("router"));
+    }
+
+    #[test]
+    fn nbt_rollback_restores_each_interface() {
+        let state = r#"{"Enabled":true,"Interfaces":[{"Name":"{GUID-1}","Value":0},{"Name":"{GUID-2}","Value":2},{"Name":"{GUID-3}","Value":null}]}"#;
+        let command = nbt_rollback_command(state).expect("rollback");
+        assert!(command.contains("{GUID-1}") && command.contains("-Value 0"));
+        assert!(command.contains("{GUID-2}") && command.contains("-Value 2"));
+        assert!(command.contains("Remove-ItemProperty"));
+        let malicious = r#"{"Interfaces":[{"Name":"x'; Remove-Item C:\\","Value":0}]}"#;
+        assert!(nbt_rollback_command(malicious).is_none());
     }
 
     #[test]

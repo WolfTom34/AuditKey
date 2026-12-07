@@ -56,7 +56,7 @@ pub(crate) fn plan(
         BrowserId::Edge => ("Microsoft Edge", "Microsoft Edge"),
         BrowserId::Firefox => unreachable!(),
     };
-    let mut base = String::from("\"$HOME/Library/Application Support/");
+    let mut base = String::from("\"/Users/$(stat -f%Su /dev/console)/Library/Application Support/");
     base.push_str(root);
     base.push('/');
     base.push_str(profile);
@@ -90,7 +90,9 @@ fn firefox_plan(
     if !is_firefox_extension_id(extension_id) {
         return None;
     }
-    let mut base = String::from("\"$HOME/Library/Application Support/Firefox/Profiles/");
+    let mut base = String::from(
+        "\"/Users/$(stat -f%Su /dev/console)/Library/Application Support/Firefox/Profiles/",
+    );
     base.push_str(profile);
     base.push_str("/extensions\"");
     let mut read = String::from("root=");

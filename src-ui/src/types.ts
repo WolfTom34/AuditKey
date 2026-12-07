@@ -208,6 +208,7 @@ export interface UiProjectionDto {
   ecProposalApplied: boolean;
   ecProposalRiskClass?: number | null;
   ecProposalTargetKind?: number | null;
+  ecProposalTarget?: EcTargetDto | null;
   ecVerifiedCount: number;
   ecRolledBackCount: number;
   recoveryKeyPending?: boolean;

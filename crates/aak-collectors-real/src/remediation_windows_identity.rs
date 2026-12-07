@@ -8,7 +8,7 @@ use aak_ports::{is_safe_ec_token, EcRemediationId, EcTargetParams};
 
 use crate::remediation_real::EcCommandPlan;
 
-const READ_TAIL: &str = r#"'; $u=Get-LocalUser -Name $n -ErrorAction SilentlyContinue; if ($null -eq $u) { '{"Enabled":false}'; exit 0 }; if ($u.SID.Value -match '-(500|501)$') { Write-Error 'BUILTIN_ACCOUNT'; exit 1 }; $admins=@(Get-LocalGroupMember -Group 'Administrators' -ErrorAction SilentlyContinue | Where-Object { $_.ObjectClass -eq 'User' }); if (-not ($admins.Name -contains $u.Name)) { Write-Error 'NOT_ADMIN'; exit 1 }; $enabled=@($admins | ForEach-Object { Get-LocalUser -Name $_.Name -ErrorAction Stop } | Where-Object { $_.Enabled }); if ($u.Enabled -and $enabled.Count -le 1) { Write-Error 'LAST_ENABLED_ADMIN'; exit 1 }; if ($u.Enabled) { '{"Enabled":true}' } else { '{"Enabled":false}' }"#;
+const READ_TAIL: &str = r#"'; $u=Get-LocalUser -Name $n -ErrorAction SilentlyContinue; if ($null -eq $u) { Write-Error 'ACCOUNT_ABSENT'; exit 1 }; if ($u.SID.Value -match '-(500|501)$') { Write-Error 'BUILTIN_ACCOUNT'; exit 1 }; $admins=@(Get-LocalGroupMember -Group 'Administrators' -ErrorAction SilentlyContinue | Where-Object { $_.ObjectClass -eq 'User' }); if (-not ($admins.Name -contains $u.Name)) { Write-Error 'NOT_ADMIN'; exit 1 }; $enabled=@($admins | ForEach-Object { Get-LocalUser -Name $_.Name -ErrorAction Stop } | Where-Object { $_.Enabled }); if ($u.Enabled -and $enabled.Count -le 1) { Write-Error 'LAST_ENABLED_ADMIN'; exit 1 }; if ($u.Enabled) { '{"Enabled":true}' } else { '{"Enabled":false}' }"#;
 
 const WRITE_TAIL: &str = r#"'; $u=Get-LocalUser -Name $n -ErrorAction SilentlyContinue; if ($null -ne $u) { Disable-LocalUser -Name $n }"#;
 

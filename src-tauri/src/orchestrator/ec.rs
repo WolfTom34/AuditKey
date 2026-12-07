@@ -19,13 +19,20 @@ impl MissionOrchestrator {
         if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
             return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
         }
+        if self
+            .ec_proposal
+            .as_ref()
+            .is_some_and(|proposal| proposal.applied)
+        {
+            return Err(OrchestratorError::Workflow(
+                "EC_ROLLBACK_REQUIRED_BEFORE_NEW_PROPOSAL",
+            ));
+        }
         let Some(slot) = self.current_host_slot() else {
             return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
         };
-        if self
-            .host_sessions
-            .record_span(slot)
-            .is_none_or(|(_, len)| len < 26)
+        if self.host_soa.baseline_state[usize::from(slot)]
+            != aak_core::BaselineStatus::ClosedVerified
         {
             return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
         }
@@ -172,10 +179,7 @@ impl MissionOrchestrator {
         if !target.is_valid() {
             return Err(OrchestratorError::Workflow("EC_INVALID_TARGET"));
         }
-        let budget = ExecutionBudget {
-            timeout_ms: 5_000,
-            max_output_bytes: 65_536,
-        };
+        let budget = ec_budget(remediation);
         let (before_digest, before_raw) =
             self.ec_backend
                 .read_pre_state(remediation, &target, budget)?;
@@ -246,10 +250,7 @@ impl MissionOrchestrator {
         let target = proposal.target.clone();
         let before_digest = proposal.before_digest;
         let approval_id = proposal.approval_id;
-        let budget = ExecutionBudget {
-            timeout_ms: 5_000,
-            max_output_bytes: 65_536,
-        };
+        let budget = ec_budget(remediation);
         let (fresh_digest, _) = self
             .ec_backend
             .read_pre_state(remediation, &target, budget)?;
@@ -262,10 +263,8 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("EC_BASELINE_NOT_CLOSED"));
         };
         let guards = EcAdmissibilityGuards {
-            baseline_closed: self
-                .host_sessions
-                .record_span(slot)
-                .is_some_and(|(_, len)| len >= 26),
+            baseline_closed: self.host_soa.baseline_state[usize::from(slot)]
+                == aak_core::BaselineStatus::ClosedVerified,
             baseline_persisted: self
                 .baseline_deliverables
                 .get(slot as usize)
@@ -329,15 +328,6 @@ impl MissionOrchestrator {
             budget,
             &cancel,
         )?;
-        if let Some(secret) = self.ec_backend.take_generated_secret() {
-            let handle = self
-                .auth
-                .slab
-                .stage_secret(2, 6, 2, &secret)
-                .map_err(OrchestratorError::Port)?;
-            self.recovery_key_handle = Some(handle);
-            self.recovery_key_staged_at = Some(std::time::Instant::now());
-        }
         if let Some(proposal) = self.ec_proposal.as_mut() {
             proposal.applied = true;
         }
@@ -350,6 +340,15 @@ impl MissionOrchestrator {
             rolled_back: false,
             evidence_sha: evidence.sha256,
         });
+        if let Some(secret) = self.ec_backend.take_generated_secret() {
+            let handle = self
+                .auth
+                .slab
+                .stage_secret(2, 6, 2, &secret)
+                .map_err(OrchestratorError::Port)?;
+            self.recovery_key_handle = Some(handle);
+            self.recovery_key_staged_at = Some(std::time::Instant::now());
+        }
         let verification =
             self.ec_backend
                 .verify_remediation_independently(remediation, &target, budget)?;
@@ -386,10 +385,7 @@ impl MissionOrchestrator {
         let remediation = proposal.remediation;
         let target = proposal.target.clone();
         let before_raw = proposal.before_raw.clone();
-        let budget = ExecutionBudget {
-            timeout_ms: 5_000,
-            max_output_bytes: 65_536,
-        };
+        let budget = ec_budget(remediation);
         let cancel = self.cancel.clone();
         let output = self.ec_backend.rollback_ec_remediation(
             remediation,
@@ -425,5 +421,18 @@ impl MissionOrchestrator {
             "Retour arrière non confirmé (ROLLBACK_FAILED) : le pré-état n'est pas prouvé.".into()
         });
         Ok(self.projection())
+    }
+}
+
+/// Per-class execution budget: installers and encryption need more than 5 seconds.
+fn ec_budget(remediation: aak_ports::EcRemediationId) -> ExecutionBudget {
+    let timeout_ms = match remediation.risk_class() {
+        aak_ports::EcRiskClass::Reversible => 30_000,
+        aak_ports::EcRiskClass::Maintenance => 300_000,
+        aak_ports::EcRiskClass::Irreversible => 900_000,
+    };
+    ExecutionBudget {
+        timeout_ms,
+        max_output_bytes: 65_536,
     }
 }

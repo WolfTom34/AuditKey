@@ -9,8 +9,9 @@ use crate::ec_exec::{
 };
 use crate::local_identity::run_bounded_command;
 use crate::reason_codes::{
-    EC_ELEVATION_REFUSED, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN, EC_PRE_STATE_DIVERGED,
-    EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED, EC_TARGET_MISMATCH, EC_UNQUALIFIED_IN_PRODUCTION,
+    EC_ELEVATION_REFUSED, EC_HOST_NOT_MACOS, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN,
+    EC_PRE_STATE_DIVERGED, EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED, EC_TARGET_MISMATCH,
+    EC_UNQUALIFIED_IN_PRODUCTION,
 };
 use aak_ports::{
     sha256_digest, ArtifactKind, BoundedCollectorOutput, CancelToken, CapabilitySupport,
@@ -154,8 +155,9 @@ impl RealMacRemediationAdapter {
 
     /// Whether the adapter claims a qualified backend.
     #[must_use]
-    pub const fn is_qualified(&self) -> bool {
+    pub fn has_any_qualification(&self) -> bool {
         matches!(self.profile, EcExecutionProfile::ProductionQualified)
+            && !self.qualified_actions.is_empty()
     }
 
     /// Current execution profile.
@@ -224,6 +226,13 @@ impl RealMacRemediationAdapter {
             }
         };
         if !profile_allowed {
+            return Err(PortError::CapabilityUnavailable(
+                EC_UNQUALIFIED_IN_PRODUCTION,
+            ));
+        }
+        if self.profile == EcExecutionProfile::ProductionQualified
+            && !self.qualified_actions.contains(&approval.remediation)
+        {
             return Err(PortError::CapabilityUnavailable(
                 EC_UNQUALIFIED_IN_PRODUCTION,
             ));
@@ -312,6 +321,9 @@ impl RemediationPort for RealMacRemediationAdapter {
         cancel: &CancelToken,
     ) -> Result<EvidenceRef, PortError> {
         self.guard(approval, target, current_before_digest)?;
+        if !cfg!(target_os = "macos") {
+            return Err(PortError::CapabilityUnavailable(EC_HOST_NOT_MACOS));
+        }
         let plan = plan_for_macos(approval.remediation, target)
             .ok_or(PortError::CapabilityUnavailable(EC_NO_PLAN))?;
         let pre_text = Self::read_text(&plan.read_script, budget, cancel)?;
@@ -405,6 +417,9 @@ impl RemediationPort for RealMacRemediationAdapter {
     ) -> Result<BoundedCollectorOutput, PortError> {
         if matches!(self.profile, EcExecutionProfile::Refused) {
             return Err(PortError::CapabilityUnavailable(EC_PROFILE_REFUSED));
+        }
+        if !cfg!(target_os = "macos") {
+            return Err(PortError::CapabilityUnavailable(EC_HOST_NOT_MACOS));
         }
         if self.profile == EcExecutionProfile::LabUnqualified
             && self.environment != EnvironmentMode::Test
@@ -538,7 +553,7 @@ mod tests {
             lab.remediation_support(EcRemediationId::Rem05DisableExposedService, TargetOs::MacOs),
             CapabilitySupport::ImplementedUntested
         );
-        assert!(!lab.is_qualified());
+        assert!(!lab.has_any_qualification());
     }
 
     #[cfg(target_os = "macos")]

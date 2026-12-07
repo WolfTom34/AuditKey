@@ -70,7 +70,7 @@ pub enum CapabilityFunction {
     NetworkContext,
     /// One of the bounded network discovery operations (`NET02..NET08`).
     NetworkDiscovery(NetDiscoveryOp),
-    /// One of the 18 executable remediations (`EC`).
+    /// One of the 17 executable remediations (`EC`).
     Remediation(EcRemediationId),
     /// T1–T7 export pipeline.
     Export,
@@ -219,7 +219,7 @@ impl FunctionCapabilityManifest {
     /// Checks the V1 completeness matrix:
     /// - 26 host controls on macOS and Windows;
     /// - 24 network controls on macOS and Windows;
-    /// - all 18 catalogue EC remediations on macOS and Windows (presence, not qualification);
+    /// - all 17 catalogue EC remediations on macOS and Windows (presence, not qualification);
     /// - export, backup, Alfred, and reader on macOS and Windows.
     #[must_use]
     pub fn is_v1_complete(&self) -> bool {

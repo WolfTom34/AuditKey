@@ -49,7 +49,14 @@ pub(crate) fn parse_recovery_key(json: &str) -> Option<String> {
     if digits.len() != 48 {
         return None;
     }
-    Some(raw.to_owned())
+    let mut formatted = String::with_capacity(56);
+    for (index, chunk) in digits.as_bytes().chunks(6).enumerate() {
+        if index > 0 {
+            formatted.push('-');
+        }
+        formatted.push_str(std::str::from_utf8(chunk).ok()?);
+    }
+    Some(formatted)
 }
 
 #[cfg(test)]

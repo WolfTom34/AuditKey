@@ -1325,6 +1325,8 @@ describe("CockpitApp — report and closure", () => {
     await flush();
     expect(readRecoveryKey).toHaveBeenCalledTimes(1);
     expect(text("recoveryKeyValue")).toContain("123456-789012");
+    document.getElementById("choices")!.innerHTML = "";
+    expect(text("recoveryKeyValue")).toContain("123456-789012");
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -1552,6 +1554,17 @@ describe("CockpitApp — report and closure", () => {
     await tapId("ecProposeBtn");
     await flush();
     expect(dispatch).toHaveBeenCalledWith({ type: "stage7ProposeEc", remediation: 5 });
+
+    setValue("ecRemediation", "9");
+    setValue("ecVolume", "C:");
+    setChecked("ecIrreversibleConsent", true);
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 9,
+      target: { kind: 11, volumeRef: "C:" }
+    });
 
     setValue("ecRemediation", "20");
     setValue("ecBrowser", "1");

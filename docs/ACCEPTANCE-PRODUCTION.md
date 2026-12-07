@@ -9,7 +9,7 @@ d'acceptance, le seuil de couverture hôte et les preuves attendues avant releas
 
 ## 1. Critères d'acceptance
 
-1. 50 contrôles (H01–H26, R01–R24), 17 EC cataloguées (10 Windows, 6 macOS livrées), 8 modules : statut + preuve ou refus motivé.
+1. 50 contrôles (H01–H26, R01–R24), 17 EC cataloguées (16 Windows, 12 macOS livrées), 8 modules : statut + preuve ou refus motivé.
 2. Parcours 3 → 8 sur macOS 27.2.1 `26B131` et Windows 26H2 `26300.9974` ; Windows reste
    `TQ` jusqu'à build vérifiée.
 3. Réseau R01–R24 avec verdicts honnêtes, R20 séparé et câblé par cible, R03/R23 selon
@@ -151,8 +151,8 @@ condition, pas le seul code retour.
 | REM16 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | macOS : signature SMB |
 | REM17 | `NOT_APPLICABLE_WITH_REASON:16` | `IMPLEMENTED_UNTESTED` | Pas d’UPnP hôte macOS |
 | REM19 | `UNAVAILABLE:138` | `IMPLEMENTED_UNTESTED` | Pas de politique USB macOS |
-| REM20 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Chrome/Edge, renommage réversible |
-| REM21 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | Time Machine macOS ; client Windows sans backend |
+| REM20 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Chrome/Edge/Firefox, renommage réversible |
+| REM21 | `IMPLEMENTED_UNTESTED` | `UNAVAILABLE:7` | Destination Time Machine + relecture ; restauration AM |
 | REM22 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Catalogue + signature |
 | REM23 | — | — | **AM** (D15) : firmware constructeur |
 

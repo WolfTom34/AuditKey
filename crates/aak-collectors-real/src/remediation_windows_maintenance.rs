@@ -11,16 +11,16 @@ use crate::remediation_real::EcCommandPlan;
 const REBOOT_CHECK: &str = "((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'))";
 
 fn hotfix_read(value: &str) -> String {
-    let mut script = String::from("$r=Get-HotFix -Id ");
+    let mut script = String::from("$r=Get-HotFix -Id '");
     script.push_str(value);
-    script.push_str(" -ErrorAction SilentlyContinue; if ($null -ne $r) { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }");
+    script.push_str("' -ErrorAction SilentlyContinue; if ($null -ne $r) { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }");
     script
 }
 
 fn service_read(value: &str) -> String {
-    let mut script = String::from("$s=Get-Service -Name ");
+    let mut script = String::from("$s=Get-Service -Name '");
     script.push_str(value);
-    script.push_str(" -ErrorAction SilentlyContinue; if ($null -ne $s -and $s.Status -eq 'Running') { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }");
+    script.push_str("' -ErrorAction SilentlyContinue; if ($null -ne $s -and $s.Status -eq 'Running') { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }");
     script
 }
 

@@ -94,7 +94,7 @@ Le rapport et l'UI distinguent toujours `EC vérifiée`, `AM déclarée` et `non
 | REM18 | DHCP/DNS, segmentation invités/IoT | AM | — | Aucun | Tout (infrastructure) |
 | REM19 | Politique USB | EC | REVERSIBLE | **BLOCK** ou **READ_ONLY** sur l'hôte | Allowlist, chiffrement USB |
 | REM20 | Retirer un logiciel ou une extension | EC | REVERSIBLE | **Une** extension de navigateur nommée | Désinstallation logicielle |
-| REM21 | Sauvegarde et test de restauration | EC | MAINTENANCE | Configurer la sauvegarde et vérifier l'artefact | **Restauration réelle** (REM25), rotation de supports |
+| REM21 | Sauvegarde et test de restauration | EC | MAINTENANCE | Configurer la destination Time Machine et vérifier son écriture | **Restauration réelle** (REM25), rotation de supports |
 | REM22 | Installer ou remplacer un antivirus/EDR | EC | MAINTENANCE | Paquet signé pré-positionné, sans Internet | Acquisition, arbitrage éditeur |
 | REM23 | Mettre à jour firmware/BIOS/UEFI | AM | — | Aucun | Procédure constructeur, modèle exact, chemin de récupération |
 | REM24 | Quarantaine automatique d'un équipement | AM | — | Aucun | Tout (coupure réseau) |

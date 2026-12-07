@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::remediation_real::EcCommandPlan;
 
-const READ_TAIL: &str = r#"'; $s=Get-SmbShare -Name $n -ErrorAction SilentlyContinue; if ($null -eq $s) { '{"Exists":false}'; exit 0 }; $o=@(Get-SmbOpenFile -ErrorAction Stop | Where-Object { $_.ShareName -eq $n }); if ($o.Count -gt 0) { Write-Error 'OPEN_HANDLES'; exit 1 }; $a=@(Get-SmbShareAccess -Name $n -ErrorAction Stop | Select-Object AccountName,AccessRight); [pscustomobject]@{ Exists=$true; Name=$s.Name; Path=$s.Path; Description=$s.Description; Access=$a } | ConvertTo-Json -Compress -Depth 4"#;
+const READ_TAIL: &str = r#"'; $s=Get-SmbShare -Name $n -ErrorAction SilentlyContinue; if ($null -eq $s) { '{"Exists":false}'; exit 0 }; $o=@(Get-SmbOpenFile -ErrorAction Stop | Where-Object { $_.ShareName -eq $n }); if ($o.Count -gt 0) { Write-Error 'OPEN_HANDLES'; exit 1 }; $a=@(Get-SmbShareAccess -Name $n -ErrorAction Stop | Select-Object AccountName,AccessRight,AccessControlType); [pscustomobject]@{ Exists=$true; Name=$s.Name; Path=$s.Path; Description=$s.Description; Access=$a } | ConvertTo-Json -Compress -Depth 4"#;
 
 const WRITE_TAIL: &str = r#"'; Remove-SmbShare -Name $n -Force"#;
 
@@ -89,6 +89,16 @@ pub(crate) fn rollback_command(before_json: &str, expected_share: &str) -> Optio
         command.push_str(description);
         command.push('\'');
     }
+    if entries.iter().any(|entry| {
+        !entry
+            .get("AccessControlType")
+            .and_then(Value::as_str)
+            .is_some_and(|value| {
+                value.eq_ignore_ascii_case("Allow") || value.eq_ignore_ascii_case("Deny")
+            })
+    }) {
+        return None;
+    }
     for (right, flag) in [
         ("Full", "-FullAccess"),
         ("Change", "-ChangeAccess"),
@@ -98,9 +108,13 @@ pub(crate) fn rollback_command(before_json: &str, expected_share: &str) -> Optio
             .iter()
             .filter(|entry| {
                 entry
-                    .get("AccessRight")
+                    .get("AccessControlType")
                     .and_then(Value::as_str)
-                    .is_some_and(|value| value.eq_ignore_ascii_case(right))
+                    .is_some_and(|value| value.eq_ignore_ascii_case("Allow"))
+                    && entry
+                        .get("AccessRight")
+                        .and_then(Value::as_str)
+                        .is_some_and(|value| value.eq_ignore_ascii_case(right))
             })
             .filter_map(|entry| entry.get("AccountName").and_then(Value::as_str))
             .collect();
@@ -116,6 +130,33 @@ pub(crate) fn rollback_command(before_json: &str, expected_share: &str) -> Optio
         command.push(' ');
         command.push_str(flag);
         for (index, account) in accounts.iter().enumerate() {
+            if index > 0 {
+                command.push(',');
+            }
+            command.push_str(" '");
+            command.push_str(account);
+            command.push('\'');
+        }
+    }
+    let denied: Vec<&str> = entries
+        .iter()
+        .filter(|entry| {
+            entry
+                .get("AccessControlType")
+                .and_then(Value::as_str)
+                .is_some_and(|value| value.eq_ignore_ascii_case("Deny"))
+        })
+        .filter_map(|entry| entry.get("AccountName").and_then(Value::as_str))
+        .collect();
+    if !denied.is_empty() {
+        if denied
+            .iter()
+            .any(|account| !is_safe_account_literal(account))
+        {
+            return None;
+        }
+        command.push_str(" -NoAccess");
+        for (index, account) in denied.iter().enumerate() {
             if index > 0 {
                 command.push(',');
             }
@@ -163,7 +204,7 @@ mod tests {
     use super::*;
 
     fn pre_state() -> &'static str {
-        r#"{"Exists":true,"Name":"Projets","Path":"D:\\Partages\\Projets","Description":"Equipe projet","Access":[{"AccountName":"DOMAIN\\alice","AccessRight":"Full"},{"AccountName":"Everyone","AccessRight":"Read"}]}"#
+        r#"{"Exists":true,"Name":"Projets","Path":"D:\\Partages\\Projets","Description":"Equipe projet","Access":[{"AccountName":"DOMAIN\\alice","AccessRight":"Full","AccessControlType":"Allow"},{"AccountName":"Everyone","AccessRight":"Read","AccessControlType":"Allow"},{"AccountName":"DOMAIN\\bob","AccessRight":"Read","AccessControlType":"Deny"}]}"#
     }
 
     #[test]
@@ -186,11 +227,12 @@ mod tests {
         assert!(command.contains("New-SmbShare"));
         assert!(command.contains("-FullAccess 'DOMAIN\\alice'"));
         assert!(command.contains("-ReadAccess 'Everyone'"));
+        assert!(command.contains("-NoAccess 'DOMAIN\\bob'"));
     }
 
     #[test]
     fn single_access_object_is_accepted() {
-        let json = r#"{"Exists":true,"Name":"Projets","Path":"D:\\Partages\\Projets","Description":"","Access":{"AccountName":"Everyone","AccessRight":"Read"}}"#;
+        let json = r#"{"Exists":true,"Name":"Projets","Path":"D:\\Partages\\Projets","Description":"","Access":{"AccountName":"Everyone","AccessRight":"Read","AccessControlType":"Allow"}}"#;
         let command = rollback_command(json, "Projets").expect("rollback");
         assert!(command.contains("-ReadAccess 'Everyone'"));
     }

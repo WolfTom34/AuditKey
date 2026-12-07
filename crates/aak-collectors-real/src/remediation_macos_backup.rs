@@ -34,9 +34,9 @@ pub(crate) fn plan(
     let mut write = String::from("tmutil setdestination -a '");
     write.push_str(target_path);
     write.push('\'');
-    let mut rollback = String::from("tmutil removedestination '");
+    let mut rollback = String::from("t='");
     rollback.push_str(target_path);
-    rollback.push_str("' 2>/dev/null || true");
+    rollback.push_str("'; id=$(tmutil destinationinfo 2>/dev/null | awk -F': ' -v t=\"$t\" '/^Mount Point/ {mp=$2} /^ID/ {if (index(mp,t)>0) {print $2; exit}}'); [ -n \"$id\" ] && tmutil removedestination \"$id\" 2>/dev/null || true");
     Some(MacEcCommandPlan {
         remediation,
         read_script: read,

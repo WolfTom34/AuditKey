@@ -25,12 +25,15 @@ Configurations de référence :
 | 1 | Pré-état lisible | Sortie brute + digest SHA-256 |
 | 2 | Exécution avec approbation unique | Identifiant d’approbation + code retour |
 | 3 | Relecture indépendante | Sortie post-état + verdict |
-| 4 | Rollback | Pré-état restauré, ou « non promis » explicite (REM09) |
+| 4 | Rollback | Pré-état restauré **à l’identique** pour REM12/REM16 (partage, flags, interfaces) ; équivalence booléenne admise pour les actions booléennes ; « non promis » explicite pour REM09 |
 | 5 | Refus | Cible absente, mauvais OS, politique centrale, pré-état illisible, timeout |
 
 ---
 
 ## 3. Fichier de qualification
+
+Emplacement : `<Clé A>/qualification/macos.json` ou `windows.json`, permissions `0600`.
+Aucune variable d’environnement n’est acceptée.
 
 ```json
 {
@@ -69,7 +72,7 @@ scripts/check-ec-qualification.sh qualification/macos.json
 
 ## 4. Ordre de campagne
 
-1. **macOS** : REM01, 03, 04, 05, 07, 09, 11, 12, 14, 16, 20, 21, 22.
+1. **macOS** : REM01, 03, 04, 05, 07, 11, 12, 14, 16, 20, 21, 22.
 2. **Windows** : REM01, 02, 03, 04, 05, 06, 07, 09, 11, 12, 14, 16, 17, 19, 20, 22.
 3. Les actions `UNAVAILABLE`/`NA` ne sont pas qualifiées et restent refusées.
 

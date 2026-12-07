@@ -3108,17 +3108,17 @@ fn bitlocker_recovery_key_is_revealed_once_and_never_serialized() {
         .expect("execute REM09");
     assert!(orchestrator.projection().recovery_key_pending);
 
-    orchestrator
-        .dispatch(UiEvent::Stage7ProposeEc {
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ProposeEc {
             remediation: 2,
             profile: None,
             sid: None,
             rule_name: None,
-        })
-        .expect("propose REM02 while key pending");
-    orchestrator
-        .dispatch(UiEvent::Stage7ApproveEc)
-        .expect("approve REM02");
+        }),
+        Err(OrchestratorError::Workflow(
+            "EC_ROLLBACK_REQUIRED_BEFORE_NEW_PROPOSAL"
+        ))
+    ));
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Stage7ExecuteEc),
         Err(OrchestratorError::Workflow("RECOVERY_KEY_PENDING"))

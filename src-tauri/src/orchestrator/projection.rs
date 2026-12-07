@@ -169,6 +169,8 @@ pub struct UiProjection {
     pub ec_proposal_risk_class: Option<u8>,
     /// Target kind code of the pending proposal (`1..=21`).
     pub ec_proposal_target_kind: Option<u8>,
+    /// Exact non-secret target of the pending proposal.
+    pub ec_proposal_target: Option<crate::snapshot::EcTargetDto>,
     /// Number of `EC` remediations verified by independent readback.
     pub ec_verified_count: u16,
     /// Number of `EC` rollbacks executed.
@@ -405,11 +407,14 @@ impl MissionOrchestrator {
                 .ec_proposal
                 .as_ref()
                 .map(|proposal| proposal.target.kind()),
+            ec_proposal_target: self
+                .ec_proposal
+                .as_ref()
+                .map(|proposal| super::lifecycle::ec_target_to_dto(&proposal.target)),
             ec_verified_count: u16::try_from(
-                latest_ec
-                    .values()
-                    .filter(|outcome| outcome.verified && !outcome.rolled_back)
-                    .count(),
+                (0..usize::from(self.host_soa.included_count))
+                    .map(|index| self.host_soa.ec_verified_mask[index].count_ones() as usize)
+                    .sum::<usize>(),
             )
             .unwrap_or(u16::MAX),
             ec_rolled_back_count: u16::try_from(
