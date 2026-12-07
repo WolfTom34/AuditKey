@@ -35,9 +35,9 @@ pub enum OrderStatus {
     Unreadable,
     /// `key_id` is not pinned.
     UnknownKey,
-    /// No PRODUCTION key is pinned yet.
+    /// No PRODUCTION key is pinned yet (legacy path; defensive, plaintext is refused first).
     ProductionKeyMissing,
-    /// TEST key used in PRODUCTION.
+    /// TEST key used in PRODUCTION (legacy path; defensive, plaintext is refused first).
     TestKeyInProduction,
     /// Files changed after activation.
     Changed,
@@ -132,7 +132,8 @@ pub struct OrderState {
     pub recap: Option<OrderRecap>,
     /// Non-secret diagnostic.
     pub detail: Option<String>,
-    /// SHA-256 of the exact payload and signature files, when verified.
+    /// SHA-256 of the exact order files (payload+signature or ciphertext+identity),
+    /// when verified.
     pub digest: Option<[u8; 32]>,
     /// Protection mode detected at load time.
     pub protection: OrderProtectionMode,
@@ -211,7 +212,11 @@ struct Offer {
     license_days: u16,
 }
 
-/// Loads and verifies `order/commande.json` and `order/commande.sig.json`.
+/// Loads the order from Key A.
+///
+/// `order/commande.age` takes precedence and requires a command password. Otherwise the
+/// legacy `order/commande.json` + `order/commande.sig.json` pair is verified; PRODUCTION
+/// refuses that plaintext format.
 #[must_use]
 pub fn load_order(
     root: &Path,
@@ -267,11 +272,11 @@ pub fn load_order(
     if !payload_exists || !signature_exists {
         return signed_status(OrderStatus::Incomplete, "Paire de fichiers incomplète.");
     }
-    let payload_bytes = match read_bounded(&payload_path, MAX_PAYLOAD_BYTES) {
+    let payload_bytes = match read_bounded(&payload_path, MAX_PAYLOAD_BYTES, "La commande") {
         Ok(bytes) => bytes,
         Err(error) => return signed_status(OrderStatus::Unreadable, error),
     };
-    let signature_bytes = match read_bounded(&signature_path, MAX_SIGNATURE_BYTES) {
+    let signature_bytes = match read_bounded(&signature_path, MAX_SIGNATURE_BYTES, "La signature") {
         Ok(bytes) => bytes,
         Err(error) => return signed_status(OrderStatus::Unreadable, error),
     };
@@ -397,11 +402,15 @@ pub fn load_encrypted_order(
 ) -> OrderState {
     let identity_path = root.join("order/order-identity.age");
     let encrypted_path = root.join("order/commande.age");
-    let identity_bytes = match read_bounded(&identity_path, MAX_IDENTITY_BYTES) {
+    let identity_bytes = match read_bounded(&identity_path, MAX_IDENTITY_BYTES, "L'identité AAK") {
         Ok(bytes) => bytes,
         Err(error) => return encrypted_status(OrderStatus::Unreadable, error),
     };
-    let ciphertext = match read_bounded(&encrypted_path, MAX_ENCRYPTED_ORDER_BYTES) {
+    let ciphertext = match read_bounded(
+        &encrypted_path,
+        MAX_ENCRYPTED_ORDER_BYTES,
+        "La commande chiffrée",
+    ) {
         Ok(bytes) => bytes,
         Err(error) => return encrypted_status(OrderStatus::Unreadable, error),
     };
@@ -477,11 +486,11 @@ pub fn load_encrypted_order(
     }
 }
 
-fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+fn read_bounded(path: &Path, max: u64, label: &str) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let metadata = std::fs::symlink_metadata(path).map_err(|error| error.to_string())?;
     if !metadata.file_type().is_file() {
-        return Err("Le fichier de commande doit être un fichier régulier.".to_owned());
+        return Err(format!("{label} doit être un fichier régulier."));
     }
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();

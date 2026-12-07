@@ -208,6 +208,56 @@ describe("CockpitApp — order recap", () => {
     });
   });
 
+  it("shows the recap and activation after a successful unlock", async () => {
+    const verified = baseProjection({
+      orderStatus: "VERIFIED",
+      orderRecap: {
+        orderId: "TEST-ORDER-0001",
+        company: "Menuiserie Durand SAS",
+        director: "Paul Durand",
+        contractReference: "CTR-TEST-0001",
+        documents: 1,
+        product: "AAK-V1",
+        licenseDays: 365
+      }
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () =>
+        baseProjection({ orderStatus: "ORDER_PASSPHRASE_REQUIRED" })
+      ),
+      dispatch: vi.fn(async () => verified),
+      promptSecret: vi.fn(async () => ({
+        slot: 3,
+        generation: 1,
+        kind: 7,
+        roleTag: 1
+      }))
+    });
+    await startCockpit(bridge);
+
+    await tapChoice("Déverrouiller la commande");
+    await flush();
+
+    expect(text("choices")).toContain("Menuiserie Durand SAS");
+    expect(text("choices")).toContain("Activer la mission");
+    expect(text("choices")).not.toContain("Déverrouiller la commande");
+  });
+
+  it("offers the unlock action in a later phase after a restart", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            phase: "REPORT",
+            orderStatus: "ORDER_PASSPHRASE_REQUIRED"
+          })
+        )
+      })
+    );
+
+    expect(text("statusBanners")).toContain("Déverrouiller la commande");
+  });
+
   it("does not offer activation when the AAK identity is missing", async () => {
     await startCockpit(
       makeBridge({

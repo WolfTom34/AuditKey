@@ -1,6 +1,8 @@
 # O0 — Contrat du fichier de commande signé
 
-Statut : **provisoire**. La politique de signature est dans `ORDER-SIGNING-POLICY.md` ;
+Statut : **hérité, format TEST uniquement**. Pour la V1 PRODUCTION chiffrée, voir
+`ORDER-PROTECTION-CONTRACT.md` ; le présent contrat ne s'applique plus qu'à la
+compatibilité TEST. La politique de signature est dans `ORDER-SIGNING-POLICY.md` ;
 l’exemple de production Alliance reste à fournir.
 Aucun vérificateur de production n'est implémenté tant que le format réel n'est pas connu.
 

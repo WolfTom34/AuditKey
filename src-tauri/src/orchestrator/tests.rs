@@ -212,8 +212,7 @@ fn simulated_network_mode_is_refused_in_production() {
     ));
 }
 
-#[test]
-fn encrypted_order_is_unlocked_with_the_command_password() {
+fn encrypted_mission() -> (MissionConfig, aak_order_keygen::GeneratedOrderKey) {
     use aak_order_keygen::{encrypt_order_for_public_key, generate_order_key};
 
     let mission = config();
@@ -231,6 +230,24 @@ fn encrypted_order_is_unlocked_with_the_command_password() {
         &key.encrypted_identity,
     )
     .expect("identity");
+    (mission, key)
+}
+
+fn unlock_with(
+    orchestrator: &mut MissionOrchestrator,
+    password: &[u8],
+) -> Result<UiProjection, OrchestratorError> {
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::OrderPassphrase, password)
+        .expect("password handle");
+    orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+        order_passphrase: handle,
+    })
+}
+
+#[test]
+fn encrypted_order_is_unlocked_with_the_command_password() {
+    let (mission, key) = encrypted_mission();
 
     let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
     assert_eq!(
@@ -253,6 +270,12 @@ fn encrypted_order_is_unlocked_with_the_command_password() {
             .order_status,
         "ORDER_DECRYPT_FAILED"
     );
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: wrong
+        }),
+        Err(OrchestratorError::Port(PortError::InvalidSecretHandle))
+    ));
 
     let handle = orchestrator
         .submit_secret_ui(SecretPurpose::OrderPassphrase, key.password.as_bytes())
@@ -275,23 +298,62 @@ fn encrypted_order_is_unlocked_with_the_command_password() {
         "ORDER_PASSPHRASE_REQUIRED",
         "the password must be requested again after a restart"
     );
-    let handle = reopened
-        .submit_secret_ui(SecretPurpose::OrderPassphrase, key.password.as_bytes())
-        .expect("password handle after restart");
-    assert_eq!(
-        reopened
-            .dispatch(UiEvent::Stage3UnlockOrder {
-                order_passphrase: handle,
-            })
-            .expect("re-unlock")
-            .order_status,
-        "VERIFIED"
-    );
+    let projection = unlock_with(&mut reopened, key.password.as_bytes()).expect("re-unlock");
+    assert_eq!(projection.order_status, "VERIFIED");
 
     let snapshot =
         String::from_utf8(reopened.snapshot_dto().to_json().expect("snapshot json")).expect("utf8");
     assert!(!snapshot.contains("Menuiserie Durand SAS"));
     assert!(!snapshot.contains(key.password.as_str()));
+}
+
+#[test]
+fn encrypted_order_can_be_unlocked_after_activation_and_detects_changes() {
+    use aak_order_keygen::encrypt_order_for_public_key;
+
+    let (mission, key) = encrypted_mission();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    unlock_with(&mut orchestrator, key.password.as_bytes()).expect("unlock");
+    orchestrator
+        .dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        })
+        .expect("activation");
+    assert!(orchestrator.order_digest_at_activation.is_some());
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission.clone()).expect("reopen");
+    assert_eq!(
+        reopened.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED"
+    );
+    assert_eq!(
+        unlock_with(&mut reopened, key.password.as_bytes())
+            .expect("unlock after restart")
+            .order_status,
+        "VERIFIED"
+    );
+    drop(reopened);
+
+    let payload = fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/ALIGNMENT-V3/test-vectors/valid/commande.json"),
+    )
+    .expect("valid order");
+    let modified = String::from_utf8(payload)
+        .expect("utf8")
+        .replace("Menuiserie Durand SAS", "Menuiserie Durand SARL");
+    let ciphertext =
+        encrypt_order_for_public_key(&key.public_key, modified.as_bytes()).expect("re-encrypt");
+    fs::write(mission.key_a_dir.join("order/commande.age"), ciphertext).expect("tamper");
+
+    let mut tampered = MissionOrchestrator::open_existing(mission).expect("reopen tampered");
+    assert_eq!(
+        unlock_with(&mut tampered, key.password.as_bytes())
+            .expect("unlock tampered")
+            .order_status,
+        "ORDER_CHANGED_AFTER_ACTIVATION"
+    );
 }
 
 #[test]
@@ -319,6 +381,29 @@ fn order_unlock_refuses_non_order_handles_and_plain_missions() {
         }),
         Err(OrchestratorError::Unauthorized)
     ));
+}
+
+#[test]
+fn secret_purpose_codes_and_slots_are_stable() {
+    use SecretPurpose::{
+        AuditorCode, BackupPassphrase, DirectorCode, ExportSecret, KeyPassphrase, OrderPassphrase,
+        RecoveryKey,
+    };
+    for (purpose, code, slot, role) in [
+        (DirectorCode, 1, 0, 1),
+        (AuditorCode, 2, 1, 2),
+        (ExportSecret, 3, 3, 2),
+        (KeyPassphrase, 4, 3, 1),
+        (BackupPassphrase, 5, 3, 1),
+        (RecoveryKey, 6, 2, 2),
+        (OrderPassphrase, 7, 3, 1),
+    ] {
+        assert_eq!(purpose.code(), code);
+        assert_eq!(SecretPurpose::try_from(code).expect("code"), purpose);
+        assert_eq!(purpose.slot(), slot);
+        assert_eq!(purpose.role_tag(), role);
+        assert_eq!(purpose.kind(), code);
+    }
 }
 
 #[test]

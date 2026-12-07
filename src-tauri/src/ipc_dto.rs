@@ -1544,6 +1544,7 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
         "EXPORT_SECRET" => Ok(SecretPurpose::ExportSecret),
         "KEY_PASSPHRASE" => Ok(SecretPurpose::KeyPassphrase),
         "BACKUP_PASSPHRASE" => Ok(SecretPurpose::BackupPassphrase),
+        "ORDER_PASSPHRASE" => Ok(SecretPurpose::OrderPassphrase),
         other => Err(format!("unknown secret purpose: {other}")),
     }
 }
@@ -1802,6 +1803,23 @@ pub(crate) fn error_text(error: &OrchestratorError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secret_purpose_names_match_the_raw_codes() {
+        assert_eq!(
+            parse_secret_purpose("DIRECTOR_CODE").expect("director") as u8,
+            1
+        );
+        assert_eq!(
+            parse_secret_purpose("BACKUP_PASSPHRASE").expect("backup") as u8,
+            5
+        );
+        assert_eq!(
+            parse_secret_purpose("ORDER_PASSPHRASE").expect("order") as u8,
+            7
+        );
+        assert!(parse_secret_purpose("UNKNOWN").is_err());
+    }
 
     #[test]
     fn network_mode_defaults_to_simulated_and_parses_real() {

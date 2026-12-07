@@ -283,6 +283,46 @@ pub enum SecretPurpose {
     OrderPassphrase = 7,
 }
 
+impl SecretPurpose {
+    /// Stable code used by `SECRET_UI` and the IPC DTOs.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// Slab slot used when the secret is staged through `submit_secret_ui`.
+    #[must_use]
+    pub const fn slot(self) -> usize {
+        match self {
+            Self::DirectorCode => 0,
+            Self::AuditorCode => 1,
+            Self::RecoveryKey => 2,
+            Self::ExportSecret
+            | Self::KeyPassphrase
+            | Self::BackupPassphrase
+            | Self::OrderPassphrase => 3,
+        }
+    }
+
+    /// Secret kind stored in the slab.
+    #[must_use]
+    pub const fn kind(self) -> u8 {
+        self.code()
+    }
+
+    /// Target role bound to the handle.
+    #[must_use]
+    pub const fn role_tag(self) -> u8 {
+        match self {
+            Self::DirectorCode
+            | Self::KeyPassphrase
+            | Self::BackupPassphrase
+            | Self::OrderPassphrase => 1,
+            Self::AuditorCode | Self::ExportSecret | Self::RecoveryKey => 2,
+        }
+    }
+}
+
 impl TryFrom<u8> for SecretPurpose {
     type Error = ();
 
@@ -803,15 +843,7 @@ impl MissionOrchestrator {
                 "BACKUP_PASSPHRASE_EXPORT_ACTIVE",
             ));
         }
-        let (slot, kind, role) = match purpose {
-            SecretPurpose::DirectorCode => (0usize, 1u8, 1u8),
-            SecretPurpose::AuditorCode => (1usize, 2u8, 2u8),
-            SecretPurpose::ExportSecret => (3usize, 3u8, 2u8),
-            SecretPurpose::KeyPassphrase => (3usize, 4u8, 1u8),
-            SecretPurpose::BackupPassphrase => (3usize, 5u8, 1u8),
-            SecretPurpose::RecoveryKey => (2usize, 6u8, 2u8),
-            SecretPurpose::OrderPassphrase => (3usize, 7u8, 1u8),
-        };
+        let (slot, kind, role) = (purpose.slot(), purpose.kind(), purpose.role_tag());
         let handle = self
             .auth
             .slab

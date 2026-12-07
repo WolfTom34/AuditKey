@@ -499,6 +499,24 @@ export class CockpitApp {
       add("PROFIL DE COMPLÉTUDE NON ARBITRÉ", "warn");
     }
     this.statusBanners.innerHTML = chips.join("");
+    const unlockRequired =
+      projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED" ||
+      projection.orderStatus === "ORDER_DECRYPT_FAILED";
+    if (
+      unlockRequired &&
+      projection.phase !== "ACTIVATION" &&
+      projection.phase !== "CLOSED" &&
+      !projection.recoveryRequired &&
+      !projection.sessionLocked
+    ) {
+      const unlock = document.createElement("button");
+      unlock.type = "button";
+      unlock.className = "status-chip warn action";
+      unlock.textContent = t("Déverrouiller la commande");
+      unlock.disabled = this.busy;
+      unlock.addEventListener("click", () => void this.unlockOrder());
+      this.statusBanners.appendChild(unlock);
+    }
   }
 
   private renderNotices(): void {

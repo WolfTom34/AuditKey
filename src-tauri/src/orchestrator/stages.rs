@@ -12,14 +12,19 @@ impl MissionOrchestrator {
         handle: SecretHandle,
     ) -> Result<UiProjection, OrchestratorError> {
         self.ensure_commit_gate()?;
-        if self.phase != MissionPhase::Activation {
-            return Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_ACTIVATION"));
+        if self.phase == MissionPhase::Closed {
+            return Err(OrchestratorError::Stage8(
+                Stage8Error::MissionAlreadyClosedReadOnly,
+            ));
         }
-        if handle.kind != 7 || handle.role_tag != 1 {
+        if handle.kind != SecretPurpose::OrderPassphrase.code() || handle.role_tag != 1 {
             return Err(OrchestratorError::Unauthorized);
         }
         if self.order.protection != crate::order::OrderProtectionMode::EncryptedAge {
             return Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_REQUIRED"));
+        }
+        if self.order.status == crate::order::OrderStatus::Verified {
+            return Err(OrchestratorError::Workflow("ORDER_ALREADY_UNLOCKED"));
         }
         let bytes = self
             .auth

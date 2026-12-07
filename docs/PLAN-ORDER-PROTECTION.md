@@ -41,7 +41,7 @@ récapitulatif. Le mot de passe et le JSON clair ne sont jamais persistés.
 | Fichiers | `src-tauri/src/orchestrator/mod.rs`, `dispatch.rs`, `ipc_dto.rs`, `commands.rs` |
 | Contenu | `SecretPurpose::OrderPassphrase`, `Stage3UnlockOrder`, `unlock_order`, mapping DTO |
 | Tests | handle invalide, mauvais mot de passe, succès, redémarrage |
-| État | **D2 fait le 7 décembre 2026** — test d'orchestrateur chiffré → déverrouillé |
+| État | **D2 fait le 7 décembre 2026** — déverrouillage avant/après activation, digest et handle unique testés |
 
 ### D3 — UI
 
@@ -50,7 +50,7 @@ récapitulatif. Le mot de passe et le JSON clair ne sont jamais persistés.
 | Fichiers | `src-ui/src/cockpit-app.ts`, `types.ts`, `tauri-bridge.ts`, `secret-main.ts`, `secret-ui.ts`, `i18n.ts` |
 | Contenu | Bouton « Déverrouiller la commande », purpose `ORDER_PASSPHRASE`, messages d'erreur, activation bloquée |
 | Tests | affichage, saisie, refus, succès |
-| État | **D3 fait le 7 décembre 2026** — 136 tests UI, typecheck vert |
+| État | **D3 fait le 7 décembre 2026** — bouton d'activation et bandeau de déverrouillage après activation, 139 tests UI |
 
 ### D4 — Acceptance
 

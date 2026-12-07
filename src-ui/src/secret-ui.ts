@@ -75,7 +75,10 @@ export class SecretUi {
         input.value = "";
         const encoded = encoder.encode(value);
         if (encoded.length === 0 || encoded.length > 64) {
-          this.help.textContent = "Le code doit contenir entre 1 et 64 octets.";
+          this.help.textContent =
+            purpose === "ORDER_PASSPHRASE"
+              ? "La saisie doit contenir entre 1 et 64 octets."
+              : "Le code doit contenir entre 1 et 64 octets.";
           return;
         }
         this.submit.disabled = true;

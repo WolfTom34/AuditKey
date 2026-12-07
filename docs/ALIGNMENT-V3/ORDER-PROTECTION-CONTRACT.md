@@ -14,6 +14,22 @@ order/
 
 Aucun `commande.json` en clair n'est requis en PRODUCTION.
 
+### 1.1 Provenance (B1)
+
+La protection B1 assure la **confidentialité**, pas la provenance :
+
+- aucune signature Alliance, aucune clé de signature épinglée pour `commande.age` ;
+- toute personne possédant la clé publique peut produire un `commande.age` valide ;
+- `order-identity.age` est l'ancre de confiance locale, mais elle peut être remplacée
+  par un adversaire capable d'écrire sur la Clé A ;
+- le digest détecte une modification après activation, pas une falsification
+  antérieure à l'activation ;
+- la chaîne de build et la Clé A livrée sont supposées de confiance
+  (`UX-COMMANDE.md` §1 et §9).
+
+`ORDER-SIGNING-POLICY.md` et `ORDER-FILE-CONTRACT.md` décrivent uniquement le format
+TEST hérité, conservé pour compatibilité.
+
 ## 2. Chargement dans l'application
 
 À l'ouverture, l'application :
@@ -23,28 +39,47 @@ Aucun `commande.json` en clair n'est requis en PRODUCTION.
 3. retourne `ORDER_PASSPHRASE_REQUIRED` sans tenter de déchiffrer ;
 4. n'autorise pas l'activation.
 
-L'utilisateur saisit le mot de passe dans `SECRET_UI` (purpose `ORDER_PASSPHRASE`). Le
-noyau :
+L'utilisateur saisit le mot de passe dans `SECRET_UI` (purpose `ORDER_PASSPHRASE`,
+1 à 64 octets). Le noyau :
 
-1. lit le handle une seule fois dans le slab ;
-2. déchiffre l'identité avec age/scrypt ;
-3. déchiffre `commande.age` ;
-4. parse `AAK-ORDER-V1` ;
-5. vérifie `audit_id`, `envelope_id`, `key_a_id` ;
-6. zéroïse le slot et le JSON clair ;
-7. remplace l'état par `VERIFIED` ou l'erreur explicite.
+1. vérifie que la commande est chiffrée et n'est pas déjà `VERIFIED` ;
+2. lit le handle une seule fois dans le slab ;
+3. déchiffre l'identité avec age/scrypt ;
+4. déchiffre `commande.age` ;
+5. parse `AAK-ORDER-V1` ;
+6. vérifie `audit_id`, `envelope_id`, `key_a_id` ;
+7. zéroïse le slot et le JSON clair ;
+8. remplace l'état par `VERIFIED` ou l'erreur explicite, puis compare le digest
+   conservé à l'activation.
+
+Le déverrouillage reste possible après l'activation, jusqu'à la clôture. Le bandeau
+« Déverrouiller la commande » est visible dans toutes les phases concernées ; il permet
+de restaurer le récapitulatif et de rejouer le contrôle `ORDER_CHANGED_AFTER_ACTIVATION`
+après un redémarrage.
 
 ## 3. Statuts
 
-| Statut | Signification |
+| Statut émis | Signification |
 |---|---|
+| `VERIFIED` | Déchiffrement et liaison valides |
+| `ABSENT` | Aucun fichier de commande |
+| `INCOMPLETE` | Paire legacy incomplète |
+| `INVALID_SIGNATURE` | Signature legacy invalide |
+| `INVALID_SCHEMA` | JSON déchiffré invalide |
+| `MISMATCH` | IDs mission/enveloppe/clé incohérents |
+| `UNREADABLE` | Fichier illisible, trop volumineux ou non régulier |
+| `UNKNOWN_KEY` | `key_id` legacy inconnu |
+| `PRODUCTION_KEY_MISSING` | Aucune clé PRODUCTION legacy épinglée |
+| `TEST_KEY_IN_PRODUCTION` | Clé TEST legacy refusée en PRODUCTION |
+| `ORDER_CHANGED_AFTER_ACTIVATION` | Ciphertext ou identité modifié après activation |
 | `ORDER_PASSPHRASE_REQUIRED` | Fichiers chiffrés présents, mot de passe demandé |
 | `ORDER_IDENTITY_MISSING` | `order-identity.age` absent |
 | `ORDER_DECRYPT_FAILED` | Mot de passe incorrect ou ciphertext altéré |
-| `ORDER_INVALID_SCHEMA` | JSON déchiffré invalide |
-| `ORDER_MISMATCH` | IDs mission/enveloppe/clé incohérents |
 | `ORDER_PLAINTEXT_REFUSED` | Format clair refusé en PRODUCTION |
-| `ORDER_CHANGED_AFTER_ACTIVATION` | Ciphertext ou identité modifié après activation |
+
+`PRODUCTION_KEY_MISSING` et `TEST_KEY_IN_PRODUCTION` ne sont plus atteignables :
+le format clair est refusé avant toute vérification de clé. Ils restent définis comme
+défense en profondeur du vérificateur legacy.
 
 L'activation exige `VERIFIED`. `ABSENT` reste toléré en TEST uniquement.
 
@@ -60,7 +95,12 @@ L'activation exige `VERIFIED`. `ABSENT` reste toléré en TEST uniquement.
 
 - Le mot de passe n'est jamais écrit dans le snapshot, les logs ou le rapport.
 - Le JSON clair n'est jamais écrit sur disque par l'application.
-- L'identité et le clair sont zéroïsés après usage.
+- La saisie est limitée à 64 octets par le slab ; le mot de passe généré fait
+  43 caractères base64url.
+- L'identité et le clair sont zéroïsés après usage ; la garantie zeroize de
+  `x25519-dalek` est épinglée dans `aak-order-keygen`.
+- Un handle est à usage unique : le relancer après consommation échoue avec
+  `InvalidSecretHandle`.
 - Le digest de suivi combine le ciphertext et l'identité chiffrée.
 - Le snapshot ne contient ni le nom du dirigeant ni le contenu de la commande.
 
@@ -70,6 +110,7 @@ L'activation exige `VERIFIED`. `ABSENT` reste toléré en TEST uniquement.
 - **PRODUCTION** : seul `commande.age` est accepté. Un ordre en clair produit
   `ORDER_PLAINTEXT_REFUSED`.
 - Le chemin chiffré est prioritaire si les deux formats coexistent.
+- Aucune signature n'est vérifiée sur le chemin chiffré : voir §1.1.
 
 ## 7. Lien avec le helper et le site
 
@@ -91,11 +132,15 @@ Le helper et le contrat d'upload sont décrits dans `UX-COMMANDE.md` et
 - [x] Mauvais mot de passe → `ORDER_DECRYPT_FAILED`.
 - [x] Identité absente → `ORDER_IDENTITY_MISSING`.
 - [x] Ciphertext altéré → `ORDER_DECRYPT_FAILED`.
-- [x] IDs incohérents → `ORDER_MISMATCH`.
+- [x] IDs incohérents → `MISMATCH`.
 - [x] Format clair en PRODUCTION → `ORDER_PLAINTEXT_REFUSED`.
-- [x] Redémarrage : le mot de passe est redemandé, puis le déchiffrement réussit.
+- [x] Redémarrage avant activation : mot de passe redemandé, déchiffrement réussi.
+- [x] Redémarrage après activation : déverrouillage possible, `VERIFIED`, digest inchangé.
+- [x] Ciphertext remplacé après activation → `ORDER_CHANGED_AFTER_ACTIVATION`.
+- [x] Handle réutilisé → `InvalidSecretHandle`.
 - [x] Snapshot sans nom du dirigeant ni mot de passe.
-- [x] UI : bouton « Déverrouiller la commande », erreurs, absence d'activation.
+- [x] UI : bouton « Déverrouiller la commande », erreurs, absence d'activation,
+      bandeau de déverrouillage après activation.
 - [ ] Acceptance manuelle macOS/Windows.
 - [ ] Build Windows.
 

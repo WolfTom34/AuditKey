@@ -13,4 +13,6 @@ getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror = "2"
+# Keep zeroize-on-drop for the X25519 identity used through age.
+x25519-dalek = { version = "2", features = ["zeroize"] }
 zeroize.workspace = true
