@@ -78,20 +78,29 @@ obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
 ## 6. Qualification EC
 
 Le profil `ProductionQualified` n'est activé que si `AAK_EC_QUALIFICATION_FILE` pointe vers
-une preuve acceptée :
+une preuve **par action** :
 
 ```json
 {
-  "accepted": true,
   "os": "macos",
-  "remediations": ["REM01", "REM04", "REM05"],
-  "evidenceSha256": "64 hex characters"
+  "build": "26B131",
+  "actions": [
+    {
+      "id": "REM03",
+      "result": "PASS",
+      "evidenceSha256": "64 hex characters",
+      "artifact": "reports/qualification/macos/REM03.json"
+    }
+  ]
 }
 ```
 
-Pour Windows : `"os": "windows"`, remédiations `REM01/02/04/06`. Sans ce fichier, tous les
-adaptateurs réels restent `Refused`. La preuve est produite sur machine réelle jetable avec
-snapshot/rollback et compte test (H-13).
+Chaque entrée est indépendante : une action absente, `FAIL` ou sans digest valide reste
+`IMPLEMENTED_UNTESTED` et est refusée en PRODUCTION. Il n'existe plus de booléen `accepted`
+global ni de liste minimale imposée. Pour Windows : `"os": "windows"` et la build
+`26300.9974`. Sans fichier, tous les adaptateurs réels restent `Refused`.
+
+Protocole détaillé : `docs/ALIGNMENT-V3/QUALIFICATION-PROTOCOL.md`.
 
 Kit macOS :
 

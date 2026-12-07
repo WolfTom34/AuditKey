@@ -1565,6 +1565,23 @@ describe("CockpitApp — report and closure", () => {
       target: { kind: 18, browser: 1, browserProfile: "Default", extensionId: "a".repeat(32) }
     });
 
+    setValue("ecRemediation", "20");
+    setValue("ecBrowser", "3");
+    setValue("ecBrowserProfile", "Default");
+    setValue("ecExtension", "uBlock0@raymondhill.net");
+    await tapId("ecProposeBtn");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage7ProposeEcTarget",
+      remediation: 20,
+      target: {
+        kind: 18,
+        browser: 3,
+        browserProfile: "Default",
+        extensionId: "uBlock0@raymondhill.net"
+      }
+    });
+
     setValue("ecRemediation", "21");
     setValue("ecBackupTarget", "backup-1");
     await tapId("ecProposeBtn");

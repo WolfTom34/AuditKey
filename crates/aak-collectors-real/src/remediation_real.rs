@@ -125,6 +125,7 @@ pub struct RealRemediationAdapter {
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
     generated_secret: Option<Zeroizing<Vec<u8>>>,
+    qualified_actions: Vec<EcRemediationId>,
 }
 
 impl RealRemediationAdapter {
@@ -136,6 +137,7 @@ impl RealRemediationAdapter {
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
             generated_secret: None,
+            qualified_actions: Vec::new(),
         }
     }
 
@@ -153,17 +155,19 @@ impl RealRemediationAdapter {
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
             generated_secret: None,
+            qualified_actions: Vec::new(),
         }
     }
 
-    /// Production profile, only after a successful lab campaign.
+    /// Production profile, only for actions with recorded lab evidence.
     #[must_use]
-    pub fn qualified() -> Self {
+    pub fn qualified(actions: impl IntoIterator<Item = EcRemediationId>) -> Self {
         Self {
             target_os: TargetOs::Windows,
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
             generated_secret: None,
+            qualified_actions: actions.into_iter().collect(),
         }
     }
 
@@ -199,7 +203,15 @@ impl RealRemediationAdapter {
                 reason_code: EC_PROFILE_REFUSED,
             },
             EcExecutionProfile::LabUnqualified => CapabilitySupport::ImplementedUntested,
-            EcExecutionProfile::ProductionQualified => CapabilitySupport::AvailableVerified,
+            EcExecutionProfile::ProductionQualified => {
+                if self.qualified_actions.contains(&remediation) {
+                    CapabilitySupport::AvailableVerified
+                } else {
+                    CapabilitySupport::Unavailable {
+                        reason_code: EC_UNQUALIFIED_IN_PRODUCTION,
+                    }
+                }
+            }
         }
     }
 
@@ -604,11 +616,18 @@ mod tests {
             lab.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::MacOs),
             CapabilitySupport::NotApplicableWithReason { reason_code: 16 }
         );
-        let qualified = RealRemediationAdapter::qualified();
+        let qualified = RealRemediationAdapter::qualified([EcRemediationId::Rem01EnableFirewall]);
         assert!(qualified.is_qualified());
         assert_eq!(
             qualified.remediation_support(EcRemediationId::Rem01EnableFirewall, TargetOs::Windows),
             CapabilitySupport::AvailableVerified
+        );
+        assert_eq!(
+            qualified
+                .remediation_support(EcRemediationId::Rem02EnableRealtimeAv, TargetOs::Windows),
+            CapabilitySupport::Unavailable {
+                reason_code: EC_UNQUALIFIED_IN_PRODUCTION
+            }
         );
     }
 

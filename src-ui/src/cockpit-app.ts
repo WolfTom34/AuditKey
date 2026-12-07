@@ -1829,9 +1829,12 @@ export class CockpitApp {
       return;
     }
     if (remediation === 20) {
-      if (!isSafeEcToken(browserProfile) || !/^[a-p]{32}$/.test(extensionId)) {
+      const chromiumId = /^[a-p]{32}$/.test(extensionId);
+      const firefoxId =
+        /^[A-Za-z0-9._@{}:-]{1,128}$/.test(extensionId) && !extensionId.includes("..");
+      if (!isSafeEcToken(browserProfile) || (browser === 3 ? !firefoxId : !chromiumId)) {
         this.showError(
-          "REM20 invalide : profil navigateur exact et identifiant d’extension de 32 lettres a–p requis."
+          "REM20 invalide : profil navigateur exact et identifiant d’extension valide requis (32 lettres a–p pour Chrome/Edge, identifiant Firefox sinon)."
         );
         return;
       }

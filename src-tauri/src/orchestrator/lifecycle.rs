@@ -835,9 +835,9 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
                 RealMacRemediationAdapter::lab_unqualified()
                     .with_environment(EnvironmentMode::Test),
             )
-        } else if ec_qualification_evidence("macos") {
+        } else if let Some(actions) = ec_qualification_evidence("macos") {
             Box::new(
-                RealMacRemediationAdapter::qualified()
+                RealMacRemediationAdapter::qualified(actions)
                     .with_environment(EnvironmentMode::Production),
             )
         } else {
@@ -848,8 +848,11 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
         }
     } else if config.environment == EnvironmentMode::Test {
         Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
-    } else if ec_qualification_evidence("windows") {
-        Box::new(RealRemediationAdapter::qualified().with_environment(EnvironmentMode::Production))
+    } else if let Some(actions) = ec_qualification_evidence("windows") {
+        Box::new(
+            RealRemediationAdapter::qualified(actions)
+                .with_environment(EnvironmentMode::Production),
+        )
     } else {
         Box::new(
             RealRemediationAdapter::for_os(config.target_os)
@@ -861,41 +864,54 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
 /// Reads signed acceptance evidence before enabling the qualified EC profile.
 ///
 /// The file is supplied by the PR8 acceptance ceremony (`AAK_EC_QUALIFICATION_FILE`). It must
-/// bind the OS, the remediation list, and a SHA-256 evidence digest. Absence keeps every real
-/// adapter refused; the default is never qualified.
-fn ec_qualification_evidence(os: &str) -> bool {
-    let Ok(path) = std::env::var("AAK_EC_QUALIFICATION_FILE") else {
-        return false;
-    };
-    let Ok(bytes) = std::fs::read(path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-        return false;
-    };
-    let digest_ok = value
-        .get("evidenceSha256")
+/// bind the OS, the build, and a per-action evidence digest. Absence keeps every real adapter
+/// refused; an action without a valid entry stays unqualified.
+fn ec_qualification_evidence(os: &str) -> Option<Vec<aak_ports::EcRemediationId>> {
+    let path = std::env::var("AAK_EC_QUALIFICATION_FILE").ok()?;
+    let bytes = std::fs::read(path).ok()?;
+    let value = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
+    if value.get("os").and_then(serde_json::Value::as_str) != Some(os) {
+        return None;
+    }
+    if value
+        .get("build")
         .and_then(serde_json::Value::as_str)
-        .is_some_and(|digest| {
-            digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-        });
-    let remediations_ok = value
-        .get("remediations")
-        .and_then(serde_json::Value::as_array)
-        .is_some_and(|items| {
-            let required: &[&str] = if os == "macos" {
-                &["REM01", "REM04", "REM05"]
-            } else {
-                &["REM01", "REM02", "REM04", "REM06"]
-            };
-            required
-                .iter()
-                .all(|required| items.iter().any(|item| item.as_str() == Some(*required)))
-        });
-    value.get("accepted").and_then(serde_json::Value::as_bool) == Some(true)
-        && value.get("os").and_then(serde_json::Value::as_str) == Some(os)
-        && digest_ok
-        && remediations_ok
+        .is_none_or(str::is_empty)
+    {
+        return None;
+    }
+    let actions = value.get("actions")?.as_array()?;
+    let mut qualified = Vec::new();
+    for action in actions {
+        if action.get("result").and_then(serde_json::Value::as_str) != Some("PASS") {
+            continue;
+        }
+        let Some(code) = action
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|id| id.strip_prefix("REM"))
+            .and_then(|code| code.parse::<u8>().ok())
+        else {
+            continue;
+        };
+        let Ok(remediation) = aak_ports::EcRemediationId::try_from(code) else {
+            continue;
+        };
+        let digest_ok = action
+            .get("evidenceSha256")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|digest| {
+                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            });
+        if digest_ok {
+            qualified.push(remediation);
+        }
+    }
+    if qualified.is_empty() {
+        None
+    } else {
+        Some(qualified)
+    }
 }
 /// Rejects simulated backends in `PRODUCTION`; real backends are the production path.
 fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError> {

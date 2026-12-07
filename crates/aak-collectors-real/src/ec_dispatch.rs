@@ -77,14 +77,10 @@ pub(crate) fn rollback_command(
             if !matches!(target, EcTargetParams::RdpDisable) {
                 return EcRollbackCommand::Invalid;
             }
-            let Some(previous) = state_dword(before_json, "Value") else {
-                return EcRollbackCommand::Invalid;
-            };
-            EcRollbackCommand::FromState(set_or_remove_dword(
-                "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
-                "fDenyTSConnections",
-                previous,
-            ))
+            match crate::remediation_windows_session::rollback_command(before_json) {
+                Some(command) => EcRollbackCommand::FromState(command),
+                None => EcRollbackCommand::Invalid,
+            }
         }
         EcRemediationId::Rem12SmbShare => {
             let EcTargetParams::SmbShare { share_name } = target else {
@@ -158,25 +154,21 @@ pub(crate) fn macos_rollback_command(
         let EcTargetParams::SmbShare { share_name } = target else {
             return EcRollbackCommand::Invalid;
         };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(before_json) else {
-            return EcRollbackCommand::Invalid;
+        return match crate::remediation_macos_shares::rollback_command(before_json, share_name) {
+            Some(command) => EcRollbackCommand::FromState(command),
+            None => EcRollbackCommand::Invalid,
         };
-        if value.get("Exists").and_then(serde_json::Value::as_bool) != Some(true) {
-            return EcRollbackCommand::FromState("true".into());
-        }
-        let Some(path) = value.get("Path").and_then(serde_json::Value::as_str) else {
-            return EcRollbackCommand::Invalid;
-        };
-        if !aak_ports::is_safe_absolute_package_path(path) {
-            return EcRollbackCommand::Invalid;
-        }
-        return EcRollbackCommand::FromState(format!(
-            "sharing -a '{path}' -n '{share_name}' -s 001"
-        ));
     }
     if remediation != EcRemediationId::Rem03SessionLockTimeout {
         return EcRollbackCommand::Fixed;
     }
+    let EcTargetParams::SessionLock { account, .. } = target else {
+        return EcRollbackCommand::Invalid;
+    };
+    if !aak_ports::is_safe_ec_token(account) {
+        return EcRollbackCommand::Invalid;
+    }
+    let prefix = format!("sudo -u '{account}'");
     let Ok(value) = serde_json::from_str::<serde_json::Value>(before_json) else {
         return EcRollbackCommand::Invalid;
     };
@@ -192,12 +184,12 @@ pub(crate) fn macos_rollback_command(
                     return EcRollbackCommand::Invalid;
                 };
                 script.push_str(&format!(
-                    "defaults write com.apple.screensaver {key} -int {previous}; "
+                    "{prefix} defaults write com.apple.screensaver {key} -int {previous}; "
                 ));
             }
             Some(serde_json::Value::Null) | None => {
                 script.push_str(&format!(
-                    "defaults delete com.apple.screensaver {key} 2>/dev/null || true; "
+                    "{prefix} defaults delete com.apple.screensaver {key} 2>/dev/null || true; "
                 ));
             }
             _ => return EcRollbackCommand::Invalid,

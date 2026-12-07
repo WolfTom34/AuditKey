@@ -29,7 +29,7 @@ pub(crate) fn plan(
     let mut read = String::from("t='");
     read.push_str(target_path);
     read.push_str(
-        r#"'; if tmutil destinationinfo 2>/dev/null | grep -Fq "$t"; then printf '{"Enabled":true}\n'; else printf '{"Enabled":false}\n'; fi"#,
+        r#"'; out=$(tmutil destinationinfo 2>/dev/null); dest=0; printf '%s' "$out" | grep -Fq "$t" && dest=1; writable=0; [ -d "$t" ] && [ -w "$t" ] && writable=1; latest=$(tmutil latestbackup 2>/dev/null || true); case "$latest" in *'"'*|*'\\'*|*';'*) latest='';; esac; artifact=false; [ -n "$latest" ] && [ -e "$latest" ] && artifact=true; if [ "$dest" -eq 1 ] && [ "$writable" -eq 1 ]; then on=true; else on=false; fi; printf '{"Enabled":%s,"DestinationPresent":%s,"Writable":%s,"LatestBackup":"%s","ArtifactVerified":%s}\n' "$on" "$dest" "$writable" "$latest" "$artifact""#,
     );
     let mut write = String::from("tmutil setdestination -a '");
     write.push_str(target_path);
@@ -60,6 +60,8 @@ mod tests {
         )
         .expect("plan");
         assert!(plan.read_script.contains("tmutil destinationinfo"));
+        assert!(plan.read_script.contains("tmutil latestbackup"));
+        assert!(plan.read_script.contains("Writable"));
         assert!(plan.write_script.contains("tmutil setdestination -a"));
         assert!(plan.rollback_script.contains("tmutil removedestination"));
     }

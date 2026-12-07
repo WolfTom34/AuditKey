@@ -102,6 +102,7 @@ pub struct RealMacRemediationAdapter {
     target_os: TargetOs,
     profile: EcExecutionProfile,
     environment: EnvironmentMode,
+    qualified_actions: Vec<EcRemediationId>,
 }
 
 impl RealMacRemediationAdapter {
@@ -112,6 +113,7 @@ impl RealMacRemediationAdapter {
             target_os,
             profile: EcExecutionProfile::Refused,
             environment: EnvironmentMode::Production,
+            qualified_actions: Vec::new(),
         }
     }
 
@@ -128,16 +130,18 @@ impl RealMacRemediationAdapter {
             target_os: TargetOs::MacOs,
             profile: EcExecutionProfile::LabUnqualified,
             environment: EnvironmentMode::Test,
+            qualified_actions: Vec::new(),
         }
     }
 
-    /// Production profile, only after a successful lab campaign.
+    /// Production profile, only for actions with recorded lab evidence.
     #[must_use]
-    pub fn qualified() -> Self {
+    pub fn qualified(actions: impl IntoIterator<Item = EcRemediationId>) -> Self {
         Self {
             target_os: TargetOs::MacOs,
             profile: EcExecutionProfile::ProductionQualified,
             environment: EnvironmentMode::Production,
+            qualified_actions: actions.into_iter().collect(),
         }
     }
 
@@ -172,7 +176,15 @@ impl RealMacRemediationAdapter {
                         reason_code: EC_PROFILE_REFUSED,
                     },
                     EcExecutionProfile::LabUnqualified => CapabilitySupport::ImplementedUntested,
-                    EcExecutionProfile::ProductionQualified => CapabilitySupport::AvailableVerified,
+                    EcExecutionProfile::ProductionQualified => {
+                        if self.qualified_actions.contains(&remediation) {
+                            CapabilitySupport::AvailableVerified
+                        } else {
+                            CapabilitySupport::Unavailable {
+                                reason_code: EC_UNQUALIFIED_IN_PRODUCTION,
+                            }
+                        }
+                    }
                 }
             }
             EcRemediationId::Rem02EnableRealtimeAv
@@ -188,12 +200,6 @@ impl RealMacRemediationAdapter {
             EcRemediationId::Rem19UsbPolicy => CapabilitySupport::Unavailable {
                 reason_code: EC_MACOS_NOT_VERIFIABLE,
             },
-            // The remaining EC are specified but have no macOS adapter yet.
-            EcRemediationId::Rem07InstallUpdates
-            | EcRemediationId::Rem12SmbShare
-            | EcRemediationId::Rem20BrowserExtension
-            | EcRemediationId::Rem21Backup
-            | EcRemediationId::Rem22AvInstall => CapabilitySupport::SpecifiedNotDelivered,
             // The guard arm above covers every registered macOS family; this keeps the match
             // total if a future variant is added before its family.
             _ => CapabilitySupport::SpecifiedNotDelivered,

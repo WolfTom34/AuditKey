@@ -94,7 +94,7 @@ export function ecProposalForm(): string {
     </div>
     <div class="field-row" data-ec-param="20">
       <div class="field"><label for="ecBrowser">Navigateur (REM20)</label>
-        <select id="ecBrowser"><option value="1">Chrome</option><option value="2">Edge</option></select></div>
+        <select id="ecBrowser"><option value="1">Chrome</option><option value="2">Edge</option><option value="3">Firefox</option></select></div>
       <div class="field"><label for="ecBrowserProfile">Profil navigateur</label><input id="ecBrowserProfile" maxlength="128" placeholder="Default" spellcheck="false"></div>
       <div class="field"><label for="ecExtension">ID extension</label><input id="ecExtension" maxlength="32" placeholder="32 lettres a–p" spellcheck="false"></div>
     </div>

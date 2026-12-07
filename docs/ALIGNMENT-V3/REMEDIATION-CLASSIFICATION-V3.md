@@ -102,6 +102,11 @@ Le rapport et l'UI distinguent toujours `EC vérifiée`, `AM déclarée` et `non
 | REM26 | Suppression en lot | AM | — | Aucun | Tout (destructif) |
 | REM27 | Durcissement massif de parc | AM | — | Aucun | Tout (transversal) |
 
+> **Précisions REM03/REM05** : REM03 macOS applique `sudo -u <compte>` à un compte local nommé
+> (UID ≥ 501, home lisible) ; un home verrouillé ou sans session GUI est refusé. REM05 Windows
+> couvre le registre `fDenyTSConnections` **et** le groupe pare-feu « Remote Desktop », restaurés
+> règle par règle.
+
 ---
 
 ## 3. Contrats des nouvelles EC
@@ -161,9 +166,9 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : partage absent de la table.
 - Rollback : recréation avec l'ACL sauvegardée.
 
-> **Livraison P6** : sur macOS, REM12 reste `SPECIFIED_NOT_DELIVERED`. La reconstruction d'un
-> point de partage macOS avec son ACL n'est pas encore qualifiée ; seule la version Windows est
-> livrée.
+> **Livraison finale** : macOS capture et restaure `path`, `smb_name`, `smb_shared`,
+> `smb_guest`, `smb_read_only` et `smb_encrypted`. Le rollback recrée le point de partage avec
+> ces flags ; les ACL du répertoire ne sont pas modifiées.
 
 ### REM14 — Service exposé (REVERSIBLE)
 
@@ -220,9 +225,9 @@ l'adaptateur qualifié, jamais dans l'UI.
 - Relecture : extension absente du profil.
 - Rollback : réinstallation depuis une source approuvée, jamais automatique.
 
-> **Livraison finale** : REM20 est livrée pour Chrome/Edge sur Windows et macOS. L’extension
-> est **renommée** en `<id>.aak-disabled`, jamais supprimée ; le rollback la renomme. Firefox
-> reste AM (format différent). Les extensions forcées par politique sont refusées.
+> **Livraison finale** : REM20 est livrée pour Chrome, Edge et Firefox sur Windows et macOS.
+> L’extension est **renommée** en `.aak-disabled`, jamais supprimée ; le rollback la renomme.
+> Les extensions forcées par politique sont refusées.
 
 ### REM21 — Sauvegarde (MAINTENANCE)
 
@@ -237,8 +242,8 @@ l'adaptateur qualifié, jamais dans l'UI.
 
 > **Livraison finale** : REM21 est livrée sur macOS via `tmutil setdestination` vers une cible
 > résolue depuis `<Clé A>/ec-backup-targets.json` (`EC-BACKUP-TARGETS.md`), avec relecture de la
-> destination. Le test de restauration reste AM (REM25). Sous Windows 11 client, aucun backend de
-> sauvegarde natif : `UNAVAILABLE:7`, repli AM. Aucune tâche planifiée arbitraire n’est créée.
+> destination, de l’écriture et du dernier backup s’il existe. Le test de restauration reste AM
+> (REM25). Sous Windows 11 client, aucun backend de sauvegarde natif : `UNAVAILABLE:7`, repli AM.
 
 ### REM22 — Antivirus/EDR (MAINTENANCE)
 
@@ -297,18 +302,18 @@ qualifié), `SD` = `SPECIFIED_NOT_DELIVERED`, `NA` = `NOT_APPLICABLE_WITH_REASON
 | Action | macOS 27.2.1 | Windows 26H2 | Statut V3 |
 |---|---|---|---|
 | REM01–REM02, REM04, REM06 | AV / best-effort selon `ACCEPTANCE-PRODUCTION.md` §4 | AV / best-effort selon §4 | Existant, à rejouer |
-| REM03 | IU (`defaults`) | IU (`InactivityTimeoutSecs`) | Verrouillage de session |
-| REM05 | IU (partage d’écran) | IU (`fDenyTSConnections`) | RDP Windows |
+| REM03 | IU (`defaults`, compte local) | IU (`InactivityTimeoutSecs`) | Verrouillage de session |
+| REM05 | IU (partage d’écran) | IU (registre + pare-feu RDP) | RDP Windows |
 | REM07 | IU (`.pkg`) | IU (`.msu`/`.msi`) | Catalogue + signature |
 | REM09 | UN — secure token/MDM requis, repli AM | IU (BitLocker + RecoveryKey) | Windows livré |
 | REM11 | IU (`pwpolicy`) | IU (`Get-LocalUser`) | Livré, garde dernier admin |
-| REM12 | IU (`sharing`, flags limités) | IU (`Remove-SmbShare` + ACL) | Les deux OS |
+| REM12 | IU (`sharing`, flags complets) | IU (`Remove-SmbShare` + ACL) | Les deux OS |
 | REM14 | IU (SNMP/imprimante) | IU (6 services) | VNC refusé |
 | REM16 | IU (signature SMB) | IU (LLMNR/NBT-NS/mDNS/SMB) | macOS limité à SMB |
 | REM17 | NA — pas de service UPnP hôte natif | IU | Windows livré |
 | REM19 | UN — pas de politique globale supportée | IU (BLOCK/READ_ONLY) | Allowlist AM |
-| REM20 | IU (Chrome/Edge) | IU (Chrome/Edge) | Renommage réversible |
-| REM21 | IU (`tmutil`) | UN — client sans backend | Time Machine macOS |
+| REM20 | IU (Chrome/Edge/Firefox) | IU (Chrome/Edge/Firefox) | Renommage réversible |
+| REM21 | IU (`tmutil` + artefact) | UN — client sans backend | Time Machine macOS |
 | REM22 | IU (`.pkg`) | IU (`.msi`) | Catalogue + signature |
 
 **Une ligne `SD` n'est pas une EC disponible.** L'UI affiche « spécifiée, non livrée » et
