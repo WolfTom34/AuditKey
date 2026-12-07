@@ -605,6 +605,25 @@ mod tests {
     }
 
     #[test]
+    fn encrypted_order_is_accepted_in_production() {
+        let (root, password) = encrypted_root("production", &valid_order_bytes());
+        assert_eq!(
+            load(&root, true).status,
+            OrderStatus::PassphraseRequired,
+            "the encrypted format must be requested, not refused, in PRODUCTION"
+        );
+        let state = load_encrypted_order(
+            &root,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            password.as_bytes(),
+        );
+        assert_eq!(state.status, OrderStatus::Verified);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn encrypted_order_bad_password_is_rejected() {
         let (root, _) = encrypted_root("bad-password", &valid_order_bytes());
         let state = load_encrypted_order(
