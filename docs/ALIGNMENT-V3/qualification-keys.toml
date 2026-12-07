@@ -1,0 +1,11 @@
+# AAK — clés publiques de vérification des qualifications EC.
+# Aucune clé privée. La release épingle ce fichier ou son équivalent compilé.
+schema = "AAK-EC-QUALIFICATION-KEYS-V1"
+
+# La clé PRODUCTION sera ajoutée après la cérémonie Alliance.
+# [[keys]]
+# key_id = "alliance-qualification-2026-01"
+# algorithm = "ED25519"
+# environment = "PRODUCTION"
+# public_key_hex = "…"
+# status = "PENDING_CEREMONY"

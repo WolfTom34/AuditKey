@@ -38,6 +38,12 @@ impl MissionOrchestrator {
         }
         let remediation = aak_ports::EcRemediationId::try_from(remediation)
             .map_err(|_| OrchestratorError::Workflow("EC_NOT_EXECUTABLE"))?;
+        if self.config.target_os == aak_ports::TargetOs::Windows
+            && self.config.collector_mode == CollectorMode::Real
+            && !super::projection::is_elevated()
+        {
+            return Err(OrchestratorError::Workflow("EC_ELEVATION_REQUIRED"));
+        }
         let support = self
             .ec_backend
             .remediation_support(remediation, self.config.target_os);
@@ -321,13 +327,38 @@ impl MissionOrchestrator {
             proposal.consumed = true;
         }
         let cancel = self.cancel.clone();
-        let evidence = self.ec_backend.execute_ec_remediation(
+        let evidence = match self.ec_backend.execute_ec_remediation(
             &mut approval,
             &target,
             before_digest,
             budget,
             &cancel,
-        )?;
+        ) {
+            Ok(evidence) => evidence,
+            Err(error @ aak_ports::PortError::CapabilityUnavailable(code))
+                if (130..=139).contains(&code) =>
+            {
+                return Err(error.into());
+            }
+            Err(
+                error @ (aak_ports::PortError::KeyAAbsentOrInvalid
+                | aak_ports::PortError::KeyBAbsentOrInvalid
+                | aak_ports::PortError::PolicyUnresolved(_)
+                | aak_ports::PortError::InvalidSecretHandle),
+            ) => return Err(error.into()),
+            Err(_) => {
+                // The effect may have been launched before the failure: never claim a known
+                // outcome and never allow a replay. The dispatch intent persists the block.
+                self.ec_outcomes.push(EcOutcome {
+                    remediation,
+                    status: RemediationLifecycleStatus::CommandSucceededAwaitingVerification,
+                    verified: false,
+                    rolled_back: false,
+                    evidence_sha: [0u8; 32],
+                });
+                return Err(OrchestratorError::ReconciliationRequired);
+            }
+        };
         if let Some(proposal) = self.ec_proposal.as_mut() {
             proposal.applied = true;
         }

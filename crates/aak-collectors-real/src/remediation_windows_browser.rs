@@ -30,6 +30,29 @@ fn is_firefox_extension_id(value: &str) -> bool {
         })
 }
 
+fn policy_check(policy_root: &str, extension_id: &str) -> String {
+    let mut check = String::from("$hits=0; foreach ($k in @('HKLM:\\SOFTWARE\\Policies\\");
+    check.push_str(policy_root);
+    check.push_str("\\ExtensionInstallForcelist','HKCU:\\SOFTWARE\\Policies\\");
+    check.push_str(policy_root);
+    check.push_str("\\ExtensionInstallForcelist','HKLM:\\SOFTWARE\\Policies\\");
+    check.push_str(policy_root);
+    check.push_str("\\ExtensionSettings','HKCU:\\SOFTWARE\\Policies\\");
+    check.push_str(policy_root);
+    check.push_str("\\ExtensionSettings')) { $p=Get-ItemProperty -Path $k -ErrorAction SilentlyContinue; if ($null -ne $p -and ($p.PSObject.Properties.Value | Where-Object { $_.ToString() -like '*");
+    check.push_str(extension_id);
+    check.push_str(
+        "*' })) { $hits=1 } }; if ($hits -eq 1) { Write-Error 'FORCE_INSTALLED'; exit 1 }; ",
+    );
+    check
+}
+
+fn process_check(process: &str) -> String {
+    format!(
+        "if (Get-Process {process} -ErrorAction SilentlyContinue) {{ Write-Error 'BROWSER_RUNNING'; exit 1 }}; "
+    )
+}
+
 /// Builds the exact Windows plan for REM20.
 #[must_use]
 pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Option<EcCommandPlan> {
@@ -52,33 +75,26 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
     if !is_chromium_extension_id(extension_id) {
         return None;
     }
-    let (root, policy, process) = match browser {
-        BrowserId::Chrome => (
-            CHROME_ROOT,
-            "HKLM:\\SOFTWARE\\Policies\\Google\\Chrome\\ExtensionInstallForcelist",
-            "chrome",
-        ),
-        BrowserId::Edge => (
-            EDGE_ROOT,
-            "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\ExtensionInstallForcelist",
-            "msedge",
-        ),
+    let (root, policy_root, process) = match browser {
+        BrowserId::Chrome => (CHROME_ROOT, "Google\\Chrome", "chrome"),
+        BrowserId::Edge => (EDGE_ROOT, "Microsoft\\Edge", "msedge"),
         BrowserId::Firefox => unreachable!(),
     };
-    let mut read = String::from("$p=Join-Path $env:LOCALAPPDATA '");
+    let guard = format!(
+        "{}{}",
+        policy_check(policy_root, extension_id),
+        process_check(process)
+    );
+    let mut read = String::from(&guard);
+    read.push_str("$p=Join-Path $env:LOCALAPPDATA '");
     read.push_str(root);
     read.push('\\');
     read.push_str(profile);
     read.push_str("\\Extensions\\");
     read.push_str(extension_id);
-    read.push_str("'; $pol=Get-ItemProperty -Path '");
-    read.push_str(policy);
-    read.push_str("' -ErrorAction SilentlyContinue; if ($null -ne $pol -and ($pol.PSObject.Properties.Value | Where-Object { $_ -like '");
-    read.push_str(extension_id);
-    read.push_str("*' })) { Write-Error 'FORCE_INSTALLED'; exit 1 }; if (Get-Process ");
-    read.push_str(process);
-    read.push_str(" -ErrorAction SilentlyContinue) { Write-Error 'BROWSER_RUNNING'; exit 1 }; $on=Test-Path -LiteralPath $p; [pscustomobject]@{Enabled=$on} | ConvertTo-Json -Compress");
-    let mut write = String::from("$p=Join-Path $env:LOCALAPPDATA '");
+    read.push_str("'; $on=Test-Path -LiteralPath $p; [pscustomobject]@{Enabled=$on} | ConvertTo-Json -Compress");
+    let mut write = String::from(&guard);
+    write.push_str("$p=Join-Path $env:LOCALAPPDATA '");
     write.push_str(root);
     write.push('\\');
     write.push_str(profile);
@@ -118,16 +134,21 @@ fn firefox_plan(
     base.push('\\');
     base.push_str(profile);
     base.push_str("\\extensions'");
-    let mut read = String::from("$root=");
+    let guard = format!(
+        "{}{}",
+        policy_check("Mozilla\\Firefox", extension_id),
+        process_check("firefox")
+    );
+    let mut read = String::from(&guard);
+    read.push_str("$root=");
     read.push_str(&base);
     read.push_str("; $x=Join-Path $root '");
     read.push_str(extension_id);
     read.push_str(".xpi'; $d=Join-Path $root '");
     read.push_str(extension_id);
-    read.push_str("'; if (Get-Process firefox -ErrorAction SilentlyContinue) { Write-Error 'BROWSER_RUNNING'; exit 1 }; $pol=Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox' -ErrorAction SilentlyContinue; if ($null -ne $pol -and ($pol.PSObject.Properties.Value | Where-Object { $_.ToString().Contains('");
-    read.push_str(extension_id);
-    read.push_str("') })) { Write-Error 'FORCE_INSTALLED'; exit 1 }; $on=(Test-Path -LiteralPath $x) -or (Test-Path -LiteralPath $d); [pscustomobject]@{Enabled=$on} | ConvertTo-Json -Compress");
-    let mut write = String::from("$root=");
+    read.push_str("'; $on=(Test-Path -LiteralPath $x) -or (Test-Path -LiteralPath $d); [pscustomobject]@{Enabled=$on} | ConvertTo-Json -Compress");
+    let mut write = String::from(&guard);
+    write.push_str("$root=");
     write.push_str(&base);
     write.push_str("; $x=Join-Path $root '");
     write.push_str(extension_id);

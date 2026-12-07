@@ -63,17 +63,28 @@ Tant que ces conditions ne sont pas remplies, les actions restent bloquées en P
 ## Q4 — audits Security et Review
 
 Les deux audits ont été exécutés. Ils confirment **0 action qualifiée** et listent des
-réserves qui interdisent une clôture PRODUCTION :
+réserves qui interdisent une clôture PRODUCTION.
+
+### Lots E1–E4
+
+| Lot | État |
+|---|---|
+| E1 — clé dédiée, signature, snapshot v12 | **Implémenté** ; clé PRODUCTION à générer hors ligne |
+| E2 — probes M2 navigateurs | **Implémenté** (HKLM/HKCU + managed prefs, write re-check) |
+| E3 — rollback `StartType` REM14/REM17 | **Implémenté** Windows + launchd macOS |
+| E4a — élévation Windows | **Implémenté** : détection et blocage `EC_ELEVATION_REQUIRED` |
+| E4a — helper macOS | **Non livré** : élévation ponctuelle actuelle conservée |
+| E4b — intention / `COMMIT_UNKNOWN` | **Implémenté** : intention de dispatch, erreurs après effet → `ReconciliationRequired` |
+
+### Réserves restantes
 
 | Réserve | État |
 |---|---|
-| Fichier de qualification non signé | Atténué : chemin fixe `<Clé A>/qualification/<os>.json`, permissions `0600`, build/digest/artifact/duplicats vérifiés. **Signature Alliance encore requise.** |
-| M2 politique centrale | `no_central_policy_conflict` reste une attestation ; les navigateurs ne couvrent pas encore MDM/GPO de façon exhaustive. REM20 reste `IMPLEMENTED_UNTESTED`. |
-| Fidélité de rollback | REM12 (Deny ACE) et REM16 NBT (par interface) corrigés ; REM14/REM17 restaurent encore un démarrage `Automatic` au lieu du `StartType` capturé. |
-| Pré-état privilégié | Certaines lectures (pare-feu, partages) peuvent être incomplètes sans élévation ; les lectures REM05 échouent désormais fermé. |
-| Budgets / `UNKNOWN` | Budgets par classe ajoutés, mais un timeout après effet n’est pas encore persisté en `COMMIT_UNKNOWN` avant reprise. |
-| Secrets | `Debug` de l’adaptateur redige la clé ; la sérialisation IPC et certains buffers ne sont pas encore zeroizés. |
-| Transparence d’approbation | La cible exacte non secrète est désormais exposée dans la projection et affichée avant approbation. |
+| Fichier de qualification non signé | **Corrigé** : signature Ed25519 obligatoire, clé dédiée, digest v12 |
+| M2 politique centrale | Navigateurs couverts ; autres actions encore attestatives |
+| Fidélité de rollback | REM12/REM16/REM14/REM17 corrigés ; cas exotiques à qualifier |
+| Pré-état privilégié | Windows REM05 fail-closed ; lecture élevée générique non livrée |
+| Helper macOS | Non livré ; les écritures utilisent encore `osascript` par opération |
+| Secrets IPC | `Debug` redigé ; sérialisation IPC non zeroizée |
 
-Ces réserves sont suivies dans les audits et devront être soldées avant toute qualification
-PRODUCTION.
+Ces réserves devront être soldées avant toute qualification PRODUCTION.

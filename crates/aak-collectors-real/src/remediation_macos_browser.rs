@@ -26,6 +26,24 @@ fn is_firefox_extension_id(value: &str) -> bool {
         })
 }
 
+fn mac_policy_check(bundle: &str, extension_id: &str) -> String {
+    let mut check =
+        String::from("u=$(stat -f%Su /dev/console); for f in \"/Library/Managed Preferences/");
+    check.push_str(bundle);
+    check.push_str(".plist\" \"/Library/Managed Preferences/$u/");
+    check.push_str(bundle);
+    check.push_str(".plist\"; do [ -r \"$f\" ] && plutil -p \"$f\" 2>/dev/null | grep -Fq '");
+    check.push_str(extension_id);
+    check.push_str("' && { echo 'force-installed' >&2; exit 1; }; done; ");
+    check
+}
+
+fn mac_process_check(process: &str) -> String {
+    format!(
+        "if pgrep -x '{process}' >/dev/null 2>&1; then echo 'browser running' >&2; exit 1; fi; "
+    )
+}
+
 /// Builds the exact macOS plan for REM20.
 #[must_use]
 pub(crate) fn plan(
@@ -51,11 +69,16 @@ pub(crate) fn plan(
     if !is_chromium_extension_id(extension_id) {
         return None;
     }
-    let (root, process) = match browser {
-        BrowserId::Chrome => ("Google/Chrome", "Google Chrome"),
-        BrowserId::Edge => ("Microsoft Edge", "Microsoft Edge"),
+    let (root, process, bundle) = match browser {
+        BrowserId::Chrome => ("Google/Chrome", "Google Chrome", "com.google.Chrome"),
+        BrowserId::Edge => ("Microsoft Edge", "Microsoft Edge", "com.microsoft.Edge"),
         BrowserId::Firefox => unreachable!(),
     };
+    let guard = format!(
+        "{}{}",
+        mac_policy_check(bundle, extension_id),
+        mac_process_check(process)
+    );
     let mut base = String::from("\"/Users/$(stat -f%Su /dev/console)/Library/Application Support/");
     base.push_str(root);
     base.push('/');
@@ -63,12 +86,12 @@ pub(crate) fn plan(
     base.push_str("/Extensions/");
     base.push_str(extension_id);
     base.push('"');
-    let mut read = String::from("p=");
+    let mut read = String::from(&guard);
+    read.push_str("p=");
     read.push_str(&base);
-    read.push_str("; if pgrep -x '");
-    read.push_str(process);
-    read.push_str("' >/dev/null 2>&1; then echo 'browser running' >&2; exit 1; fi; if [ -d \"$p\" ]; then printf '{\"Enabled\":true}\\n'; else printf '{\"Enabled\":false}\\n'; fi");
-    let mut write = String::from("p=");
+    read.push_str("; if [ -d \"$p\" ]; then printf '{\"Enabled\":true}\\n'; else printf '{\"Enabled\":false}\\n'; fi");
+    let mut write = String::from(&guard);
+    write.push_str("p=");
     write.push_str(&base);
     write.push_str("; [ -d \"$p\" ] || { echo 'extension absent' >&2; exit 1; }; mv \"$p\" \"$p.aak-disabled\"");
     let mut rollback = String::from("p=");
@@ -95,16 +118,21 @@ fn firefox_plan(
     );
     base.push_str(profile);
     base.push_str("/extensions\"");
-    let mut read = String::from("root=");
+    let mut guard = mac_policy_check("org.mozilla.firefox", extension_id);
+    guard.push_str(&mac_process_check("firefox"));
+    guard.push_str("for f in '/Applications/Firefox.app/Contents/Resources/distribution/policies.json' '/Library/Application Support/Mozilla/policies.json'; do [ -r \"$f\" ] && grep -Fq '");
+    guard.push_str(extension_id);
+    guard.push_str("' \"$f\" && { echo 'force-installed' >&2; exit 1; }; done; ");
+    let mut read = String::from(&guard);
+    read.push_str("root=");
     read.push_str(&base);
     read.push_str("; x=\"$root/");
     read.push_str(extension_id);
     read.push_str(".xpi\"; d=\"$root/");
     read.push_str(extension_id);
-    read.push_str("\"; if pgrep -x firefox >/dev/null 2>&1; then echo 'browser running' >&2; exit 1; fi; for f in '/Applications/Firefox.app/Contents/Resources/distribution/policies.json' '/Library/Application Support/Mozilla/policies.json'; do [ -r \"$f\" ] && grep -Fq '");
-    read.push_str(extension_id);
-    read.push_str("' \"$f\" && { echo 'force-installed' >&2; exit 1; }; done; if [ -f \"$x\" ] || [ -d \"$d\" ]; then printf '{\"Enabled\":true}\\n'; else printf '{\"Enabled\":false}\\n'; fi");
-    let mut write = String::from("root=");
+    read.push_str("\"; if [ -f \"$x\" ] || [ -d \"$d\" ]; then printf '{\"Enabled\":true}\\n'; else printf '{\"Enabled\":false}\\n'; fi");
+    let mut write = String::from(&guard);
+    write.push_str("root=");
     write.push_str(&base);
     write.push_str("; x=\"$root/");
     write.push_str(extension_id);

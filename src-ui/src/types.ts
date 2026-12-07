@@ -197,6 +197,7 @@ export interface UiProjectionDto {
   networkAssets: number;
   networkTargets: number;
   networkMode: "SIMULATED" | "REAL";
+  elevated?: boolean;
   networkPassState: "IDLE" | "RUNNING" | "PAUSED_AWAITING_DECISION" | "COMPLETED";
   networkPassIndex: number;
   networkPairsDone: number;

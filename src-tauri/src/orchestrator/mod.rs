@@ -678,6 +678,7 @@ pub struct MissionOrchestrator {
     target_slots: Vec<u16>,
     excluded_addresses: Vec<[u8; 4]>,
     ec_backend: Box<dyn RemediationPort + Send>,
+    ec_qualification_digest: Option<[u8; 32]>,
     host_only_path: bool,
     ec_proposal: Option<EcProposal>,
     ec_outcomes: Vec<EcOutcome>,

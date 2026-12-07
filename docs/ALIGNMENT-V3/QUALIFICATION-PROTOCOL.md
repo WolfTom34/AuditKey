@@ -33,7 +33,10 @@ Configurations de référence :
 ## 3. Fichier de qualification
 
 Emplacement : `<Clé A>/qualification/macos.json` ou `windows.json`, permissions `0600`.
-Aucune variable d’environnement n’est acceptée.
+Aucune variable d’environnement n’est acceptée. La signature détachée
+`<os>.sig.json` est obligatoire (Ed25519, domaine `AAK-EC-QUALIFICATION-V1`, clé épinglée).
+Le SHA-256 du JSON est stocké dans le snapshot v12 et doit être identique à la réouverture.
+Voir `EC-QUALIFICATION-KEY-CEREMONY.md`.
 
 ```json
 {

@@ -103,6 +103,21 @@ pub(crate) fn rollback_command(
                 None => EcRollbackCommand::Invalid,
             }
         }
+        EcRemediationId::Rem14ExposedService => {
+            let EcTargetParams::ExposedService { service } = target else {
+                return EcRollbackCommand::Fixed;
+            };
+            match crate::remediation_windows_services::rollback_command(before_json, *service) {
+                Some(command) => EcRollbackCommand::FromState(command),
+                None => EcRollbackCommand::Fixed,
+            }
+        }
+        EcRemediationId::Rem17UpnpHost => {
+            match crate::remediation_windows_network::upnp_rollback_command(before_json) {
+                Some(command) => EcRollbackCommand::FromState(command),
+                None => EcRollbackCommand::Invalid,
+            }
+        }
         _ => EcRollbackCommand::Fixed,
     }
 }
@@ -169,6 +184,15 @@ pub(crate) fn macos_rollback_command(
         return match crate::remediation_macos_shares::rollback_command(before_json, share_name) {
             Some(command) => EcRollbackCommand::FromState(command),
             None => EcRollbackCommand::Invalid,
+        };
+    }
+    if remediation == EcRemediationId::Rem14ExposedService {
+        let EcTargetParams::ExposedService { service } = target else {
+            return EcRollbackCommand::Fixed;
+        };
+        return match crate::remediation_macos_services::rollback_command(*service, before_json) {
+            Some(command) => EcRollbackCommand::FromState(command),
+            None => EcRollbackCommand::Fixed,
         };
     }
     if remediation != EcRemediationId::Rem03SessionLockTimeout {

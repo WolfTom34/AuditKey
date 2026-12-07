@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 11;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 12;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1738,6 +1738,9 @@ pub struct SnapshotDto {
     /// Pending `EC` proposal, if any.
     #[serde(default)]
     pub ec_proposal: Option<EcProposalDto>,
+    /// SHA-256 of the signed qualification file bound to this mission.
+    #[serde(default)]
+    pub ec_qualification_digest: Option<[u8; 32]>,
     /// Pending `Backup B` write, if any.
     #[serde(default)]
     pub pending_backup: Option<PendingBackupBDto>,
@@ -2193,8 +2196,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v11_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 11);
+    fn snapshot_v12_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 12);
     }
 
     #[test]

@@ -25,7 +25,7 @@ const SMB_SIGNING_READ: &str = r#"$p='HKLM:\SYSTEM\CurrentControlSet\Services\La
 const SMB_SIGNING_WRITE: &str = r#"$p='HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'; Set-ItemProperty -Path $p -Name RequireSecuritySignature -Type DWord -Value 1"#;
 const SMB_SIGNING_ROLLBACK: &str = r#"$p='HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'; Set-ItemProperty -Path $p -Name RequireSecuritySignature -Type DWord -Value 0"#;
 
-const UPNP_READ: &str = r#"$s=@(Get-Service -Name SSDPSRV,upnphost -ErrorAction SilentlyContinue); if (@($s | Where-Object { $_.Status -eq 'Running' }).Count -gt 0) { '{"Enabled":true}' } else { '{"Enabled":false}' }"#;
+const UPNP_READ: &str = r#"$s=@(Get-Service -Name SSDPSRV,upnphost -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{Name=$_.Name;Status=$_.Status.ToString();StartType=$_.StartType.ToString()} }); $on=@($s | Where-Object { $_.Status -eq 'Running' }).Count -gt 0; [pscustomobject]@{Enabled=$on;Services=$s} | ConvertTo-Json -Compress -Depth 4"#;
 const UPNP_WRITE: &str = r#"Get-Service -Name SSDPSRV,upnphost -ErrorAction SilentlyContinue | ForEach-Object { Stop-Service -Name $_.Name -Force -ErrorAction SilentlyContinue; Set-Service -Name $_.Name -StartupType Disabled -ErrorAction SilentlyContinue }"#;
 const UPNP_ROLLBACK: &str = r#"Get-Service -Name SSDPSRV,upnphost -ErrorAction SilentlyContinue | ForEach-Object { Set-Service -Name $_.Name -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service -Name $_.Name -ErrorAction SilentlyContinue }"#;
 
@@ -105,6 +105,37 @@ pub(crate) fn nbt_rollback_command(before_json: &str) -> Option<String> {
     Some(script)
 }
 
+/// Rebuilds the UPnP host services from the captured `StartType` and `Status`.
+#[must_use]
+pub(crate) fn upnp_rollback_command(before_json: &str) -> Option<String> {
+    let root: Value = serde_json::from_str(before_json).ok()?;
+    let services = root.get("Services")?.as_array()?;
+    if services.is_empty() {
+        return Some("true".into());
+    }
+    let mut script = String::new();
+    for service in services {
+        let name = service.get("Name")?.as_str()?;
+        if !matches!(name, "SSDPSRV" | "upnphost") {
+            return None;
+        }
+        let start_type = service.get("StartType")?.as_str()?;
+        if !matches!(start_type, "Automatic" | "Manual" | "Disabled") {
+            return None;
+        }
+        let status = service.get("Status")?.as_str()?;
+        let action = match status {
+            "Running" => "Start-Service",
+            "Stopped" => "Stop-Service",
+            _ => return None,
+        };
+        script.push_str(&format!(
+            "Set-Service -Name '{name}' -StartupType {start_type} -ErrorAction SilentlyContinue; {action} -Name '{name}' -ErrorAction SilentlyContinue; "
+        ));
+    }
+    Some(script)
+}
+
 fn is_safe_interface_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
@@ -162,6 +193,15 @@ mod tests {
         assert!(command.contains("Remove-ItemProperty"));
         let malicious = r#"{"Interfaces":[{"Name":"x'; Remove-Item C:\\","Value":0}]}"#;
         assert!(nbt_rollback_command(malicious).is_none());
+    }
+
+    #[test]
+    fn upnp_rollback_restores_each_service() {
+        let state = r#"{"Enabled":false,"Services":[{"Name":"SSDPSRV","Status":"Running","StartType":"Manual"},{"Name":"upnphost","Status":"Stopped","StartType":"Disabled"}]}"#;
+        let command = upnp_rollback_command(state).expect("rollback");
+        assert!(command.contains("SSDPSRV") && command.contains("-StartupType Manual"));
+        assert!(command.contains("upnphost") && command.contains("-StartupType Disabled"));
+        assert!(command.contains("Start-Service") && command.contains("Stop-Service"));
     }
 
     #[test]

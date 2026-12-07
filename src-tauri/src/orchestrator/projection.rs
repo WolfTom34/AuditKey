@@ -147,6 +147,8 @@ pub struct UiProjection {
     pub target_observations: Vec<TargetObservation>,
     /// Network backend (`SIMULATED` or `REAL`).
     pub network_mode: &'static str,
+    /// Whether the current process has the administrator/root token.
+    pub elevated: bool,
     /// Network pass state (OD-26).
     pub network_pass_state: &'static str,
     /// Current or last pass index.
@@ -385,6 +387,7 @@ impl MissionOrchestrator {
             } else {
                 "SIMULATED"
             },
+            elevated: is_elevated(),
             host_only_path: self.host_only_path,
             ec_proposal_present: self.ec_proposal.is_some(),
             ec_proposal_approved: self
@@ -631,4 +634,27 @@ impl MissionOrchestrator {
             simulated: self.config.environment == EnvironmentMode::Test,
         }
     }
+}
+
+/// Whether the current process runs with the administrator/root token.
+pub(super) fn is_elevated() -> bool {
+    static ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ELEVATED.get_or_init(|| {
+        #[cfg(windows)]
+        let elevated = std::process::Command::new("net")
+            .args(["session"])
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false);
+        #[cfg(target_os = "macos")]
+        let elevated = std::process::Command::new("id")
+            .arg("-u")
+            .output()
+            .ok()
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .is_some_and(|uid| uid.trim() == "0");
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let elevated = false;
+        elevated
+    })
 }

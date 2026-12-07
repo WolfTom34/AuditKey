@@ -1076,6 +1076,8 @@ pub struct UiProjectionDto {
     pub target_observations: Vec<TargetObservationDto>,
     /// `SIMULATED` or `REAL`.
     pub network_mode: String,
+    /// Whether the process has the administrator/root token.
+    pub elevated: bool,
     /// `IDLE`, `RUNNING`, `PAUSED_AWAITING_DECISION`, or `COMPLETED`.
     pub network_pass_state: String,
     /// Current or last pass index.
@@ -1236,6 +1238,7 @@ impl From<UiProjection> for UiProjectionDto {
                 .map(TargetObservationDto::from)
                 .collect(),
             network_mode: value.network_mode.to_owned(),
+            elevated: value.elevated,
             network_pass_state: value.network_pass_state.to_owned(),
             network_pass_index: value.network_pass_index,
             network_pairs_done: value.network_pairs_done,
@@ -1916,6 +1919,7 @@ mod tests {
             network_targets: 0,
             target_observations: Vec::new(),
             network_mode: "SIMULATED",
+            elevated: false,
             network_pass_state: "IDLE",
             network_pass_index: 0,
             network_pairs_done: 0,

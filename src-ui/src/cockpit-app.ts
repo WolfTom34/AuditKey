@@ -789,6 +789,12 @@ export class CockpitApp {
         }
         add("Auditer le poste suivant", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
         if (projection.hostIncluded > 0) {
+          if (projection.elevated === false) {
+            this.choices.insertAdjacentHTML(
+              "beforeend",
+              `<p class="hint">Mode non élevé : les actions EC Windows nécessitent une relance de l’application en administrateur. Les actions macOS utilisent une autorisation ponctuelle.</p>`
+            );
+          }
           if (projection.ecProposalPresent) {
             const risk = projection.ecProposalRiskClass;
             const riskLabel =

@@ -6,6 +6,7 @@
 //! catalogue entry exists.
 
 use aak_ports::{EcRemediationId, EcTargetParams, ExposedServiceId};
+use serde_json::Value;
 
 use crate::remediation_real::EcCommandPlan;
 
@@ -14,7 +15,8 @@ macro_rules! service_scripts {
         (
             concat!(
                 "$s=Get-Service -Name ", $name, " -ErrorAction SilentlyContinue; ",
-                "if ($null -ne $s -and ($s.Status -eq 'Running' -or $s.StartType -ne 'Disabled')) { '{\"Enabled\":true}' } else { '{\"Enabled\":false}' }"
+                "if ($null -ne $s) { $on=($s.Status -eq 'Running' -or $s.StartType -ne 'Disabled'); $st=$s.StartType.ToString(); $status=$s.Status.ToString() } else { $on=$false; $st=$null; $status=$null }; ",
+                "[pscustomobject]@{Enabled=$on;StartType=$st;Status=$status} | ConvertTo-Json -Compress"
             ),
             concat!(
                 "$s=Get-Service -Name ", $name, " -ErrorAction SilentlyContinue; ",
@@ -109,6 +111,32 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
     })
 }
 
+/// Rebuilds the service state from the captured `StartType` and `Status`.
+#[must_use]
+pub(crate) fn rollback_command(before_json: &str, service: ExposedServiceId) -> Option<String> {
+    let name = match service {
+        ExposedServiceId::Ftp => "FTPSVC",
+        ExposedServiceId::Snmp => "SNMP",
+        ExposedServiceId::Rtsp => "WMPNetworkSvc",
+        ExposedServiceId::Printing => "Spooler",
+        _ => return None,
+    };
+    let root: Value = serde_json::from_str(before_json).ok()?;
+    let start_type = root.get("StartType")?.as_str()?;
+    if !matches!(start_type, "Automatic" | "Manual" | "Disabled") {
+        return None;
+    }
+    let status = root.get("Status")?.as_str()?;
+    let action = match status {
+        "Running" => "Start-Service",
+        "Stopped" => "Stop-Service",
+        _ => return None,
+    };
+    Some(format!(
+        "$s=Get-Service -Name '{name}' -ErrorAction SilentlyContinue; if ($null -ne $s) {{ Set-Service -Name '{name}' -StartupType {start_type}; {action} -Name '{name}' -ErrorAction SilentlyContinue }}"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,6 +183,16 @@ mod tests {
     #[test]
     fn vnc_is_refused_until_catalogued() {
         assert!(plan_for_service(ExposedServiceId::Vnc).is_none());
+    }
+
+    #[test]
+    fn service_rollback_restores_start_type_and_status() {
+        let state = r#"{"Enabled":true,"StartType":"Manual","Status":"Stopped"}"#;
+        let command = rollback_command(state, ExposedServiceId::Printing).expect("rollback");
+        assert!(command.contains("-StartupType Manual"));
+        assert!(command.contains("Stop-Service"));
+        let invalid = r#"{"Enabled":true,"StartType":"Automatic","Status":"PausePending"}"#;
+        assert!(rollback_command(invalid, ExposedServiceId::Printing).is_none());
     }
 
     #[test]

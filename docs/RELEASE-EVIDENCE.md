@@ -79,7 +79,9 @@ obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
 
 Le profil `ProductionQualified` n'est activé que si la Clé A contient
 `qualification/<os>.json` (`macos.json` ou `windows.json`), lisible uniquement par son
-propriétaire (`0600`). Le fichier est une preuve **par action** :
+propriétaire (`0600`), accompagné de `qualification/<os>.sig.json` (signature Ed25519
+détachée, domaine `AAK-EC-QUALIFICATION-V1`, clé épinglée). Le fichier est une preuve **par
+action** :
 
 ```json
 {

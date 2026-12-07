@@ -85,6 +85,61 @@ impl RemediationPort for RecoveryKeyAdapter {
     }
 }
 
+/// Test adapter whose execute fails after the approval is consumed.
+struct FailingExecuteAdapter(SimNetworkHostRemediationAdapter);
+
+impl RemediationPort for FailingExecuteAdapter {
+    fn remediation_support(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        os: aak_ports::TargetOs,
+    ) -> aak_ports::CapabilitySupport {
+        self.0.remediation_support(remediation, os)
+    }
+
+    fn execute_ec_remediation(
+        &mut self,
+        _approval: &mut SingleUseEcApproval,
+        _target: &aak_ports::EcTargetParams,
+        _current_before_digest: [u8; 32],
+        _budget: ExecutionBudget,
+        _cancel: &CancelToken,
+    ) -> Result<aak_ports::EvidenceRef, PortError> {
+        Err(PortError::BudgetExceeded)
+    }
+
+    fn verify_remediation_independently(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.0
+            .verify_remediation_independently(remediation, target, budget)
+    }
+
+    fn read_pre_state(
+        &self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        budget: ExecutionBudget,
+    ) -> Result<([u8; 32], Vec<u8>), PortError> {
+        self.0.read_pre_state(remediation, target, budget)
+    }
+
+    fn rollback_ec_remediation(
+        &mut self,
+        remediation: aak_ports::EcRemediationId,
+        target: &aak_ports::EcTargetParams,
+        before_state: &[u8],
+        budget: ExecutionBudget,
+        cancel: &CancelToken,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        self.0
+            .rollback_ec_remediation(remediation, target, before_state, budget, cancel)
+    }
+}
+
 /// Test adapter whose rollback readback always reports the pre-state as not restored.
 struct FailingRollbackAdapter(SimNetworkHostRemediationAdapter);
 
@@ -3144,6 +3199,39 @@ fn bitlocker_recovery_key_is_revealed_once_and_never_serialized() {
     )
     .expect("utf8");
     assert!(!json.contains("123456-789012"));
+}
+
+#[test]
+fn failed_ec_effect_blocks_until_reconciliation() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve");
+    orchestrator.ec_backend = Box::new(FailingExecuteAdapter(
+        SimNetworkHostRemediationAdapter::new(EnvironmentMode::Test, aak_ports::TargetOs::MacOs, 0),
+    ));
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage7ExecuteEc),
+        Err(OrchestratorError::ReconciliationRequired)
+    ));
+    assert!(orchestrator.projection().recovery_required);
+    drop(orchestrator);
+
+    let reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert!(reopened.projection().recovery_required);
 }
 
 #[test]

@@ -91,7 +91,16 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
-        let remediation_backend = ec_backend(&config);
+        let qualification = crate::qualification::load(
+            config.root_dir(),
+            match config.target_os {
+                aak_ports::TargetOs::MacOs => "macos",
+                aak_ports::TargetOs::Windows => "windows",
+                aak_ports::TargetOs::Other => "other",
+            },
+        );
+        let ec_qualification_digest = qualification.as_ref().map(|evidence| evidence.digest);
+        let remediation_backend = ec_backend(&config, qualification.as_ref());
         let real_host = RealHostCollector::detect();
         let rules = DeterministicCatalogRulesAdapter::embedded_for_mission(
             config.audit_id,
@@ -135,6 +144,7 @@ impl MissionOrchestrator {
             target_slots: Vec::new(),
             excluded_addresses: Vec::new(),
             ec_backend: remediation_backend,
+            ec_qualification_digest,
             host_only_path: false,
             ec_proposal: None,
             ec_outcomes: Vec::new(),
@@ -269,7 +279,17 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
-        let remediation_backend = ec_backend(&config);
+        let qualification = crate::qualification::load(
+            config.root_dir(),
+            match config.target_os {
+                aak_ports::TargetOs::MacOs => "macos",
+                aak_ports::TargetOs::Windows => "windows",
+                aak_ports::TargetOs::Other => "other",
+            },
+        )
+        .filter(|evidence| Some(evidence.digest) == dto.ec_qualification_digest);
+        let ec_qualification_digest = qualification.as_ref().map(|evidence| evidence.digest);
+        let remediation_backend = ec_backend(&config, qualification.as_ref());
         let real_host = RealHostCollector::detect();
         let phase = phase_from_code(dto.phase)
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
@@ -578,6 +598,7 @@ impl MissionOrchestrator {
             target_slots: Vec::new(),
             excluded_addresses: dto.excluded_addresses,
             ec_backend: remediation_backend,
+            ec_qualification_digest,
             host_only_path: dto.host_only_path,
             ec_proposal,
             ec_outcomes,
@@ -768,6 +789,7 @@ impl MissionOrchestrator {
                 })
                 .collect(),
             ec_proposal: self.ec_proposal.as_ref().map(Into::into),
+            ec_qualification_digest: self.ec_qualification_digest,
             pending_backup: self
                 .pending_backup
                 .map(|pending| crate::snapshot::PendingBackupBDto {
@@ -818,7 +840,10 @@ impl MissionOrchestrator {
 
 /// Selects the remediation backend: simulated by default in `TEST`, real macOS or Windows
 /// lab adapters only when `CollectorMode::Real` is explicit.
-fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
+fn ec_backend(
+    config: &MissionConfig,
+    qualification: Option<&crate::qualification::Qualification>,
+) -> Box<dyn RemediationPort + Send> {
     let simulated =
         config.environment == EnvironmentMode::Test && config.collector_mode != CollectorMode::Real;
     if simulated {
@@ -835,9 +860,9 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
                 RealMacRemediationAdapter::lab_unqualified()
                     .with_environment(EnvironmentMode::Test),
             )
-        } else if let Some(actions) = ec_qualification_evidence(config.root_dir(), "macos") {
+        } else if let Some(evidence) = qualification {
             Box::new(
-                RealMacRemediationAdapter::qualified(actions)
+                RealMacRemediationAdapter::qualified(evidence.actions.clone())
                     .with_environment(EnvironmentMode::Production),
             )
         } else {
@@ -848,9 +873,9 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
         }
     } else if config.environment == EnvironmentMode::Test {
         Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
-    } else if let Some(actions) = ec_qualification_evidence(config.root_dir(), "windows") {
+    } else if let Some(evidence) = qualification {
         Box::new(
-            RealRemediationAdapter::qualified(actions)
+            RealRemediationAdapter::qualified(evidence.actions.clone())
                 .with_environment(EnvironmentMode::Production),
         )
     } else {
@@ -861,91 +886,6 @@ fn ec_backend(config: &MissionConfig) -> Box<dyn RemediationPort + Send> {
     }
 }
 
-/// Reads signed acceptance evidence before enabling the qualified EC profile.
-///
-/// The file is supplied by the PR8 acceptance ceremony (`AAK_EC_QUALIFICATION_FILE`). It must
-/// bind the OS, the build, and a per-action evidence digest. Absence keeps every real adapter
-/// refused; an action without a valid entry stays unqualified.
-fn ec_qualification_evidence(
-    root: &std::path::Path,
-    os: &str,
-) -> Option<Vec<aak_ports::EcRemediationId>> {
-    let path = root.join("qualification").join(format!("{os}.json"));
-    let metadata = std::fs::metadata(&path).ok()?;
-    if !metadata.is_file() {
-        return None;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o077 != 0 {
-            return None;
-        }
-    }
-    let bytes = std::fs::read(path).ok()?;
-    let value = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
-    parse_qualification(&value, os)
-}
-
-/// Parses a per-action qualification file.
-///
-/// Any malformed `PASS` entry invalidates the whole file. Non-`PASS` entries are ignored.
-fn parse_qualification(
-    value: &serde_json::Value,
-    os: &str,
-) -> Option<Vec<aak_ports::EcRemediationId>> {
-    if value.get("os").and_then(serde_json::Value::as_str) != Some(os) {
-        return None;
-    }
-    let expected_build = match os {
-        "macos" => "26B131",
-        "windows" => "26300.9974",
-        _ => return None,
-    };
-    if value.get("build").and_then(serde_json::Value::as_str) != Some(expected_build) {
-        return None;
-    }
-    let actions = value.get("actions")?.as_array()?;
-    let mut seen = std::collections::BTreeSet::new();
-    let mut qualified = Vec::new();
-    for action in actions {
-        let id = action.get("id").and_then(serde_json::Value::as_str)?;
-        let code = id
-            .strip_prefix("REM")
-            .and_then(|code| code.parse::<u8>().ok())?;
-        let remediation = aak_ports::EcRemediationId::try_from(code).ok()?;
-        if !seen.insert(remediation) {
-            return None;
-        }
-        if action.get("result").and_then(serde_json::Value::as_str) != Some("PASS") {
-            continue;
-        }
-        let digest_ok = action
-            .get("evidenceSha256")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|digest| {
-                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-            });
-        let artifact_ok = action
-            .get("artifact")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|artifact| {
-                !artifact.is_empty()
-                    && artifact.len() <= 512
-                    && !artifact.contains("..")
-                    && !artifact.starts_with('/')
-            });
-        if !digest_ok || !artifact_ok {
-            return None;
-        }
-        qualified.push(remediation);
-    }
-    if qualified.is_empty() {
-        None
-    } else {
-        Some(qualified)
-    }
-}
 /// Rejects simulated backends in `PRODUCTION`; real backends are the production path.
 fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError> {
     if config.network_mode == NetworkMode::Simulated
@@ -1332,85 +1272,4 @@ fn restore_ec_proposal(dto: crate::snapshot::EcProposalDto) -> Option<EcProposal
         applied: dto.applied,
         restored_from_snapshot: true,
     })
-}
-
-#[cfg(test)]
-mod qualification_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn digest() -> String {
-        "0".repeat(64)
-    }
-
-    #[test]
-    fn accepts_a_complete_pass_entry() {
-        let value = json!({
-            "os": "macos",
-            "build": "26B131",
-            "actions": [{
-                "id": "REM01",
-                "result": "PASS",
-                "evidenceSha256": digest(),
-                "artifact": "reports/qualification/macos/REM01.json"
-            }]
-        });
-        assert_eq!(
-            parse_qualification(&value, "macos"),
-            Some(vec![aak_ports::EcRemediationId::Rem01EnableFirewall])
-        );
-    }
-
-    #[test]
-    fn rejects_missing_digest_artifact_duplicate_and_wrong_build() {
-        let base = json!({
-            "os": "macos",
-            "build": "26B131",
-            "actions": [{
-                "id": "REM01",
-                "result": "PASS",
-                "evidenceSha256": digest(),
-                "artifact": "reports/qualification/macos/REM01.json"
-            }]
-        });
-        let mut missing_digest = base.clone();
-        missing_digest["actions"][0]
-            .as_object_mut()
-            .expect("action")
-            .remove("evidenceSha256");
-        assert!(parse_qualification(&missing_digest, "macos").is_none());
-        let mut missing_artifact = base.clone();
-        missing_artifact["actions"][0]
-            .as_object_mut()
-            .expect("action")
-            .remove("artifact");
-        assert!(parse_qualification(&missing_artifact, "macos").is_none());
-        let mut duplicate = base.clone();
-        duplicate["actions"] = json!([base["actions"][0], base["actions"][0]]);
-        assert!(parse_qualification(&duplicate, "macos").is_none());
-        let mut wrong_build = base;
-        wrong_build["build"] = json!("other");
-        assert!(parse_qualification(&wrong_build, "macos").is_none());
-    }
-
-    #[test]
-    fn ignores_non_pass_entries() {
-        let value = json!({
-            "os": "macos",
-            "build": "26B131",
-            "actions": [
-                {"id": "REM01", "result": "FAIL"},
-                {
-                    "id": "REM03",
-                    "result": "PASS",
-                    "evidenceSha256": digest(),
-                    "artifact": "reports/qualification/macos/REM03.json"
-                }
-            ]
-        });
-        assert_eq!(
-            parse_qualification(&value, "macos"),
-            Some(vec![aak_ports::EcRemediationId::Rem03SessionLockTimeout])
-        );
-    }
 }

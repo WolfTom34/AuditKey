@@ -5,6 +5,7 @@
 //! services have no native macOS backend. A service that is not installed reads as not exposed.
 
 use aak_ports::{EcRemediationId, EcTargetParams, ExposedServiceId};
+use serde_json::Value;
 
 use crate::remediation_macos::MacEcCommandPlan;
 
@@ -12,7 +13,7 @@ macro_rules! launchd_scripts {
     ($label:literal, $plist:literal) => {
         (
             concat!(
-                "if launchctl print system/", $label, " >/dev/null 2>&1; then printf '{\"Enabled\":true}\\n'; else printf '{\"Enabled\":false}\\n'; fi"
+                "if launchctl print system/", $label, " >/dev/null 2>&1; then l=true; else l=false; fi; if launchctl print-disabled system 2>/dev/null | grep -Fq '\"", $label, "\" => disabled'; then d=true; else d=false; fi; printf '{\"Enabled\":%s,\"Loaded\":%s,\"Disabled\":%s}\\n' \"$l\" \"$l\" \"$d\""
             ),
             concat!(
                 "launchctl disable system/", $label, " 2>/dev/null || true; launchctl bootout system/", $label, " 2>/dev/null || true"
@@ -32,6 +33,38 @@ const PRINTING: (&str, &str, &str) = launchd_scripts!(
     "org.cups.cupsd",
     "/System/Library/LaunchDaemons/org.cups.cupsd.plist"
 );
+
+/// Rebuilds the launchd override and loaded state captured before the action.
+#[must_use]
+pub(crate) fn rollback_command(service: ExposedServiceId, before_json: &str) -> Option<String> {
+    let (label, plist) = match service {
+        ExposedServiceId::Snmp => (
+            "com.apple.snmpd",
+            "/System/Library/LaunchDaemons/com.apple.snmpd.plist",
+        ),
+        ExposedServiceId::Printing => (
+            "org.cups.cupsd",
+            "/System/Library/LaunchDaemons/org.cups.cupsd.plist",
+        ),
+        _ => return None,
+    };
+    let root: Value = serde_json::from_str(before_json).ok()?;
+    let loaded = root.get("Loaded")?.as_bool()?;
+    let disabled = root.get("Disabled")?.as_bool()?;
+    let override_command = if disabled {
+        format!("launchctl disable system/{label}")
+    } else {
+        format!("launchctl enable system/{label}")
+    };
+    let state_command = if loaded {
+        format!("launchctl bootstrap system {plist}")
+    } else {
+        format!("launchctl bootout system/{label}")
+    };
+    Some(format!(
+        "{override_command} 2>/dev/null || true; {state_command} 2>/dev/null || true"
+    ))
+}
 
 /// Builds the exact macOS plan for REM14.
 #[must_use]
@@ -84,6 +117,18 @@ mod tests {
             assert!(plan.write_script.contains("launchctl disable"));
             assert!(plan.rollback_script.contains("launchctl enable"));
         }
+    }
+
+    #[test]
+    fn rollback_restores_launchd_override_and_loaded_state() {
+        let state = r#"{"Enabled":true,"Loaded":true,"Disabled":false}"#;
+        let command = rollback_command(ExposedServiceId::Printing, state).expect("rollback");
+        assert!(command.contains("launchctl enable system/org.cups.cupsd"));
+        assert!(command.contains("launchctl bootstrap system"));
+        let stopped = r#"{"Enabled":false,"Loaded":false,"Disabled":true}"#;
+        let command = rollback_command(ExposedServiceId::Snmp, stopped).expect("rollback");
+        assert!(command.contains("launchctl disable system/com.apple.snmpd"));
+        assert!(command.contains("launchctl bootout system/com.apple.snmpd"));
     }
 
     #[test]
