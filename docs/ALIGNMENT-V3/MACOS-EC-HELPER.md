@@ -105,6 +105,8 @@ inconnue est refusée.
 - Le helper ne survit pas à un redémarrage ; la session doit être ré-autorisée.
 - Le sidecar est déclaré dans `tauri.release.conf.json` ; sa signature et sa notarisation
   doivent être vérifiées sur le bundle final.
+- Un timeout tue `/bin/sh`, pas nécessairement ses descendants (`installer`, daemon) ; le
+  passage à un groupe de processus et `killpg` reste à faire.
 
 ## 7. Bloquants avant PRODUCTION
 
