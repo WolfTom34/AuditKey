@@ -1169,6 +1169,37 @@ describe("CockpitApp — multi-host", () => {
   });
 });
 
+describe("CockpitApp — internal report reader", () => {
+  it("opens the internal report in memory after publication", async () => {
+    const readInternalReport = vi.fn(async () => ({
+      json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
+      markdown: "# Rapport interne\n\nDirigeant Paul Durand",
+      pdfBase64: "JVBERi0xLjQ=",
+      reportDigest: "ab".repeat(32),
+      entries: ["report.pdf", "report.json", "report.md"]
+    }));
+    const projection = baseProjection({
+      phase: "REPORT",
+      reportState: "VALIDATED",
+      step8State: "SECRET_REMITTANCE_PENDING",
+      exportState: "PUBLISHED_VERIFIED"
+    });
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => projection),
+        readInternalReport
+      })
+    );
+
+    await tapChoice("Consulter le rapport interne");
+    await flush();
+
+    expect(readInternalReport).toHaveBeenCalledTimes(1);
+    expect(text("internalReport")).toContain("Paul Durand");
+    expect(text("internalReport")).toContain("Rapport interne");
+  });
+});
+
 describe("CockpitApp — report presentation", () => {
   it("renders the nine report sections in preview", async () => {
     const sections = Array.from({ length: 9 }, (_, index) => ({

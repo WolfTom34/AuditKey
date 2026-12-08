@@ -1622,6 +1622,13 @@ fn publication_packages_are_encrypted_and_shareable_redacts_the_director() {
         .expect("internal json");
     let internal_text = String::from_utf8_lossy(&internal_json.bytes);
     assert!(internal_text.contains("Paul Durand"));
+    let reader = orchestrator
+        .read_internal_report()
+        .expect("internal report reader");
+    assert_eq!(
+        reader.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Internal
+    );
 
     orchestrator
         .dispatch(UiEvent::Stage8RevealExportSecret)

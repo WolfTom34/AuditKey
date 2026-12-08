@@ -76,6 +76,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::read_handover_code,
             commands::read_export_secret,
             commands::read_recovery_key,
+            commands::read_internal_report,
             commands::ask_alfred,
             commands::runtime_profile,
             #[cfg(feature = "test-harness")]

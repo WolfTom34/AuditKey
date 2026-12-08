@@ -396,6 +396,16 @@ export class MockBridge implements CockpitBridge {
     return new TextEncoder().encode("EXPORT-SECRET-DEMO");
   }
 
+  async readInternalReport(): Promise<import("./types").InternalReportDto> {
+    return {
+      json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
+      markdown: "# Rapport interne\n\nDirigeant Paul Durand",
+      pdfBase64: "JVBERi0xLjQ=",
+      reportDigest: "ab".repeat(32),
+      entries: ["report.pdf", "report.json", "report.md"]
+    };
+  }
+
   async readRecoveryKey(): Promise<Uint8Array> {
     if (!this.projection?.recoveryKeyPending) {
       throw new Error("no recovery key pending");

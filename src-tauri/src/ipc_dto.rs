@@ -1390,6 +1390,22 @@ pub struct ReaderAxesDto {
     pub encryption_profile: String,
 }
 
+/// Internal report content returned to the cockpit reader.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InternalReportDto {
+    /// Canonical report JSON.
+    pub json: String,
+    /// Markdown rendering.
+    pub markdown: String,
+    /// Static PDF, base64 encoded.
+    pub pdf_base64: String,
+    /// Frozen report digest.
+    pub report_digest: String,
+    /// Entry names.
+    pub entries: Vec<String>,
+}
+
 impl From<aak_export::ReaderAxes> for ReaderAxesDto {
     fn from(value: aak_export::ReaderAxes) -> Self {
         Self {

@@ -294,6 +294,14 @@ export interface ExportDeliveryDto {
   copiedFiles: number;
 }
 
+export interface InternalReportDto {
+  json: string;
+  markdown: string;
+  pdfBase64: string;
+  reportDigest: string;
+  entries: string[];
+}
+
 export interface AlfredBlockDto {
   contentId: string;
   mode: string;

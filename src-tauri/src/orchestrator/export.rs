@@ -283,6 +283,46 @@ impl MissionOrchestrator {
         self.verify_export_package_at(&self.export_dir())
     }
 
+    /// Opens the internal report package for the authenticated Director or Auditor.
+    ///
+    /// The report bytes are returned in memory only; they are never written by this method.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError`] if the mission is not published, the report key is
+    /// unavailable, or the package cannot be verified.
+    pub fn read_internal_report(
+        &mut self,
+    ) -> Result<aak_export::report_pkg::OpenedReportPackage, OrchestratorError> {
+        if !matches!(self.phase, MissionPhase::Report | MissionPhase::Closed) {
+            return Err(OrchestratorError::Workflow("EXPORT_WRONG_PHASE"));
+        }
+        self.actor.ok_or(OrchestratorError::Unauthorized)?;
+        self.ensure_commit_gate()?;
+        if self.stage8.view().export_state != ExportState::PublishedVerified {
+            return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_NOT_PUBLISHED"));
+        }
+        if self.report_key().iter().all(|byte| *byte == 0) {
+            return Err(OrchestratorError::Workflow("REPORT_KEY_UNAVAILABLE"));
+        }
+        let dir = self.export_dir();
+        self.verify_publication_layout(&dir, None, false)?;
+        let package = fs::read(dir.join(report_publication::REPORT_INTERNAL_PACKAGE_FILE))
+            .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+        let verifying_key = self
+            .signing_authority
+            .verifying_key()
+            .map_err(map_trust_error)?;
+        aak_export::report_pkg::open_report_package_with_mission_key(
+            &package,
+            self.report_key(),
+            &self.config.audit_id.0,
+            &self.config.key_a_id.0,
+            &verifying_key,
+            self.report_package_limits()?,
+        )
+        .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))
+    }
+
     pub(super) fn verify_export_package_at(
         &self,
         dir: &std::path::Path,

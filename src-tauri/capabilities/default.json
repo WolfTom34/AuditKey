@@ -18,6 +18,7 @@
     "allow-get-capability-manifest",
     "allow-verify-export-axes",
     "allow-deliver-export-package",
-    "allow-read-recovery-key"
+    "allow-read-recovery-key",
+    "allow-read-internal-report"
   ]
 }

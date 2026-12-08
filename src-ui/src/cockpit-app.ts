@@ -1193,6 +1193,9 @@ export class CockpitApp {
       <span class="${projection.backupBState === "VERIFIED" ? "ok" : "pending"}">Backup ${projection.backupBState}</span>
     </div>`;
 
+    if (projection.exportState === "PUBLISHED_VERIFIED") {
+      add("Consulter le rapport interne", () => void this.openInternalReport(), "");
+    }
     if (projection.step8State === "SECRET_REMITTANCE_PENDING") {
       const sessionSeconds = projection.secretSessionRemainingMs === null
         ? null
@@ -1279,6 +1282,29 @@ export class CockpitApp {
       return;
     }
     await this.dispatch({ type: "stage3UnlockOrder", orderPassphrase: handle });
+  }
+
+  private async openInternalReport(): Promise<void> {
+    try {
+      const report = await this.bridge.readInternalReport();
+      document.getElementById("internalReport")?.remove();
+      const container = document.createElement("div");
+      container.id = "internalReport";
+      container.className = "report-preview";
+      const section = document.createElement("div");
+      section.className = "report-section";
+      const title = document.createElement("h4");
+      title.textContent = `Rapport interne — ${report.reportDigest.slice(0, 12)}…`;
+      const pre = document.createElement("pre");
+      pre.className = "internal-report-text";
+      pre.textContent = report.markdown || report.json;
+      section.append(title, pre);
+      container.appendChild(section);
+      this.choices.appendChild(container);
+      this.trace.textContent = `Rapport interne ouvert en mémoire · ${report.entries.join(", ")}.`;
+    } catch (error) {
+      this.showError(String(error));
+    }
   }
 
   private async stage4(event: Stage4EventDto): Promise<void> {

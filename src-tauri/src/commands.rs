@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
@@ -17,8 +19,9 @@ use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
     error_text, hex32, parse_hex16, parse_mode, parse_secret_purpose, AlfredBlockDto,
     ArchiveMissionRequest, AskAlfredRequest, CapabilityManifestDto, ExportDeliveryDto,
-    MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto, PurgeMissionRequest,
-    ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto, UiProjectionDto,
+    InternalReportDto, MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto,
+    PurgeMissionRequest, ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto,
+    UiProjectionDto,
 };
 #[cfg(feature = "test-harness")]
 use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
@@ -749,6 +752,51 @@ pub fn read_export_secret(state: State<'_, AppState>) -> Result<Response, String
             .read_export_secret_ui()
             .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
             .map_err(|error| error_text(&error))
+    })
+}
+
+/// Reads and decrypts the internal report package for the cockpit reader.
+///
+/// # Errors
+/// Returns a message if the mission is not published, no actor is authenticated, or the
+/// internal package cannot be verified.
+#[command]
+pub fn read_internal_report(state: State<'_, AppState>) -> Result<InternalReportDto, String> {
+    with_orchestrator(&state, |orchestrator| {
+        let opened = orchestrator
+            .read_internal_report()
+            .map_err(|error| error_text(&error))?;
+        let mut json = None;
+        let mut markdown = None;
+        let mut pdf = None;
+        let mut entries = Vec::new();
+        for entry in &opened.entries {
+            entries.push(entry.relative_path.clone());
+            match entry.category {
+                aak_export::report_pkg::ReportEntryCategory::ReportJson => {
+                    json = Some(entry.bytes.to_vec());
+                }
+                aak_export::report_pkg::ReportEntryCategory::ReportMd => {
+                    markdown = Some(entry.bytes.to_vec());
+                }
+                aak_export::report_pkg::ReportEntryCategory::ReportPdf => {
+                    pdf = Some(entry.bytes.to_vec());
+                }
+            }
+        }
+        let json = String::from_utf8(json.ok_or_else(|| "Rapport JSON absent.".to_owned())?)
+            .map_err(|_| "Rapport JSON invalide.".to_owned())?;
+        let markdown =
+            String::from_utf8(markdown.ok_or_else(|| "Rapport Markdown absent.".to_owned())?)
+                .map_err(|_| "Rapport Markdown invalide.".to_owned())?;
+        let pdf = pdf.ok_or_else(|| "Rapport PDF absent.".to_owned())?;
+        Ok(InternalReportDto {
+            json,
+            markdown,
+            pdf_base64: STANDARD.encode(pdf),
+            report_digest: aak_ports::hex_encode(&opened.manifest.report_digest),
+            entries,
+        })
     })
 }
 

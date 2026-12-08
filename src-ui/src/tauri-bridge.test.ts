@@ -26,6 +26,7 @@ const BRIDGE_COMMANDS = [
   "open_secret_window",
   "read_handover_code",
   "read_export_secret",
+  "read_internal_report",
   "read_recovery_key",
   "ask_alfred",
   "get_capability_manifest",
@@ -286,6 +287,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.readHandoverCode();
   await target.readExportSecret();
   await target.readRecoveryKey();
+  await target.readInternalReport();
   await target.askAlfred("E3-ACT", "COMPRENDRE");
   await target.capabilityManifest();
   await target.verifyExportAxes();

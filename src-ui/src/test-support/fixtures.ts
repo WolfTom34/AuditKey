@@ -132,6 +132,13 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     readHandoverCode: vi.fn(async () => new TextEncoder().encode("12345678")),
     readExportSecret: vi.fn(async () => new TextEncoder().encode("EXPORT-SECRET-DEMO")),
     readRecoveryKey: vi.fn(async () => new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678")),
+    readInternalReport: vi.fn(async () => ({
+      json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
+      markdown: "# Rapport interne\n\nDirigeant Paul Durand",
+      pdfBase64: "JVBERi0xLjQ=",
+      reportDigest: "ab".repeat(32),
+      entries: ["report.pdf", "report.json", "report.md"]
+    })),
     askAlfred: vi.fn(async () => ({
       contentId: "E3-ACT",
       mode: "COMPRENDRE",

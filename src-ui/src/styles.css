@@ -138,3 +138,4 @@ a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,
 
 /* O2 — order recap */
 .order-recap{display:grid;gap:3px;padding:9px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02);font-size:9px;color:#dce8f7}.order-recap strong{font-size:10px;color:#dff9ff}.order-recap.warn{border-color:rgba(239,203,147,.34);background:rgba(239,203,147,.06)}.order-recap.danger{border-color:rgba(255,120,120,.35);background:rgba(255,80,80,.07)}
+.internal-report-text{max-height:240px;overflow:auto;white-space:pre-wrap;font-size:10px;line-height:1.45;color:#dce8f7;margin:0}
