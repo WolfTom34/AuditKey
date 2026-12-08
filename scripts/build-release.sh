@@ -11,9 +11,11 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) qual_os="windows" ;;
   *) qual_os="" ;;
 esac
-if [[ -n "$qual_os" ]]; then
-  ./scripts/check-ec-qualification.sh "qualification/$qual_os.json"
+if [[ -z "$qual_os" ]]; then
+  echo "FAIL: release host is neither macOS nor Windows" >&2
+  exit 1
 fi
+./scripts/check-ec-qualification.sh "qualification/$qual_os.json"
 
 out="${1:-artifacts/release}"
 rm -rf "$out/bin"

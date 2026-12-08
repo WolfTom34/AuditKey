@@ -38,6 +38,8 @@ la signature de l'application couvre la liste compilée.
 
 Emplacement dans le dépôt : `qualification/<os>.json` (`macos.json` ou `windows.json`).
 
+Exemple **non validant** (le digest et l’artefact sont des placeholders) :
+
 ```json
 {
   "os": "macos",
@@ -72,7 +74,8 @@ Règles :
 - valide le manifeste au build ;
 - n'embarque que les actions `PASS` ;
 - stocke le SHA-256 exact du manifeste et le build de référence ;
-- échoue si `AAK_REQUIRE_EC_QUALIFICATION=1` et que le manifeste est absent, invalide ou vide.
+- échoue toujours si le manifeste est invalide ;
+- échoue si `AAK_REQUIRE_EC_QUALIFICATION=1` et que le manifeste est absent ou vide.
 
 Sans manifeste, le build de développement embarque une liste vide : toutes les EC sont
 refusées en PRODUCTION.
@@ -94,8 +97,7 @@ digest du manifeste dans le manifeste de release.
 
 ## 4. Ordre de campagne
 
-La clé O2 et la clé de qualification EC étant indépendantes, E5 se déroule **avant** le build
-de release :
+E5 se déroule **avant** le build de release :
 
 1. gel de la source `S` ;
 2. build `C_lab` depuis `S`, sans liste de production ;
@@ -124,8 +126,9 @@ REM03/REM05 (session/RDP).
 | Action non livrée sur cet OS | `UNAVAILABLE` / `NOT_APPLICABLE_WITH_REASON` |
 | Doublure `SIMULATED` | Refusée en PRODUCTION |
 
-Le rapport final et l’UI doivent afficher la provenance réelle (`REAL`/`SIMULATED`), la
-configuration testée et le digest du manifeste compilé.
+Le manifeste de release et le snapshot conservent la configuration testée et le digest du
+manifeste compilé. Leur affichage explicite dans l’UI et le rapport final reste à implémenter
+(réserve suivie).
 
 ---
 

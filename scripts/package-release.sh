@@ -11,9 +11,11 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) qual_os="windows" ;;
   *) qual_os="" ;;
 esac
-if [[ -n "$qual_os" ]]; then
-  ./scripts/check-ec-qualification.sh "qualification/$qual_os.json"
+if [[ -z "$qual_os" ]]; then
+  echo "FAIL: packaging host is neither macOS nor Windows" >&2
+  exit 1
 fi
+./scripts/check-ec-qualification.sh "qualification/$qual_os.json"
 
 install_local=false
 install_system=false
@@ -47,6 +49,14 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 fi
 
 cargo tauri $tauri_build
+
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  app="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1)"
+  if [[ -z "$app" || ! -f "$app/Contents/MacOS/aak-ec-helper" ]]; then
+    echo "FAIL: aak-ec-helper is missing from the macOS bundle" >&2
+    exit 1
+  fi
+fi
 
 python3 - "$out" <<'PY'
 import hashlib, json, pathlib, shutil, sys

@@ -83,6 +83,8 @@ dédiée ni de fichier chargé à l'exécution. E5 produit `qualification/<os>.j
 candidat la liste des actions `PASS`, le SHA-256 exact du manifeste et le build de référence.
 La signature de l'application couvre l'ensemble.
 
+Exemple **non validant** (digest et artefact placeholders) :
+
 ```json
 {
   "os": "macos",

@@ -378,6 +378,8 @@ impl RealMacRemediationAdapter {
             }
             return Ok(output.stdout.trim().to_owned());
         }
+        // Defence in depth: the orchestrator refuses a missing helper before constructing a
+        // qualified adapter, so this is reachable only through direct adapter construction.
         if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
             return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
         }

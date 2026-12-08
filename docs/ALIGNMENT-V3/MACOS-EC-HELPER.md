@@ -117,5 +117,6 @@ inconnue est refusée.
 3. **Signature du helper** : vérifier le code signé du binaire et du processus appelant avant
    d’exécuter une opération privilégiée.
 
-E5 en laboratoire (`C_lab`, `LabUnqualified`) n’utilise pas ce helper. Aucune EC ne doit être
-autorisée en PRODUCTION avant la levée de ces trois points.
+E5 en laboratoire (`C_lab`, `LabUnqualified`) n’utilise pas ce helper : il passe par
+`osascript` et demande donc une autorisation par écriture. Aucune EC ne doit être autorisée en
+PRODUCTION avant la levée de ces trois points.

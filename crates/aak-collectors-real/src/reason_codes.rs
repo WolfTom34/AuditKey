@@ -45,6 +45,8 @@ pub const EC_MACOS_NOT_VERIFIABLE: u16 = 138;
 pub const EC_HOST_NOT_MACOS: u16 = 139;
 /// `EC` production execution requires the privileged macOS helper sidecar.
 pub const EC_HELPER_REQUIRED: u16 = 141;
+/// `EC` execution exceeded its budget; the effect may be unknown.
+pub const EC_EXEC_TIMEOUT: u16 = 142;
 
 /// `H10` local administrator group unreadable.
 pub const H10_ADMIN_GROUP_UNREADABLE: u16 = 1110;

@@ -97,7 +97,10 @@ impl MacHelperClient {
             })?;
         let uid = std::fs::metadata(&session_dir)
             .map(|metadata| metadata.uid())
-            .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+            .map_err(|_| {
+                let _ = std::fs::remove_dir_all(&session_dir);
+                PortError::CapabilityUnavailable(HELPER_REFUSED)
+            })?;
         let shell_command = format!(
             "nohup {} --session-dir {} --uid {} >/dev/null 2>&1 &",
             shell_quote(&helper_path.display().to_string()),
@@ -182,7 +185,7 @@ impl MacHelperClient {
             let code = match response.code.as_deref() {
                 Some("EC_NO_PLAN") => 136,
                 Some("EC_PRE_STATE_REQUIRED" | "EC_PRE_STATE_INVALID") => 135,
-                Some("EC_HELPER_TIMEOUT") => 121,
+                Some("EC_HELPER_TIMEOUT") => 142,
                 Some("EC_UNQUALIFIED_IN_PRODUCTION") => 131,
                 _ => HELPER_REFUSED,
             };

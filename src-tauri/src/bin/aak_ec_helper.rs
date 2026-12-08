@@ -172,11 +172,15 @@ mod imp {
                 .map_err(|error| format!("try_clone: {error}"))?,
         );
         let mut line = String::new();
-        reader
+        if reader
             .by_ref()
             .take(MAX_REQUEST_BYTES as u64 + 1)
             .read_to_string(&mut line)
-            .map_err(|error| format!("read_request: {error}"))?;
+            .is_err()
+        {
+            let _ = write_response(stream, &failure("EC_REQUEST_INVALID"));
+            return Ok(true);
+        }
         if line.len() > MAX_REQUEST_BYTES {
             write_response(stream, &failure("EC_REQUEST_TOO_LARGE"))?;
             return Ok(true);
@@ -236,6 +240,12 @@ mod imp {
         }
         if !request.target.is_valid() || !remediation.accepts_target_kind(request.target.kind()) {
             return failure("EC_INVALID_TARGET");
+        }
+        if !matches!(
+            request.operation.as_str(),
+            "read" | "verify" | "write" | "rollback"
+        ) {
+            return failure("EC_OPERATION_INVALID");
         }
         let Some(plan) = plan_for_macos(remediation, &request.target) else {
             return failure("EC_NO_PLAN");
@@ -331,6 +341,32 @@ mod imp {
             String::from_utf8_lossy(&stderr).into_owned(),
             status.code().unwrap_or(-1),
         ))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn token_comparison_is_exact() {
+            assert!(constant_time_eq(b"same-token", b"same-token"));
+            assert!(!constant_time_eq(b"same-token", b"same-tokeN"));
+            assert!(!constant_time_eq(b"short", b"longer"));
+        }
+
+        #[test]
+        fn non_ec_action_is_refused_before_planning() {
+            let request = HelperRequest {
+                token: String::new(),
+                operation: "read".to_owned(),
+                remediation: 8,
+                target: EcTargetParams::DefenderRealtime,
+                before_state: None,
+            };
+            let response = process_request(&request);
+            assert!(!response.ok);
+            assert_eq!(response.code.as_deref(), Some("EC_NOT_EXECUTABLE"));
+        }
     }
 }
 

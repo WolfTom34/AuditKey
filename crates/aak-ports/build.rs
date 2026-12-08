@@ -11,9 +11,9 @@ fn main() {
 
 /// Compiles the signed-off EC qualification manifest into the candidate.
 ///
-/// The manifest is a build input, not a runtime file. A missing or malformed manifest yields an
-/// empty allowlist (all EC refused in PRODUCTION), unless `AAK_REQUIRE_EC_QUALIFICATION=1`, in
-/// which case the release build fails.
+/// The manifest is a build input, not a runtime file. A missing manifest yields an empty
+/// allowlist (all EC refused in PRODUCTION) unless `AAK_REQUIRE_EC_QUALIFICATION=1`, in which
+/// case the release build fails. A malformed manifest always fails the build.
 fn build_ec_qualification() {
     let manifest_dir = PathBuf::from(
         std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR is set by cargo"),
@@ -40,7 +40,9 @@ fn build_ec_qualification() {
     let manifest_path = repository_root
         .join("qualification")
         .join(format!("{os}.json"));
-    println!("cargo:rerun-if-changed={}", manifest_path.display());
+    if manifest_path.exists() {
+        println!("cargo:rerun-if-changed={}", manifest_path.display());
+    }
     println!(
         "cargo:rerun-if-changed={}",
         manifest_path.parent().unwrap_or(Path::new(".")).display()
@@ -94,7 +96,8 @@ fn build_ec_qualification() {
             .unwrap_or_else(|| panic!("qualification action without id"));
         let code = id
             .strip_prefix("REM")
-            .and_then(|code| code.parse::<u8>().ok())
+            .filter(|digits| digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u8>().ok())
             .filter(|code| EC_CODES.contains(code))
             .unwrap_or_else(|| panic!("unknown EC identifier in qualification manifest: {id}"));
         if !seen.insert(code) {
@@ -129,7 +132,15 @@ fn build_ec_qualification() {
                 }
                 qualified.push(code);
             }
-            "FAIL" | "SKIP" => {}
+            "FAIL" | "SKIP" => {
+                let reason_ok = action
+                    .get("reason")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|reason| !reason.trim().is_empty());
+                if !reason_ok {
+                    panic!("qualification action {id} {result} requires a reason");
+                }
+            }
             other => panic!("unknown qualification result for {id}: {other}"),
         }
     }

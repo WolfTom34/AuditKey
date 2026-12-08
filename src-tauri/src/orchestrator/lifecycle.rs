@@ -94,7 +94,9 @@ impl MissionOrchestrator {
         let mut qualified_actions = aak_ports::ec_qualification::qualified_actions();
         if config.environment == EnvironmentMode::Production
             && !qualified_actions.is_empty()
-            && !host_build_matches_reference()
+            && (!host_build_matches_reference()
+                || (config.target_os == aak_ports::TargetOs::MacOs
+                    && macos_helper_path().is_none()))
         {
             qualified_actions.clear();
         }
@@ -288,12 +290,15 @@ impl MissionOrchestrator {
         };
         if config.environment == EnvironmentMode::Production
             && !qualified_actions.is_empty()
-            && !host_build_matches_reference()
+            && (!host_build_matches_reference()
+                || (config.target_os == aak_ports::TargetOs::MacOs
+                    && macos_helper_path().is_none()))
         {
             qualified_actions.clear();
         }
-        let ec_qualification_digest = (!qualified_actions.is_empty())
-            .then_some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        // Write-once provenance: reopening never rewrites the qualification binding. A later
+        // build or host build only changes runtime eligibility, never the recorded digest.
+        let ec_qualification_digest = dto.ec_qualification_digest;
         let remediation_backend = ec_backend(&config, &qualified_actions);
         let real_host = RealHostCollector::detect();
         let phase = phase_from_code(dto.phase)
@@ -575,6 +580,30 @@ impl MissionOrchestrator {
             config.key_a_id.0,
         );
         order_state.apply_activation_digest(dto.order_digest_at_activation);
+        let qualification_notice = if dto.ec_qualification_digest.is_some() {
+            if !manifest_matches {
+                Some(
+                    "Qualification EC différente de celle de la mission : EC refusées jusqu'à réouverture avec le binaire d'origine."
+                        .to_owned(),
+                )
+            } else if qualified_actions.is_empty() {
+                Some(
+                    "Qualification EC non applicable sur ce poste (build OS ou helper) : EC refusées."
+                        .to_owned(),
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let mut restoration_notices = vec![
+            "Mission ouverte depuis le dernier snapshot vérifié.".into(),
+            "Intégrité locale (credentials/journal) : SHA-256 non clé, tamper-evident seulement ; authenticité production non revendiquée (OD-1).".into(),
+        ];
+        if let Some(notice) = qualification_notice {
+            restoration_notices.push(notice);
+        }
         let restored = Self {
             config,
             phase,
@@ -661,10 +690,7 @@ impl MissionOrchestrator {
             snapshot_pending_unknown: recovery_required,
             interrupted_actor: None,
             secret_deadline_mono_ms,
-            notices: vec![
-                "Mission ouverte depuis le dernier snapshot vérifié.".into(),
-                "Intégrité locale (credentials/journal) : SHA-256 non clé, tamper-evident seulement ; authenticité production non revendiquée (OD-1).".into(),
-            ],
+            notices: restoration_notices,
         };
         restored.validate_restored_actions()?;
         Ok(restored)
@@ -873,10 +899,11 @@ fn host_os_build() -> Option<String> {
             return None;
         }
         let text = String::from_utf8_lossy(&output.stdout);
-        let start = text.find("Version ")? + "Version ".len();
-        let rest = &text[start..];
-        let end = rest.find(']')?;
-        let parts: Vec<&str> = rest[..end].trim().split('.').collect();
+        let open = text.find('[')?;
+        let rest = &text[open + 1..];
+        let close = rest.find(']')?;
+        let version = rest[..close].split_whitespace().last()?;
+        let parts: Vec<&str> = version.split('.').collect();
         if parts.len() < 2 {
             return None;
         }
