@@ -63,9 +63,16 @@ AAK_ORDER_UPLOAD_URL="https://<site>/api/order-key-upload" \
 Sans URL configurée, le bouton affiche un message et la clé publique reste copiable pour
 un collage manuel. Contrat : `docs/ALIGNMENT-V3/ORDER-KEY-UPLOAD-CONTRACT.md`.
 
+## Tests UI
+
+```bash
+npm --prefix crates/aak-order-helper/ui-tests ci --ignore-scripts
+npm --prefix crates/aak-order-helper/ui-tests test
+```
+
 ## État
 
-H2 : GUI minimale livrée ; `cargo build` et bundles `.app`/DMG (debug et release) construits.
+H2 : GUI minimale livrée, 9 tests UI verts, bundle release dev reconstruit.
 H3 : client d'envoi et contrat livrés ; l'endpoint site reste à implémenter.
 Les bundles sont **non signés** : signature/notarisation, packaging de release et acceptance
-restent en H4/H6. Les tests UI automatisés et la validation visuelle restent à faire.
+restent en H4/H6. La validation visuelle reste à faire.

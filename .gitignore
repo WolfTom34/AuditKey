@@ -3,6 +3,7 @@
 /dist
 /src-ui/dist
 /src-ui/node_modules
+/crates/aak-order-helper/ui-tests/node_modules
 /src-tauri/gen
 /reports/generated/
 /artifacts/
