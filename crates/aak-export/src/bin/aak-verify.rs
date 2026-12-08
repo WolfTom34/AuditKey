@@ -1,9 +1,16 @@
 //! Portable T1.1 export verifier (macOS/Windows, no network, no `Clé A`).
 //!
-//! It verifies a `SECRET-SCRYPT-V1` package directory, the detached Ed25519 signature, and the
-//! pinned trust-anchor package. The passphrase is read from an environment variable and never
-//! printed or written.
+//! Legacy mode verifies a `SECRET-SCRYPT-V1` package directory, the detached Ed25519 signature,
+//! and the pinned trust-anchor package.
+//!
+//! `--report-package` mode verifies the U11 publication layout: descriptors, package hashes,
+//! publication signature, and the semantic readback. It decrypts and verifies the **shareable**
+//! package with the export secret (and can extract `report.pdf/json/md`). The internal package is
+//! never opened by this CLI. The passphrase is read from an environment variable and never printed
+//! or written.
 
+use aak_export::publication::{verify_report_package_dir, REPORT_PUBLICATION_SIGNATURE_FILE};
+use aak_export::report_pkg::ReportPackageLimits;
 use aak_export::{
     read_package_scrypt_t3, CiphertextDescriptor, ExportPackage, ReaderAxes, ReaderMode,
     ReaderRequest, SignedArtifact, SigningIdentity, TrustAnchor, TrustStore,
@@ -24,6 +31,8 @@ fn run() -> Result<(), String> {
     let mut anchor_path = PathBuf::new();
     let mut verifying_key_hex = String::new();
     let mut now_utc_s = 0u64;
+    let mut report_package = false;
+    let mut extract: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -44,34 +53,138 @@ fn run() -> Result<(), String> {
                     .parse()
                     .map_err(|_| "--now must be UTC seconds")?
             }
+            "--report-package" => report_package = true,
+            "--extract" => {
+                extract = Some(PathBuf::from(
+                    args.next().ok_or("--extract requires a value")?,
+                ))
+            }
             _ => return Err(format!("unknown argument: {arg}")),
         }
     }
-    if dir.as_os_str().is_empty()
-        || anchor_path.as_os_str().is_empty()
-        || verifying_key_hex.is_empty()
-        || now_utc_s == 0
-    {
-        return Err("usage: aak-verify --dir <package> --anchor <anchor.json> --verifying-key <64 hex> --now <utc> [--passphrase-env NAME]".into());
+    if dir.as_os_str().is_empty() || verifying_key_hex.is_empty() {
+        return Err("usage: aak-verify --dir <package> --verifying-key <64 hex> [legacy: --anchor <anchor.json> --now <utc>] [--report-package [--extract <dir>]] [--passphrase-env NAME]".into());
     }
-    let passphrase = std::env::var(&passphrase_env)
-        .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
-    if passphrase.trim().is_empty() {
-        return Err("passphrase is empty".into());
-    }
-    let anchor: TrustAnchor =
-        serde_json::from_slice(&std::fs::read(&anchor_path).map_err(|_| "anchor file unreadable")?)
-            .map_err(|_| "anchor file invalid")?;
-    let mut trust = TrustStore::new();
-    trust
-        .install_anchor(anchor, now_utc_s)
-        .map_err(|_| "anchor refused")?;
     let key_bytes: [u8; 32] = hex_decode(&verifying_key_hex)
         .map_err(|_| "verifying key must be 64 hex characters")?
         .try_into()
         .map_err(|_| "verifying key must be 64 hex characters")?;
     let verifying_key =
         ed25519_dalek::VerifyingKey::from_bytes(&key_bytes).map_err(|_| "verifying key invalid")?;
+    if report_package {
+        return verify_report_package(
+            &dir,
+            &anchor_path,
+            &passphrase_env,
+            &verifying_key,
+            extract.as_deref(),
+        );
+    }
+    if anchor_path.as_os_str().is_empty() || now_utc_s == 0 {
+        return Err("legacy mode requires --anchor and --now".into());
+    }
+    verify_legacy_package(
+        &dir,
+        &anchor_path,
+        &passphrase_env,
+        &verifying_key,
+        &key_bytes,
+        now_utc_s,
+    )
+}
+
+fn verify_report_package(
+    dir: &std::path::Path,
+    anchor_path: &std::path::Path,
+    passphrase_env: &str,
+    verifying_key: &ed25519_dalek::VerifyingKey,
+    extract: Option<&std::path::Path>,
+) -> Result<(), String> {
+    let passphrase = std::env::var(passphrase_env)
+        .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
+    if passphrase.trim().is_empty() {
+        return Err("passphrase is empty".into());
+    }
+    let anchor_file = if anchor_path.as_os_str().is_empty() {
+        dir.join("trust-anchor.json")
+    } else {
+        anchor_path.to_path_buf()
+    };
+    let anchor: TrustAnchor =
+        serde_json::from_slice(&std::fs::read(&anchor_file).map_err(|_| "anchor file unreadable")?)
+            .map_err(|_| "anchor file invalid")?;
+    if !anchor
+        .authorities
+        .contains(&aak_export::fingerprint(verifying_key))
+        || anchor.subject_domain != aak_export::TrustDomain::ExportSigning
+    {
+        return Err("anchor does not match the verifying key".into());
+    }
+    let verified = verify_report_package_dir(
+        dir,
+        Some(&passphrase),
+        verifying_key,
+        ReportPackageLimits::TEST,
+        None,
+        extract,
+    )
+    .map_err(|error| format!("report package verification failed: {error:?}"))?;
+    let readback = &verified.readback;
+    let entries: Vec<&str> = readback
+        .shareable
+        .as_ref()
+        .map(|package| {
+            package
+                .entries
+                .iter()
+                .map(|entry| entry.relative_path.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    println!(
+        "{}",
+        serde_json::json!({
+            "mode": "REPORT_PACKAGE",
+            "integrity": "VERIFIED",
+            "audience": if verified.shareable_only { "SHAREABLE" } else { "BOTH" },
+            "trust": "ANCHOR_MATCHED",
+            "disclosure": "ENCRYPTED_REPORT_PACKAGE",
+            "planDigest": hex_encode(&readback.plan_digest),
+            "previewDigest": hex_encode(&readback.preview_digest),
+            "reportDigest": hex_encode(&readback.report_digest),
+            "artifactIndexDigest": hex_encode(&verified.artifact_index_digest),
+            "shareableArtifactIndexDigest": hex_encode(&readback.shareable_artifact_index_digest),
+            "entries": entries,
+            "internalOpened": false,
+            "extracted": extract.is_some(),
+            "verifyingKey": hex_encode(&verifying_key.to_bytes()),
+            "signerFingerprint": hex_encode(&verified.signer.fingerprint),
+            "publicationSignatureFile": REPORT_PUBLICATION_SIGNATURE_FILE,
+        })
+    );
+    Ok(())
+}
+
+fn verify_legacy_package(
+    dir: &std::path::Path,
+    anchor_path: &std::path::Path,
+    passphrase_env: &str,
+    verifying_key: &ed25519_dalek::VerifyingKey,
+    key_bytes: &[u8; 32],
+    now_utc_s: u64,
+) -> Result<(), String> {
+    let passphrase = std::env::var(passphrase_env)
+        .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
+    if passphrase.trim().is_empty() {
+        return Err("passphrase is empty".into());
+    }
+    let anchor: TrustAnchor =
+        serde_json::from_slice(&std::fs::read(anchor_path).map_err(|_| "anchor file unreadable")?)
+            .map_err(|_| "anchor file invalid")?;
+    let mut trust = TrustStore::new();
+    trust
+        .install_anchor(anchor, now_utc_s)
+        .map_err(|_| "anchor refused")?;
 
     let descriptor: serde_json::Value = serde_json::from_slice(
         &std::fs::read(dir.join("descriptor.json")).map_err(|_| "descriptor unreadable")?,
@@ -137,7 +250,7 @@ fn run() -> Result<(), String> {
     };
     let axes: ReaderAxes = read_package_scrypt_t3(
         &package,
-        &verifying_key,
+        verifying_key,
         &passphrase,
         &trust,
         now_utc_s,
@@ -151,6 +264,7 @@ fn run() -> Result<(), String> {
     println!(
         "{}",
         serde_json::json!({
+            "mode": "LEGACY_PACKAGE",
             "integrity": axes.integrity,
             "identity": axes.identity,
             "trust": axes.trust,
@@ -160,7 +274,7 @@ fn run() -> Result<(), String> {
             "recipientBinding": package.descriptor.recipient_binding,
             "osBuild": package.descriptor.os_build,
             "encryptionProfile": package.descriptor.profile,
-            "verifyingKey": hex_encode(&key_bytes),
+            "verifyingKey": hex_encode(key_bytes),
         })
     );
     Ok(())

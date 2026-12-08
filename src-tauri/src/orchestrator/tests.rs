@@ -1423,22 +1423,63 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
         .key_a_dir
         .join("export")
         .join("export-test-1");
-    assert!(export_dir.join("ciphertext.bin").exists());
-    assert!(export_dir.join("manifest.sig.json").exists());
-    let descriptor =
-        fs::read_to_string(export_dir.join("descriptor.json")).expect("export descriptor");
-    assert!(descriptor.contains("SECRET-SCRYPT-V1"));
-    assert!(descriptor.contains("ciphertext_sha256"));
+    for name in [
+        "report.internal.aakp",
+        "report.shareable.aakp",
+        "descriptor.internal.json",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "trust-anchor.json",
+        "readback.json",
+    ] {
+        assert!(export_dir.join(name).exists(), "missing {name}");
+    }
+    for name in [
+        "report.pdf",
+        "report.json",
+        "report.md",
+        "ciphertext.bin",
+        "manifest.sig.json",
+        "descriptor.json",
+        "content-proof.json",
+    ] {
+        assert!(!export_dir.join(name).exists(), "clear sidecar {name}");
+    }
+    let readback: serde_json::Value =
+        serde_json::from_slice(&fs::read(export_dir.join("readback.json")).expect("readback"))
+            .expect("readback json");
+    assert_eq!(readback["audience"], "BOTH");
+    assert_eq!(readback["internal"]["audience"], "INTERNAL");
+    assert_eq!(readback["shareable"]["audience"], "SHAREABLE");
 
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 8);
-    assert!(orchestrator
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 5);
+    let delivery = orchestrator
         .config
         .key_a_dir
-        .join("export_delivery/export-test-1/ciphertext.bin")
-        .exists());
+        .join("export_delivery/export-test-1");
+    assert!(delivery.join("report.shareable.aakp").exists());
+    assert!(delivery.join("descriptor.shareable.json").exists());
+    assert!(delivery.join("publication.sig.json").exists());
+    assert!(delivery.join("readback.json").exists());
+    assert!(!delivery.join("report.internal.aakp").exists());
+    assert!(!delivery.join("descriptor.internal.json").exists());
+    for name in [
+        "report.pdf",
+        "report.json",
+        "report.md",
+        "ciphertext.bin",
+        "manifest.sig.json",
+        "descriptor.json",
+        "content-proof.json",
+    ] {
+        assert!(
+            !delivery.join(name).exists(),
+            "clear delivery sidecar {name}"
+        );
+    }
 }
 
 #[test]
@@ -1512,6 +1553,10 @@ fn delivery_refuses_a_symlinked_delivery_directory() {
 
 fn run_to_validated_report(orchestrator: &mut MissionOrchestrator) {
     run_to_report(orchestrator);
+    validate_prepared_report(orchestrator);
+}
+
+fn validate_prepared_report(orchestrator: &mut MissionOrchestrator) {
     orchestrator
         .dispatch(UiEvent::Stage8PrepareReport)
         .expect("report prepared");
@@ -1526,6 +1571,185 @@ fn run_to_validated_report(orchestrator: &mut MissionOrchestrator) {
             director_secret,
         })
         .expect("director validated");
+}
+
+#[test]
+fn publication_packages_are_encrypted_and_shareable_redacts_the_director() {
+    use aak_export::report_pkg::{
+        open_report_package_with_mission_key, open_report_package_with_secret, ReportEntryCategory,
+        ReportPackageLimits,
+    };
+
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    orchestrator.order.recap = Some(crate::order::OrderRecap {
+        order_id: "TEST-ORDER-0001".into(),
+        company: "Menuiserie Durand SAS".into(),
+        director: "Paul Durand".into(),
+        contract_reference: "CTR-TEST-0001".into(),
+        documents: 1,
+        product: "AAK-V1".into(),
+        license_days: 365,
+    });
+    validate_prepared_report(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+
+    let export_dir = orchestrator.export_dir();
+    let verifying_key = orchestrator
+        .signing_authority
+        .verifying_key()
+        .expect("verifying key");
+    let internal = open_report_package_with_mission_key(
+        &fs::read(export_dir.join("report.internal.aakp")).expect("internal pkg"),
+        orchestrator.report_key(),
+        &orchestrator.config.audit_id.0,
+        &orchestrator.config.key_a_id.0,
+        &verifying_key,
+        ReportPackageLimits::TEST,
+    )
+    .expect("open internal");
+    assert_eq!(
+        internal.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Internal
+    );
+    let internal_json = internal
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportJson)
+        .expect("internal json");
+    let internal_text = String::from_utf8_lossy(&internal_json.bytes);
+    assert!(internal_text.contains("Paul Durand"));
+
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    let secret = orchestrator
+        .read_export_secret_ui()
+        .expect("export secret read");
+    let secret = String::from_utf8(secret.to_vec()).expect("ascii passphrase");
+    let shareable = open_report_package_with_secret(
+        &fs::read(export_dir.join("report.shareable.aakp")).expect("shareable pkg"),
+        &secret,
+        &verifying_key,
+        ReportPackageLimits::TEST,
+    )
+    .expect("open shareable");
+    assert_eq!(
+        shareable.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Shareable
+    );
+    for entry in &shareable.entries {
+        let text = String::from_utf8_lossy(&entry.bytes);
+        assert!(
+            !text.contains("Paul Durand"),
+            "director name in {}",
+            entry.relative_path
+        );
+        assert!(
+            !text.contains("TEST-ORDER-0001"),
+            "order id in {}",
+            entry.relative_path
+        );
+        assert!(
+            !text.contains("11".repeat(16).as_str()),
+            "mission id in {}",
+            entry.relative_path
+        );
+    }
+    let shareable_json = shareable
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportJson)
+        .expect("shareable json");
+    assert!(String::from_utf8_lossy(&shareable_json.bytes).contains("Menuiserie Durand SAS"));
+
+    let expected = orchestrator
+        .stage8_view()
+        .expected_published_artifacts_digest
+        .expect("approval artifact index");
+    let readback: serde_json::Value =
+        serde_json::from_slice(&fs::read(export_dir.join("readback.json")).expect("readback"))
+            .expect("readback json");
+    assert_eq!(
+        readback["artifactIndexDigest"].as_str(),
+        Some(aak_ports::hex_encode(&expected).as_str())
+    );
+    assert_eq!(readback["internal"]["audience"], "INTERNAL");
+    assert_eq!(readback["shareable"]["audience"], "SHAREABLE");
+}
+
+#[test]
+fn publication_tampering_is_refused_for_each_artifact() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    let export_dir = orchestrator.export_dir();
+    for name in [
+        "report.internal.aakp",
+        "report.shareable.aakp",
+        "descriptor.internal.json",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "readback.json",
+    ] {
+        let original = fs::read(export_dir.join(name)).expect("original artifact");
+        let mut tampered = original.clone();
+        tampered.push(0x00);
+        fs::write(export_dir.join(name), &tampered).expect("tamper");
+        assert!(
+            orchestrator.verify_export_package().is_err(),
+            "tampered {name} must be refused"
+        );
+        fs::write(export_dir.join(name), &original).expect("restore");
+        orchestrator
+            .verify_export_package()
+            .expect("restored publication verifies");
+    }
+    let internal_package =
+        fs::read(export_dir.join("report.internal.aakp")).expect("internal package");
+    let internal_descriptor =
+        fs::read(export_dir.join("descriptor.internal.json")).expect("internal descriptor");
+    fs::remove_file(export_dir.join("report.internal.aakp")).expect("remove internal package");
+    fs::remove_file(export_dir.join("descriptor.internal.json"))
+        .expect("remove internal descriptor");
+    assert!(
+        orchestrator.verify_export_package().is_err(),
+        "a full Key A publication must never degrade to shareable-only"
+    );
+    fs::write(export_dir.join("report.internal.aakp"), internal_package)
+        .expect("restore internal package");
+    fs::write(
+        export_dir.join("descriptor.internal.json"),
+        internal_descriptor,
+    )
+    .expect("restore internal descriptor");
+    orchestrator
+        .verify_export_package()
+        .expect("restored full publication verifies");
+}
+
+#[test]
+fn production_report_package_limits_are_unresolved() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
+    mission.collector_mode = CollectorMode::Auto;
+    let unlocked = production_unlocked(&mission);
+    let orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
+            .expect("production orchestrator");
+    assert_eq!(
+        orchestrator.report_package_limits().err(),
+        Some(OrchestratorError::Workflow(
+            "REPORT_PACKAGE_LIMITS_UNRESOLVED"
+        ))
+    );
 }
 
 #[test]
@@ -1678,7 +1902,7 @@ fn delivery_allows_the_unbound_scrypt_recipient() {
         orchestrator
             .deliver_export_package()
             .expect("scrypt delivery"),
-        8
+        5
     );
 }
 
@@ -2223,7 +2447,7 @@ fn h26_declaration_rejects_incomplete_fields() {
 }
 
 #[test]
-fn real_backup_b_test_writes_a_verified_package_and_closes() {
+fn real_backup_b_requires_a_passphrase_and_never_writes_a_v1_package() {
     let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
     prepare_deliverables(&mut orchestrator);
@@ -2236,18 +2460,20 @@ fn real_backup_b_test_writes_a_verified_package_and_closes() {
     orchestrator
         .dispatch(UiEvent::Stage8CloseExportSecret)
         .expect("secret closed");
-    orchestrator
-        .dispatch(UiEvent::Stage8BackupAndClose)
-        .expect("real backup and close");
-    let projection = orchestrator.projection();
-    assert_eq!(projection.backup_b_state, BackupBState::Verified);
-    assert_eq!(projection.phase, MissionPhase::Closed);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8BackupAndClose),
+        Err(OrchestratorError::Workflow("BACKUP_B_PASSPHRASE_REQUIRED"))
+    );
+    assert_eq!(
+        orchestrator.projection().backup_b_state,
+        BackupBState::NotStarted
+    );
     let packages = fs::read_dir(&orchestrator.config.key_b_dir)
         .expect("key B")
         .flatten()
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("backup_b_"))
         .count();
-    assert_eq!(packages, 1);
+    assert_eq!(packages, 0, "a real backup must never be AAKB1 v1");
 }
 
 #[test]
@@ -2301,8 +2527,48 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
         orchestrator.now_utc().expect("now"),
     )
     .expect("open v2 backup");
-    assert!(opened.files.iter().any(|(name, _)| name == "report.json"));
+    for name in [
+        "report.json",
+        "report.md",
+        "report.pdf",
+        "report.shareable.aakp",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "trust-anchor.json",
+        "readback.json",
+    ] {
+        assert!(
+            opened.files.iter().any(|(entry, _)| entry == name),
+            "missing {name}"
+        );
+    }
+    assert!(!opened
+        .files
+        .iter()
+        .any(|(entry, _)| entry == "ciphertext.bin" || entry == "content-proof.json"));
+    assert!(!opened
+        .files
+        .iter()
+        .any(|(entry, _)| entry.to_ascii_lowercase().contains("secret")));
     assert!(opened.manifest.secret_excluded);
+    assert_eq!(
+        opened.manifest.report_digest,
+        orchestrator
+            .stage8_view()
+            .validated_report_digest
+            .expect("validated")
+    );
+    assert!(open_backup_v2(
+        &package,
+        "Wrong#Backup#Passphrase#9",
+        &orchestrator
+            .signing_authority
+            .verifying_key()
+            .expect("verifying key"),
+        &orchestrator.trust_store,
+        orchestrator.now_utc().expect("now"),
+    )
+    .is_err());
 }
 
 #[test]
@@ -3101,6 +3367,10 @@ fn partial_publication_requires_a_new_plan_and_can_retry() {
         orchestrator.stage8_view().export_state,
         ExportState::PublishedVerified
     ));
+    assert!(
+        !orchestrator.export_dir().join("ciphertext.bin").exists(),
+        "the retry must remove the stale legacy sidecar"
+    );
 }
 
 #[test]

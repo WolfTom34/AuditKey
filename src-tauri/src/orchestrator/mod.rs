@@ -28,9 +28,8 @@ use aak_core::{
     Stage8View, Step8State, SupportStatus, TargetList, TargetObservation,
 };
 use aak_export::{
-    build_package_scrypt_t3, encode_passphrase, identity_from_seed, is_static_pdf,
-    read_package_x25519_t3, render_report_pdf, verify_package_scrypt, BindingChannel,
-    CiphertextDescriptor, ExportCategory, ExportManifest, ExportPackage, PdfSection, ReaderAxes,
+    encode_passphrase, identity_from_seed, is_static_pdf, read_package_x25519_t3,
+    render_report_pdf, BindingChannel, CiphertextDescriptor, ExportPackage, PdfSection, ReaderAxes,
     ReaderMode, ReaderRequest, RecipientIdentity, RecipientRole, RecipientStatus, SignedArtifact,
     SigningAuthority, SoftwareOrganizationSigningAuthority, SoftwareTestSigningAuthority,
     TrustAnchor, TrustError, TrustStore,

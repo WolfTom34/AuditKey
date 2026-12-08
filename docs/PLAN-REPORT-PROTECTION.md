@@ -51,10 +51,10 @@ et rendre Backup B autonome avec le rapport interne.
 
 | Élément | Détail |
 |---|---|
-| Fichiers | `src-tauri/src/orchestrator/export.rs`, `src-tauri/src/orchestrator/closure.rs`, `crates/aak-export/src/bin/aak-verify.rs`, `src-tauri/src/snapshot.rs`, `src-tauri/src/commands.rs` + UI |
-| Contenu | Écriture des deux packages, descripteurs, signature de publication, `readback.json` ; index d'artefacts ; remise shareable seule ; B v2 avec rapport interne ; CLI shareable et lecteur interne Tauri ; schéma snapshot 12 ; ouverture d'archive. |
-| Tests | Absence de sidecars clairs dans `export/` et `export_delivery/` ; interne contient le nom, shareable non ; B s'ouvre sans Clé A ni secret d'export ; CLI vérifie les entrées ; redémarrage/reprise ; archive après 168 h. |
-| État | À faire |
+| Fichiers | `src-tauri/src/orchestrator/export.rs`, `src-tauri/src/orchestrator/closure.rs`, `crates/aak-export/src/publication.rs` (nouveau), `crates/aak-export/src/bin/aak-verify.rs`, `crates/aak-export/src/lib.rs`, `crates/aak-adapters-sim/src/auth_and_secrets.rs`, `src-tauri/src/orchestrator/presentation.rs`, `src-tauri/src/orchestrator/tests.rs`, `crates/aak-export/tests/report_package_cli.rs` (nouveau) |
+| Contenu | Publication des deux conteneurs AAKRP1, descripteurs, signature de publication canonique, `readback.json`, index d'artefacts complet et shareable ; aucun sidecar clair ; remise shareable seule ; B v2 construite depuis les entrées internes déchiffrées ; lecteur portable `--report-package` avec extraction sûre ; rôles O7 et identifiants opaques dans la présentation shareable. |
+| Tests | Absence de sidecars clairs dans `export/` et `export_delivery/` ; interne contient le nom du dirigeant, shareable non ; index d'artefacts opposé à l'approbation ; altération package/descripteur/signature/readback refusée ; remise shareable seule ; B v2 ouverte avec le seul mot de passe B ; réconciliation après redémarrage ; limites PRODUCTION `REPORT_PACKAGE_LIMITS_UNRESOLVED`. |
+| État | **Fait le 8 décembre 2026** — `publication.rs` + intégration orchestrateur/CLI. Limites de production volontairement non inventées (`REPORT_PACKAGE_LIMITS_UNRESOLVED`) ; le schéma snapshot reste 11 (aucun nouveau champ requis par P2). |
 
 ## 3. Invariants
 

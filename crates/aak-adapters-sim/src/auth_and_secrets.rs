@@ -542,21 +542,25 @@ impl VolumeAuthSecretAdapter {
 }
 
 impl VolumeAuthSecretAdapter {
-    /// Opens a 60-second session for an already generated 32-byte export secret.
+    /// Opens a 60-second session for an already generated export secret.
     ///
     /// The secret is staged in the opaque slab and zeroized on masking; it is never returned in
-    /// a projection.
+    /// a projection. The bytes are the exact secret displayed to the operator (the encoded
+    /// passphrase used by the shareable report package).
     ///
     /// # Errors
     /// Returns [`PortError`] for a missing `Clé A` or a non-deliverable reference.
     pub fn open_export_secret_session_60s_with(
         &mut self,
-        secret: &[u8; 32],
+        secret: &[u8],
         published_ref: ArtifactRef,
         now_mono_ms: u64,
     ) -> Result<EphemeralSecretSession, PortError> {
         if self.key_removed || published_ref.kind != ArtifactKind::DeliverablePackage {
             return Err(PortError::CapabilityUnavailable(810));
+        }
+        if secret.is_empty() {
+            return Err(PortError::IntegrityOrStorageFailure);
         }
         let secret_handle = self.slab.stage_secret(3, 3, 2, secret)?;
         Ok(EphemeralSecretSession {
@@ -928,7 +932,7 @@ impl AuthSecretPort for VolumeAuthSecretAdapter {
     ) -> Result<EphemeralSecretSession, PortError> {
         let mut secret_bytes = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *secret_bytes).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-        self.open_export_secret_session_60s_with(&secret_bytes, published_ref, now_mono_ms)
+        self.open_export_secret_session_60s_with(&secret_bytes[..], published_ref, now_mono_ms)
     }
 
     fn mask_and_zeroize_all_secrets(&mut self) {

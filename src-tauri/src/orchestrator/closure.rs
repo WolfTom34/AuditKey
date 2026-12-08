@@ -195,20 +195,57 @@ impl MissionOrchestrator {
         let report = self.build_report_candidate()?;
         let export_dir = self.export_dir();
         self.verify_export_package_at(&export_dir)?;
-        let json = fs::read(export_dir.join("report.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let markdown = fs::read(export_dir.join("report.md"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let pdf = fs::read(export_dir.join("report.pdf"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let ciphertext = fs::read(export_dir.join("ciphertext.bin"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let signature = fs::read(export_dir.join("manifest.sig.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let descriptor = fs::read(export_dir.join("descriptor.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let content_proof = fs::read(export_dir.join("content-proof.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let limits = self.report_package_limits()?;
+        let verifying_key = self
+            .signing_authority
+            .verifying_key()
+            .map_err(map_trust_error)?;
+        let internal_package =
+            fs::read(export_dir.join(aak_export::publication::REPORT_INTERNAL_PACKAGE_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let opened = aak_export::report_pkg::open_report_package_with_mission_key(
+            &internal_package,
+            self.report_key(),
+            &self.config.audit_id.0,
+            &self.config.key_a_id.0,
+            &verifying_key,
+            limits,
+        )
+        .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        use aak_export::report_pkg::ReportEntryCategory;
+        let mut json = None;
+        let mut markdown = None;
+        let mut pdf = None;
+        for entry in opened.entries {
+            match entry.category {
+                ReportEntryCategory::ReportJson => {
+                    json = Some(zeroize::Zeroizing::new(entry.bytes.to_vec()));
+                }
+                ReportEntryCategory::ReportMd => {
+                    markdown = Some(zeroize::Zeroizing::new(entry.bytes.to_vec()));
+                }
+                ReportEntryCategory::ReportPdf => {
+                    pdf = Some(zeroize::Zeroizing::new(entry.bytes.to_vec()));
+                }
+            }
+        }
+        let json = json.ok_or(OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let markdown = markdown.ok_or(OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let pdf = pdf.ok_or(OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
+        let shareable =
+            fs::read(export_dir.join(aak_export::publication::REPORT_SHAREABLE_PACKAGE_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let shareable_descriptor =
+            fs::read(export_dir.join(aak_export::publication::REPORT_SHAREABLE_DESCRIPTOR_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let publication_signature =
+            fs::read(export_dir.join(aak_export::publication::REPORT_PUBLICATION_SIGNATURE_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let trust_anchor =
+            fs::read(export_dir.join(aak_export::publication::REPORT_TRUST_ANCHOR_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let readback =
+            fs::read(export_dir.join(aak_export::publication::REPORT_READBACK_FILE)).ok();
         let mut snapshot_dto = self.snapshot_dto();
         for action in &mut snapshot_dto.actions {
             action.proposal_justification = None;
@@ -218,14 +255,32 @@ impl MissionOrchestrator {
             .to_json()
             .map_err(|_| OrchestratorError::Workflow("BACKUP_B_SNAPSHOT_INVALID"))?;
         let mut files: Vec<(&str, &[u8])> = vec![
-            ("report.json", &json),
-            ("report.md", &markdown),
-            ("report.pdf", &pdf),
-            ("ciphertext.bin", &ciphertext),
-            ("manifest.sig.json", &signature),
-            ("descriptor.json", &descriptor),
-            ("content-proof.json", &content_proof),
+            ("report.json", json.as_slice()),
+            ("report.md", markdown.as_slice()),
+            ("report.pdf", pdf.as_slice()),
+            (
+                aak_export::publication::REPORT_SHAREABLE_PACKAGE_FILE,
+                &shareable,
+            ),
+            (
+                aak_export::publication::REPORT_SHAREABLE_DESCRIPTOR_FILE,
+                &shareable_descriptor,
+            ),
+            (
+                aak_export::publication::REPORT_PUBLICATION_SIGNATURE_FILE,
+                &publication_signature,
+            ),
+            (
+                aak_export::publication::REPORT_TRUST_ANCHOR_FILE,
+                &trust_anchor,
+            ),
         ];
+        if let Some(readback) = readback.as_ref() {
+            files.push((
+                aak_export::publication::REPORT_READBACK_FILE,
+                readback.as_slice(),
+            ));
+        }
         if !snapshot.is_empty() {
             files.push(("mission-snapshot.json", &snapshot));
         }
@@ -244,60 +299,6 @@ impl MissionOrchestrator {
         )
         .map_err(|_| OrchestratorError::Workflow("BACKUP_B_V2_INVALID"))
     }
-
-    fn build_backup_b_package(
-        &self,
-    ) -> Result<(Vec<u8>, aak_core::BackupManifest), OrchestratorError> {
-        let report = self.build_report_candidate()?;
-        let export_dir = self.export_dir();
-        self.verify_export_package_at(&export_dir)?;
-        let json = fs::read(export_dir.join("report.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let markdown = fs::read(export_dir.join("report.md"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_REPORT_MISSING"))?;
-        let pdf = fs::read(export_dir.join("report.pdf"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let ciphertext = fs::read(export_dir.join("ciphertext.bin"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let signature = fs::read(export_dir.join("manifest.sig.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let descriptor = fs::read(export_dir.join("descriptor.json"))
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        // Backup B carries a snapshot without free-text action justifications; the report digest
-        // still binds the plan, and the full text remains on Clé A only.
-        let mut snapshot_dto = self.snapshot_dto();
-        for action in &mut snapshot_dto.actions {
-            action.proposal_justification = None;
-            action.decision_justification = None;
-        }
-        let snapshot = snapshot_dto
-            .to_json()
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_SNAPSHOT_INVALID"))?;
-        let mut files: Vec<(&str, &[u8])> = vec![
-            ("report.json", &json),
-            ("report.md", &markdown),
-            ("report.pdf", &pdf),
-            ("ciphertext.bin", &ciphertext),
-            ("manifest.sig.json", &signature),
-            ("descriptor.json", &descriptor),
-        ];
-        if !snapshot.is_empty() {
-            files.push(("mission-snapshot.json", &snapshot));
-        }
-        let created_at_utc_s = self.now_utc()?;
-        let manifest = aak_core::build_manifest(
-            self.config.audit_id.0,
-            created_at_utc_s,
-            report.ruleset_version,
-            report.ruleset_digest,
-            report.digest(),
-            &files,
-        )
-        .map_err(|_| OrchestratorError::Workflow("BACKUP_B_MANIFEST_INVALID"))?;
-        let package = aak_core::build_package(&manifest, &files)
-            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_PACKAGE_INVALID"))?;
-        Ok((package, manifest))
-    }
     pub(super) fn stage8_backup_and_close(
         &mut self,
         backup_passphrase: Option<aak_ports::SecretHandle>,
@@ -309,6 +310,9 @@ impl MissionOrchestrator {
         let director = self.director_actor.ok_or(OrchestratorError::Unauthorized)?;
         self.stage8.ensure_ready()?;
         self.stage8.ensure_backup_b_ready()?;
+        if self.config.backup_b_real_test && backup_passphrase.is_none() {
+            return Err(OrchestratorError::Workflow("BACKUP_B_PASSPHRASE_REQUIRED"));
+        }
         let validated_report = self.build_report_candidate()?;
         if self.stage8_view().validated_report_digest != Some(validated_report.digest()) {
             return Err(OrchestratorError::Workflow(
@@ -342,14 +346,11 @@ impl MissionOrchestrator {
                 if self.config.environment != EnvironmentMode::Test {
                     return Err(OrchestratorError::Workflow("BACKUP_B_REAL_TEST_ONLY"));
                 }
-                let package = match backup_passphrase {
-                    Some(handle) => {
-                        let package = self.build_backup_b_v2_package(handle);
-                        let _ = self.auth.slab.zeroize_slot(3);
-                        package?
-                    }
-                    None => self.build_backup_b_package()?.0,
-                };
+                let handle = backup_passphrase
+                    .ok_or(OrchestratorError::Workflow("BACKUP_B_PASSPHRASE_REQUIRED"))?;
+                let package = self.build_backup_b_v2_package(handle);
+                let _ = self.auth.slab.zeroize_slot(3);
+                let package = package?;
                 let package_sha = sha256_digest(&package);
                 let len_kb = u16::try_from(package.len().saturating_add(1023) / 1024)
                     .unwrap_or(u16::MAX)

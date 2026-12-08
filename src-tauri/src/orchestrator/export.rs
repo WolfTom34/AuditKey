@@ -1,12 +1,39 @@
 //! Export package writing, publication, verified reread, and ephemeral secret.
 
 use super::*;
+use aak_export::publication as report_publication;
+use aak_export::report_pkg::{
+    open_report_package_with_mission_key, ReportPackageEntry, ReportPackageLimits,
+    ReportPackageMetadata,
+};
 
-pub(super) struct PublicationPlan {
+pub(super) struct AudiencePlan {
     json: Vec<u8>,
     markdown: Vec<u8>,
     pdf: Vec<u8>,
-    manifest: ExportManifest,
+    presentation_digest: [u8; 32],
+}
+
+impl AudiencePlan {
+    fn artifacts(&self) -> report_publication::ReportAudienceArtifacts<'_> {
+        report_publication::ReportAudienceArtifacts {
+            json: &self.json,
+            markdown: &self.markdown,
+            pdf: &self.pdf,
+        }
+    }
+
+    fn entries(&self) -> [ReportPackageEntry<'_>; 3] {
+        self.artifacts().entries()
+    }
+}
+
+pub(super) struct PublicationPlan {
+    internal: AudiencePlan,
+    shareable: AudiencePlan,
+    report_digest: [u8; 32],
+    ruleset_version: u32,
+    ruleset_digest: [u8; 32],
     plan_digest: [u8; 32],
     preview_digest: [u8; 32],
 }
@@ -19,40 +46,61 @@ impl MissionOrchestrator {
                 "REPORT_DIGEST_CHANGED_SINCE_VALIDATION",
             ));
         }
-        let shareable = self.report_presentation(ReportAudience::Shareable);
+        let internal = self.build_audience_plan(
+            self.report_presentation(ReportAudience::Internal),
+            ReportAudience::Internal,
+        )?;
+        let shareable = self.build_audience_plan(
+            self.report_presentation(ReportAudience::Shareable),
+            ReportAudience::Shareable,
+        )?;
+        let internal_entries = internal.entries();
+        let shareable_entries = shareable.entries();
+        let plan_digest = report_publication::publication_plan_digest(
+            report.digest(),
+            report.ruleset_version,
+            report.ruleset_digest,
+            &internal_entries,
+            &shareable_entries,
+        );
+        let preview_digest = report_publication::publication_preview_digest(
+            &internal.artifacts(),
+            &shareable.artifacts(),
+        );
+        Ok(PublicationPlan {
+            internal,
+            shareable,
+            report_digest: report.digest(),
+            ruleset_version: report.ruleset_version,
+            ruleset_digest: report.ruleset_digest,
+            plan_digest,
+            preview_digest,
+        })
+    }
+
+    fn build_audience_plan(
+        &self,
+        presentation: ReportPresentationView,
+        audience: ReportAudience,
+    ) -> Result<AudiencePlan, OrchestratorError> {
         let json = serde_json::to_vec_pretty(&serde_json::json!({
             "schema": "AAK-REPORT-PRESENTATION-V1",
-            "audience": shareable.audience,
-            "sections": shareable.sections.iter().map(|section| serde_json::json!({
+            "audience": presentation.audience,
+            "sections": presentation.sections.iter().map(|section| serde_json::json!({
                 "id": section.id,
                 "title": section.title,
                 "lines": section.lines,
             })).collect::<Vec<_>>(),
         }))
         .map_err(|_| OrchestratorError::Workflow("EXPORT_REPORT_JSON_INVALID"))?;
-        let markdown = shareable
+        let markdown = presentation
             .sections
             .iter()
             .map(|section| format!("## {}\n\n{}", section.title, section.lines.join("\n\n")))
             .collect::<Vec<_>>()
-            .join("\n\n");
-        let markdown = markdown.into_bytes();
-        for (label, bytes) in [
-            ("report.json", json.as_slice()),
-            ("report.md", markdown.as_slice()),
-        ] {
-            let text = String::from_utf8_lossy(bytes);
-            if aak_core::leak_scan::scan_text(&text, &[]).is_some()
-                || self.auth.slab.contains_active_secret_in(bytes)
-            {
-                return Err(OrchestratorError::Workflow(match label {
-                    "report.json" => "EXPORT_REPORT_JSON_LEAK_DETECTED",
-                    _ => "EXPORT_REPORT_MARKDOWN_LEAK_DETECTED",
-                }));
-            }
-        }
-        let json_sha256 = sha256_digest(&json);
-        let sections = shareable
+            .join("\n\n")
+            .into_bytes();
+        let sections = presentation
             .sections
             .into_iter()
             .map(|section| PdfSection {
@@ -60,22 +108,7 @@ impl MissionOrchestrator {
                 lines: section.lines,
             })
             .collect::<Vec<_>>();
-        let pdf_text = sections
-            .iter()
-            .flat_map(|section| section.lines.iter())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n");
-        if aak_core::leak_scan::scan_text(&pdf_text, &[]).is_some()
-            || self
-                .auth
-                .slab
-                .contains_active_secret_in(pdf_text.as_bytes())
-        {
-            return Err(OrchestratorError::Workflow(
-                "EXPORT_REPORT_PDF_LEAK_DETECTED",
-            ));
-        }
+        let json_sha256 = sha256_digest(&json);
         let pdf = render_report_pdf(
             "Alliance Audit Key — Rapport d'audit",
             &sections,
@@ -84,43 +117,61 @@ impl MissionOrchestrator {
         if !is_static_pdf(&pdf) {
             return Err(OrchestratorError::Workflow("EXPORT_PDF_NOT_STATIC"));
         }
-        let mut manifest = ExportManifest::new(
-            report.ruleset_version,
-            report.ruleset_digest,
-            report.digest(),
-        );
-        manifest
-            .add_file(
-                "report.pdf",
-                "application/pdf",
-                ExportCategory::ReportPdf,
-                &pdf,
-            )
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
-        manifest
-            .add_file(
-                "report.json",
-                "application/json",
-                ExportCategory::ReportJson,
-                &json,
-            )
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
-        manifest
-            .add_file(
-                "report.md",
-                "text/markdown",
-                ExportCategory::Annex,
-                &markdown,
-            )
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_MANIFEST_INVALID"))?;
-        Ok(PublicationPlan {
+        for (label, bytes) in [
+            ("EXPORT_REPORT_JSON_LEAK_DETECTED", json.as_slice()),
+            ("EXPORT_REPORT_MARKDOWN_LEAK_DETECTED", markdown.as_slice()),
+            ("EXPORT_REPORT_PDF_LEAK_DETECTED", pdf.as_slice()),
+        ] {
+            let text = String::from_utf8_lossy(bytes);
+            if aak_core::leak_scan::scan_text(&text, &[]).is_some()
+                || self.auth.slab.contains_active_secret_in(bytes)
+            {
+                return Err(OrchestratorError::Workflow(label));
+            }
+        }
+        if audience == ReportAudience::Shareable {
+            if let Some(recap) = self.order.recap.as_ref() {
+                let director = recap.director.trim();
+                if !director.is_empty() {
+                    let needle = director.to_lowercase();
+                    for (label, bytes) in [
+                        ("JSON", json.as_slice()),
+                        ("MARKDOWN", markdown.as_slice()),
+                        ("PDF", pdf.as_slice()),
+                    ] {
+                        let text = String::from_utf8_lossy(bytes).to_lowercase();
+                        if text.contains(&needle) {
+                            let code = match label {
+                                "JSON" => "EXPORT_SHAREABLE_DIRECTOR_NAME_JSON",
+                                "MARKDOWN" => "EXPORT_SHAREABLE_DIRECTOR_NAME_MARKDOWN",
+                                _ => "EXPORT_SHAREABLE_DIRECTOR_NAME_PDF",
+                            };
+                            return Err(OrchestratorError::Workflow(code));
+                        }
+                    }
+                }
+            }
+        }
+        let artifacts = report_publication::ReportAudienceArtifacts {
+            json: &json,
+            markdown: &markdown,
+            pdf: &pdf,
+        };
+        Ok(AudiencePlan {
+            presentation_digest: report_publication::report_presentation_digest(&artifacts),
             json,
             markdown,
             pdf,
-            plan_digest: manifest.digest(),
-            preview_digest: json_sha256,
-            manifest,
         })
+    }
+
+    pub(super) fn report_package_limits(&self) -> Result<ReportPackageLimits, OrchestratorError> {
+        match self.config.environment {
+            EnvironmentMode::Test => Ok(ReportPackageLimits::TEST),
+            EnvironmentMode::Production => Err(OrchestratorError::Workflow(
+                "REPORT_PACKAGE_LIMITS_UNRESOLVED",
+            )),
+        }
     }
 
     fn write_export_file(
@@ -188,6 +239,25 @@ impl MissionOrchestrator {
         Ok(expected)
     }
 
+    fn remove_legacy_sidecars(&self, dir: &std::path::Path) -> Result<(), OrchestratorError> {
+        for name in [
+            "report.pdf",
+            "report.json",
+            "report.md",
+            "ciphertext.bin",
+            "manifest.sig.json",
+            "descriptor.json",
+            "content-proof.json",
+        ] {
+            let path = dir.join(name);
+            if path.exists() {
+                fs::remove_file(path)
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+            }
+        }
+        Ok(())
+    }
+
     fn export_test_identity(&self) -> Result<aak_export::x25519::Identity, OrchestratorError> {
         let seed = sha256_digest(
             &[
@@ -214,6 +284,131 @@ impl MissionOrchestrator {
     }
 
     pub(super) fn verify_export_package_at(
+        &self,
+        dir: &std::path::Path,
+    ) -> Result<ReaderAxes, OrchestratorError> {
+        if dir
+            .join(report_publication::REPORT_PUBLICATION_SIGNATURE_FILE)
+            .exists()
+            || dir
+                .join(report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE)
+                .exists()
+        {
+            let delivery_root = fs::canonicalize(self.config.key_a_dir.join("export_delivery"))
+                .unwrap_or_else(|_| self.config.key_a_dir.join("export_delivery"));
+            let allow_shareable_only = dir.starts_with(&delivery_root);
+            self.verify_publication_layout(dir, None, allow_shareable_only)
+                .map(|(axes, _)| axes)
+        } else {
+            self.verify_legacy_export_package_at(dir)
+        }
+    }
+
+    fn verify_publication_layout(
+        &self,
+        dir: &std::path::Path,
+        secret: Option<&str>,
+        allow_shareable_only: bool,
+    ) -> Result<(ReaderAxes, [u8; 32]), OrchestratorError> {
+        let verifying_key = self
+            .signing_authority
+            .verifying_key()
+            .map_err(map_trust_error)?;
+        let limits = self.report_package_limits()?;
+        let expected = if allow_shareable_only {
+            None
+        } else {
+            self.stage8_view().expected_published_artifacts_digest
+        };
+        let verified = report_publication::verify_report_package_dir(
+            dir,
+            secret,
+            &verifying_key,
+            limits,
+            expected,
+            None,
+        )
+        .map_err(|error| OrchestratorError::Workflow(Self::publication_error_code(error)))?;
+        if !allow_shareable_only && verified.shareable_only {
+            return Err(OrchestratorError::Workflow("EXPORT_PACKAGE_MISSING"));
+        }
+        let assessment = self.trust_store.assess(&verified.signer, self.now_utc()?);
+        if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED") {
+            return Err(OrchestratorError::Workflow("EXPORT_TRUST_REJECTED"));
+        }
+        if !verified.shareable_only && self.report_key().iter().any(|byte| *byte != 0) {
+            let internal_bytes =
+                fs::read(dir.join(report_publication::REPORT_INTERNAL_PACKAGE_FILE))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+            let opened = open_report_package_with_mission_key(
+                &internal_bytes,
+                self.report_key(),
+                &self.config.audit_id.0,
+                &self.config.key_a_id.0,
+                &verifying_key,
+                limits,
+            )
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))?;
+            let readback = verified
+                .readback
+                .internal
+                .as_ref()
+                .ok_or(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?;
+            if opened.manifest.audience != aak_export::report_pkg::ReportAudience::Internal
+                || opened.manifest.report_digest != verified.readback.report_digest
+                || opened.manifest.redaction_policy_id != "INTERNAL"
+                || opened.entries.len() != readback.entries.len()
+            {
+                return Err(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"));
+            }
+            for (actual, expected) in opened.entries.iter().zip(readback.entries.iter()) {
+                if actual.relative_path != expected.relative_path
+                    || u64::try_from(actual.bytes.len()).ok() != Some(expected.size_bytes)
+                    || sha256_digest(&actual.bytes) != expected.sha256
+                {
+                    return Err(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"));
+                }
+            }
+        }
+        Ok((
+            ReaderAxes {
+                integrity: "VERIFIED",
+                identity: assessment.identity,
+                trust: assessment.trust,
+                time: assessment.time,
+                freshness: assessment.freshness,
+                disclosure: "ENCRYPTED_REPORT_PACKAGE",
+                recipient_binding: "UNBOUND".to_owned(),
+                os_build: "UNSPECIFIED".to_owned(),
+                encryption_profile: aak_export::report_pkg::REPORT_PACKAGE_SCRYPT_PROFILE
+                    .to_owned(),
+            },
+            verified.artifact_index_digest,
+        ))
+    }
+
+    fn publication_error_code(error: report_publication::ReportPublicationError) -> &'static str {
+        use report_publication::ReportPublicationError;
+        match error {
+            ReportPublicationError::MissingArtifact => "EXPORT_PACKAGE_MISSING",
+            ReportPublicationError::ClearSidecarPresent => "EXPORT_CLEAR_SIDECAR_PRESENT",
+            ReportPublicationError::InvalidDescriptor => "EXPORT_DESCRIPTOR_INVALID",
+            ReportPublicationError::InvalidPublication
+            | ReportPublicationError::SignatureInvalid => "EXPORT_SIGNATURE_INVALID",
+            ReportPublicationError::HashMismatch => "EXPORT_PACKAGE_INVALID",
+            ReportPublicationError::InvalidReadback | ReportPublicationError::ReadbackMismatch => {
+                "EXPORT_READBACK_INVALID"
+            }
+            ReportPublicationError::IndexMismatch => "EXPORT_ARTIFACT_INDEX_MISMATCH",
+            ReportPublicationError::InvalidEntry => "EXPORT_PACKAGE_INVALID",
+            ReportPublicationError::AnchorMismatch => "EXPORT_TRUST_REJECTED",
+            ReportPublicationError::SecretRequired => "EXPORT_SECRET_REQUIRED",
+            ReportPublicationError::WrongKeyOrCorrupt => "EXPORT_CONTENT_UNVERIFIED",
+            ReportPublicationError::ExtractionRefused => "EXPORT_EXTRACTION_REFUSED",
+        }
+    }
+
+    fn verify_legacy_export_package_at(
         &self,
         dir: &std::path::Path,
     ) -> Result<ReaderAxes, OrchestratorError> {
@@ -453,15 +648,32 @@ impl MissionOrchestrator {
             return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_NOT_PUBLISHED"));
         }
         let source = self.export_dir();
-        let descriptor: serde_json::Value = serde_json::from_slice(
-            &fs::read(source.join("descriptor.json"))
-                .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
-        )
-        .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?;
-        if descriptor["profile"].as_str() != Some(aak_export::SCRYPT_PROFILE) {
-            self.recipient_identity
-                .validate_binding()
-                .map_err(map_trust_error)?;
+        let new_layout = source
+            .join(report_publication::REPORT_PUBLICATION_SIGNATURE_FILE)
+            .exists();
+        if new_layout {
+            self.verify_publication_layout(&source, None, false)?;
+            let descriptor: report_publication::ReportPackageDescriptor = serde_json::from_slice(
+                &fs::read(source.join(report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
+            )
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?;
+            if descriptor.profile != aak_export::report_pkg::REPORT_PACKAGE_SCRYPT_PROFILE {
+                self.recipient_identity
+                    .validate_binding()
+                    .map_err(map_trust_error)?;
+            }
+        } else {
+            let descriptor: serde_json::Value = serde_json::from_slice(
+                &fs::read(source.join("descriptor.json"))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
+            )
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?;
+            if descriptor["profile"].as_str() != Some(aak_export::SCRYPT_PROFILE) {
+                self.recipient_identity
+                    .validate_binding()
+                    .map_err(map_trust_error)?;
+            }
         }
         let base = self.config.key_a_dir.join("export_delivery");
         if base.exists() {
@@ -495,17 +707,28 @@ impl MissionOrchestrator {
         if !destination_root.starts_with(&key_a_root) {
             return Err(OrchestratorError::Workflow("EXPORT_DELIVERY_OUTSIDE_KEY_A"));
         }
+        let names: &[&str] = if new_layout {
+            &[
+                report_publication::REPORT_SHAREABLE_PACKAGE_FILE,
+                report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE,
+                report_publication::REPORT_PUBLICATION_SIGNATURE_FILE,
+                report_publication::REPORT_TRUST_ANCHOR_FILE,
+                report_publication::REPORT_READBACK_FILE,
+            ]
+        } else {
+            &[
+                "report.pdf",
+                "report.json",
+                "report.md",
+                "ciphertext.bin",
+                "manifest.sig.json",
+                "descriptor.json",
+                "content-proof.json",
+                "trust-anchor.json",
+            ]
+        };
         let mut copied = 0;
-        for name in [
-            "report.pdf",
-            "report.json",
-            "report.md",
-            "ciphertext.bin",
-            "manifest.sig.json",
-            "descriptor.json",
-            "content-proof.json",
-            "trust-anchor.json",
-        ] {
+        for name in names {
             let bytes = fs::read(source.join(name))
                 .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
             self.write_new_export_file(&destination_root.join(name), &bytes)?;
@@ -515,6 +738,7 @@ impl MissionOrchestrator {
             .map_err(|_| OrchestratorError::Workflow("EXPORT_DELIVERY_UNVERIFIED"))?;
         Ok(copied)
     }
+
     pub(super) fn stage8_prepare_plan(&mut self) -> Result<UiProjection, OrchestratorError> {
         let auditor = self.auditor()?;
         if self.phase != MissionPhase::Report {
@@ -534,7 +758,7 @@ impl MissionOrchestrator {
         )?;
         self.prepared_publication = Some(plan);
         self.notices.push(
-            "Plan de livrables préparé : vérifiez l’aperçu exact puis confirmez la publication."
+            "Plan de livrables préparé : vérifiez les deux aperçus (interne et shareable) puis confirmez la publication."
                 .into(),
         );
         Ok(self.projection())
@@ -550,7 +774,7 @@ impl MissionOrchestrator {
         if self.stage8_view().secret_session_active {
             return Err(OrchestratorError::Workflow("SECRET_SESSION_ALREADY_OPEN"));
         }
-        self.ensure_key_a_space(65_536)?;
+        let limits = self.report_package_limits()?;
         let now = self.now_utc()?;
         let deliverable = if let Some(deliverable) = self.baseline_deliverable {
             deliverable
@@ -566,20 +790,12 @@ impl MissionOrchestrator {
                 &self.records,
             )?
         };
-        let Some(PublicationPlan {
-            json,
-            markdown,
-            pdf,
-            manifest,
-            plan_digest,
-            preview_digest,
-        }) = self.prepared_publication.take()
-        else {
+        let Some(plan) = self.prepared_publication.take() else {
             return Err(OrchestratorError::Workflow("EXPORT_PLAN_NOT_PREPARED"));
         };
         let current_report = self.build_report_candidate()?;
         if self.stage8_view().validated_report_digest != Some(current_report.digest())
-            || current_report.digest() != manifest.report_digest
+            || current_report.digest() != plan.report_digest
         {
             return Err(OrchestratorError::Workflow(
                 "REPORT_DIGEST_CHANGED_SINCE_VALIDATION",
@@ -595,40 +811,52 @@ impl MissionOrchestrator {
         let mut export_secret = zeroize::Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *export_secret)
             .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
-        let passphrase = encode_passphrase(&export_secret);
-        let environment_label = if self.config.environment == EnvironmentMode::Test {
-            "TEST"
-        } else {
-            "PRODUCTION"
+        let passphrase = zeroize::Zeroizing::new(encode_passphrase(&export_secret));
+        let internal_metadata = ReportPackageMetadata {
+            audit_id: self.config.audit_id.0,
+            key_a_id: self.config.key_a_id.0,
+            ruleset_version: plan.ruleset_version,
+            ruleset_digest: plan.ruleset_digest,
+            report_digest: plan.report_digest,
+            presentation_digest: plan.internal.presentation_digest,
+            redaction_policy_id: report_publication::REDACTION_INTERNAL.to_owned(),
+            generated_at_utc_s: now,
         };
-        let os_build = format!(
-            "{} {} ({environment_label})",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        );
-        let package = build_package_scrypt_t3(
-            &manifest,
+        let shareable_metadata = ReportPackageMetadata {
+            audit_id: self.config.audit_id.0,
+            key_a_id: self.config.key_a_id.0,
+            ruleset_version: plan.ruleset_version,
+            ruleset_digest: plan.ruleset_digest,
+            report_digest: plan.report_digest,
+            presentation_digest: plan.shareable.presentation_digest,
+            redaction_policy_id: report_publication::REDACTION_O7_MINIMAL.to_owned(),
+            generated_at_utc_s: now,
+        };
+        let internal_entries = plan.internal.entries();
+        let shareable_entries = plan.shareable.entries();
+        let bundle = report_publication::build_report_publication(
             self.signing_authority.as_ref(),
+            &internal_metadata,
+            &internal_entries,
+            &shareable_metadata,
+            &shareable_entries,
+            limits,
+            self.report_key(),
             &passphrase,
-            &os_build,
+            plan.plan_digest,
+            plan.preview_digest,
+            now,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
-        if package.manifest_digest != plan_digest {
-            return Err(OrchestratorError::Workflow("EXPORT_PLAN_DIGEST_MISMATCH"));
-        }
-        let expected = package.descriptor.ciphertext_sha256;
+        self.ensure_key_a_space(bundle.total_bytes().saturating_add(4_096))?;
+        let expected = bundle.artifact_index_digest;
         let publication_intent = u64::from_le_bytes(
-            package
-                .manifest_digest
+            expected
                 .get(..8)
                 .and_then(|bytes| bytes.try_into().ok())
                 .unwrap_or([0u8; 8]),
         );
-        let export_dir = self
-            .config
-            .key_a_dir
-            .join("export")
-            .join(&package.descriptor.opaque_id);
+        let export_dir = self.export_dir();
         let recovering_partial = matches!(
             self.stage8_view().export_state,
             ExportState::FailedPartialOrUnknown
@@ -638,94 +866,35 @@ impl MissionOrchestrator {
         }
         self.stage8.confirm_prepared_deliverable_plan(
             auditor,
-            plan_digest,
-            preview_digest,
+            plan.plan_digest,
+            plan.preview_digest,
             expected,
             now,
         )?;
         // The single-use approval is consumed before the first publication byte.
         self.stage8
-            .consume_export_approval(auditor, plan_digest, preview_digest)?;
+            .consume_export_approval(auditor, plan.plan_digest, plan.preview_digest)?;
         self.stage8.begin_publication(publication_intent);
         self.persist_snapshot()?;
-        let pdf_path = export_dir.join("report.pdf");
-        self.write_publication_file(&pdf_path, &pdf, publication_intent)?;
-        self.write_publication_file(&export_dir.join("report.json"), &json, publication_intent)?;
-        self.write_publication_file(&export_dir.join("report.md"), &markdown, publication_intent)?;
-        let ciphertext_path = export_dir.join("ciphertext.bin");
-        let observed =
-            self.write_publication_file(&ciphertext_path, &package.ciphertext, publication_intent)?;
-        let statement = serde_json::to_string(&package.signature.statement_json)
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?;
-        let identity_json = match package.signature.identity.as_ref() {
-            Some(identity) => serde_json::to_string(identity)
-                .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?,
-            None => "null".to_owned(),
+        let publication = (|| -> Result<[u8; 32], OrchestratorError> {
+            if recovering_partial {
+                self.remove_legacy_sidecars(&export_dir)?;
+            }
+            for (name, bytes) in bundle.files() {
+                self.write_publication_file(&export_dir.join(name), bytes, publication_intent)?;
+            }
+            let (_, observed) =
+                self.verify_publication_layout(&export_dir, Some(passphrase.as_str()), false)?;
+            Ok(observed)
+        })();
+        let observed = match publication {
+            Ok(observed) => observed,
+            Err(error) => {
+                self.stage8.mark_publication_interrupted(publication_intent);
+                let _ = self.persist_snapshot();
+                return Err(error);
+            }
         };
-        let signature_json = format!(
-            "{{\"statement\":{},\"signature\":\"{}\",\"fingerprint\":\"{}\",\"identity\":{}}}\n",
-            statement,
-            package.signature.signature_hex,
-            aak_ports::hex_encode(&package.signature.fingerprint),
-            identity_json
-        );
-        self.write_publication_file(
-            &export_dir.join("manifest.sig.json"),
-            signature_json.as_bytes(),
-            publication_intent,
-        )?;
-        let recipient_json = match package.recipient.as_ref() {
-            Some(recipient) => serde_json::to_string(recipient)
-                .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?,
-            None => "null".to_owned(),
-        };
-        let descriptor_json = format!(
-            "{{\"schema\":\"AAK-CIPHERTEXT-DESCRIPTOR-V1\",\"opaque_id\":\"{}\",\"manifest_digest\":\"{}\",\"profile\":\"{}\",\"ciphertext_sha256\":\"{}\",\"size_bytes\":{},\"signing_fingerprint\":\"{}\",\"recipient_binding\":\"{}\",\"os_build\":\"{}\",\"recipient\":{}}}\n",
-            package.descriptor.opaque_id,
-            aak_ports::hex_encode(&package.descriptor.manifest_digest),
-            package.descriptor.profile,
-            aak_ports::hex_encode(&package.descriptor.ciphertext_sha256),
-            package.descriptor.size_bytes,
-            aak_ports::hex_encode(&package.descriptor.signing_fingerprint),
-            package.descriptor.recipient_binding,
-            package.descriptor.os_build,
-            recipient_json
-        );
-        self.write_publication_file(
-            &export_dir.join("descriptor.json"),
-            descriptor_json.as_bytes(),
-            publication_intent,
-        )?;
-        // Content proof is produced before the secret is masked: decrypt in RAM, verify every
-        // entry, then persist only the digests. The secret is never written.
-        let verifying_key = self
-            .signing_authority
-            .verifying_key()
-            .map_err(map_trust_error)?;
-        let manifest_bytes = verify_package_scrypt(&package, &verifying_key, &passphrase)
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_CONTENT_UNVERIFIED"))?;
-        Self::verify_manifest_entries(&export_dir, &manifest_bytes)?;
-        let content_proof = format!(
-            "{{\"schema\":\"AAK-EXPORT-CONTENT-PROOF-V1\",\"manifest_digest\":\"{}\",\"ciphertext_sha256\":\"{}\",\"content_verified\":true,\"entries_verified\":true,\"verified_at_utc_s\":{}}}\n",
-            aak_ports::hex_encode(&package.manifest_digest),
-            aak_ports::hex_encode(&sha256_digest(&package.ciphertext)),
-            now
-        );
-        self.write_publication_file(
-            &export_dir.join("content-proof.json"),
-            content_proof.as_bytes(),
-            publication_intent,
-        )?;
-        let anchor = aak_export::TrustAnchor::from_identity(
-            self.signing_authority.identity().map_err(map_trust_error)?,
-        );
-        let anchor_json = serde_json::to_vec(&anchor)
-            .map_err(|_| OrchestratorError::Workflow("EXPORT_ANCHOR_INVALID"))?;
-        self.write_publication_file(
-            &export_dir.join("trust-anchor.json"),
-            &anchor_json,
-            publication_intent,
-        )?;
         let export_state =
             self.stage8
                 .verify_published_publication(auditor, Some(observed), true)?;
@@ -736,14 +905,20 @@ impl MissionOrchestrator {
         self.stage8.begin_export_secret_lifecycle(now_mono_ms)?;
         let session = self
             .auth
-            .open_export_secret_session_60s_with(&export_secret, deliverable.json_ref, now_mono_ms)
+            .open_export_secret_session_60s_with(
+                passphrase.as_bytes(),
+                deliverable.json_ref,
+                now_mono_ms,
+            )
             .inspect_err(|_| {
                 self.stage8
                     .end_export_secret_session(aak_core::SecretEndReason::PublicationInterrupted);
             })?;
         self.export_handle = Some(session.secret_handle);
-        self.notices
-            .push("Livrables publiés et vérifiés par relecture ; fenêtre de secret prête.".into());
+        self.notices.push(
+            "Livrables chiffrés publiés et vérifiés par relecture ; fenêtre de secret prête."
+                .into(),
+        );
         Ok(self.projection())
     }
     pub(super) fn stage8_reveal_secret(&mut self) -> Result<UiProjection, OrchestratorError> {
@@ -768,9 +943,9 @@ impl MissionOrchestrator {
     }
     /// Reconciles an interrupted publication from the read-only destination.
     ///
-    /// The package is accepted only when the ciphertext digest matches the approved plan **and**
-    /// every manifest entry is present with the expected size/SHA-256. Anything else is recorded
-    /// as partial and requires a new publication plan; no artifact is rewritten here.
+    /// The package set is accepted only when every artifact hash matches the approved artifact
+    /// index **and** the internal package decrypts to the recorded readback. Anything else is
+    /// recorded as partial and requires a new publication plan; no artifact is rewritten here.
     ///
     /// # Errors
     /// Returns [`OrchestratorError`] if no publication is pending, the actor is not the Auditor,
@@ -787,11 +962,19 @@ impl MissionOrchestrator {
             ));
         }
         let dir = self.export_dir();
-        let observed = fs::read(dir.join("ciphertext.bin"))
-            .ok()
-            .map(|bytes| sha256_digest(&bytes));
-        let verified_copy = observed.is_some() && self.verify_export_package_at(&dir).is_ok();
-        let proof = if verified_copy { observed } else { None };
+        let new_layout = dir
+            .join(report_publication::REPORT_PUBLICATION_SIGNATURE_FILE)
+            .exists();
+        let proof = if new_layout {
+            self.verify_publication_layout(&dir, None, false)
+                .ok()
+                .map(|(_, index)| index)
+        } else {
+            let observed = fs::read(dir.join("ciphertext.bin"))
+                .ok()
+                .map(|bytes| sha256_digest(&bytes));
+            observed.filter(|_| self.verify_legacy_export_package_at(&dir).is_ok())
+        };
         let outcome = self
             .stage8
             .reconcile_step8(actor, pending, proof, None)
