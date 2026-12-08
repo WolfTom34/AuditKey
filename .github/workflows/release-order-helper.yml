@@ -1,0 +1,60 @@
+name: release-order-helper
+
+# Prepares the unsigned helper bundles for the site-only distribution channel.
+# This workflow never publishes a GitHub Release and never signs anything. Signing and
+# notarization remain a separate, credential-gated H4 step.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "order-helper-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.100.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src-ui/package-lock.json
+      - run: npm --prefix src-ui ci --ignore-scripts
+      - run: cargo install tauri-cli --locked
+      - run: cargo install cargo-cyclonedx --locked
+      - name: Install WiX for MSI
+        if: runner.os == 'Windows'
+        run: choco install wixtoolset --version=3.14.4 -y --no-progress
+        shell: bash
+      - name: Build unsigned helper bundles
+        run: ./scripts/build-order-helper.sh
+        shell: bash
+      - name: Generate SBOM
+        run: ./scripts/generate-sbom.sh
+        shell: bash
+      - name: Check prepared release artifacts
+        run: ./scripts/check-order-helper-release.sh --prepare
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aak-order-helper-${{ matrix.platform }}
+          path: |
+            artifacts/order-helper
+            artifacts/sbom
+          if-no-files-found: error

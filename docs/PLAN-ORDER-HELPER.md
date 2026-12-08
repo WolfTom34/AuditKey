@@ -61,6 +61,7 @@ Périmètre : H1 → H6. Aucun changement du cœur AAK, de la Phase C ou de PR8.
 | Fichiers | scripts packaging, SBOM, gate release |
 | Contenu | macOS `.app`/DMG signé/notarisé, Windows `.exe`/MSI Authenticode |
 | Tests | `codesign`/`spctl`, signtool, exécution sans admin |
+| État | **Préparation outillée le 8 décembre 2026** — `build-order-helper.sh`, gate `--prepare`, workflow site-only, SBOM helper. Signature/notarisation bloquée par l’absence des certificats Apple/Windows. |
 
 ### H5 — Site et fallback
 

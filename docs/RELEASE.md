@@ -1,5 +1,9 @@
 # AAK — Release runbook
 
+> **Helper de commande** : voir la section « Release » de
+> `crates/aak-order-helper/README.md` et `.github/workflows/release-order-helper.yml`.
+> Sa distribution est **site-only** ; aucun binaire helper n’est publié sur GitHub Releases.
+
 Statut : fail-closed. Une release n'est déclarée que si `scripts/check-production.sh --release`
 est vert sur les preuves réelles.
 

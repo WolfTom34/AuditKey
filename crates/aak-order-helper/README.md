@@ -63,6 +63,18 @@ AAK_ORDER_UPLOAD_URL="https://<site>/api/order-key-upload" \
 Sans URL configurée, le bouton affiche un message et la clé publique reste copiable pour
 un collage manuel. Contrat : `docs/ALIGNMENT-V3/ORDER-KEY-UPLOAD-CONTRACT.md`.
 
+## Release
+
+```bash
+./scripts/build-order-helper.sh
+./scripts/generate-sbom.sh
+./scripts/check-order-helper-release.sh --prepare
+```
+
+Le bundle produit est **non signé** (`UNSIGNED_DEV`) et destiné à la distribution par le
+site uniquement. Le gate `--release` exige une signature vérifiée et échoue tant que les
+certificats Apple/Windows ne sont pas disponibles.
+
 ## Tests UI
 
 ```bash

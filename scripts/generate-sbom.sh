@@ -31,5 +31,7 @@ PY
 
 test -s "$out/rust/aak-ports.cdx.json"
 test -s "$out/rust/src-tauri.cdx.json"
+test -s "$out/rust/aak-order-helper.cdx.json"
+test -s "$out/rust/aak-order-keygen.cdx.json"
 test -s "$out/npm/aak-ui.cdx.json"
 echo "generate-sbom=OK ($out)"
