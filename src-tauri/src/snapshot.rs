@@ -1738,7 +1738,7 @@ pub struct SnapshotDto {
     /// Pending `EC` proposal, if any.
     #[serde(default)]
     pub ec_proposal: Option<EcProposalDto>,
-    /// SHA-256 of the signed qualification file bound to this mission.
+    /// SHA-256 of the compiled EC qualification manifest bound to this mission.
     #[serde(default)]
     pub ec_qualification_digest: Option<[u8; 32]>,
     /// Pending `Backup B` write, if any.

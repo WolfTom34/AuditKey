@@ -91,16 +91,16 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
-        let qualification = crate::qualification::load(
-            config.root_dir(),
-            match config.target_os {
-                aak_ports::TargetOs::MacOs => "macos",
-                aak_ports::TargetOs::Windows => "windows",
-                aak_ports::TargetOs::Other => "other",
-            },
-        );
-        let ec_qualification_digest = qualification.as_ref().map(|evidence| evidence.digest);
-        let remediation_backend = ec_backend(&config, qualification.as_ref());
+        let mut qualified_actions = aak_ports::ec_qualification::qualified_actions();
+        if config.environment == EnvironmentMode::Production
+            && !qualified_actions.is_empty()
+            && !host_build_matches_reference()
+        {
+            qualified_actions.clear();
+        }
+        let ec_qualification_digest = (!qualified_actions.is_empty())
+            .then_some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        let remediation_backend = ec_backend(&config, &qualified_actions);
         let real_host = RealHostCollector::detect();
         let rules = DeterministicCatalogRulesAdapter::embedded_for_mission(
             config.audit_id,
@@ -279,17 +279,22 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
-        let qualification = crate::qualification::load(
-            config.root_dir(),
-            match config.target_os {
-                aak_ports::TargetOs::MacOs => "macos",
-                aak_ports::TargetOs::Windows => "windows",
-                aak_ports::TargetOs::Other => "other",
-            },
-        )
-        .filter(|evidence| Some(evidence.digest) == dto.ec_qualification_digest);
-        let ec_qualification_digest = qualification.as_ref().map(|evidence| evidence.digest);
-        let remediation_backend = ec_backend(&config, qualification.as_ref());
+        let manifest_matches = dto.ec_qualification_digest
+            == Some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        let mut qualified_actions = if manifest_matches {
+            aak_ports::ec_qualification::qualified_actions()
+        } else {
+            Vec::new()
+        };
+        if config.environment == EnvironmentMode::Production
+            && !qualified_actions.is_empty()
+            && !host_build_matches_reference()
+        {
+            qualified_actions.clear();
+        }
+        let ec_qualification_digest = (!qualified_actions.is_empty())
+            .then_some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        let remediation_backend = ec_backend(&config, &qualified_actions);
         let real_host = RealHostCollector::detect();
         let phase = phase_from_code(dto.phase)
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
@@ -838,11 +843,85 @@ impl MissionOrchestrator {
     }
 }
 
+/// Whether the running host matches the reference build compiled into the qualification.
+fn host_build_matches_reference() -> bool {
+    host_os_build().as_deref() == Some(aak_ports::ec_qualification::QUALIFICATION_BUILD)
+}
+
+/// Reads the running host build (`26B131` on macOS, `26300.9974` on Windows).
+fn host_os_build() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sw_vers")
+            .arg("-buildVersion")
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        String::from_utf8(output.stdout)
+            .ok()
+            .map(|build| build.trim().to_owned())
+    }
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("cmd")
+            .args(["/C", "ver"])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let start = text.find("Version ")? + "Version ".len();
+        let rest = &text[start..];
+        let end = rest.find(']')?;
+        let parts: Vec<&str> = rest[..end].trim().split('.').collect();
+        if parts.len() < 2 {
+            return None;
+        }
+        Some(format!(
+            "{}.{}",
+            parts[parts.len() - 2],
+            parts[parts.len() - 1]
+        ))
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        None
+    }
+}
+
+/// Returns the bundled macOS helper if it is a regular file that the current app can trust.
+///
+/// A symlink, a group/other-writable file, or a file owned by neither the app user nor root is
+/// refused. This is not a code-signature check; the helper remains a signed-app trust boundary.
+fn macos_helper_path() -> Option<std::path::PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let path = executable.parent()?.join("aak-ec-helper");
+    let metadata = std::fs::symlink_metadata(&path).ok()?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let app_uid = std::fs::metadata(&executable).ok()?.uid();
+        if metadata.uid() != 0 && metadata.uid() != app_uid {
+            return None;
+        }
+        if metadata.mode() & 0o022 != 0 {
+            return None;
+        }
+    }
+    Some(path)
+}
+
 /// Selects the remediation backend: simulated by default in `TEST`, real macOS or Windows
 /// lab adapters only when `CollectorMode::Real` is explicit.
 fn ec_backend(
     config: &MissionConfig,
-    qualification: Option<&crate::qualification::Qualification>,
+    qualified_actions: &[aak_ports::EcRemediationId],
 ) -> Box<dyn RemediationPort + Send> {
     let simulated =
         config.environment == EnvironmentMode::Test && config.collector_mode != CollectorMode::Real;
@@ -860,21 +939,15 @@ fn ec_backend(
                 RealMacRemediationAdapter::lab_unqualified()
                     .with_environment(EnvironmentMode::Test),
             )
-        } else if let Some(evidence) = qualification {
-            let adapter = RealMacRemediationAdapter::qualified(evidence.actions.clone())
+        } else if !qualified_actions.is_empty() {
+            let adapter = RealMacRemediationAdapter::qualified(qualified_actions.iter().copied())
                 .with_environment(EnvironmentMode::Production);
-            let helper = std::env::current_exe()
-                .ok()
-                .and_then(|executable| {
-                    executable
-                        .parent()
-                        .map(|parent| parent.join("aak-ec-helper"))
-                })
-                .filter(|path| path.is_file());
-            if let Some(path) = helper {
-                Box::new(adapter.with_helper_path(path))
-            } else {
-                Box::new(adapter)
+            match macos_helper_path() {
+                Some(path) => Box::new(adapter.with_helper_path(path)),
+                None => Box::new(
+                    RealMacRemediationAdapter::for_os(config.target_os)
+                        .with_environment(EnvironmentMode::Production),
+                ),
             }
         } else {
             Box::new(
@@ -884,9 +957,9 @@ fn ec_backend(
         }
     } else if config.environment == EnvironmentMode::Test {
         Box::new(RealRemediationAdapter::lab_unqualified().with_environment(EnvironmentMode::Test))
-    } else if let Some(evidence) = qualification {
+    } else if !qualified_actions.is_empty() {
         Box::new(
-            RealRemediationAdapter::qualified(evidence.actions.clone())
+            RealRemediationAdapter::qualified(qualified_actions.iter().copied())
                 .with_environment(EnvironmentMode::Production),
         )
     } else {

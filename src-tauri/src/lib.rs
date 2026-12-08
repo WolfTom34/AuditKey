@@ -16,8 +16,6 @@ pub mod mission_registry;
 pub mod orchestrator;
 pub mod order;
 pub mod order_keys;
-pub mod qualification;
-pub mod qualification_keys;
 pub mod snapshot;
 
 use tauri::{Emitter, Manager};
@@ -89,4 +87,23 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::run_f1_replay,
         ])
         .run(tauri::generate_context!())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn compiled_qualification_codes_are_valid_and_unique() {
+        let mut seen = std::collections::BTreeSet::new();
+        for code in aak_ports::ec_qualification::QUALIFIED_CODES {
+            assert!(seen.insert(*code), "duplicate compiled EC code {code}");
+            assert!(
+                aak_ports::EcRemediationId::try_from(*code).is_ok(),
+                "unknown compiled EC code {code}"
+            );
+        }
+        assert_eq!(
+            aak_ports::ec_qualification::qualified_actions().len(),
+            aak_ports::ec_qualification::QUALIFIED_CODES.len()
+        );
+    }
 }

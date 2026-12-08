@@ -2,7 +2,7 @@
 
 use std::io::{BufReader, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -65,24 +65,48 @@ impl MacHelperClient {
         getrandom::fill(&mut random)
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
         let token = hex_encode(&random);
+        let mut directory_nonce = [0u8; 8];
+        getrandom::fill(&mut directory_nonce)
+            .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
         let session_dir = std::env::temp_dir().join(format!(
             "aak-ec-helper-{}-{}",
             std::process::id(),
-            &token[..16]
+            hex_encode(&directory_nonce)
         ));
-        std::fs::create_dir_all(&session_dir)
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder
+            .create(&session_dir)
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
-        std::fs::set_permissions(&session_dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+        let token_path = session_dir.join("token");
+        let mut token_file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&token_path)
+            .map_err(|_| {
+                let _ = std::fs::remove_dir_all(&session_dir);
+                PortError::CapabilityUnavailable(HELPER_REFUSED)
+            })?;
+        token_file
+            .write_all(token.as_bytes())
+            .and_then(|()| token_file.flush())
+            .map_err(|_| {
+                let _ = std::fs::remove_dir_all(&session_dir);
+                PortError::CapabilityUnavailable(HELPER_REFUSED)
+            })?;
         let uid = std::fs::metadata(&session_dir)
             .map(|metadata| metadata.uid())
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
-        let command = format!(
-            "do shell script \"nohup '{}' --session-dir '{}' --token '{}' --uid {} >/dev/null 2>&1 &\" with administrator privileges",
-            helper_path.display(),
-            session_dir.display(),
-            token,
+        let shell_command = format!(
+            "nohup {} --session-dir {} --uid {} >/dev/null 2>&1 &",
+            shell_quote(&helper_path.display().to_string()),
+            shell_quote(&session_dir.display().to_string()),
             uid
+        );
+        let command = format!(
+            "do shell script \"{}\" with administrator privileges",
+            apple_script_quote(&shell_command)
         );
         let output = std::process::Command::new("osascript")
             .args(["-e", &command])
@@ -159,6 +183,7 @@ impl MacHelperClient {
                 Some("EC_NO_PLAN") => 136,
                 Some("EC_PRE_STATE_REQUIRED" | "EC_PRE_STATE_INVALID") => 135,
                 Some("EC_HELPER_TIMEOUT") => 121,
+                Some("EC_UNQUALIFIED_IN_PRODUCTION") => 131,
                 _ => HELPER_REFUSED,
             };
             return Err(PortError::CapabilityUnavailable(code));
@@ -189,4 +214,12 @@ impl Drop for MacHelperClient {
         }
         let _ = std::fs::remove_dir_all(&self.session_dir);
     }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn apple_script_quote(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
 }

@@ -1,6 +1,6 @@
 # Protocole de qualification EC — option A
 
-Statut : validé par le porteur produit, 7 décembre 2026.
+Statut : validé par le porteur produit, 8 décembre 2026 (D16).
 Portée : preuve **par action et par OS** avant `TESTED_ON_IDENTIFIED_CONFIG`.
 
 ---
@@ -16,6 +16,10 @@ Configurations de référence :
 - macOS 27.2.1 `26B131`, Apple Silicon ;
 - Windows 11 26H2 `26300.9974`, x86_64.
 
+La qualification est une **propriété de build** : elle est compilée dans le candidat, pas
+chargée depuis un fichier à l'exécution. Il n'y a pas de clé de qualification EC dédiée ;
+la signature de l'application couvre la liste compilée.
+
 ---
 
 ## 2. Cinq contrôles par action
@@ -30,13 +34,9 @@ Configurations de référence :
 
 ---
 
-## 3. Fichier de qualification
+## 3. Manifeste de qualification
 
-Emplacement : `<Clé A>/qualification/macos.json` ou `windows.json`, permissions `0600`.
-Aucune variable d’environnement n’est acceptée. La signature détachée
-`<os>.sig.json` est obligatoire (Ed25519, domaine `AAK-EC-QUALIFICATION-V1`, clé épinglée).
-Le SHA-256 du JSON est stocké dans le snapshot v12 et doit être identique à la réouverture.
-Voir `EC-QUALIFICATION-KEY-CEREMONY.md`.
+Emplacement dans le dépôt : `qualification/<os>.json` (`macos.json` ou `windows.json`).
 
 ```json
 {
@@ -48,6 +48,11 @@ Voir `EC-QUALIFICATION-KEY-CEREMONY.md`.
       "result": "PASS",
       "evidenceSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "artifact": "reports/qualification/macos/REM03.json"
+    },
+    {
+      "id": "REM09",
+      "result": "SKIP",
+      "reason": "machine non jetable"
     }
   ]
 }
@@ -56,13 +61,23 @@ Voir `EC-QUALIFICATION-KEY-CEREMONY.md`.
 Règles :
 
 - `os` et `build` doivent correspondre à la machine testée ;
-- chaque `id` doit être une action EC du catalogue ;
-- `result` doit valoir `PASS` ;
-- `evidenceSha256` doit être 64 hexadécimaux ;
-- une action absente ou `FAIL` reste `IMPLEMENTED_UNTESTED` ;
+- chaque `id` doit être une action **EC** du catalogue (17 identifiants) ;
+- `result` vaut `PASS`, `FAIL` ou `SKIP` ;
+- un `PASS` exige `evidenceSha256` (64 hexadécimaux) et un `artifact` relatif sûr ;
+- une action absente, `FAIL` ou `SKIP` reste `IMPLEMENTED_UNTESTED` ;
 - aucun booléen global `accepted` n’est accepté.
 
-Le runtime refuse une action non listée : `support_for` retourne
+`crates/aak-ports/build.rs` :
+
+- valide le manifeste au build ;
+- n'embarque que les actions `PASS` ;
+- stocke le SHA-256 exact du manifeste et le build de référence ;
+- échoue si `AAK_REQUIRE_EC_QUALIFICATION=1` et que le manifeste est absent, invalide ou vide.
+
+Sans manifeste, le build de développement embarque une liste vide : toutes les EC sont
+refusées en PRODUCTION.
+
+Le runtime et le helper refusent une action non listée :
 `Unavailable(EC_UNQUALIFIED_IN_PRODUCTION)`.
 
 Validation locale :
@@ -71,9 +86,25 @@ Validation locale :
 scripts/check-ec-qualification.sh qualification/macos.json
 ```
 
+Le script vérifie le format, l’OS, le build, l’unicité des actions et le **SHA-256 de chaque
+artefact de preuve** ; les scripts de release l’appellent avant le build et enregistrent le
+digest du manifeste dans le manifeste de release.
+
 ---
 
 ## 4. Ordre de campagne
+
+La clé O2 et la clé de qualification EC étant indépendantes, E5 se déroule **avant** le build
+de release :
+
+1. gel de la source `S` ;
+2. build `C_lab` depuis `S`, sans liste de production ;
+3. E5 sur les machines de référence ;
+4. génération et revue de `qualification/<os>.json` ;
+5. build `C_rel` depuis `S` + manifeste, signé et notarié ;
+6. R6 sur `C_rel`, puis Phase C et PR8.
+
+Ordre des actions :
 
 1. **macOS** : REM01, 03, 04, 05, 07, 11, 12, 14, 16, 20, 21, 22.
 2. **Windows** : REM01, 02, 03, 04, 05, 06, 07, 09, 11, 12, 14, 16, 17, 19, 20, 22.
@@ -93,8 +124,8 @@ REM03/REM05 (session/RDP).
 | Action non livrée sur cet OS | `UNAVAILABLE` / `NOT_APPLICABLE_WITH_REASON` |
 | Doublure `SIMULATED` | Refusée en PRODUCTION |
 
-Le rapport final et l’UI doivent afficher la provenance réelle (`REAL`/`SIMULATED`) et la
-configuration testée.
+Le rapport final et l’UI doivent afficher la provenance réelle (`REAL`/`SIMULATED`), la
+configuration testée et le digest du manifeste compilé.
 
 ---
 
@@ -105,3 +136,4 @@ configuration testée.
 - Qualifier globalement un adaptateur à partir d’une seule action.
 - Modifier un statut `TESTED_ON_IDENTIFIED_CONFIG` sans nouvelle preuve.
 - Tester des actions destructives hors machine jetable ou VM.
+- Modifier le manifeste après le build `C_rel` sans reconstruire et requalifier.

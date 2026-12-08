@@ -9,9 +9,9 @@ use crate::ec_exec::{
 };
 use crate::local_identity::run_bounded_command;
 use crate::reason_codes::{
-    EC_ELEVATION_REFUSED, EC_HOST_NOT_MACOS, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN,
-    EC_PRE_STATE_DIVERGED, EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED, EC_TARGET_MISMATCH,
-    EC_UNQUALIFIED_IN_PRODUCTION,
+    EC_ELEVATION_REFUSED, EC_HELPER_REQUIRED, EC_HOST_NOT_MACOS, EC_MACOS_NOT_VERIFIABLE,
+    EC_NO_PLAN, EC_PRE_STATE_DIVERGED, EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED,
+    EC_TARGET_MISMATCH, EC_UNQUALIFIED_IN_PRODUCTION,
 };
 use aak_ports::{
     sha256_digest, ArtifactKind, BoundedCollectorOutput, CancelToken, CapabilitySupport,
@@ -196,6 +196,24 @@ impl RealMacRemediationAdapter {
         }))
     }
 
+    fn helper_request(
+        &self,
+        operation: &str,
+        remediation: EcRemediationId,
+        target: &EcTargetParams,
+        before_state: Option<&[u8]>,
+    ) -> Result<crate::macos_helper::MacHelperOutput, PortError> {
+        let result = {
+            let mut helper = self.helper_client()?;
+            helper.request(operation, remediation, target, before_state)
+        };
+        if result.is_err() {
+            // A dead or restarted helper must be re-authorized on the next operation.
+            self.helper.borrow_mut().take();
+        }
+        result
+    }
+
     /// Whether the adapter claims a qualified backend.
     #[must_use]
     pub fn has_any_qualification(&self) -> bool {
@@ -354,12 +372,14 @@ impl RealMacRemediationAdapter {
         cancel: &CancelToken,
     ) -> Result<String, PortError> {
         if self.helper_path.is_some() {
-            let mut helper = self.helper_client()?;
-            let output = helper.request(operation, remediation, target, None)?;
+            let output = self.helper_request(operation, remediation, target, None)?;
             if output.exit != 0 {
                 return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
             }
             return Ok(output.stdout.trim().to_owned());
+        }
+        if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
+            return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
         }
         Self::read_text(script, budget, cancel)
     }
@@ -373,9 +393,11 @@ impl RealMacRemediationAdapter {
         cancel: &CancelToken,
     ) -> Result<i32, PortError> {
         if self.helper_path.is_some() {
-            let mut helper = self.helper_client()?;
-            let output = helper.request("write", remediation, target, None)?;
+            let output = self.helper_request("write", remediation, target, None)?;
             return Ok(output.exit);
+        }
+        if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
+            return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
         }
         Self::apply(script, budget, cancel)
     }
@@ -567,9 +589,11 @@ impl RemediationPort for RealMacRemediationAdapter {
             };
         if current != before_value {
             if self.helper_path.is_some() {
-                let mut helper = self.helper_client()?;
-                let _ = helper.request("rollback", remediation, target, Some(before_state))?;
+                let _ = self.helper_request("rollback", remediation, target, Some(before_state))?;
             } else {
+                if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
+                    return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
+                }
                 Self::apply(&rollback_script, budget, cancel)?;
             }
         }
@@ -768,5 +792,24 @@ mod tests {
             ),
             Err(PortError::CapabilityUnavailable(EC_NO_PLAN))
         );
+    }
+
+    #[test]
+    fn qualified_macos_adapter_requires_the_helper() {
+        let adapter = RealMacRemediationAdapter::qualified([EcRemediationId::Rem01EnableFirewall]);
+        let error = adapter
+            .read_script_text(
+                EcRemediationId::Rem01EnableFirewall,
+                &EcTargetParams::MacOsFirewall,
+                "read",
+                "true",
+                ExecutionBudget {
+                    timeout_ms: 10,
+                    max_output_bytes: 1_024,
+                },
+                &CancelToken::default(),
+            )
+            .unwrap_err();
+        assert_eq!(error, PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
     }
 }

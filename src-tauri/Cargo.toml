@@ -42,5 +42,8 @@ sha2.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 aak-testkit = { path = "../crates/aak-testkit" }

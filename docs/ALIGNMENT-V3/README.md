@@ -32,13 +32,12 @@ sécurité/acceptance.
 | `R6-PILOT-PLAN.md` | Topologie, postes et preuves du pilote 3 postes |
 | `DECISIONS-D14.md` | Classification 18 EC / 9 AM / 0 HV1 |
 | `DECISIONS-D15.md` | Amendement : REM23 reclassée AM (17 / 10 / 0) |
+| `DECISIONS-D16.md` | Qualification EC compilée, sans clé dédiée |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |
-| `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action et par OS |
-| `EC-QUALIFICATION-KEY-CEREMONY.md` | Clé dédiée, signature et rotation |
+| `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action, manifeste compilé |
 | `MACOS-EC-HELPER.md` | Helper privilégié de session macOS |
-| `qualification-keys.toml` | Clés publiques épinglées |
 | `QUALIFICATION-STATUS.md` | Q3/Q4 — pré-état macOS, 0 action qualifiée |
 
 ## Règles

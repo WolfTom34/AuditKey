@@ -8,7 +8,9 @@
 #[cfg(target_os = "macos")]
 mod imp {
     use std::io::{BufReader, Read, Write};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::io::AsRawFd;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -20,6 +22,8 @@ mod imp {
 
     const MAX_REQUEST_BYTES: usize = 64 * 1024;
     const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
+    const MAX_RESPONSE_BYTES: usize = 96 * 1024;
+    const MAX_AUTH_FAILURES: u32 = 10;
     const SCRIPT_TIMEOUT: Duration = Duration::from_secs(120);
     const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
@@ -55,39 +59,59 @@ mod imp {
 
     fn run() -> Result<(), String> {
         let mut session_dir = None;
-        let mut token = None;
         let mut uid = None;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--session-dir" => session_dir = args.next(),
-                "--token" => token = args.next(),
                 "--uid" => uid = args.next().and_then(|value| value.parse::<u32>().ok()),
                 _ => return Err("unknown argument".into()),
             }
         }
         let session_dir = std::path::PathBuf::from(session_dir.ok_or("missing session dir")?);
-        let token = token.ok_or("missing token")?;
         let uid = uid.ok_or("missing uid")?;
+        validate_session_dir(&session_dir, uid)?;
+        let token_path = session_dir.join("token");
+        let metadata = std::fs::symlink_metadata(&token_path).map_err(|error| error.to_string())?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_file()
+            || metadata.uid() != uid
+            || metadata.permissions().mode() & 0o077 != 0
+        {
+            return Err("invalid token file".into());
+        }
+        let token = std::fs::read_to_string(&token_path).map_err(|error| error.to_string())?;
+        std::fs::remove_file(&token_path).map_err(|error| error.to_string())?;
+        let token = token.trim().to_owned();
         if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("invalid token".into());
         }
-        validate_session_dir(&session_dir, uid)?;
         let socket_path = session_dir.join("helper.sock");
         let _ = std::fs::remove_file(&socket_path);
         let listener = UnixListener::bind(&socket_path).map_err(|error| error.to_string())?;
         std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))
             .map_err(|error| error.to_string())?;
+        let socket_path_c = std::ffi::CString::new(socket_path.as_os_str().as_bytes())
+            .map_err(|_| "socket path contains NUL".to_owned())?;
+        // SAFETY: `socket_path_c` is a valid NUL-terminated path. `gid = -1` leaves the group
+        // unchanged; the socket stays 0600 and is owned by the unprivileged app user.
+        let chown_result = unsafe { libc::chown(socket_path_c.as_ptr(), uid, libc::gid_t::MAX) };
+        if chown_result != 0 {
+            return Err(format!("chown socket: {}", std::io::Error::last_os_error()));
+        }
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
 
         let mut last_activity = Instant::now();
+        let mut failed_auth = 0u32;
         loop {
             match listener.accept() {
                 Ok((stream, _)) => {
                     last_activity = Instant::now();
-                    if !handle_connection(stream, &token)? {
+                    if !handle_connection(stream, &token, uid, &mut failed_auth)
+                        .map_err(|error| format!("handle: {error}"))?
+                    {
                         break;
                     }
                 }
@@ -97,7 +121,7 @@ mod imp {
                     }
                     std::thread::sleep(Duration::from_millis(50));
                 }
-                Err(error) => return Err(error.to_string()),
+                Err(error) => return Err(format!("accept: {error}")),
             }
         }
         let _ = std::fs::remove_file(&socket_path);
@@ -118,40 +142,98 @@ mod imp {
         Ok(())
     }
 
-    fn handle_connection(stream: UnixStream, expected_token: &str) -> Result<bool, String> {
+    fn handle_connection(
+        stream: UnixStream,
+        expected_token: &str,
+        expected_uid: u32,
+        failed_auth: &mut u32,
+    ) -> Result<bool, String> {
         stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .map_err(|error| error.to_string())?;
-        let mut reader = BufReader::new(stream.try_clone().map_err(|error| error.to_string())?);
+            .set_nonblocking(false)
+            .map_err(|error| format!("set_nonblocking: {error}"))?;
+        // A peer that closes immediately after `shutdown` can make `setsockopt` fail with
+        // EINVAL on macOS. The request bytes are already buffered; the read still succeeds.
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+
+        let mut peer_uid: libc::uid_t = 0;
+        let mut peer_gid: libc::gid_t = 0;
+        // SAFETY: `stream` owns a valid Unix socket descriptor for the duration of the call.
+        let peer_result =
+            unsafe { libc::getpeereid(stream.as_raw_fd(), &mut peer_uid, &mut peer_gid) };
+        if peer_result != 0 || peer_uid != expected_uid {
+            write_response(stream, &failure("EC_PEER_REJECTED"))?;
+            return Ok(true);
+        }
+
+        let mut reader = BufReader::new(
+            stream
+                .try_clone()
+                .map_err(|error| format!("try_clone: {error}"))?,
+        );
         let mut line = String::new();
         reader
             .by_ref()
             .take(MAX_REQUEST_BYTES as u64 + 1)
             .read_to_string(&mut line)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| format!("read_request: {error}"))?;
         if line.len() > MAX_REQUEST_BYTES {
-            return Err("request too large".into());
+            write_response(stream, &failure("EC_REQUEST_TOO_LARGE"))?;
+            return Ok(true);
         }
-        let request: HelperRequest =
-            serde_json::from_str(&line).map_err(|error| error.to_string())?;
-        if request.token != expected_token {
-            return Err("invalid session token".into());
+        let request: HelperRequest = match serde_json::from_str(&line) {
+            Ok(request) => request,
+            Err(_) => {
+                write_response(stream, &failure("EC_REQUEST_INVALID"))?;
+                return Ok(true);
+            }
+        };
+        if !constant_time_eq(request.token.as_bytes(), expected_token.as_bytes()) {
+            *failed_auth = failed_auth.saturating_add(1);
+            write_response(stream, &failure("EC_INVALID_TOKEN"))?;
+            return Ok(*failed_auth < MAX_AUTH_FAILURES);
         }
+        *failed_auth = 0;
         if request.operation == "shutdown" {
             return Ok(false);
         }
         let response = process_request(&request);
-        let mut writer = stream;
-        serde_json::to_writer(&mut writer, &response).map_err(|error| error.to_string())?;
-        writer.write_all(b"\n").map_err(|error| error.to_string())?;
-        writer.flush().map_err(|error| error.to_string())?;
+        write_response(stream, &response)?;
         Ok(true)
+    }
+
+    fn write_response(mut stream: UnixStream, response: &HelperResponse) -> Result<(), String> {
+        let mut bytes = serde_json::to_vec(response).map_err(|error| error.to_string())?;
+        if bytes.len() > MAX_RESPONSE_BYTES {
+            bytes = serde_json::to_vec(&failure("EC_RESPONSE_TOO_LARGE"))
+                .map_err(|error| error.to_string())?;
+        }
+        bytes.push(b'\n');
+        stream
+            .write_all(&bytes)
+            .map_err(|error| error.to_string())?;
+        stream.flush().map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+        if left.len() != right.len() {
+            return false;
+        }
+        let mut difference = 0u8;
+        for (left, right) in left.iter().zip(right) {
+            difference |= left ^ right;
+        }
+        difference == 0
     }
 
     fn process_request(request: &HelperRequest) -> HelperResponse {
         let Ok(remediation) = EcRemediationId::try_from(request.remediation) else {
             return failure("EC_NOT_EXECUTABLE");
         };
+        if !aak_ports::ec_qualification::is_qualified(u8::from(remediation)) {
+            return failure("EC_UNQUALIFIED_IN_PRODUCTION");
+        }
         if !request.target.is_valid() || !remediation.accepts_target_kind(request.target.kind()) {
             return failure("EC_INVALID_TARGET");
         }
@@ -205,6 +287,8 @@ mod imp {
     fn run_script(script: &str) -> Result<(String, String, i32), &'static str> {
         let mut child = Command::new("/bin/sh")
             .args(["-c", script])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()

@@ -3,6 +3,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# D16: a packaged candidate must embed the E5 qualification manifest.
+export AAK_REQUIRE_EC_QUALIFICATION=1
+
+case "$(uname -s)" in
+  Darwin) qual_os="macos" ;;
+  MINGW*|MSYS*|CYGWIN*) qual_os="windows" ;;
+  *) qual_os="" ;;
+esac
+if [[ -n "$qual_os" ]]; then
+  ./scripts/check-ec-qualification.sh "qualification/$qual_os.json"
+fi
+
 install_local=false
 install_system=false
 out=""
@@ -24,7 +36,17 @@ fi
 rm -rf "$out"
 mkdir -p "$out"
 
-cargo tauri build
+# Tauri sidecar: the helper is macOS-only and bundled next to the application binary.
+tauri_build="build"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  target_triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+  mkdir -p src-tauri/binaries
+  cargo build --release -p aak-tauri --bin aak-ec-helper --no-default-features
+  cp target/release/aak-ec-helper "src-tauri/binaries/aak-ec-helper-$target_triple"
+  tauri_build="build --config src-tauri/tauri.release.conf.json"
+fi
+
+cargo tauri $tauri_build
 
 python3 - "$out" <<'PY'
 import hashlib, json, pathlib, shutil, sys

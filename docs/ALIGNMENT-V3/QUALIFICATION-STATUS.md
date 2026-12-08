@@ -1,7 +1,7 @@
 # Statut de qualification EC — Q4
 
-Statut : arrêté au 7 décembre 2026.
-Référence : `QUALIFICATION-PROTOCOL.md`, `docs/RELEASE-EVIDENCE.md` §6.
+Statut : arrêté au 8 décembre 2026.
+Référence : `QUALIFICATION-PROTOCOL.md`, `DECISIONS-D16.md`, `docs/RELEASE-EVIDENCE.md` §6.
 
 ## Résultat
 
@@ -16,7 +16,7 @@ contrôles requis.
 | Preuve | `reports/qualification/macos/pre-state.jsonl` |
 | `apply` macOS | **Non exécuté** — Mac de référence non jetable |
 | Windows 26H2 `26300.9974` | **Non disponible** |
-| Fichier `AAK_EC_QUALIFICATION_FILE` | **Aucun** |
+| Manifeste `qualification/macos.json` | **Aucun** — liste compilée vide |
 | Actions qualifiées | **0 / 17** |
 
 ## Pré-état macOS observé
@@ -54,8 +54,12 @@ verdict et empêcherait le runtime de refuser l'action non qualifiée.
 - machine ou VM Windows 26H2 `26300.9974` ;
 - paquets signés REM07/REM22 ;
 - partage de test REM12, extension réelle REM20, volume REM21 ;
-- exécution des cinq contrôles et génération du fichier de qualification par action ;
+- exécution des cinq contrôles et génération du manifeste de qualification par action ;
 - `scripts/check-ec-qualification.sh <fichier>` doit retourner `OK`.
+
+Séquence D16 : gel de la source, build `C_lab`, E5 sur machines de référence, génération du
+manifeste, build `C_rel`, puis R6. `C_lab` et `C_rel` partagent le même commit ; seul le
+manifeste compilé diffère.
 
 Tant que ces conditions ne sont pas remplies, les actions restent bloquées en PRODUCTION par
 `EC_UNQUALIFIED_IN_PRODUCTION`.
@@ -69,7 +73,7 @@ réserves qui interdisent une clôture PRODUCTION.
 
 | Lot | État |
 |---|---|
-| E1 — clé dédiée, signature, snapshot v12 | **Implémenté** ; clé PRODUCTION à générer hors ligne |
+| E1 — qualification compilée, snapshot v12 | **Implémenté** : `crates/aak-ports/build.rs` valide le manifeste et compile la liste ; plus de clé |
 | E2 — probes M2 navigateurs | **Implémenté** (HKLM/HKCU + managed prefs, write re-check) |
 | E3 — rollback `StartType` REM14/REM17 | **Implémenté** Windows + launchd macOS |
 | E4a — élévation Windows | **Implémenté** : détection et blocage `EC_ELEVATION_REQUIRED` |
@@ -80,11 +84,27 @@ réserves qui interdisent une clôture PRODUCTION.
 
 | Réserve | État |
 |---|---|
-| Fichier de qualification non signé | **Corrigé** : signature Ed25519 obligatoire, clé dédiée, digest v12 |
+| Qualification non protégée | **Corrigé (D16)** : liste compilée dans le binaire signé, digest v12, helper aligné |
 | M2 politique centrale | Navigateurs couverts ; autres actions encore attestatives |
 | Fidélité de rollback | REM12/REM16/REM14/REM17 corrigés ; cas exotiques à qualifier |
 | Pré-état privilégié | Windows REM05 fail-closed ; helper macOS livré pour les lectures/écritures |
-| Helper macOS | **Livré** ; revue Security dédiée et packaging signé restent à faire |
+| Helper macOS | **Livré** : token hors `argv`, socket `chown` + peer UID, liste compilée, sidecar configuré ; signature/notarisation à valider |
+| Liaison approbation/helper | **Bloquant avant R6** : le helper ne vérifie pas encore la signature de l’app ni l’approbation à usage unique ; un processus du même UID peut exécuter une action autorisée s’il obtient le token |
 | Secrets IPC | `Debug` redigé ; sérialisation IPC non zeroizée |
+
+### Bloquants sécurité avant R6
+
+L’audit Security du helper macOS (8 décembre 2026) a confirmé que la liste compilée ne peut
+pas être contournée par un fichier runtime, mais il reste trois bloquants à solder avant
+d’utiliser le helper en PRODUCTION :
+
+| Bloquant | État |
+|---|---|
+| Liaison approbation / helper | Le helper vérifie l’UID pair et la liste compilée, mais pas la signature de l’app ni l’approbation à usage unique. Un processus du même UID qui obtient le token peut exécuter une action autorisée. |
+| Provenance des paquets REM07/REM22 | Le chemin et le digest du paquet sont fournis par le client ; le helper doit copier le paquet dans un staging root, vérifier la signature/Team ID et installer cette copie (pas de TOCTOU). |
+| Signature du helper | Le chemin est contrôlé (symlink, mode, propriétaire), mais pas encore la signature code du binaire ni celle du processus appelant. |
+
+Tant que ces bloquants ne sont pas soldés, E5 peut se dérouler en laboratoire (`C_lab`,
+profil `LabUnqualified`) mais aucune EC ne doit être autorisée en PRODUCTION.
 
 Ces réserves devront être soldées avant toute qualification PRODUCTION.

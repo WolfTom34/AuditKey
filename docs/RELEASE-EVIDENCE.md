@@ -77,11 +77,11 @@ obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
 
 ## 6. Qualification EC
 
-Le profil `ProductionQualified` n'est activé que si la Clé A contient
-`qualification/<os>.json` (`macos.json` ou `windows.json`), lisible uniquement par son
-propriétaire (`0600`), accompagné de `qualification/<os>.sig.json` (signature Ed25519
-détachée, domaine `AAK-EC-QUALIFICATION-V1`, clé épinglée). Le fichier est une preuve **par
-action** :
+La qualification est une **propriété de build** (D16). Il n'y a plus de clé de qualification
+dédiée ni de fichier chargé à l'exécution. E5 produit `qualification/<os>.json`
+(`macos.json` ou `windows.json`) ; `crates/aak-ports/build.rs` valide ce manifeste et compile dans le
+candidat la liste des actions `PASS`, le SHA-256 exact du manifeste et le build de référence.
+La signature de l'application couvre l'ensemble.
 
 ```json
 {
@@ -98,11 +98,15 @@ action** :
 }
 ```
 
-Chaque entrée est indépendante : une action absente, `FAIL`, sans digest valide ou sans
-`artifact` invalide le fichier entier. Il n'existe plus de booléen `accepted` global ni de
-variable d'environnement. La build doit être exactement `26B131` (macOS) ou `26300.9974`
-(Windows). Pour Windows : `"os": "windows"`. Sans fichier valide, tous les adaptateurs réels
-restent `Refused`.
+Chaque entrée est indépendante : une action absente, `FAIL` ou `SKIP` reste
+`IMPLEMENTED_UNTESTED` et n'est pas embarquée. Le build doit être exactement `26B131` (macOS)
+ou `26300.9974` (Windows). Sans manifeste, la liste compilée est vide et tous les adaptateurs
+réels restent `Refused` en PRODUCTION. Le helper privilégié macOS applique la même liste et
+refuse toute action absente (`EC_UNQUALIFIED_IN_PRODUCTION`).
+
+`scripts/check-ec-qualification.sh` vérifie chaque `evidenceSha256` contre l'artefact
+correspondant, et `scripts/build-release.sh` enregistre le SHA-256 du manifeste dans
+`qualificationEvidenceSha256` du manifeste de release.
 
 Protocole détaillé : `docs/ALIGNMENT-V3/QUALIFICATION-PROTOCOL.md`.
 

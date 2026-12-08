@@ -1,5 +1,6 @@
 # Build artifacts
 /target
+/src-tauri/binaries/
 /dist
 /src-ui/dist
 /src-ui/node_modules
