@@ -18,6 +18,13 @@ use aak_export::{
 use aak_ports::{hex_decode, hex_encode, sha256_digest};
 use std::path::PathBuf;
 
+fn parse_hex<const N: usize>(value: String, label: &str) -> Result<[u8; N], String> {
+    let bytes = hex_decode(&value).map_err(|_| format!("{label} must be hex"))?;
+    bytes
+        .try_into()
+        .map_err(|_| format!("{label} must be {N} bytes"))
+}
+
 fn main() {
     if let Err(error) = run() {
         eprintln!("AAK-VERIFY-REFUSED: {error}");
@@ -34,6 +41,9 @@ fn run() -> Result<(), String> {
     let mut report_package = false;
     let mut extract: Option<PathBuf> = None;
     let mut expect_mode: Option<String> = None;
+    let mut expected_audit: Option<[u8; 16]> = None;
+    let mut expected_report: Option<[u8; 32]> = None;
+    let mut expected_index: Option<[u8; 32]> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -62,6 +72,25 @@ fn run() -> Result<(), String> {
                 }
                 expect_mode = Some(value);
             }
+            "--expected-audit-id" => {
+                expected_audit = Some(parse_hex(
+                    args.next().ok_or("--expected-audit-id requires 32 hex")?,
+                    "--expected-audit-id",
+                )?)
+            }
+            "--expected-report-digest" => {
+                expected_report = Some(parse_hex(
+                    args.next()
+                        .ok_or("--expected-report-digest requires 64 hex")?,
+                    "--expected-report-digest",
+                )?)
+            }
+            "--expected-index" => {
+                expected_index = Some(parse_hex(
+                    args.next().ok_or("--expected-index requires 64 hex")?,
+                    "--expected-index",
+                )?)
+            }
             "--extract" => {
                 extract = Some(PathBuf::from(
                     args.next().ok_or("--extract requires a value")?,
@@ -88,6 +117,9 @@ fn run() -> Result<(), String> {
             extract.as_deref(),
             (now_utc_s != 0).then_some(now_utc_s),
             expect_mode.as_deref(),
+            expected_audit,
+            expected_report,
+            expected_index,
         );
     }
     if anchor_path.as_os_str().is_empty() || now_utc_s == 0 {
@@ -111,6 +143,9 @@ fn verify_report_package(
     extract: Option<&std::path::Path>,
     now_utc_s: Option<u64>,
     expect_mode: Option<&str>,
+    expected_audit: Option<[u8; 16]>,
+    expected_report: Option<[u8; 32]>,
+    expected_index: Option<[u8; 32]>,
 ) -> Result<(), String> {
     let passphrase = zeroize::Zeroizing::new(
         std::env::var(passphrase_env)
@@ -152,6 +187,15 @@ fn verify_report_package(
             return Err("expected a shareable-only delivery, found a full publication".into());
         }
         _ => {}
+    }
+    if expected_audit.is_some_and(|expected| verified.readback.audit_id != expected) {
+        return Err("expected audit id mismatch".into());
+    }
+    if expected_report.is_some_and(|expected| verified.readback.report_digest != expected) {
+        return Err("expected report digest mismatch".into());
+    }
+    if expected_index.is_some_and(|expected| verified.artifact_index_digest != expected) {
+        return Err("expected artifact index mismatch".into());
     }
     let (trust, time, freshness, archival, trust_pinned) =
         if let Some(now) = now_utc_s.filter(|_| external_anchor) {
