@@ -33,6 +33,7 @@ fn run() -> Result<(), String> {
     let mut now_utc_s = 0u64;
     let mut report_package = false;
     let mut extract: Option<PathBuf> = None;
+    let mut expect_mode: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -54,6 +55,13 @@ fn run() -> Result<(), String> {
                     .map_err(|_| "--now must be UTC seconds")?
             }
             "--report-package" => report_package = true,
+            "--expect" => {
+                let value = args.next().ok_or("--expect requires both|shareable")?;
+                if value != "both" && value != "shareable" {
+                    return Err("--expect must be both|shareable".into());
+                }
+                expect_mode = Some(value);
+            }
             "--extract" => {
                 extract = Some(PathBuf::from(
                     args.next().ok_or("--extract requires a value")?,
@@ -79,6 +87,7 @@ fn run() -> Result<(), String> {
             &verifying_key,
             extract.as_deref(),
             (now_utc_s != 0).then_some(now_utc_s),
+            expect_mode.as_deref(),
         );
     }
     if anchor_path.as_os_str().is_empty() || now_utc_s == 0 {
@@ -101,9 +110,12 @@ fn verify_report_package(
     verifying_key: &ed25519_dalek::VerifyingKey,
     extract: Option<&std::path::Path>,
     now_utc_s: Option<u64>,
+    expect_mode: Option<&str>,
 ) -> Result<(), String> {
-    let passphrase = std::env::var(passphrase_env)
-        .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
+    let passphrase = zeroize::Zeroizing::new(
+        std::env::var(passphrase_env)
+            .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?,
+    );
     if passphrase.trim().is_empty() {
         return Err("passphrase is empty".into());
     }
@@ -125,13 +137,22 @@ fn verify_report_package(
     }
     let verified = verify_report_package_dir(
         dir,
-        Some(&passphrase),
+        Some(passphrase.as_str()),
         verifying_key,
-        ReportPackageLimits::TEST,
+        ReportPackageLimits::V1,
         None,
         extract,
     )
     .map_err(|error| format!("report package verification failed: {error:?}"))?;
+    match expect_mode {
+        Some("both") if verified.shareable_only => {
+            return Err("expected a full publication, found shareable-only".into());
+        }
+        Some("shareable") if !verified.shareable_only => {
+            return Err("expected a shareable-only delivery, found a full publication".into());
+        }
+        _ => {}
+    }
     let (trust, time, freshness, archival, trust_pinned) =
         if let Some(now) = now_utc_s.filter(|_| external_anchor) {
             let mut store = TrustStore::new();
@@ -210,8 +231,10 @@ fn verify_legacy_package(
     key_bytes: &[u8; 32],
     now_utc_s: u64,
 ) -> Result<(), String> {
-    let passphrase = std::env::var(passphrase_env)
-        .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
+    let passphrase = zeroize::Zeroizing::new(
+        std::env::var(passphrase_env)
+            .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?,
+    );
     if passphrase.trim().is_empty() {
         return Err("passphrase is empty".into());
     }

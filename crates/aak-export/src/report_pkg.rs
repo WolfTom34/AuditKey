@@ -154,8 +154,11 @@ pub struct ReportPackageLimits {
 }
 
 impl ReportPackageLimits {
-    /// TEST-only hypothesis; not a production policy.
-    pub const TEST: Self = Self {
+    /// V1 PRODUCTION profile, chosen on 9 December 2026 (`O-REPORT-LIMITS`).
+    ///
+    /// These are the same ceilings that were exercised in TEST: 8 entries, 4 MiB per
+    /// entry, 12 MiB total, 64 KiB manifest, 16 KiB signature, 24 MiB package.
+    pub const V1: Self = Self {
         max_entries: 8,
         max_entry_bytes: 4 * 1024 * 1024,
         max_total_bytes: 12 * 1024 * 1024,
@@ -163,6 +166,9 @@ impl ReportPackageLimits {
         max_signature_bytes: 16 * 1024,
         max_package_bytes: 24 * 1024 * 1024,
     };
+
+    /// TEST alias for the V1 profile; kept for existing test call sites.
+    pub const TEST: Self = Self::V1;
 }
 
 /// Report package failure, all secret-free.

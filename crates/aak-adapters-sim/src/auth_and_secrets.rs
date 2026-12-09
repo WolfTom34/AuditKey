@@ -36,7 +36,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::fs;
 use std::path::{Path, PathBuf};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Number of fixed slots in [`SecretSlab4`].
 pub const SECRET_SLAB_SLOTS: usize = 4;
@@ -57,6 +57,12 @@ struct SecretSlot {
     bytes: [u8; 64],
 }
 
+impl Drop for SecretSlot {
+    fn drop(&mut self) {
+        self.bytes.zeroize();
+    }
+}
+
 impl SecretSlot {
     const fn empty() -> Self {
         Self {
@@ -70,7 +76,7 @@ impl SecretSlot {
     }
 
     fn zeroize(&mut self) {
-        self.bytes.fill(0);
+        self.bytes.zeroize();
         self.len = 0;
         self.active = false;
         self.generation = self.generation.wrapping_add(1).max(1);

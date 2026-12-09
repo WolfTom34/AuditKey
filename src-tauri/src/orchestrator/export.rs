@@ -166,12 +166,7 @@ impl MissionOrchestrator {
     }
 
     pub(super) fn report_package_limits(&self) -> Result<ReportPackageLimits, OrchestratorError> {
-        match self.config.environment {
-            EnvironmentMode::Test => Ok(ReportPackageLimits::TEST),
-            EnvironmentMode::Production => Err(OrchestratorError::Workflow(
-                "REPORT_PACKAGE_LIMITS_UNRESOLVED",
-            )),
-        }
+        Ok(ReportPackageLimits::V1)
     }
 
     fn write_export_file(
@@ -321,6 +316,9 @@ impl MissionOrchestrator {
             self.report_package_limits()?,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))?;
+        if self.stage8_view().validated_report_digest != Some(opened.manifest.report_digest) {
+            return Err(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"));
+        }
         self.notices
             .push("Rapport interne ouvert en mémoire ; aucune copie disque.".into());
         Ok(opened)
@@ -405,6 +403,9 @@ impl MissionOrchestrator {
                 || opened.manifest.report_digest != verified.readback.report_digest
                 || opened.manifest.redaction_policy_id != "INTERNAL"
                 || opened.entries.len() != readback.entries.len()
+                || report_publication::opened_presentation_digest(&opened)
+                    .map_err(|_| OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?
+                    != opened.manifest.presentation_digest
             {
                 return Err(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"));
             }

@@ -901,6 +901,36 @@ pub fn sign_delivery_readback(
         .map_err(|_| ReportPublicationError::InvalidReadback)
 }
 
+/// Recomputes the presentation digest from the decrypted report entries.
+///
+/// # Errors
+/// Returns [`ReportPublicationError::InvalidEntry`] when one of the three entries is missing.
+pub fn opened_presentation_digest(
+    opened: &OpenedReportPackage,
+) -> Result<[u8; 32], ReportPublicationError> {
+    let json = opened
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportJson)
+        .ok_or(ReportPublicationError::InvalidEntry)?;
+    let markdown = opened
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportMd)
+        .ok_or(ReportPublicationError::InvalidEntry)?;
+    let pdf = opened
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportPdf)
+        .ok_or(ReportPublicationError::InvalidEntry)?;
+    let artifacts = ReportAudienceArtifacts {
+        json: json.bytes.as_slice(),
+        markdown: markdown.bytes.as_slice(),
+        pdf: pdf.bytes.as_slice(),
+    };
+    Ok(report_presentation_digest(&artifacts))
+}
+
 /// Publication-layout verification failure.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ReportPublicationError {

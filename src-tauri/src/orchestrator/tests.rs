@@ -1755,7 +1755,7 @@ fn publication_tampering_is_refused_for_each_artifact() {
 }
 
 #[test]
-fn production_report_package_limits_are_unresolved() {
+fn production_report_package_limits_are_v1() {
     let mut mission = config();
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
@@ -1765,10 +1765,8 @@ fn production_report_package_limits_are_unresolved() {
         MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
             .expect("production orchestrator");
     assert_eq!(
-        orchestrator.report_package_limits().err(),
-        Some(OrchestratorError::Workflow(
-            "REPORT_PACKAGE_LIMITS_UNRESOLVED"
-        ))
+        orchestrator.report_package_limits().expect("limits"),
+        aak_export::report_pkg::ReportPackageLimits::V1
     );
 }
 
