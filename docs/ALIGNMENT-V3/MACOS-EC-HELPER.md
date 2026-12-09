@@ -88,9 +88,11 @@ absente ou incohérente, ou une opération inconnue est refusée.
   par le helper. Il n'apparaît jamais dans la ligne de commande ni dans `ps`.
 - Le helper vérifie que le répertoire et le fichier de token ne sont pas des liens symboliques,
   que le répertoire appartient à l’UID attendu et que le token est en `0600`.
-- **Authentification du pair** : `getpeereid` + `LOCAL_PEERPID` + `SecCodeCheckValidity` contre
-  `identifier "com.alliance.auditkey"`, ancre Apple et Team ID. En release, le helper refuse
-  de démarrer s’il n’est pas lui-même signé ; en debug, le profil `UidOnly` est explicite.
+- **Authentification du pair** : `getpeereid` + `LOCAL_PEERTOKEN` + `SecCodeCheckValidity`
+  contre `identifier "com.alliance.auditkey"`, ancre Apple et Team ID. L’audit token n’est pas
+  recyclable, contrairement à un PID. En release, le helper refuse de démarrer s’il n’est pas
+  lui-même signé et l’application vérifie la signature/le Team ID du helper avant l’élévation ;
+  en debug, le profil `UidOnly` est explicite.
 - **Approbation** : `approval.id`, `targetDigest`, `beforeStateDigest` ; ensemble des
   approbations consommées pour refuser un rejeu.
 - Aucun secret ne reste sur disque après la lecture du token ; les réponses passent par le
@@ -124,7 +126,11 @@ absente ou incohérente, ou une opération inconnue est refusée.
   doivent être vérifiées sur le bundle final.
 - Le script tourne dans son propre groupe de processus ; un timeout tue le groupe entier
   (`killpg`), pas seulement `/bin/sh`. Les réponses JSON sont tronquées par champ si nécessaire
-  pour rester sous la borne du client.
+  pour rester sous la borne du client. Les lecteurs de pipes sont drainés au-delà de la borne
+  et attendus avec une échéance de 5 s ; un descendant qui se détache complètement peut encore
+  retarder la session, sans bloquer indéfiniment le helper.
+- Les paquets REM07/REM22 sont copiés dans `/var/db/aak/ec-staging` (root, `0700`) ; les
+  résidus de plus d’une heure sont supprimés au démarrage suivant.
 
 ## 7. Provenance REM07/REM22
 

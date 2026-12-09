@@ -43,6 +43,7 @@ getrandom.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
 libc.workspace = true
 security-framework = "3"
 

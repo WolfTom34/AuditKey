@@ -561,13 +561,12 @@ impl MissionOrchestrator {
                 evidence_sha: outcome.evidence_sha,
             });
         }
+        let proposal_was_present = dto.ec_proposal.is_some();
         let ec_proposal = match dto.ec_proposal {
-            Some(proposal) => Some(
-                restore_ec_proposal(proposal)
-                    .ok_or(OrchestratorError::Workflow("SNAPSHOT_EC_PROPOSAL_INVALID"))?,
-            ),
+            Some(proposal) => restore_ec_proposal(proposal),
             None => None,
         };
+        let proposal_restore_failed = proposal_was_present && ec_proposal.is_none();
         let mut order_state = crate::order::load_order(
             config.root_dir(),
             config.environment == EnvironmentMode::Production,
@@ -599,6 +598,9 @@ impl MissionOrchestrator {
         ];
         if let Some(notice) = qualification_notice {
             restoration_notices.push(notice);
+        }
+        if proposal_restore_failed {
+            restoration_notices.push("Proposition EC non restaurable : à reformuler.".to_owned());
         }
         let restored = Self {
             config,
@@ -887,7 +889,9 @@ pub(super) fn effective_qualified_actions(
 
 /// Whether the running host matches the reference build compiled into the qualification.
 pub(super) fn host_build_matches_reference() -> bool {
-    host_os_build().as_deref() == Some(aak_ports::ec_qualification::QUALIFICATION_BUILD)
+    static HOST_BUILD: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    HOST_BUILD.get_or_init(host_os_build).as_deref()
+        == Some(aak_ports::ec_qualification::QUALIFICATION_BUILD)
 }
 
 /// Reads the running host build (`26B131` on macOS, `26300.9974` on Windows).
@@ -907,8 +911,10 @@ fn host_os_build() -> Option<String> {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let output = std::process::Command::new("cmd")
             .args(["/C", "ver"])
+            .creation_flags(0x0800_0000)
             .output()
             .ok()?;
         if !output.status.success() {

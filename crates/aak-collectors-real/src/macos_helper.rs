@@ -83,6 +83,7 @@ impl MacHelperClient {
     /// Returns [`PortError::CapabilityUnavailable`] if the helper cannot be authorized or the
     /// socket does not become available.
     pub fn start(helper_path: &Path) -> Result<Self, PortError> {
+        verify_helper_signature(helper_path)?;
         let mut random = [0u8; 32];
         getrandom::fill(&mut random)
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
@@ -219,6 +220,22 @@ impl MacHelperClient {
                 Some("EC_APPROVAL_INVALID") => 144,
                 Some("EC_APPROVAL_REPLAY") => 145,
                 Some("EC_PEER_REJECTED") => 146,
+                Some(
+                    "EC_PACKAGE_INVALID" | "EC_PACKAGE_FILE_ABSENT" | "EC_PACKAGE_FILE_INVALID",
+                ) => 147,
+                Some(
+                    "EC_PACKAGE_SIGNER_MISMATCH"
+                    | "EC_PACKAGE_SIGNATURE_INVALID"
+                    | "EC_PACKAGE_SIGNATURE_UNREADABLE",
+                ) => 148,
+                Some("EC_PACKAGE_NOTARIZATION_INVALID") => 149,
+                Some(
+                    "EC_STAGING_INVALID"
+                    | "EC_STAGING_UNAVAILABLE"
+                    | "EC_STAGING_WRITE_FAILED"
+                    | "EC_PACKAGE_READ_FAILED",
+                ) => 150,
+                Some("EC_PACKAGE_DIGEST_MISMATCH") => 151,
                 _ => HELPER_REFUSED,
             };
             return Err(PortError::CapabilityUnavailable(code));
@@ -249,6 +266,49 @@ impl Drop for MacHelperClient {
         }
         let _ = std::fs::remove_dir_all(&self.session_dir);
     }
+}
+
+#[cfg(not(debug_assertions))]
+fn verify_helper_signature(helper_path: &Path) -> Result<(), PortError> {
+    let helper_team =
+        codesign_team(helper_path).ok_or(PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+    let app =
+        std::env::current_exe().map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+    let app_team = codesign_team(&app).ok_or(PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+    if helper_team != app_team {
+        return Err(PortError::CapabilityUnavailable(HELPER_REFUSED));
+    }
+    let output = std::process::Command::new("/usr/bin/codesign")
+        .args(["--verify", "--strict", "--verbose=0"])
+        .arg(helper_path)
+        .output()
+        .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
+    if !output.status.success() {
+        return Err(PortError::CapabilityUnavailable(HELPER_REFUSED));
+    }
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn verify_helper_signature(_helper_path: &Path) -> Result<(), PortError> {
+    Ok(())
+}
+
+#[cfg(not(debug_assertions))]
+fn codesign_team(path: &Path) -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/codesign")
+        .args(["-dv", "--verbose=4"])
+        .arg(path)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    stderr.lines().find_map(|line| {
+        let value = line.strip_prefix("TeamIdentifier=")?.trim();
+        (!value.is_empty() && value != "not set").then(|| value.to_owned())
+    })
 }
 
 fn shell_quote(value: &str) -> String {

@@ -102,14 +102,14 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
         return None;
     };
     let staging = format!(
-        "$stage=Join-Path $env:ProgramData 'AAK\\ec-staging'; New-Item -ItemType Directory -Force -Path $stage | Out-Null; icacls $stage /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; if ($LASTEXITCODE -ne 0) {{ Write-Error 'STAGING_ACL_FAILED'; exit 1 }}; $copy=Join-Path $stage '{digest}.{extension}'; Copy-Item -LiteralPath {path} -Destination $copy -Force; "
+        "$stage=Join-Path $env:ProgramData ('AAK\\ec-staging\\' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $stage | Out-Null; icacls $stage /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; if ($LASTEXITCODE -ne 0) {{ Write-Error 'STAGING_ACL_FAILED'; exit 1 }}; $copy=Join-Path $stage 'package.{extension}'; Copy-Item -LiteralPath {path} -Destination $copy -Force; "
     );
     let precheck = format!(
         "{staging}$sig=Get-AuthenticodeSignature -LiteralPath $copy; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '{signer}') {{ Write-Error 'SIGNATURE_INVALID'; exit 1 }}; $h=(Get-FileHash -Algorithm SHA256 -LiteralPath $copy).Hash; if ($h -ne '{digest}') {{ Write-Error 'DIGEST_MISMATCH'; exit 1 }}; "
     );
     let (install, rollback) = if extension == "msu" {
         (
-            "wusa.exe $copy /quiet /norestart".to_owned(),
+            "$p=Start-Process -FilePath 'wusa.exe' -ArgumentList @($copy,'/quiet','/norestart') -Wait -PassThru; if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }".to_owned(),
             if verify_kind == EcPackageVerifyKind::KbInstalled {
                 let kb = verify_value
                     .strip_prefix("KB")
@@ -122,12 +122,12 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
         )
     } else {
         (
-            "msiexec.exe /i $copy /qn /norestart".to_owned(),
+            "$p=Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i',$copy,'/qn','/norestart') -Wait -PassThru; if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }".to_owned(),
             format!("msiexec.exe /x {path} /qn /norestart"),
         )
     };
     let install = format!(
-        "try {{ {install} }} finally {{ Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }}"
+        "try {{ {install} }} finally {{ Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }}"
     );
     let mut write = String::with_capacity(precheck.len() + install.len());
     write.push_str(&precheck);
@@ -168,7 +168,9 @@ mod tests {
             ),
         )
         .expect("plan");
-        assert!(plan.write_command.contains("wusa.exe $copy"));
+        assert!(plan.write_command.contains("wusa.exe"));
+        assert!(plan.write_command.contains("Start-Process"));
+        assert!(plan.write_command.contains("-Wait"));
         assert!(plan.write_command.contains("Get-FileHash"));
         assert!(plan.write_command.contains("Get-AuthenticodeSignature"));
         assert!(plan.write_command.contains("Copy-Item"));
@@ -191,7 +193,8 @@ mod tests {
             signer: "AABBCCDDEEFF00112233445566778899AABBCCDD".into(),
         };
         let plan = plan(EcRemediationId::Rem22AvInstall, &target).expect("plan");
-        assert!(plan.write_command.contains("msiexec.exe /i"));
+        assert!(plan.write_command.contains("msiexec.exe"));
+        assert!(plan.write_command.contains("'/i'"));
         assert!(plan.read_command.contains("Get-Service"));
         assert!(plan.rollback_command.contains("msiexec.exe /x"));
     }

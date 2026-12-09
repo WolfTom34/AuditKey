@@ -795,7 +795,7 @@ export class CockpitApp {
             : "aucune";
           this.choices.insertAdjacentHTML(
             "beforeend",
-            `<p class="hint">Qualification EC : ${escapeHtml(qualification.os)} ${escapeHtml(qualification.build)} · ${qualification.actions.length} action(s) · preuve ${escapeHtml(digest)} · build hôte ${qualification.hostBuildMatches ? "concordant" : "non concordant"} · helper ${qualification.helperAvailable ? "disponible" : "absent"}.</p>`
+            `<p class="hint">Qualification EC : ${escapeHtml(qualification.os)} ${escapeHtml(qualification.build)} · ${qualification.actions.length} action(s) compilée(s) · preuve ${escapeHtml(digest)} · build hôte ${qualification.hostBuildMatches ? "concordant" : "non concordant"}${qualification.os === "macos" ? ` · helper ${qualification.helperAvailable ? "disponible" : "absent"}` : ""}.</p>`
           );
           if (projection.elevated === false) {
             this.choices.insertAdjacentHTML(

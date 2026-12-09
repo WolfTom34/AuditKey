@@ -22,6 +22,8 @@ mod imp {
     use aak_collectors_real::{macos_rollback_script, plan_for_macos};
     use aak_ports::{hex_encode, sha256_digest, EcRemediationId, EcTargetParams};
     use base64::Engine;
+    use core_foundation::base::TCFType;
+    use core_foundation::data::CFData;
     use security_framework::os::macos::code_signing::{
         Flags, GuestAttributes, SecCode, SecRequirement,
     };
@@ -240,35 +242,36 @@ mod imp {
         })
     }
 
-    fn peer_pid(stream: &UnixStream) -> Result<libc::pid_t, String> {
-        let mut pid: libc::pid_t = 0;
-        let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
-        // SAFETY: `stream` owns a live Unix socket and `pid`/`length` are valid out-parameters.
+    fn peer_audit_token(stream: &UnixStream) -> Result<[u8; 32], String> {
+        let mut token = [0u8; 32];
+        let mut length = token.len() as libc::socklen_t;
+        // SAFETY: `stream` owns a live Unix socket and `token`/`length` are valid out-parameters.
         let result = unsafe {
             libc::getsockopt(
                 stream.as_raw_fd(),
                 libc::SOL_LOCAL,
-                libc::LOCAL_PEERPID,
-                &mut pid as *mut libc::pid_t as *mut libc::c_void,
+                libc::LOCAL_PEERTOKEN,
+                token.as_mut_ptr().cast(),
                 &mut length,
             )
         };
-        if result != 0 {
+        if result != 0 || length as usize != token.len() {
             return Err(format!(
-                "peer pid unavailable: {}",
+                "peer audit token unavailable: {}",
                 std::io::Error::last_os_error()
             ));
         }
-        Ok(pid)
+        Ok(token)
     }
 
     fn verify_peer(stream: &UnixStream, policy: &PeerPolicy) -> Result<(), String> {
         let PeerPolicy::SignedApp(requirement) = policy else {
             return Ok(());
         };
-        let pid = peer_pid(stream)?;
+        let token = peer_audit_token(stream)?;
+        let data = CFData::from_buffer(&token);
         let mut attributes = GuestAttributes::new();
-        attributes.set_pid(pid);
+        attributes.set_audit_token(data.as_concrete_TypeRef());
         let guest = SecCode::copy_guest_with_attribues(None, &attributes, Flags::default())
             .map_err(|error| format!("peer code unavailable: {error}"))?;
         guest
@@ -341,7 +344,7 @@ mod imp {
         if request.operation == "shutdown" {
             return Ok(false);
         }
-        let response = process_request(&request, helper_state, expected_uid);
+        let response = process_request(&request, helper_state);
         write_response(stream, &response)?;
         Ok(true)
     }
@@ -402,11 +405,7 @@ mod imp {
         difference == 0
     }
 
-    fn process_request(
-        request: &HelperRequest,
-        state: &mut HelperState,
-        expected_uid: u32,
-    ) -> HelperResponse {
+    fn process_request(request: &HelperRequest, state: &mut HelperState) -> HelperResponse {
         let Ok(remediation) = EcRemediationId::try_from(request.remediation) else {
             return failure("EC_NOT_EXECUTABLE");
         };
@@ -431,7 +430,7 @@ mod imp {
             None
         };
         let staged = if request.operation == "write" {
-            match stage_package(&request.target, expected_uid) {
+            match stage_package(&request.target) {
                 Ok(staged) => staged,
                 Err(code) => return failure(code),
             }
@@ -518,7 +517,6 @@ mod imp {
 
     fn stage_package(
         target: &EcTargetParams,
-        expected_uid: u32,
     ) -> Result<Option<(EcTargetParams, StagingGuard)>, &'static str> {
         let (package_path, package_sha256, signer) = match target {
             EcTargetParams::UpdatePackage {
@@ -540,11 +538,7 @@ mod imp {
         }
         let metadata =
             std::fs::symlink_metadata(package_path).map_err(|_| "EC_PACKAGE_FILE_ABSENT")?;
-        if metadata.file_type().is_symlink()
-            || !metadata.is_file()
-            || (metadata.uid() != 0 && metadata.uid() != expected_uid)
-            || metadata.permissions().mode() & 0o022 != 0
-        {
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err("EC_PACKAGE_FILE_INVALID");
         }
         let staging_root = ensure_staging_root()?;
@@ -560,12 +554,7 @@ mod imp {
             directory: directory.clone(),
         };
         let staged_path = directory.join("package.pkg");
-        copy_and_hash(
-            Path::new(package_path),
-            &staged_path,
-            package_sha256,
-            expected_uid,
-        )?;
+        copy_and_hash(Path::new(package_path), &staged_path, package_sha256)?;
         verify_staged_package(&staged_path, signer)?;
         let staged_target = replace_package_path(target, &staged_path)?;
         Ok(Some((staged_target, guard)))
@@ -586,14 +575,36 @@ mod imp {
         {
             return Err("EC_STAGING_INVALID");
         }
+        cleanup_stale_staging(root);
         Ok(root.to_path_buf())
+    }
+
+    fn cleanup_stale_staging(root: &Path) {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            return;
+        };
+        let now = std::time::SystemTime::now();
+        for entry in entries.flatten() {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            let Ok(modified) = metadata.modified() else {
+                continue;
+            };
+            if now
+                .duration_since(modified)
+                .map(|age| age.as_secs() > 3600)
+                .unwrap_or(false)
+            {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
     }
 
     fn copy_and_hash(
         source: &Path,
         destination: &Path,
         expected: &[u8; 32],
-        expected_uid: u32,
     ) -> Result<(), &'static str> {
         use std::os::unix::io::FromRawFd;
 
@@ -613,10 +624,7 @@ mod imp {
         // SAFETY: `descriptor` is a freshly opened file descriptor and is not used elsewhere.
         let mut input = unsafe { std::fs::File::from_raw_fd(descriptor) };
         let opened = input.metadata().map_err(|_| "EC_PACKAGE_FILE_INVALID")?;
-        if !opened.is_file()
-            || (opened.uid() != 0 && opened.uid() != expected_uid)
-            || opened.permissions().mode() & 0o022 != 0
-        {
+        if !opened.is_file() {
             return Err("EC_PACKAGE_FILE_INVALID");
         }
         let mut output = std::fs::OpenOptions::new()
@@ -728,6 +736,24 @@ mod imp {
         }
     }
 
+    fn drain_bounded(reader: &mut impl Read) -> Vec<u8> {
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(read) => {
+                    if buffer.len() < MAX_OUTPUT_BYTES as usize {
+                        let remaining = MAX_OUTPUT_BYTES as usize - buffer.len();
+                        buffer.extend_from_slice(&chunk[..read.min(remaining)]);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        buffer
+    }
+
     fn run_script(script: &str) -> Result<(String, String, i32), &'static str> {
         let mut child = Command::new("/bin/sh")
             .args(["-c", script])
@@ -740,21 +766,13 @@ mod imp {
             .map_err(|_| "EC_HELPER_SPAWN_FAILED")?;
         let mut stdout = child.stdout.take().ok_or("EC_HELPER_SPAWN_FAILED")?;
         let mut stderr = child.stderr.take().ok_or("EC_HELPER_SPAWN_FAILED")?;
-        let out_reader = std::thread::spawn(move || {
-            let mut buffer = Vec::new();
-            let _ = stdout
-                .by_ref()
-                .take(MAX_OUTPUT_BYTES)
-                .read_to_end(&mut buffer);
-            buffer
+        let (stdout_tx, stdout_rx) = std::sync::mpsc::channel();
+        let (stderr_tx, stderr_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = stdout_tx.send(drain_bounded(&mut stdout));
         });
-        let err_reader = std::thread::spawn(move || {
-            let mut buffer = Vec::new();
-            let _ = stderr
-                .by_ref()
-                .take(MAX_OUTPUT_BYTES)
-                .read_to_end(&mut buffer);
-            buffer
+        std::thread::spawn(move || {
+            let _ = stderr_tx.send(drain_bounded(&mut stderr));
         });
         let start = Instant::now();
         let status = loop {
@@ -782,8 +800,12 @@ mod imp {
                 }
             }
         };
-        let stdout = out_reader.join().unwrap_or_default();
-        let stderr = err_reader.join().unwrap_or_default();
+        let stdout = stdout_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap_or_default();
+        let stderr = stderr_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap_or_default();
         Ok((
             String::from_utf8_lossy(&stdout).into_owned(),
             String::from_utf8_lossy(&stderr).into_owned(),
@@ -812,7 +834,7 @@ mod imp {
                 before_state: None,
                 approval: None,
             };
-            let response = process_request(&request, &mut HelperState::default(), 0);
+            let response = process_request(&request, &mut HelperState::default());
             assert!(!response.ok);
             assert_eq!(response.code.as_deref(), Some("EC_NOT_EXECUTABLE"));
         }
@@ -868,12 +890,11 @@ mod imp {
             std::fs::create_dir_all(&directory).expect("temp dir");
             let source = directory.join("source.pkg");
             std::fs::write(&source, b"payload").expect("source");
-            let uid = std::fs::metadata(&source).expect("metadata").uid();
             let digest: [u8; 32] = Sha256::digest(b"payload").into();
             let staged = directory.join("staged.pkg");
-            assert_eq!(copy_and_hash(&source, &staged, &digest, uid), Ok(()));
+            assert_eq!(copy_and_hash(&source, &staged, &digest), Ok(()));
             assert_eq!(
-                copy_and_hash(&source, &directory.join("wrong.pkg"), &[0u8; 32], uid),
+                copy_and_hash(&source, &directory.join("wrong.pkg"), &[0u8; 32]),
                 Err("EC_PACKAGE_DIGEST_MISMATCH")
             );
             let _ = std::fs::remove_dir_all(directory);

@@ -120,8 +120,10 @@ Aucune commande n’est lue depuis le catalogue. Le probe est un enum, pas un sc
 | `EC_PACKAGE_DIGEST_MISMATCH` | Fichier altéré |
 | `EC_PACKAGE_SIGNER_MISSING` | Signataire attendu absent du catalogue |
 | `EC_PACKAGE_SIGNER_INVALID` | Team ID ou thumbprint mal formé |
-| `EC_PACKAGE_SIGNER_MISMATCH` | Signature valide mais signataire différent |
-| `EC_PACKAGE_NOTARIZATION_INVALID` | Paquet non notarié / rejeté par `spctl` |
+| `EC_PACKAGE_SIGNER_MISMATCH` | 148 — signature valide mais signataire différent |
+| `EC_PACKAGE_NOTARIZATION_INVALID` | 149 — paquet non notarié / rejeté par `spctl` |
+| `EC_STAGING_INVALID` | 150 — staging indisponible, ACL invalide ou écriture impossible |
+| `EC_PACKAGE_DIGEST_MISMATCH` | 151 — hash de la copie différent de l’approbation |
 | `EC_PACKAGE_VERIFY_INVALID` | Probe hors vocabulaire |
 | `EC_PACKAGE_VERIFY_MISMATCH` | Probe incompatible avec l’OS |
 

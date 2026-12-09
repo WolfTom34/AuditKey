@@ -28,9 +28,12 @@ Références : `DECISIONS-D16.md`, `MACOS-EC-HELPER.md`, `QUALIFICATION-STATUS.m
 ## Conséquences
 
 - Codes de refus : `EC_APPROVAL_REQUIRED` (143), `EC_APPROVAL_INVALID` (144),
-  `EC_APPROVAL_REPLAY` (145), `EC_PEER_REJECTED` (146).
-- Ces codes sont des refus **sans effet** dans l’orchestrateur ; `EC_EXEC_TIMEOUT` (142)
-  reste une issue inconnue.
+  `EC_PEER_REJECTED` (146), `EC_PACKAGE_*`/`EC_STAGING_*` (147–151).
+- `EC_APPROVAL_REPLAY` (145) n’est pas un refus sans effet : la première requête avec le même
+  identifiant a pu s’exécuter. Il impose une relecture et ne doit pas être présenté comme
+  « aucun effet ».
+- `EC_EXEC_TIMEOUT` (142) reste une issue inconnue ; `HELPER_REFUSED` (140) reste également
+  une issue inconnue tant que la cause n’est pas mappée.
 - Les tests positifs d’authentification du pair et de signature nécessitent une application
   et un helper signés Developer ID ; les tests négatifs et unitaires sont exécutables sans
   certificat.

@@ -1,7 +1,8 @@
 //! Validation of the build-time EC qualification manifest.
 //!
 //! The same validator is used by `build.rs` and by unit tests. It never reads a file: the
-//! caller supplies the exact bytes that will be hashed and compiled.
+//! caller supplies the exact bytes that will be hashed and compiled. It validates shape and
+//! identity only; the release scripts additionally verify every evidence artifact hash.
 
 use std::collections::BTreeSet;
 

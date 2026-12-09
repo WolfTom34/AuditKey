@@ -55,6 +55,16 @@ pub const EC_APPROVAL_INVALID: u16 = 144;
 pub const EC_APPROVAL_REPLAY: u16 = 145;
 /// `EC` peer is not the signed application.
 pub const EC_PEER_REJECTED: u16 = 146;
+/// `EC` package path, extension, or source file is invalid.
+pub const EC_PACKAGE_INVALID: u16 = 147;
+/// `EC` package signature is invalid or its signer does not match.
+pub const EC_PACKAGE_SIGNER_MISMATCH: u16 = 148;
+/// `EC` package is not notarized or was rejected by `spctl`.
+pub const EC_PACKAGE_NOTARIZATION_INVALID: u16 = 149;
+/// `EC` package staging directory is unavailable or invalid.
+pub const EC_STAGING_INVALID: u16 = 150;
+/// `EC` package digest does not match the approved digest.
+pub const EC_PACKAGE_DIGEST_MISMATCH: u16 = 151;
 
 /// `H10` local administrator group unreadable.
 pub const H10_ADMIN_GROUP_UNREADABLE: u16 = 1110;

@@ -85,6 +85,7 @@ dependencies = [
  "aak-test-doubles",
  "aak-testkit",
  "base64 0.22.1",
+ "core-foundation",
  "ed25519-dalek",
  "getrandom 0.3.4",
  "libc",
