@@ -25,7 +25,7 @@ sécurité/acceptance.
 | `key-ceremony.md` | Cérémonie, rotation, révocation |
 | `test-vectors/` | Vecteurs valide, altéré, clé inconnue |
 | `DECISIONS-D13.md` | Politique de signature Alliance |
-| `O2-PRODUCTION-CHECKLIST.md` | Passage de la clé TEST à la clé PRODUCTION |
+| `O2-PRODUCTION-CHECKLIST.md` | Legacy TEST — signature Alliance optionnelle ; B1 est le chemin PRODUCTION |
 | `PILOT-PREP-CHECKLIST.md` | Préparation R6, polissage et accessibilité |
 | `EC-WINDOWS-KIT.md` | Pré-état et procédure EC Windows |
 | `UI-FINAL-REVIEW.md` | Revue UI et accessibilité de clôture |

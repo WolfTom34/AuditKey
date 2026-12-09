@@ -15,14 +15,14 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | 5. Déclarations | Entreprise, auditeur, périmètre, codes | D01–D07 ; périmètre TOML | **PARTIEL** | R1a fiche entreprise/auditeur |
 | 6. Phase 1 réseau | Parc par pièce, scan, carte | Parc, carte, actions, sync R19 | **OK** | Maintenu |
 | 7. Phase 2 postes | Multi-postes, 8 modules, décisions | 3 postes, modules, décisions, réserves | **OK** | Identité physique à durcir |
-| 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via O2 |
+| 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via commande.age (B1) |
 | 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | POST-PILOTE |
 
 ## 2. Écrans V24.6.4
 
 | Écran | Code | Statut | Cible |
 |---|---|---|---|
-| Préparer · Votre commande | Récap signé TEST | **PARTIEL** | Clé PROD Alliance |
+| Préparer · Votre commande | Récap commande B1 (chiffré) | **OK** | Maintenu ; format signé legacy TEST |
 | Préparer · Activer la clé | Envelope ID + D05 + garde commande | **OK** | Maintenu |
 | Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | R1a |
 | Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | R1a |
@@ -30,7 +30,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Explorer · Scan / Votre parc | Carte, pièces, actions, sync | **OK** | Maintenu |
 | Auditer · Audit des postes | 3 postes séquentiels | **OK** | Identité physique à durcir |
 | Auditer · Bilan du poste | 8 modules + décisions | **OK** | Alfred local livré |
-| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via O2 |
+| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via commande.age (B1) |
 | Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | POST-PILOTE |
 | Licence expirée | Absent | **DÉCISION** | D4/POST-PILOTE |
 

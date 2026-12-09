@@ -60,6 +60,10 @@ Alliance dès qu'un exemple signé sera fourni.
 
 ## 5. Tâches O0/O2
 
+> Depuis B1 (9 décembre 2026), ces tâches ne concernent que le format **TEST** hérité.
+> La PRODUCTION utilise `commande.age` + `order-identity.age` et le contrat
+> `ORDER-PROTECTION-CONTRACT.md` ; aucune clé Alliance n'y est requise.
+
 | ID | Tâche | État |
 |---|---|---|
 | O0-01 | Contrat de fichier | **fait (provisoire)** |
