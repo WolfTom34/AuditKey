@@ -25,7 +25,7 @@ et rendre Backup B autonome avec le rapport interne.
 | R8 | O7 minimal : nom retiré, entreprise + contrat conservés, IDs de commande/mission pseudonymisés. |
 | R9 | Ouverture d'archive au-delà de 168 h (`ARCHIVAL` / `OUTDATED`), jamais « actuellement valide ». |
 | R10 | Migration des missions déjà clôturées hors V1 ; aucune suppression rétroactive automatique. |
-| R11 | Limites PRODUCTION = profil V1 arbitré le 9 décembre 2026 ; les autres paramètres non arbitrés restent `POLICY_UNRESOLVED`. |
+| R11 | Limites PRODUCTION = profil V1 arbitré le 9 décembre 2026 ; `O-REPORT-PREVIEW-MAX` = total V1 (12 MiB) ; les autres paramètres non arbitrés restent `POLICY_UNRESOLVED`. |
 
 ## 2. Phases
 

@@ -725,6 +725,35 @@ pub fn open_secret_window(
         .map_err(|error| error.to_string())
 }
 
+/// Opens the isolated internal report reader window.
+///
+/// The main cockpit can request the window, but only the `report-reader` capability grants
+/// `read_internal_report`; the report bytes never cross into the main webview.
+///
+/// # Errors
+/// Returns a message if the window cannot be created.
+#[command]
+pub fn open_report_reader(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window("report-reader") {
+        window.set_focus().map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "report-reader",
+        tauri::WebviewUrl::App("report.html".into()),
+    )
+    .title("Alliance Audit Key — Rapport interne")
+    .inner_size(900.0, 700.0)
+    .min_inner_size(600.0, 420.0)
+    .resizable(true)
+    .center()
+    .build()
+    .map(|_| ())
+    .map_err(|error| error.to_string())
+}
+
 /// Reads the issued Auditor code once for the Director handover.
 ///
 /// # Errors

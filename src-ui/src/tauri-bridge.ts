@@ -150,8 +150,8 @@ export class TauriBridge implements CockpitBridge {
     return invoke<ArrayBuffer>("read_recovery_key").then(toBytes);
   }
 
-  readInternalReport(): Promise<import("./types").InternalReportDto> {
-    return invoke("read_internal_report");
+  openReportReader(): Promise<void> {
+    return invoke("open_report_reader");
   }
 
   async openSecretWindow(

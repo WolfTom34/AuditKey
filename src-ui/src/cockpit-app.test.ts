@@ -1229,13 +1229,8 @@ describe("CockpitApp — multi-host", () => {
 });
 
 describe("CockpitApp — internal report reader", () => {
-  it("opens the internal report in memory after publication", async () => {
-    const readInternalReport = vi.fn(async () => ({
-      json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
-      markdown: "# Rapport interne\n\nDirigeant Paul Durand",
-      reportDigest: "ab".repeat(32),
-      entries: ["report.pdf", "report.json", "report.md"]
-    }));
+  it("opens the isolated reader window after publication", async () => {
+    const openReportReader = vi.fn(async () => undefined);
     const projection = baseProjection({
       phase: "REPORT",
       reportState: "VALIDATED",
@@ -1245,16 +1240,15 @@ describe("CockpitApp — internal report reader", () => {
     await startCockpit(
       makeBridge({
         getProjection: vi.fn(async () => projection),
-        readInternalReport
+        openReportReader
       })
     );
 
     await tapChoice("Consulter le rapport interne");
     await flush();
 
-    expect(readInternalReport).toHaveBeenCalledTimes(1);
-    expect(text("internalReport")).toContain("Paul Durand");
-    expect(text("internalReport")).toContain("Rapport interne");
+    expect(openReportReader).toHaveBeenCalledTimes(1);
+    expect(text("trace")).toContain("fenêtre isolée");
   });
 });
 

@@ -54,6 +54,16 @@ impl MissionOrchestrator {
             self.report_presentation(ReportAudience::Shareable),
             ReportAudience::Shareable,
         )?;
+        let preview_bytes = shareable
+            .json
+            .len()
+            .saturating_add(shareable.markdown.len())
+            .saturating_add(shareable.pdf.len());
+        if u64::try_from(preview_bytes).unwrap_or(u64::MAX)
+            > ReportPackageLimits::V1.max_total_bytes
+        {
+            return Err(OrchestratorError::Workflow("EXPORT_PREVIEW_TOO_LARGE"));
+        }
         let internal_entries = internal.entries();
         let shareable_entries = shareable.entries();
         let plan_digest = report_publication::publication_plan_digest(

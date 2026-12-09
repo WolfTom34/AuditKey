@@ -396,13 +396,8 @@ export class MockBridge implements CockpitBridge {
     return new TextEncoder().encode("EXPORT-SECRET-DEMO");
   }
 
-  async readInternalReport(): Promise<import("./types").InternalReportDto> {
-    return {
-      json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
-      markdown: "# Rapport interne\n\nDirigeant Paul Durand",
-      reportDigest: "ab".repeat(32),
-      entries: ["report.pdf", "report.json", "report.md"]
-    };
+  async openReportReader(): Promise<void> {
+    return undefined;
   }
 
   async readRecoveryKey(): Promise<Uint8Array> {

@@ -1,7 +1,6 @@
 import type {
   AlfredBlockDto,
   ExportDeliveryDto,
-  InternalReportDto,
   ReaderAxesDto,
   CapabilityManifestDto,
   MissionConfigDto,
@@ -32,7 +31,7 @@ export interface CockpitBridge {
   readHandoverCode(): Promise<Uint8Array>;
   readExportSecret(): Promise<Uint8Array>;
   readRecoveryKey(): Promise<Uint8Array>;
-  readInternalReport(): Promise<InternalReportDto>;
+  openReportReader(): Promise<void>;
   openSecretWindow?(kind: "handover" | "export", remainingMs?: number | null): Promise<void>;
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
   injectIncident?(kind: string): Promise<UiProjectionDto>;

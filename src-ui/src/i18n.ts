@@ -421,7 +421,7 @@ export const messages: Record<string, string> = {
     "The report is validated. Prepare the exact deliverable plan.",
   "Préparer les livrables": "Prepare deliverables",
   "Consulter le rapport interne": "Open internal report",
-  "Fermer le rapport": "Close report",
+  "Rapport interne ouvert dans la fenêtre isolée.": "Internal report opened in the isolated window.",
   "Activer la mission": "Activate mission",
   "Audit des postes": "Host audit",
   "Audit réseau": "Network audit",

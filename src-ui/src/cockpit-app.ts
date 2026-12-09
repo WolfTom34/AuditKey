@@ -1286,30 +1286,8 @@ export class CockpitApp {
 
   private async openInternalReport(): Promise<void> {
     try {
-      const report = await this.bridge.readInternalReport();
-      document.getElementById("internalReport")?.remove();
-      const container = document.createElement("div");
-      container.id = "internalReport";
-      container.className = "report-preview";
-      const section = document.createElement("div");
-      section.className = "report-section";
-      const title = document.createElement("h4");
-      title.textContent = `Rapport interne — ${report.reportDigest.slice(0, 12)}…`;
-      const pre = document.createElement("pre");
-      pre.className = "internal-report-text";
-      pre.textContent = report.markdown || report.json;
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "secondary";
-      close.textContent = t("Fermer le rapport");
-      close.addEventListener("click", () => {
-        pre.replaceChildren();
-        container.remove();
-      });
-      section.append(title, pre, close);
-      container.appendChild(section);
-      this.choices.appendChild(container);
-      this.trace.textContent = `Rapport interne ouvert en mémoire · ${report.entries.join(", ")}.`;
+      await this.bridge.openReportReader();
+      this.trace.textContent = t("Rapport interne ouvert dans la fenêtre isolée.");
     } catch (error) {
       this.showError(String(error));
     }
