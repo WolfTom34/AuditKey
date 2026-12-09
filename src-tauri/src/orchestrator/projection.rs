@@ -19,6 +19,8 @@ pub struct HostSessionView {
     pub record_len: u8,
     /// Reviewed module mask.
     pub review_mask: u8,
+    /// Whether the physical host identity was confirmed.
+    pub identity_verified: bool,
 }
 
 /// One room exposed to the cockpit.
@@ -513,6 +515,7 @@ impl MissionOrchestrator {
                             .host_sessions
                             .reviewed_modules(session.slot)
                             .unwrap_or(0),
+                        identity_verified: session.identity_verified,
                     }
                 })
                 .collect(),

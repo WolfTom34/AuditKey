@@ -851,6 +851,8 @@ pub struct HostSessionViewDto {
     pub record_len: u8,
     /// Reviewed module mask.
     pub review_mask: u8,
+    /// Whether the physical host identity was confirmed.
+    pub identity_verified: bool,
 }
 
 impl From<HostSessionView> for HostSessionViewDto {
@@ -863,6 +865,7 @@ impl From<HostSessionView> for HostSessionViewDto {
             status: value.status.to_owned(),
             record_len: value.record_len,
             review_mask: value.review_mask,
+            identity_verified: value.identity_verified,
         }
     }
 }

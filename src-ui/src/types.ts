@@ -126,6 +126,7 @@ export interface HostSessionViewDto {
   status: string;
   recordLen: number;
   reviewMask: number;
+  identityVerified?: boolean;
 }
 
 export interface ParcRoomViewDto {

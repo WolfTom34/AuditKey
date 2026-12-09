@@ -4,7 +4,7 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 
 ## 1. Vérifications automatisées
 
-- 126 tests Vitest verts ;
+- 130 tests Vitest verts ;
 - typecheck et build Vite verts ;
 - focus trap et retour du focus : `SECRET_UI`, incidents, capacités ;
 - `aria-current` sur le rail, `aria-pressed` sur la carte et Détails ;
@@ -26,14 +26,15 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 
 ## 3. Points ouverts
 
-1. **i18n R3/R4/R5** : plusieurs libellés récents (parc, bilan, commande, rapport) sont
-   encore français seulement. La revue FR/EN doit être complétée avant une démo bilingue.
-2. **`window.prompt`** pour renommer/exclure un appareil : fonctionnel mais peu accessible
-   et peu traçable. À remplacer par un formulaire inline en R6+.
-3. **VoiceOver/NVDA** : non exécutés dans ce lot ; checklist manuelle requise.
-4. **Zoom 200/400 %** : à vérifier visuellement, notamment la carte et le rapport.
-5. **Identité poste** : l’UI n’affiche pas encore le statut `identity_verified`.
-6. **Version interne** : non livrée comme artefact séparé ; le paquet reste shareable.
+1. **i18n R3/R4/R5** : dictionnaire étendu aux libellés parc, bilan, commande et rapport ;
+   couverture des appels `t()` testée. La revue visuelle FR/EN reste à faire.
+2. **`window.prompt`** : remplacé par un formulaire inline accessible (libellé, focus,
+   validation, annulation) pour renommer/exclure un appareil.
+3. **VoiceOver/NVDA** : non exécutés ; protocole `ACCESSIBILITY-MANUAL-R6.md` prêt.
+4. **Zoom 200/400 %** : protocole prêt, vérification visuelle à faire.
+5. **Identité poste** : `identity_verified` est maintenant affiché dans la liste des postes.
+6. **Version interne** : toujours non livrée comme artefact séparé ; le paquet reste
+   shareable.
 
 ## 4. Checklist manuelle
 
@@ -44,3 +45,5 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 - [ ] Contrastes réels sur badges et états désactivés.
 - [ ] FR/EN : tous les écrans R3/R4/R5.
 - [ ] Aucun code interne aux niveaux 1–2.
+
+Protocole détaillé : `ACCESSIBILITY-MANUAL-R6.md`.
