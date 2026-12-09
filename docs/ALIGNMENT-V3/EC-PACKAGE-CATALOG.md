@@ -90,7 +90,7 @@ Aucune commande n’est lue depuis le catalogue. Le probe est un enum, pas un sc
    `signerThumbprint` (Windows).
 6. Le paquet est **copié dans un staging root/admin** :
    - macOS : `/var/db/aak/ec-staging`, `0700` root, copie `0600`, hash pendant la copie ;
-   - Windows : `C:\ProgramData\AAK\ec-staging`, copie admin.
+   - Windows : `C:\ProgramData\AAK\ec-staging`, ACL administrateurs/SYSTEM, copie admin.
 7. La signature est vérifiée **sur la copie stagée** :
    - macOS : `pkgutil --check-signature` doit contenir le Team ID attendu, et
      `spctl --assess --type install` doit réussir ;

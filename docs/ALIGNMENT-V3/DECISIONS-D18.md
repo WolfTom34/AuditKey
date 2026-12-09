@@ -12,8 +12,9 @@ Références : `EC-PACKAGE-CATALOG.md`, `DECISIONS-D17.md`.
 2. Le paquet n’est jamais installé depuis le chemin fourni par le client :
    - macOS : copie root dans `/var/db/aak/ec-staging`, hash pendant la copie,
      `pkgutil --check-signature` avec Team ID attendu, `spctl --assess --type install` ;
-   - Windows : copie admin dans `C:\ProgramData\AAK\ec-staging`, `Get-AuthenticodeSignature`
-     valide avec le thumbprint attendu, `Get-FileHash` sur la copie.
+   - Windows : copie admin dans `C:\ProgramData\AAK\ec-staging`, ACL restreinte aux
+     administrateurs et à SYSTEM (`icacls`), `Get-AuthenticodeSignature` valide avec le
+     thumbprint attendu, `Get-FileHash` sur la copie.
 3. L’installation utilise la copie stagée ; le hash et la signature sont revérifiés juste avant.
 4. Le staging est nettoyé après l’opération ; un résidu est supprimé au démarrage suivant.
 5. L’approbation reste liée au target d’origine, y compris le chemin, le digest et le

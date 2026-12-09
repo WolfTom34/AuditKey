@@ -77,7 +77,7 @@ réserves qui interdisent une clôture PRODUCTION.
 | E2 — probes M2 navigateurs | **Implémenté** (HKLM/HKCU + managed prefs, write re-check) |
 | E3 — rollback `StartType` REM14/REM17 | **Implémenté** Windows + launchd macOS |
 | E4a — élévation Windows | **Implémenté** : détection et blocage `EC_ELEVATION_REQUIRED` |
-| E4a — helper macOS | **Implémenté** : helper `aak-ec-helper`, socket 0600, autorisation unique, scripts fixes |
+| E4a — helper macOS | **Implémenté** : helper `aak-ec-helper`, socket 0600, pair signé (D17), approbation liée cible/pré-état, scripts fixes |
 | E4b — intention / `COMMIT_UNKNOWN` | **Implémenté** : intention de dispatch, erreurs après effet → `ReconciliationRequired` |
 
 ### Réserves restantes
@@ -95,8 +95,7 @@ réserves qui interdisent une clôture PRODUCTION.
 
 L’audit Security du helper macOS (8 décembre 2026) a confirmé que la liste compilée ne peut
 pas être contournée par un fichier runtime. D17 a soldé la liaison approbation/helper et
-l’authentification du processus appelant ; il reste un bloquant fonctionnel et une
-validation dépendante des certificats :
+l’authentification du processus appelant ; il reste une validation dépendante des certificats :
 
 | Bloquant | État |
 |---|---|

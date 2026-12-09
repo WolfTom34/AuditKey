@@ -777,6 +777,7 @@ mod imp {
                     unsafe {
                         libc::kill(-pid, libc::SIGKILL);
                     }
+                    let _ = child.wait();
                     return Err("EC_HELPER_WAIT_FAILED");
                 }
             }
