@@ -48,9 +48,8 @@ impl MissionOrchestrator {
                 format!("{actor:?}")
             } else {
                 match actor {
-                    Some(1) => "AUDITOR".to_owned(),
-                    Some(2) => "DIRECTOR".to_owned(),
-                    _ => "rôle non attribué".to_owned(),
+                    Some(code) => AuthorityContext::role_label(code).to_owned(),
+                    None => "rôle non attribué".to_owned(),
                 }
             }
         };

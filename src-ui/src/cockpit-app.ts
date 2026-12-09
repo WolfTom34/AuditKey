@@ -1298,7 +1298,15 @@ export class CockpitApp {
       const pre = document.createElement("pre");
       pre.className = "internal-report-text";
       pre.textContent = report.markdown || report.json;
-      section.append(title, pre);
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "secondary";
+      close.textContent = t("Fermer le rapport");
+      close.addEventListener("click", () => {
+        pre.replaceChildren();
+        container.remove();
+      });
+      section.append(title, pre, close);
       container.appendChild(section);
       this.choices.appendChild(container);
       this.trace.textContent = `Rapport interne ouvert en mémoire · ${report.entries.join(", ")}.`;

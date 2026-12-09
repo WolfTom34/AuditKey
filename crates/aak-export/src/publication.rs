@@ -20,7 +20,10 @@ use crate::report_pkg::{
     ReportPackageMetadata,
 };
 use crate::trust::{SigningAuthority, SigningIdentity, TrustAnchor};
-use crate::{sign_publication_statement, verify_publication_statement, SignedArtifact};
+use crate::{
+    sign_publication_statement, sign_readback_statement, verify_publication_statement,
+    verify_readback_statement, SignedArtifact,
+};
 
 /// Internal report package file name.
 pub const REPORT_INTERNAL_PACKAGE_FILE: &str = "report.internal.aakp";
@@ -36,6 +39,8 @@ pub const REPORT_PUBLICATION_SIGNATURE_FILE: &str = "publication.sig.json";
 pub const REPORT_TRUST_ANCHOR_FILE: &str = "trust-anchor.json";
 /// Semantic readback file name.
 pub const REPORT_READBACK_FILE: &str = "readback.json";
+/// Semantic readback signature file name.
+pub const REPORT_READBACK_SIGNATURE_FILE: &str = "readback.sig.json";
 
 /// Descriptor schema.
 pub const REPORT_PACKAGE_DESCRIPTOR_SCHEMA: &str = "AAK-REPORT-PACKAGE-DESCRIPTOR-V1";
@@ -527,6 +532,25 @@ impl ReportReadback {
         serde_json::to_vec(&normalized).map_err(|_| ReportPublicationError::InvalidReadback)
     }
 
+    /// Builds the shareable-only readback shipped in the external delivery directory.
+    ///
+    /// The internal section is removed and the audience becomes `SHAREABLE`; the shareable
+    /// artifact index is recomputed over the delivery files.
+    ///
+    /// # Errors
+    /// Returns [`ReportPublicationError::InvalidReadback`] if the readback cannot be serialized.
+    pub fn for_delivery(
+        &self,
+        base_files: &[(&str, &[u8])],
+    ) -> Result<Self, ReportPublicationError> {
+        let mut delivery = self.clone();
+        delivery.audience = "SHAREABLE".to_owned();
+        delivery.internal = None;
+        delivery.artifact_index_digest = [0u8; 32];
+        delivery.shareable_artifact_index_digest = [0u8; 32];
+        delivery.with_indices(base_files)
+    }
+
     /// Returns a copy with both artifact-index digests sealed over `base_files`.
     ///
     /// `base_files` holds the six non-readback mandatory artifacts. The full and shareable-only
@@ -613,6 +637,8 @@ pub struct ReportPublicationArtifacts {
     pub trust_anchor: Vec<u8>,
     /// Semantic readback.
     pub readback: Vec<u8>,
+    /// Detached signature over the exact readback bytes.
+    pub readback_signature: Vec<u8>,
     /// Parsed readback.
     pub readback_manifest: ReportReadback,
     /// Full artifact-index digest.
@@ -624,7 +650,7 @@ pub struct ReportPublicationArtifacts {
 impl ReportPublicationArtifacts {
     /// Mandatory files in canonical sorted order.
     #[must_use]
-    pub fn files(&self) -> [(&'static str, &[u8]); 7] {
+    pub fn files(&self) -> [(&'static str, &[u8]); 8] {
         [
             (
                 REPORT_INTERNAL_DESCRIPTOR_FILE,
@@ -639,6 +665,10 @@ impl ReportPublicationArtifacts {
                 self.publication_signature.as_slice(),
             ),
             (REPORT_READBACK_FILE, self.readback.as_slice()),
+            (
+                REPORT_READBACK_SIGNATURE_FILE,
+                self.readback_signature.as_slice(),
+            ),
             (
                 REPORT_INTERNAL_PACKAGE_FILE,
                 self.internal_package.as_slice(),
@@ -830,6 +860,15 @@ pub fn build_report_publication(
     .map_err(|_| ReportPackageError::InvalidManifest)?;
     let readback_json =
         serde_json::to_vec(&readback).map_err(|_| ReportPackageError::InvalidManifest)?;
+    let readback_text = String::from_utf8(readback_json.clone())
+        .map_err(|_| ReportPackageError::InvalidManifest)?;
+    let readback_signature = sign_readback_statement(&readback_json, authority)
+        .map_err(|_| ReportPackageError::SignatureInvalid)?;
+    let readback_signature = serde_json::to_vec(&PublicationSignatureFile::from_artifact(
+        &readback_text,
+        &readback_signature,
+    ))
+    .map_err(|_| ReportPackageError::InvalidManifest)?;
     Ok(ReportPublicationArtifacts {
         internal_package,
         shareable_package,
@@ -838,10 +877,28 @@ pub fn build_report_publication(
         publication_signature,
         trust_anchor: anchor_json,
         readback: readback_json,
+        readback_signature,
         artifact_index_digest: readback.artifact_index_digest,
         shareable_artifact_index_digest: readback.shareable_artifact_index_digest,
         readback_manifest: readback,
     })
+}
+
+/// Signs a delivery-specific readback with the organization authority.
+///
+/// # Errors
+/// Returns [`ReportPublicationError::SignatureInvalid`] or `InvalidReadback` when signing or
+/// serialization fails.
+pub fn sign_delivery_readback(
+    readback_bytes: &[u8],
+    authority: &dyn SigningAuthority,
+) -> Result<Vec<u8>, ReportPublicationError> {
+    let text = String::from_utf8(readback_bytes.to_vec())
+        .map_err(|_| ReportPublicationError::InvalidReadback)?;
+    let artifact = sign_readback_statement(readback_bytes, authority)
+        .map_err(|_| ReportPublicationError::SignatureInvalid)?;
+    serde_json::to_vec(&PublicationSignatureFile::from_artifact(&text, &artifact))
+        .map_err(|_| ReportPublicationError::InvalidReadback)
 }
 
 /// Publication-layout verification failure.
@@ -851,6 +908,8 @@ pub enum ReportPublicationError {
     MissingArtifact,
     /// A clear legacy sidecar is present in a new-layout directory.
     ClearSidecarPresent,
+    /// An unexpected file, directory, or symlink is present.
+    UnexpectedArtifact,
     /// A descriptor is invalid.
     InvalidDescriptor,
     /// A publication statement or signature file is invalid.
@@ -989,6 +1048,30 @@ pub fn verify_report_package_dir(
             return Err(ReportPublicationError::ClearSidecarPresent);
         }
     }
+    let allowed: std::collections::BTreeSet<&str> = [
+        REPORT_INTERNAL_PACKAGE_FILE,
+        REPORT_SHAREABLE_PACKAGE_FILE,
+        REPORT_INTERNAL_DESCRIPTOR_FILE,
+        REPORT_SHAREABLE_DESCRIPTOR_FILE,
+        REPORT_PUBLICATION_SIGNATURE_FILE,
+        REPORT_TRUST_ANCHOR_FILE,
+        REPORT_READBACK_FILE,
+        REPORT_READBACK_SIGNATURE_FILE,
+    ]
+    .into_iter()
+    .collect();
+    for entry in std::fs::read_dir(dir).map_err(|_| ReportPublicationError::MissingArtifact)? {
+        let entry = entry.map_err(|_| ReportPublicationError::UnexpectedArtifact)?;
+        let name = entry.file_name();
+        let name = name
+            .to_str()
+            .ok_or(ReportPublicationError::UnexpectedArtifact)?;
+        let metadata = std::fs::symlink_metadata(entry.path())
+            .map_err(|_| ReportPublicationError::UnexpectedArtifact)?;
+        if !allowed.contains(name) || !metadata.file_type().is_file() {
+            return Err(ReportPublicationError::UnexpectedArtifact);
+        }
+    }
     let shareable_descriptor_bytes = read_required(dir, REPORT_SHAREABLE_DESCRIPTOR_FILE)?;
     let shareable_descriptor =
         parse_descriptor(&shareable_descriptor_bytes, ReportAudience::Shareable)?;
@@ -1077,6 +1160,33 @@ pub fn verify_report_package_dir(
         || readback.report_digest != statement.report_digest
     {
         return Err(ReportPublicationError::InvalidReadback);
+    }
+    let expected_audience = if internal_descriptor.is_some() {
+        READBACK_AUDIENCE_BOTH
+    } else {
+        "SHAREABLE"
+    };
+    if readback.audience != expected_audience
+        || (internal_descriptor.is_none() && readback.internal.is_some())
+        || (internal_descriptor.is_some() && readback.internal.is_none())
+    {
+        return Err(ReportPublicationError::InvalidReadback);
+    }
+    let readback_signature_bytes = read_required(dir, REPORT_READBACK_SIGNATURE_FILE)?;
+    let readback_signature: PublicationSignatureFile =
+        serde_json::from_slice(&readback_signature_bytes)
+            .map_err(|_| ReportPublicationError::SignatureInvalid)?;
+    if readback_signature.schema != REPORT_PUBLICATION_SIGNATURE_SCHEMA {
+        return Err(ReportPublicationError::SignatureInvalid);
+    }
+    verify_readback_statement(
+        &readback_bytes,
+        &readback_signature.to_artifact(),
+        verifying_key,
+    )
+    .map_err(|_| ReportPublicationError::SignatureInvalid)?;
+    if shareable_only && expected_artifact_index.is_some() {
+        return Err(ReportPublicationError::IndexMismatch);
     }
     let shareable_readback = readback
         .shareable
@@ -1452,11 +1562,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
         for (name, bytes) in publication.files() {
-            if name != REPORT_INTERNAL_PACKAGE_FILE && name != REPORT_INTERNAL_DESCRIPTOR_FILE {
+            if name != REPORT_INTERNAL_PACKAGE_FILE
+                && name != REPORT_INTERNAL_DESCRIPTOR_FILE
+                && name != REPORT_READBACK_FILE
+                && name != REPORT_READBACK_SIGNATURE_FILE
+            {
                 std::fs::write(dir.join(name), bytes).expect("file");
             }
         }
+        let readback: ReportReadback =
+            serde_json::from_slice(&publication.readback).expect("readback");
+        let base = [
+            (
+                REPORT_SHAREABLE_PACKAGE_FILE,
+                publication.shareable_package.as_slice(),
+            ),
+            (
+                REPORT_SHAREABLE_DESCRIPTOR_FILE,
+                publication.shareable_descriptor.as_slice(),
+            ),
+            (
+                REPORT_PUBLICATION_SIGNATURE_FILE,
+                publication.publication_signature.as_slice(),
+            ),
+            (
+                REPORT_TRUST_ANCHOR_FILE,
+                publication.trust_anchor.as_slice(),
+            ),
+        ];
+        let delivery = readback.for_delivery(&base).expect("delivery readback");
+        assert_eq!(delivery.audience, "SHAREABLE");
+        assert!(delivery.internal.is_none());
+        let delivery_bytes = serde_json::to_vec(&delivery).expect("delivery readback json");
+        std::fs::write(dir.join(REPORT_READBACK_FILE), &delivery_bytes).expect("readback file");
         let authority = SoftwareTestSigningAuthority::new(&[0x77; 32], 1_700_000_000, 1);
+        std::fs::write(
+            dir.join(REPORT_READBACK_SIGNATURE_FILE),
+            sign_delivery_readback(&delivery_bytes, &authority).expect("readback signature"),
+        )
+        .expect("readback signature file");
         let verified = verify_report_package_dir(
             &dir,
             Some(SECRET),
@@ -1467,6 +1611,18 @@ mod tests {
         )
         .expect("delivery");
         assert!(verified.shareable_only);
+        assert_eq!(
+            verify_report_package_dir(
+                &dir,
+                Some(SECRET),
+                &authority.verifying_key(),
+                ReportPackageLimits::TEST,
+                Some(publication.artifact_index_digest),
+                None,
+            )
+            .expect_err("full index on delivery"),
+            ReportPublicationError::IndexMismatch
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

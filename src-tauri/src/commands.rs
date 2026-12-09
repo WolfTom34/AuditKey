@@ -6,8 +6,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
@@ -768,7 +766,6 @@ pub fn read_internal_report(state: State<'_, AppState>) -> Result<InternalReport
             .map_err(|error| error_text(&error))?;
         let mut json = None;
         let mut markdown = None;
-        let mut pdf = None;
         let mut entries = Vec::new();
         for entry in &opened.entries {
             entries.push(entry.relative_path.clone());
@@ -779,9 +776,7 @@ pub fn read_internal_report(state: State<'_, AppState>) -> Result<InternalReport
                 aak_export::report_pkg::ReportEntryCategory::ReportMd => {
                     markdown = Some(entry.bytes.to_vec());
                 }
-                aak_export::report_pkg::ReportEntryCategory::ReportPdf => {
-                    pdf = Some(entry.bytes.to_vec());
-                }
+                aak_export::report_pkg::ReportEntryCategory::ReportPdf => {}
             }
         }
         let json = String::from_utf8(json.ok_or_else(|| "Rapport JSON absent.".to_owned())?)
@@ -789,11 +784,9 @@ pub fn read_internal_report(state: State<'_, AppState>) -> Result<InternalReport
         let markdown =
             String::from_utf8(markdown.ok_or_else(|| "Rapport Markdown absent.".to_owned())?)
                 .map_err(|_| "Rapport Markdown invalide.".to_owned())?;
-        let pdf = pdf.ok_or_else(|| "Rapport PDF absent.".to_owned())?;
         Ok(InternalReportDto {
             json,
             markdown,
-            pdf_base64: STANDARD.encode(pdf),
             report_digest: aak_ports::hex_encode(&opened.manifest.report_digest),
             entries,
         })

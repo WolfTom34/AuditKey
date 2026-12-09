@@ -1431,6 +1431,7 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
         "publication.sig.json",
         "trust-anchor.json",
         "readback.json",
+        "readback.sig.json",
     ] {
         assert!(export_dir.join(name).exists(), "missing {name}");
     }
@@ -1455,7 +1456,7 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 5);
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 6);
     let delivery = orchestrator
         .config
         .key_a_dir
@@ -1464,6 +1465,13 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
     assert!(delivery.join("descriptor.shareable.json").exists());
     assert!(delivery.join("publication.sig.json").exists());
     assert!(delivery.join("readback.json").exists());
+    assert!(delivery.join("readback.sig.json").exists());
+    let delivery_readback: serde_json::Value = serde_json::from_slice(
+        &fs::read(delivery.join("readback.json")).expect("delivery readback"),
+    )
+    .expect("delivery readback json");
+    assert_eq!(delivery_readback["audience"], "SHAREABLE");
+    assert!(delivery_readback["internal"].is_null());
     assert!(!delivery.join("report.internal.aakp").exists());
     assert!(!delivery.join("descriptor.internal.json").exists());
     for name in [
@@ -1480,6 +1488,10 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
             "clear delivery sidecar {name}"
         );
     }
+    assert!(matches!(
+        orchestrator.read_internal_report(),
+        Err(OrchestratorError::Workflow("REPORT_KEY_UNAVAILABLE"))
+    ));
 }
 
 #[test]
@@ -1704,6 +1716,7 @@ fn publication_tampering_is_refused_for_each_artifact() {
         "descriptor.shareable.json",
         "publication.sig.json",
         "readback.json",
+        "readback.sig.json",
     ] {
         let original = fs::read(export_dir.join(name)).expect("original artifact");
         let mut tampered = original.clone();
@@ -1909,7 +1922,7 @@ fn delivery_allows_the_unbound_scrypt_recipient() {
         orchestrator
             .deliver_export_package()
             .expect("scrypt delivery"),
-        5
+        6
     );
 }
 
@@ -2543,6 +2556,7 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
         "publication.sig.json",
         "trust-anchor.json",
         "readback.json",
+        "readback.sig.json",
     ] {
         assert!(
             opened.files.iter().any(|(entry, _)| entry == name),

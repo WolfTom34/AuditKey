@@ -215,11 +215,9 @@ impl MissionOrchestrator {
         ))
     }
     pub(super) fn actor_code(&self) -> Result<u8, OrchestratorError> {
-        match self.actor {
-            Some(AuthorityContext::Auditor { .. }) => Ok(1),
-            Some(AuthorityContext::Director { .. }) => Ok(2),
-            _ => Err(OrchestratorError::Unauthorized),
-        }
+        self.actor
+            .and_then(AuthorityContext::role_code)
+            .ok_or(OrchestratorError::Unauthorized)
     }
     pub(super) fn ensure_actions_mutable(&self) -> Result<(), OrchestratorError> {
         if self.phase != MissionPhase::Report {

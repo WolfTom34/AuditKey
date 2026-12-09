@@ -421,6 +421,7 @@ export const messages: Record<string, string> = {
     "The report is validated. Prepare the exact deliverable plan.",
   "Préparer les livrables": "Prepare deliverables",
   "Consulter le rapport interne": "Open internal report",
+  "Fermer le rapport": "Close report",
 };
 
 const normalized = new Map<string, string>();

@@ -48,6 +48,8 @@ pub const MANIFEST_CONTEXT: &str = "aak-export-manifest";
 pub const REPORT_PACKAGE_CONTEXT: &str = "aak-report-package-manifest";
 /// Signature statement context for the publication statement.
 pub const REPORT_PUBLICATION_CONTEXT: &str = "aak-report-publication";
+/// Signature statement context for the semantic readback.
+pub const REPORT_READBACK_CONTEXT: &str = "aak-report-readback";
 
 const SECRET_MARKERS: [&[u8]; 4] = [b"Dir#", b"Auditor#", b"EXPORT-SECRET", b"PRIVATE KEY"];
 const PDF_ACTIVE_MARKERS: [&[u8]; 6] = [
@@ -475,6 +477,64 @@ pub fn sign_publication_statement(
         fingerprint: identity.fingerprint,
         identity: Some(identity),
     })
+}
+
+/// Signs the canonical semantic readback with the organization authority.
+///
+/// # Errors
+/// Returns [`TrustError`] when the authority is unavailable or refuses the operation.
+pub fn sign_readback_statement(
+    readback_bytes: &[u8],
+    authority: &dyn SigningAuthority,
+) -> Result<SignedArtifact, TrustError> {
+    let identity = authority.identity()?.clone();
+    let statement_json = statement_json_t3_with_object(
+        readback_bytes,
+        &identity,
+        REPORT_READBACK_CONTEXT,
+        "readback.json",
+    );
+    let signature = authority.sign(statement_json.as_bytes())?;
+    Ok(SignedArtifact {
+        statement_json,
+        signature_hex: hex_encode(&signature),
+        fingerprint: identity.fingerprint,
+        identity: Some(identity),
+    })
+}
+
+/// Verifies the canonical semantic readback signature.
+///
+/// # Errors
+/// Returns [`ExportError::SignatureInvalid`] for a missing identity, wrong domain,
+/// mismatched statement, or bad signature.
+pub fn verify_readback_statement(
+    readback_bytes: &[u8],
+    artifact: &SignedArtifact,
+    verifying_key: &VerifyingKey,
+) -> Result<(), ExportError> {
+    let Some(identity) = artifact.identity.as_ref() else {
+        return Err(ExportError::SignatureInvalid);
+    };
+    let expected_fingerprint = fingerprint(verifying_key);
+    if identity.fingerprint != expected_fingerprint
+        || artifact.fingerprint != expected_fingerprint
+        || identity.domain != TrustDomain::ExportSigning
+        || artifact.statement_json
+            != statement_json_t3_with_object(
+                readback_bytes,
+                identity,
+                REPORT_READBACK_CONTEXT,
+                "readback.json",
+            )
+    {
+        return Err(ExportError::SignatureInvalid);
+    }
+    verify_ed25519_statement(
+        &artifact.statement_json,
+        &artifact.signature_hex,
+        verifying_key,
+    )
 }
 
 /// Verifies the canonical publication statement signature.

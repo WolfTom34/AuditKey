@@ -105,10 +105,11 @@ fn verify_report_package(
     if passphrase.trim().is_empty() {
         return Err("passphrase is empty".into());
     }
-    let anchor_file = if anchor_path.as_os_str().is_empty() {
-        dir.join("trust-anchor.json")
-    } else {
+    let external_anchor = !anchor_path.as_os_str().is_empty();
+    let anchor_file = if external_anchor {
         anchor_path.to_path_buf()
+    } else {
+        dir.join("trust-anchor.json")
     };
     let anchor: TrustAnchor =
         serde_json::from_slice(&std::fs::read(&anchor_file).map_err(|_| "anchor file unreadable")?)
@@ -147,7 +148,8 @@ fn verify_report_package(
             "mode": "REPORT_PACKAGE",
             "integrity": "VERIFIED",
             "audience": if verified.shareable_only { "SHAREABLE" } else { "BOTH" },
-            "trust": "ANCHOR_MATCHED",
+            "trust": if external_anchor { "ANCHOR_MATCHED" } else { "SELF_ANCHORED" },
+            "trustPinned": external_anchor,
             "disclosure": "ENCRYPTED_REPORT_PACKAGE",
             "planDigest": hex_encode(&readback.plan_digest),
             "previewDigest": hex_encode(&readback.preview_digest),

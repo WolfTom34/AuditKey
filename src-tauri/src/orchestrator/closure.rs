@@ -244,8 +244,11 @@ impl MissionOrchestrator {
         let trust_anchor =
             fs::read(export_dir.join(aak_export::publication::REPORT_TRUST_ANCHOR_FILE))
                 .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
-        let readback =
-            fs::read(export_dir.join(aak_export::publication::REPORT_READBACK_FILE)).ok();
+        let readback = fs::read(export_dir.join(aak_export::publication::REPORT_READBACK_FILE))
+            .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
+        let readback_signature =
+            fs::read(export_dir.join(aak_export::publication::REPORT_READBACK_SIGNATURE_FILE))
+                .map_err(|_| OrchestratorError::Workflow("BACKUP_B_EXPORT_MISSING"))?;
         let mut snapshot_dto = self.snapshot_dto();
         for action in &mut snapshot_dto.actions {
             action.proposal_justification = None;
@@ -275,12 +278,14 @@ impl MissionOrchestrator {
                 &trust_anchor,
             ),
         ];
-        if let Some(readback) = readback.as_ref() {
-            files.push((
-                aak_export::publication::REPORT_READBACK_FILE,
-                readback.as_slice(),
-            ));
-        }
+        files.push((
+            aak_export::publication::REPORT_READBACK_FILE,
+            readback.as_slice(),
+        ));
+        files.push((
+            aak_export::publication::REPORT_READBACK_SIGNATURE_FILE,
+            readback_signature.as_slice(),
+        ));
         if !snapshot.is_empty() {
             files.push(("mission-snapshot.json", &snapshot));
         }
@@ -419,6 +424,9 @@ impl MissionOrchestrator {
             state
         };
         if backup_state == BackupBState::Simulated {
+            if !matches!(self.config.environment, EnvironmentMode::Test) {
+                return Err(OrchestratorError::Workflow("BACKUP_B_SIMULATED_PRODUCTION"));
+            }
             self.stage8.close_step8_allow_simulated_backup(director)?;
         } else {
             self.stage8.close_step8(director)?;

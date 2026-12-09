@@ -312,7 +312,7 @@ impl MissionOrchestrator {
             .signing_authority
             .verifying_key()
             .map_err(map_trust_error)?;
-        aak_export::report_pkg::open_report_package_with_mission_key(
+        let opened = aak_export::report_pkg::open_report_package_with_mission_key(
             &package,
             self.report_key(),
             &self.config.audit_id.0,
@@ -320,7 +320,10 @@ impl MissionOrchestrator {
             &verifying_key,
             self.report_package_limits()?,
         )
-        .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))
+        .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_INVALID"))?;
+        self.notices
+            .push("Rapport interne ouvert en mémoire ; aucune copie disque.".into());
+        Ok(opened)
     }
 
     pub(super) fn verify_export_package_at(
@@ -432,6 +435,7 @@ impl MissionOrchestrator {
         match error {
             ReportPublicationError::MissingArtifact => "EXPORT_PACKAGE_MISSING",
             ReportPublicationError::ClearSidecarPresent => "EXPORT_CLEAR_SIDECAR_PRESENT",
+            ReportPublicationError::UnexpectedArtifact => "EXPORT_UNEXPECTED_FILE",
             ReportPublicationError::InvalidDescriptor => "EXPORT_DESCRIPTOR_INVALID",
             ReportPublicationError::InvalidPublication
             | ReportPublicationError::SignatureInvalid => "EXPORT_SIGNATURE_INVALID",
@@ -754,6 +758,7 @@ impl MissionOrchestrator {
                 report_publication::REPORT_PUBLICATION_SIGNATURE_FILE,
                 report_publication::REPORT_TRUST_ANCHOR_FILE,
                 report_publication::REPORT_READBACK_FILE,
+                report_publication::REPORT_READBACK_SIGNATURE_FILE,
             ]
         } else {
             &[
@@ -768,9 +773,70 @@ impl MissionOrchestrator {
             ]
         };
         let mut copied = 0;
+        let mut delivery_readback_bytes: Option<Vec<u8>> = None;
         for name in names {
-            let bytes = fs::read(source.join(name))
-                .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+            let bytes = if new_layout && *name == report_publication::REPORT_READBACK_FILE {
+                let readback_bytes = fs::read(source.join(name))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?;
+                let readback: report_publication::ReportReadback =
+                    serde_json::from_slice(&readback_bytes)
+                        .map_err(|_| OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?;
+                let base_owned: Vec<(&str, Vec<u8>)> = vec![
+                    (
+                        report_publication::REPORT_SHAREABLE_PACKAGE_FILE,
+                        fs::read(source.join(report_publication::REPORT_SHAREABLE_PACKAGE_FILE))
+                            .map_err(|_| {
+                                OrchestratorError::Port(PortError::IntegrityOrStorageFailure)
+                            })?,
+                    ),
+                    (
+                        report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE,
+                        fs::read(source.join(report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE))
+                            .map_err(|_| {
+                                OrchestratorError::Port(PortError::IntegrityOrStorageFailure)
+                            })?,
+                    ),
+                    (
+                        report_publication::REPORT_PUBLICATION_SIGNATURE_FILE,
+                        fs::read(
+                            source.join(report_publication::REPORT_PUBLICATION_SIGNATURE_FILE),
+                        )
+                        .map_err(|_| {
+                            OrchestratorError::Port(PortError::IntegrityOrStorageFailure)
+                        })?,
+                    ),
+                    (
+                        report_publication::REPORT_TRUST_ANCHOR_FILE,
+                        fs::read(source.join(report_publication::REPORT_TRUST_ANCHOR_FILE))
+                            .map_err(|_| {
+                                OrchestratorError::Port(PortError::IntegrityOrStorageFailure)
+                            })?,
+                    ),
+                ];
+                let base_refs: Vec<(&str, &[u8])> = base_owned
+                    .iter()
+                    .map(|(file, bytes)| (*file, bytes.as_slice()))
+                    .collect();
+                let delivery = readback
+                    .for_delivery(&base_refs)
+                    .map_err(|_| OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?;
+                let bytes = serde_json::to_vec(&delivery)
+                    .map_err(|_| OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?;
+                delivery_readback_bytes = Some(bytes.clone());
+                bytes
+            } else if new_layout && *name == report_publication::REPORT_READBACK_SIGNATURE_FILE {
+                let readback = delivery_readback_bytes
+                    .as_ref()
+                    .ok_or(OrchestratorError::Workflow("EXPORT_READBACK_INVALID"))?;
+                report_publication::sign_delivery_readback(
+                    readback,
+                    self.signing_authority.as_ref(),
+                )
+                .map_err(|_| OrchestratorError::Workflow("EXPORT_SIGNATURE_INVALID"))?
+            } else {
+                fs::read(source.join(name))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?
+            };
             self.write_new_export_file(&destination_root.join(name), &bytes)?;
             copied += 1;
         }
@@ -888,7 +954,10 @@ impl MissionOrchestrator {
             now,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
-        self.ensure_key_a_space(bundle.total_bytes().saturating_add(4_096))?;
+        if let Err(error) = self.ensure_key_a_space(bundle.total_bytes().saturating_add(4_096)) {
+            self.prepared_publication = Some(plan);
+            return Err(error);
+        }
         let expected = bundle.artifact_index_digest;
         let publication_intent = u64::from_le_bytes(
             expected

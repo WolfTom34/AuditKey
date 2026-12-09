@@ -135,7 +135,6 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     readInternalReport: vi.fn(async () => ({
       json: JSON.stringify({ audience: "INTERNAL", director: "Paul Durand" }),
       markdown: "# Rapport interne\n\nDirigeant Paul Durand",
-      pdfBase64: "JVBERi0xLjQ=",
       reportDigest: "ab".repeat(32),
       entries: ["report.pdf", "report.json", "report.md"]
     })),

@@ -297,7 +297,6 @@ export interface ExportDeliveryDto {
 export interface InternalReportDto {
   json: string;
   markdown: string;
-  pdfBase64: string;
   reportDigest: string;
   entries: string[];
 }

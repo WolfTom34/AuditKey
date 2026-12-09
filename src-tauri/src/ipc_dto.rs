@@ -1398,8 +1398,6 @@ pub struct InternalReportDto {
     pub json: String,
     /// Markdown rendering.
     pub markdown: String,
-    /// Static PDF, base64 encoded.
-    pub pdf_base64: String,
     /// Frozen report digest.
     pub report_digest: String,
     /// Entry names.
