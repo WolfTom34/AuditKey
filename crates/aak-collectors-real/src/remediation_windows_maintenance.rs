@@ -102,7 +102,17 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
         return None;
     };
     let staging = format!(
-        "$stage=Join-Path $env:ProgramData ('AAK\\ec-staging\\' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $stage | Out-Null; icacls $stage /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; if ($LASTEXITCODE -ne 0) {{ Write-Error 'STAGING_ACL_FAILED'; exit 1 }}; $copy=Join-Path $stage 'package.{extension}'; Copy-Item -LiteralPath {path} -Destination $copy -Force; "
+        "$ErrorActionPreference='Stop'; \
+         $programData=[Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData); \
+         Get-ChildItem -LiteralPath $programData -Directory -Filter 'AAK-ec-staging-*' -ErrorAction SilentlyContinue | Where-Object {{ $_.LastWriteTime -lt (Get-Date).AddHours(-1) }} | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; \
+         $stage=Join-Path $programData ('AAK-ec-staging-' + [guid]::NewGuid().ToString('N')); \
+         New-Item -ItemType Directory -Path $stage | Out-Null; \
+         $item=Get-Item -LiteralPath $stage -Force; \
+         if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {{ Write-Error 'STAGING_REPARSE'; exit 1 }}; \
+         icacls $stage /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; \
+         if ($LASTEXITCODE -ne 0) {{ Write-Error 'STAGING_ACL_FAILED'; exit 1 }}; \
+         $copy=Join-Path $stage 'package.{extension}'; \
+         Copy-Item -LiteralPath {path} -Destination $copy -Force; "
     );
     let precheck = format!(
         "{staging}$sig=Get-AuthenticodeSignature -LiteralPath $copy; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '{signer}') {{ Write-Error 'SIGNATURE_INVALID'; exit 1 }}; $h=(Get-FileHash -Algorithm SHA256 -LiteralPath $copy).Hash; if ($h -ne '{digest}') {{ Write-Error 'DIGEST_MISMATCH'; exit 1 }}; "
@@ -175,6 +185,8 @@ mod tests {
         assert!(plan.write_command.contains("Get-AuthenticodeSignature"));
         assert!(plan.write_command.contains("Copy-Item"));
         assert!(plan.write_command.contains("icacls"));
+        assert!(plan.write_command.contains("AAK-ec-staging-"));
+        assert!(plan.write_command.contains("ReparsePoint"));
         assert!(plan.read_command.contains("Get-HotFix"));
         assert!(plan.read_command.contains("Get-AuthenticodeSignature"));
         assert!(plan.verify_command.contains("Deferred"));
