@@ -211,34 +211,9 @@ impl MacHelperClient {
         let response: HelperResponse = serde_json::from_str(line.trim())
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
         if !response.ok {
-            let code = match response.code.as_deref() {
-                Some("EC_NO_PLAN") => 136,
-                Some("EC_PRE_STATE_REQUIRED" | "EC_PRE_STATE_INVALID") => 135,
-                Some("EC_HELPER_TIMEOUT") => 142,
-                Some("EC_UNQUALIFIED_IN_PRODUCTION") => 131,
-                Some("EC_APPROVAL_REQUIRED") => 143,
-                Some("EC_APPROVAL_INVALID") => 144,
-                Some("EC_APPROVAL_REPLAY") => 145,
-                Some("EC_PEER_REJECTED") => 146,
-                Some(
-                    "EC_PACKAGE_INVALID" | "EC_PACKAGE_FILE_ABSENT" | "EC_PACKAGE_FILE_INVALID",
-                ) => 147,
-                Some(
-                    "EC_PACKAGE_SIGNER_MISMATCH"
-                    | "EC_PACKAGE_SIGNATURE_INVALID"
-                    | "EC_PACKAGE_SIGNATURE_UNREADABLE",
-                ) => 148,
-                Some("EC_PACKAGE_NOTARIZATION_INVALID") => 149,
-                Some(
-                    "EC_STAGING_INVALID"
-                    | "EC_STAGING_UNAVAILABLE"
-                    | "EC_STAGING_WRITE_FAILED"
-                    | "EC_PACKAGE_READ_FAILED",
-                ) => 150,
-                Some("EC_PACKAGE_DIGEST_MISMATCH") => 151,
-                _ => HELPER_REFUSED,
-            };
-            return Err(PortError::CapabilityUnavailable(code));
+            return Err(PortError::CapabilityUnavailable(helper_reason_code(
+                response.code.as_deref(),
+            )));
         }
         Ok(MacHelperOutput {
             stdout: response.stdout,
@@ -265,6 +240,34 @@ impl Drop for MacHelperClient {
             }
         }
         let _ = std::fs::remove_dir_all(&self.session_dir);
+    }
+}
+
+fn helper_reason_code(code: Option<&str>) -> u16 {
+    match code {
+        Some("EC_NO_PLAN") => 136,
+        Some("EC_PRE_STATE_REQUIRED" | "EC_PRE_STATE_INVALID") => 135,
+        Some("EC_HELPER_TIMEOUT") => 142,
+        Some("EC_UNQUALIFIED_IN_PRODUCTION") => 131,
+        Some("EC_APPROVAL_REQUIRED") => 143,
+        Some("EC_APPROVAL_INVALID") => 144,
+        Some("EC_APPROVAL_REPLAY") => 145,
+        Some("EC_PEER_REJECTED") => 146,
+        Some("EC_PACKAGE_INVALID" | "EC_PACKAGE_FILE_ABSENT" | "EC_PACKAGE_FILE_INVALID") => 147,
+        Some(
+            "EC_PACKAGE_SIGNER_MISMATCH"
+            | "EC_PACKAGE_SIGNATURE_INVALID"
+            | "EC_PACKAGE_SIGNATURE_UNREADABLE",
+        ) => 148,
+        Some("EC_PACKAGE_NOTARIZATION_INVALID") => 149,
+        Some(
+            "EC_STAGING_INVALID"
+            | "EC_STAGING_UNAVAILABLE"
+            | "EC_STAGING_WRITE_FAILED"
+            | "EC_PACKAGE_READ_FAILED",
+        ) => 150,
+        Some("EC_PACKAGE_DIGEST_MISMATCH") => 151,
+        _ => HELPER_REFUSED,
     }
 }
 
@@ -317,4 +320,26 @@ fn shell_quote(value: &str) -> String {
 
 fn apple_script_quote(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helper_refusals_are_mapped_without_collapsing() {
+        assert_eq!(helper_reason_code(Some("EC_APPROVAL_REQUIRED")), 143);
+        assert_eq!(helper_reason_code(Some("EC_APPROVAL_INVALID")), 144);
+        assert_eq!(helper_reason_code(Some("EC_APPROVAL_REPLAY")), 145);
+        assert_eq!(helper_reason_code(Some("EC_PEER_REJECTED")), 146);
+        assert_eq!(helper_reason_code(Some("EC_PACKAGE_FILE_INVALID")), 147);
+        assert_eq!(helper_reason_code(Some("EC_PACKAGE_SIGNER_MISMATCH")), 148);
+        assert_eq!(
+            helper_reason_code(Some("EC_PACKAGE_NOTARIZATION_INVALID")),
+            149
+        );
+        assert_eq!(helper_reason_code(Some("EC_STAGING_INVALID")), 150);
+        assert_eq!(helper_reason_code(Some("EC_PACKAGE_DIGEST_MISMATCH")), 151);
+        assert_eq!(helper_reason_code(Some("UNKNOWN")), HELPER_REFUSED);
+    }
 }

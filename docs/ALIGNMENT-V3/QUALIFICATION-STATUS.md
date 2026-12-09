@@ -103,6 +103,8 @@ l’authentification du processus appelant ; il reste une validation dépendante
 | Tests positifs signés | L’authentification du pair, la signature du helper, la notarisation et un paquet signé doivent être vérifiés sur une app et un helper signés Developer ID avant R6. |
 
 E5 peut se dérouler en laboratoire (`C_lab`, profil `LabUnqualified`). Les tests positifs
-signés restent à rejouer avec les certificats avant R6.
+signés restent à rejouer avec les certificats avant R6. Le ré-audit Security du 9 décembre a
+confirmé la fermeture de la liaison approbation/helper, de l’authentification du pair par
+audit token et de la provenance des paquets ; il reste les tests positifs signés.
 
 Ces réserves devront être soldées avant toute qualification PRODUCTION.

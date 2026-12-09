@@ -338,12 +338,7 @@ impl MissionOrchestrator {
         ) {
             Ok(evidence) => evidence,
             Err(error @ aak_ports::PortError::CapabilityUnavailable(code))
-                if (130..=139).contains(&code)
-                    || code == 141
-                    || code == 143
-                    || code == 144
-                    || code == 146
-                    || (147..=151).contains(&code) =>
+                if is_pre_effect_refusal(code) =>
             {
                 return Err(error.into());
             }
@@ -462,6 +457,19 @@ impl MissionOrchestrator {
     }
 }
 
+/// Whether a helper refusal is definitive and occurred before any side effect.
+///
+/// `140` (helper refused), `142` (timeout) and `145` (approval replay) are deliberately
+/// excluded: they may follow an attempt that already ran and require reconciliation.
+fn is_pre_effect_refusal(code: u16) -> bool {
+    (130..=139).contains(&code)
+        || code == 141
+        || code == 143
+        || code == 144
+        || code == 146
+        || (147..=151).contains(&code)
+}
+
 /// Per-class execution budget: installers and encryption need more than 5 seconds.
 fn ec_budget(remediation: aak_ports::EcRemediationId) -> ExecutionBudget {
     let timeout_ms = match remediation.risk_class() {
@@ -472,5 +480,24 @@ fn ec_budget(remediation: aak_ports::EcRemediationId) -> ExecutionBudget {
     ExecutionBudget {
         timeout_ms,
         max_output_bytes: 65_536,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refusal_classification_excludes_unknown_codes() {
+        assert!(is_pre_effect_refusal(130));
+        assert!(is_pre_effect_refusal(141));
+        assert!(is_pre_effect_refusal(143));
+        assert!(is_pre_effect_refusal(144));
+        assert!(is_pre_effect_refusal(146));
+        assert!(is_pre_effect_refusal(147));
+        assert!(is_pre_effect_refusal(151));
+        assert!(!is_pre_effect_refusal(140));
+        assert!(!is_pre_effect_refusal(142));
+        assert!(!is_pre_effect_refusal(145));
     }
 }

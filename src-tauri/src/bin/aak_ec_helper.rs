@@ -203,7 +203,7 @@ mod imp {
         let anchor = SecRequirement::from_str("anchor apple generic")
             .map_err(|_| "invalid anchor requirement".to_owned())?;
         self_code
-            .check_validity(Flags::default(), &anchor)
+            .check_validity(Flags::STRICT_VALIDATE | Flags::CHECK_NESTED_CODE, &anchor)
             .map_err(|_| "helper is not signed by Apple".to_owned())?;
         let team = self_team_id()?;
         Ok(PeerPolicy::SignedApp(app_requirement(&team)?))
@@ -275,7 +275,10 @@ mod imp {
         let guest = SecCode::copy_guest_with_attribues(None, &attributes, Flags::default())
             .map_err(|error| format!("peer code unavailable: {error}"))?;
         guest
-            .check_validity(Flags::default(), requirement)
+            .check_validity(
+                Flags::STRICT_VALIDATE | Flags::CHECK_NESTED_CODE,
+                requirement,
+            )
             .map_err(|error| format!("peer signature rejected: {error}"))
     }
 
