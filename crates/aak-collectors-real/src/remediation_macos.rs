@@ -9,9 +9,9 @@ use crate::ec_exec::{
 };
 use crate::local_identity::run_bounded_command;
 use crate::reason_codes::{
-    EC_ELEVATION_REFUSED, EC_HELPER_REQUIRED, EC_HOST_NOT_MACOS, EC_MACOS_NOT_VERIFIABLE,
-    EC_NO_PLAN, EC_PRE_STATE_DIVERGED, EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED,
-    EC_TARGET_MISMATCH, EC_UNQUALIFIED_IN_PRODUCTION,
+    EC_ELEVATION_REFUSED, EC_HOST_NOT_MACOS, EC_MACOS_NOT_VERIFIABLE, EC_NO_PLAN,
+    EC_PRE_STATE_DIVERGED, EC_PRE_STATE_UNREADABLE, EC_PROFILE_REFUSED, EC_TARGET_MISMATCH,
+    EC_UNQUALIFIED_IN_PRODUCTION,
 };
 use aak_ports::{
     sha256_digest, ArtifactKind, BoundedCollectorOutput, CancelToken, CapabilitySupport,
@@ -374,7 +374,7 @@ impl RealMacRemediationAdapter {
     ) -> Result<String, PortError> {
         if self.helper_path.is_some() {
             let output = self.helper_request(operation, remediation, target, None, None)?;
-            if output.exit != 0 {
+            if output.exit != 0 || output.truncated {
                 return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
             }
             return Ok(output.stdout.trim().to_owned());
@@ -382,7 +382,7 @@ impl RealMacRemediationAdapter {
         // Defence in depth: the orchestrator refuses a missing helper before constructing a
         // qualified adapter, so this is reachable only through direct adapter construction.
         if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
-            return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
+            return Err(PortError::CapabilityUnavailable(EC_NO_PLAN));
         }
         Self::read_text(script, budget, cancel)
     }
@@ -412,7 +412,7 @@ impl RealMacRemediationAdapter {
             return Ok(output.exit);
         }
         if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
-            return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
+            return Err(PortError::CapabilityUnavailable(EC_NO_PLAN));
         }
         Self::apply(script, budget, cancel)
     }
@@ -609,7 +609,7 @@ impl RemediationPort for RealMacRemediationAdapter {
                     self.helper_request("rollback", remediation, target, Some(before_state), None)?;
             } else {
                 if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
-                    return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
+                    return Err(PortError::CapabilityUnavailable(EC_NO_PLAN));
                 }
                 Self::apply(&rollback_script, budget, cancel)?;
             }
@@ -827,6 +827,6 @@ mod tests {
                 &CancelToken::default(),
             )
             .unwrap_err();
-        assert_eq!(error, PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));
+        assert_eq!(error, PortError::CapabilityUnavailable(EC_NO_PLAN));
     }
 }

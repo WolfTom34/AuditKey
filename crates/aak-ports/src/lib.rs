@@ -13,6 +13,7 @@
 
 pub mod capability;
 pub mod crypto;
+#[cfg(any(test, feature = "qualification-validator"))]
 pub mod ec_qualification_manifest;
 /// Build-time EC qualification manifest compiled into the candidate.
 ///

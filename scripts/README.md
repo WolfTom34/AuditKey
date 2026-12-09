@@ -26,6 +26,7 @@ Les scripts restent à plat dans `scripts/` pour préserver les chemins référe
 | `make-baseline.sh` | baseline SHA-256 des sources (historique V1 limitée) |
 | `check-v1-complete-inputs.sh` | vérifie les inputs `inputs/v1-complete/` (legacy V1 limitée) |
 | `verify-windows.ps1` | smoke + acceptance Windows |
+| `ec-qualification.py` | enregistre une preuve E5 et génère `qualification/<os>.json` |
 
 ## Release et générateurs
 

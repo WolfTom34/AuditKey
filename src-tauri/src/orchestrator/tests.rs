@@ -1770,6 +1770,10 @@ fn report_presentation_has_nine_sections_and_a_shareable_variant() {
         .sections
         .iter()
         .all(|section| !section.lines.iter().any(|line| line.contains("/Volumes/"))));
+    assert!(presentation.sections.iter().any(|section| section
+        .lines
+        .iter()
+        .any(|line| line.contains("Qualification EC"))));
 }
 
 #[test]

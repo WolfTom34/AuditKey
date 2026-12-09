@@ -6,15 +6,19 @@ license.workspace = true
 authors.workspace = true
 description = "Lot A bounded port traits, fixed-size DOD handles, transactional outcomes, and open points registry for Alliance Audit Key."
 
+[features]
+qualification-validator = ["dep:serde_json", "dep:sha2"]
+
 [dependencies]
 zeroize.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-sha2.workspace = true
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 
 [build-dependencies]
 serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-serde_json = "1"
+serde_json.workspace = true
+sha2.workspace = true

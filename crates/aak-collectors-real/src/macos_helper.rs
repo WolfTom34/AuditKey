@@ -23,6 +23,8 @@ pub struct MacHelperOutput {
     pub stderr: String,
     /// Child exit code.
     pub exit: i32,
+    /// Whether the helper truncated stdout or stderr to fit the response bound.
+    pub truncated: bool,
 }
 
 /// Approval binding sent with a privileged write.
@@ -74,6 +76,8 @@ struct HelperResponse {
     stderr: String,
     #[serde(default)]
     exit: i32,
+    #[serde(default)]
+    truncated: bool,
 }
 
 impl MacHelperClient {
@@ -219,6 +223,7 @@ impl MacHelperClient {
             stdout: response.stdout,
             stderr: response.stderr,
             exit: response.exit,
+            truncated: response.truncated,
         })
     }
 }

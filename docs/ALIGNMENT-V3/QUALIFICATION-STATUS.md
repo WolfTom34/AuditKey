@@ -54,7 +54,9 @@ verdict et empêcherait le runtime de refuser l'action non qualifiée.
 - machine ou VM Windows 26H2 `26300.9974` ;
 - paquets signés REM07/REM22 ;
 - partage de test REM12, extension réelle REM20, volume REM21 ;
-- exécution des cinq contrôles et génération du manifeste de qualification par action ;
+- exécution des cinq contrôles et enregistrement des preuves avec
+  `scripts/ec-qualification.py record <os> <REMxx> ...` ;
+- génération du manifeste avec `scripts/ec-qualification.py manifest <os>` ;
 - `scripts/check-ec-qualification.sh <fichier>` doit retourner `OK`.
 
 Séquence D16 : gel de la source, build `C_lab`, E5 sur machines de référence, génération du

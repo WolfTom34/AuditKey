@@ -21,7 +21,7 @@ pub struct ValidatedManifest {
 }
 
 /// Manifest validation failure.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ManifestError {
     /// The JSON is unreadable.
     InvalidJson,
@@ -32,17 +32,39 @@ pub enum ManifestError {
     /// The `actions` array is absent.
     NoActions,
     /// An action identifier is not `REMnn` or not a known EC.
-    UnknownId,
+    UnknownId {
+        /// Zero-based action index.
+        index: usize,
+        /// Raw identifier.
+        id: String,
+    },
     /// The same action appears twice.
-    DuplicateId,
+    DuplicateId {
+        /// Duplicated identifier.
+        id: String,
+    },
     /// The result is not `PASS`, `FAIL`, or `SKIP`.
-    UnknownResult,
+    UnknownResult {
+        /// Action identifier.
+        id: String,
+        /// Raw result.
+        result: String,
+    },
     /// A `PASS` entry has no valid evidence digest.
-    MissingEvidence,
+    MissingEvidence {
+        /// Action identifier.
+        id: String,
+    },
     /// A `PASS` entry has an unsafe artifact path.
-    UnsafeArtifact,
+    UnsafeArtifact {
+        /// Action identifier.
+        id: String,
+    },
     /// A `FAIL`/`SKIP` entry has no reason.
-    MissingReason,
+    MissingReason {
+        /// Action identifier.
+        id: String,
+    },
 }
 
 /// Validates a manifest against the expected OS and reference build.
@@ -69,24 +91,33 @@ pub fn validate(
 
     let mut qualified = Vec::new();
     let mut seen = BTreeSet::new();
-    for action in actions {
+    for (index, action) in actions.iter().enumerate() {
         let id = action
             .get("id")
             .and_then(serde_json::Value::as_str)
-            .ok_or(ManifestError::UnknownId)?;
+            .ok_or_else(|| ManifestError::UnknownId {
+                index,
+                id: "<missing>".to_owned(),
+            })?;
         let code = id
             .strip_prefix("REM")
             .filter(|digits| digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|digits| digits.parse::<u8>().ok())
             .filter(|code| EC_CODES.contains(code))
-            .ok_or(ManifestError::UnknownId)?;
+            .ok_or_else(|| ManifestError::UnknownId {
+                index,
+                id: id.to_owned(),
+            })?;
         if !seen.insert(code) {
-            return Err(ManifestError::DuplicateId);
+            return Err(ManifestError::DuplicateId { id: id.to_owned() });
         }
         let result = action
             .get("result")
             .and_then(serde_json::Value::as_str)
-            .ok_or(ManifestError::UnknownResult)?;
+            .ok_or_else(|| ManifestError::UnknownResult {
+                id: id.to_owned(),
+                result: "<missing>".to_owned(),
+            })?;
         match result {
             "PASS" => {
                 let digest_ok = action
@@ -105,10 +136,10 @@ pub fn validate(
                             && !artifact.starts_with('/')
                     });
                 if !digest_ok {
-                    return Err(ManifestError::MissingEvidence);
+                    return Err(ManifestError::MissingEvidence { id: id.to_owned() });
                 }
                 if !artifact_ok {
-                    return Err(ManifestError::UnsafeArtifact);
+                    return Err(ManifestError::UnsafeArtifact { id: id.to_owned() });
                 }
                 qualified.push(code);
             }
@@ -118,10 +149,15 @@ pub fn validate(
                     .and_then(serde_json::Value::as_str)
                     .is_some_and(|reason| !reason.trim().is_empty());
                 if !reason_ok {
-                    return Err(ManifestError::MissingReason);
+                    return Err(ManifestError::MissingReason { id: id.to_owned() });
                 }
             }
-            _ => return Err(ManifestError::UnknownResult),
+            _ => {
+                return Err(ManifestError::UnknownResult {
+                    id: id.to_owned(),
+                    result: result.to_owned(),
+                });
+            }
         }
     }
 
@@ -177,7 +213,10 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::UnknownId)
+            Err(ManifestError::UnknownId {
+                index: 0,
+                id: "REM08".into()
+            })
         );
         assert_eq!(
             validate(
@@ -185,7 +224,10 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::UnknownId)
+            Err(ManifestError::UnknownId {
+                index: 0,
+                id: "REM1".into()
+            })
         );
         assert_eq!(
             validate(
@@ -193,7 +235,7 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::DuplicateId)
+            Err(ManifestError::DuplicateId { id: "REM16".into() })
         );
         assert_eq!(
             validate(
@@ -201,7 +243,10 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::UnknownResult)
+            Err(ManifestError::UnknownResult {
+                id: "REM16".into(),
+                result: "MAYBE".into()
+            })
         );
         assert_eq!(
             validate(
@@ -209,7 +254,7 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::MissingEvidence)
+            Err(ManifestError::MissingEvidence { id: "REM16".into() })
         );
         assert_eq!(
             validate(
@@ -218,7 +263,7 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::UnsafeArtifact)
+            Err(ManifestError::UnsafeArtifact { id: "REM16".into() })
         );
         assert_eq!(
             validate(
@@ -226,7 +271,7 @@ mod tests {
                 "macos",
                 "26B131"
             ),
-            Err(ManifestError::MissingReason)
+            Err(ManifestError::MissingReason { id: "REM16".into() })
         );
     }
 }

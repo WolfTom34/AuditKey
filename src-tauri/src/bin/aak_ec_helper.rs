@@ -91,6 +91,8 @@ mod imp {
         stderr: String,
         #[serde(default)]
         exit: i32,
+        #[serde(default)]
+        truncated: bool,
     }
 
     pub(super) fn main() {
@@ -364,6 +366,7 @@ mod imp {
                 stream.flush().map_err(|error| error.to_string())?;
                 return Ok(());
             }
+            response.truncated = true;
             if !shrink_response(&mut response) {
                 let fallback = failure("EC_RESPONSE_TOO_LARGE");
                 let mut bytes = serde_json::to_vec(&fallback).map_err(|error| error.to_string())?;
@@ -481,6 +484,7 @@ mod imp {
                 stdout,
                 stderr,
                 exit,
+                truncated: false,
             },
             Err(code) => failure(code),
         }
@@ -736,6 +740,7 @@ mod imp {
             stdout: String::new(),
             stderr: String::new(),
             exit: -1,
+            truncated: false,
         }
     }
 

@@ -43,8 +43,6 @@ pub const EC_ELEVATION_REFUSED: u16 = 137;
 pub const EC_MACOS_NOT_VERIFIABLE: u16 = 138;
 /// `EC` targets the local macOS host; another host OS is unsupported.
 pub const EC_HOST_NOT_MACOS: u16 = 139;
-/// `EC` production execution requires the privileged macOS helper sidecar.
-pub const EC_HELPER_REQUIRED: u16 = 141;
 /// `EC` execution exceeded its budget; the effect may be unknown.
 pub const EC_EXEC_TIMEOUT: u16 = 142;
 /// `EC` privileged write carried no approval binding.

@@ -463,7 +463,6 @@ impl MissionOrchestrator {
 /// excluded: they may follow an attempt that already ran and require reconciliation.
 fn is_pre_effect_refusal(code: u16) -> bool {
     (130..=139).contains(&code)
-        || code == 141
         || code == 143
         || code == 144
         || code == 146
@@ -490,7 +489,6 @@ mod tests {
     #[test]
     fn refusal_classification_excludes_unknown_codes() {
         assert!(is_pre_effect_refusal(130));
-        assert!(is_pre_effect_refusal(141));
         assert!(is_pre_effect_refusal(143));
         assert!(is_pre_effect_refusal(144));
         assert!(is_pre_effect_refusal(146));

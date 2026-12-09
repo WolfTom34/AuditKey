@@ -94,6 +94,27 @@ impl MissionOrchestrator {
                     self.rules.rules_catalog_version(),
                     aak_ports::hex_encode(&self.rules.ruleset_digest())
                 ),
+                format!(
+                    "Qualification EC : {} {} · {} action(s) compilée(s) · preuve {} · build hôte {} · helper {}.",
+                    aak_ports::ec_qualification::QUALIFICATION_OS,
+                    aak_ports::ec_qualification::QUALIFICATION_BUILD,
+                    aak_ports::ec_qualification::QUALIFIED_CODES.len(),
+                    self.ec_qualification_digest
+                        .map(|digest| aak_ports::hex_encode(&digest))
+                        .unwrap_or_else(|| "aucune".to_owned()),
+                    if super::lifecycle::host_build_matches_reference() {
+                        "concordant"
+                    } else {
+                        "non concordant"
+                    },
+                    if self.config.target_os != aak_ports::TargetOs::MacOs
+                        || super::lifecycle::macos_helper_path().is_some()
+                    {
+                        "disponible"
+                    } else {
+                        "absent"
+                    }
+                ),
                 "Méthode : collecte locale en lecture seule, règles versionnées, rapport figé."
                     .to_owned(),
             ],

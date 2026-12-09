@@ -128,9 +128,8 @@ REM03/REM05 (session/RDP).
 | Doublure `SIMULATED` | Refusée en PRODUCTION |
 
 Le manifeste de release et le snapshot conservent la configuration testée et le digest du
-manifeste compilé. L’UI affiche le build, le digest, les actions qualifiées et l’état du build
-hôte/du helper. Le rapport final reprend ces éléments dans le manifeste de release ; leur
-ligne dédiée dans le rapport reste à ajouter.
+manifeste compilé. L’UI et le rapport final affichent le build, le digest, les actions
+compilées et l’état du build hôte/du helper.
 
 ---
 
