@@ -41,6 +41,7 @@ sécurité/acceptance.
 | `QUALIFICATION-PROTOCOL.md` | Option A — preuve par action et par OS |
 | `UX-COMMANDE.md` | Décisions UX de protection de la commande client |
 | `ORDER-KEY-UPLOAD-CONTRACT.md` | H3 — contrat d'envoi de la clé publique au site |
+| `ACCEPTANCE-H6-MANUAL-MACOS.md` | Runbook de pré-acceptation manuelle macOS |
 | `ACCEPTANCE-H6-PROVISIONAL.md` | Pré-acceptance macOS provisoire, non signée |
 | `ORDER-KEY-UPLOAD-CONFORMANCE.md` | Kit de conformité H3 (fixtures et attentes HTTP) |
 | `ORDER-PROTECTION-CONTRACT.md` | Déchiffrement `commande.age` dans l'application AAK |
