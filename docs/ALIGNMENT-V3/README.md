@@ -39,6 +39,10 @@ sécurité/acceptance.
 | `UX-COMMANDE.md` | Décisions UX de protection de la commande client |
 | `ORDER-KEY-UPLOAD-CONTRACT.md` | H3 — contrat d'envoi de la clé publique au site |
 | `ORDER-PROTECTION-CONTRACT.md` | Déchiffrement `commande.age` dans l'application AAK |
+| `REPORT-PROTECTION-DESIGN.md` | Blueprint U11 de protection du rapport |
+| `adr/ADR-REPORT-CONTAINER.md` | ADR conteneur AAKRP1 |
+| `adr/ADR-REPORT-ARCHIVAL-TRUST.md` | ADR ouverture d'archive après 168 h |
+| `adr/ADR-REPORT-KEY.md` | ADR clé de rapport `K_report` |
 
 ## Règles
 
