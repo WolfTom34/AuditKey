@@ -1,0 +1,5 @@
+== generate-sbom: ./scripts/generate-sbom.sh artifacts/sbom
+== cargo cyclonedx
+== npm cyclonedx
+generate-sbom=OK (artifacts/sbom)
+exit=0

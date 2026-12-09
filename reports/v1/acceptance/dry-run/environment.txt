@@ -1,0 +1,8 @@
+2026-12-01T19:58:05Z
+7e3170d6f546fcccb9fbc67629b57173dd93220a
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+Mac15,6
+19327352832
+arm64

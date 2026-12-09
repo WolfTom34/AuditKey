@@ -1,0 +1,5 @@
+== check-production-dry-run: ./scripts/check-production.sh --dry-run
+check-production: manifest v2 metadata OK
+check-production=SKELETON_OK
+note: check-all remains the active gate until PR8
+exit=0

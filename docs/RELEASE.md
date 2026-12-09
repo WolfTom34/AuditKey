@@ -21,6 +21,9 @@ est vert sur les preuves réelles.
 - `artifacts/release/bin/aak-verify` (CLI T1.1) ;
 - `artifacts/release/manifest.json` et `SHA256SUMS`.
 
+Le SBOM Rust est généré depuis `src-tauri/Cargo.toml` : il couvre le graphe du binaire release
+et ne contient ni `aak-test-doubles` ni `aak-testkit`.
+
 `package-release.sh` produit ensuite les bundles Tauri :
 
 - macOS : `.dmg` ;
@@ -88,6 +91,12 @@ Le lecteur T1.1 exige `--anchor`; il n'utilise jamais l'ancre incluse dans le pa
 La gate vérifie : manifest de capacités, SBOM + hashes, manifest release + hashes, acceptances
 macOS/Windows, certificats, preuve de signature, preuve CI, puis `check-all` et
 `check-release`. Tant qu'un élément manque, la release est refusée.
+
+Préflight C1 (lecture seule) :
+
+```bash
+./scripts/c1-preflight.sh --fail-on-blocked
+```
 
 ## 6. Publier
 
