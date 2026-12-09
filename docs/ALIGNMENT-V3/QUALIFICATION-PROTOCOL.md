@@ -91,7 +91,8 @@ scripts/check-ec-qualification.sh qualification/macos.json
 
 Le script vérifie le format, l’OS, le build, l’unicité des actions et le **SHA-256 de chaque
 artefact de preuve** ; les scripts de release l’appellent avant le build et enregistrent le
-digest du manifeste dans le manifeste de release.
+digest du manifeste dans le manifeste de release. Le validateur Rust partagé
+`aak_ports::ec_qualification_manifest` est utilisé par `build.rs` et par les tests unitaires.
 
 ---
 

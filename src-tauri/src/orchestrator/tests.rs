@@ -4116,3 +4116,30 @@ fn ask_alfred_is_static_offline_and_never_needs_a_secret() {
     assert!(block.limits_reminder_fr.contains("hors-ligne"));
     assert!(block.limits_reminder_en.contains("offline"));
 }
+
+#[test]
+fn qualification_runtime_matrix_is_write_once() {
+    let digest = aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST;
+    let actions = vec![aak_ports::EcRemediationId::Rem01EnableFirewall];
+    let run = |persisted, environment, host, helper| {
+        super::lifecycle::effective_qualified_actions(
+            persisted,
+            &actions,
+            environment,
+            host,
+            helper,
+        )
+    };
+    assert_eq!(
+        run(Some(digest), EnvironmentMode::Production, true, true),
+        actions
+    );
+    assert!(run(None, EnvironmentMode::Production, true, true).is_empty());
+    assert!(run(Some([1u8; 32]), EnvironmentMode::Production, true, true).is_empty());
+    assert!(run(Some(digest), EnvironmentMode::Production, false, true).is_empty());
+    assert!(run(Some(digest), EnvironmentMode::Production, true, false).is_empty());
+    assert_eq!(
+        run(Some(digest), EnvironmentMode::Test, false, false),
+        actions
+    );
+}

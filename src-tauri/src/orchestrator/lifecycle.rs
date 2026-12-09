@@ -91,17 +91,18 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
-        let mut qualified_actions = aak_ports::ec_qualification::qualified_actions();
-        if config.environment == EnvironmentMode::Production
-            && !qualified_actions.is_empty()
-            && (!host_build_matches_reference()
-                || (config.target_os == aak_ports::TargetOs::MacOs
-                    && macos_helper_path().is_none()))
-        {
-            qualified_actions.clear();
-        }
-        let ec_qualification_digest = (!qualified_actions.is_empty())
-            .then_some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        let compiled_actions = aak_ports::ec_qualification::qualified_actions();
+        let persisted_digest = (config.environment == EnvironmentMode::Production
+            && !compiled_actions.is_empty())
+        .then_some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
+        let qualified_actions = effective_qualified_actions(
+            persisted_digest,
+            &compiled_actions,
+            config.environment,
+            host_build_matches_reference(),
+            config.target_os != aak_ports::TargetOs::MacOs || macos_helper_path().is_some(),
+        );
+        let ec_qualification_digest = persisted_digest;
         let remediation_backend = ec_backend(&config, &qualified_actions);
         let real_host = RealHostCollector::detect();
         let rules = DeterministicCatalogRulesAdapter::embedded_for_mission(
@@ -281,23 +282,18 @@ impl MissionOrchestrator {
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
+        let compiled_actions = aak_ports::ec_qualification::qualified_actions();
         let manifest_matches = dto.ec_qualification_digest
             == Some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST);
-        let mut qualified_actions = if manifest_matches {
-            aak_ports::ec_qualification::qualified_actions()
-        } else {
-            Vec::new()
-        };
-        if config.environment == EnvironmentMode::Production
-            && !qualified_actions.is_empty()
-            && (!host_build_matches_reference()
-                || (config.target_os == aak_ports::TargetOs::MacOs
-                    && macos_helper_path().is_none()))
-        {
-            qualified_actions.clear();
-        }
         // Write-once provenance: reopening never rewrites the qualification binding. A later
         // build or host build only changes runtime eligibility, never the recorded digest.
+        let qualified_actions = effective_qualified_actions(
+            dto.ec_qualification_digest,
+            &compiled_actions,
+            config.environment,
+            host_build_matches_reference(),
+            config.target_os != aak_ports::TargetOs::MacOs || macos_helper_path().is_some(),
+        );
         let ec_qualification_digest = dto.ec_qualification_digest;
         let remediation_backend = ec_backend(&config, &qualified_actions);
         let real_host = RealHostCollector::detect();
@@ -867,6 +863,26 @@ impl MissionOrchestrator {
             }
         }
     }
+}
+
+/// Returns the actions executable at runtime for a persisted qualification binding.
+///
+/// The persisted digest is write-once provenance. A different compiled manifest, host build, or
+/// missing helper only removes runtime eligibility; it never rewrites the recorded digest.
+pub(super) fn effective_qualified_actions(
+    persisted_digest: Option<[u8; 32]>,
+    compiled_actions: &[aak_ports::EcRemediationId],
+    environment: EnvironmentMode,
+    host_matches: bool,
+    helper_available: bool,
+) -> Vec<aak_ports::EcRemediationId> {
+    if persisted_digest != Some(aak_ports::ec_qualification::QUALIFICATION_EVIDENCE_DIGEST) {
+        return Vec::new();
+    }
+    if environment == EnvironmentMode::Production && (!host_matches || !helper_available) {
+        return Vec::new();
+    }
+    compiled_actions.to_vec()
 }
 
 /// Whether the running host matches the reference build compiled into the qualification.

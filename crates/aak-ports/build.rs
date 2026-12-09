@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
-const EC_CODES: &[u8] = &[1, 2, 3, 4, 5, 6, 7, 9, 11, 12, 14, 16, 17, 19, 20, 21, 22];
+#[path = "src/ec_qualification_manifest.rs"]
+mod manifest;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=AAK_REQUIRE_EC_QUALIFICATION");
@@ -59,98 +58,22 @@ fn build_ec_qualification() {
         return;
     };
 
-    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+    let validated = manifest::validate(&bytes, os, expected_build).unwrap_or_else(|error| {
         panic!(
-            "invalid EC qualification manifest {}: {error}",
+            "invalid EC qualification manifest {}: {error:?}",
             manifest_path.display()
         )
     });
-    if value.get("os").and_then(serde_json::Value::as_str) != Some(os) {
-        panic!(
-            "EC qualification manifest {} targets a different OS",
-            manifest_path.display()
-        );
-    }
-    if value.get("build").and_then(serde_json::Value::as_str) != Some(expected_build) {
-        panic!(
-            "EC qualification manifest {} targets a different OS build",
-            manifest_path.display()
-        );
-    }
-    let actions = value
-        .get("actions")
-        .and_then(serde_json::Value::as_array)
-        .unwrap_or_else(|| {
-            panic!(
-                "EC qualification manifest {} has no actions array",
-                manifest_path.display()
-            )
-        });
-
-    let mut qualified = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for action in actions {
-        let id = action
-            .get("id")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_else(|| panic!("qualification action without id"));
-        let code = id
-            .strip_prefix("REM")
-            .filter(|digits| digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
-            .and_then(|digits| digits.parse::<u8>().ok())
-            .filter(|code| EC_CODES.contains(code))
-            .unwrap_or_else(|| panic!("unknown EC identifier in qualification manifest: {id}"));
-        if !seen.insert(code) {
-            panic!("duplicate EC identifier in qualification manifest: {id}");
-        }
-        let result = action
-            .get("result")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_else(|| panic!("qualification action {id} has no result"));
-        match result {
-            "PASS" => {
-                let digest_ok = action
-                    .get("evidenceSha256")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|digest| {
-                        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
-                    });
-                let artifact_ok = action
-                    .get("artifact")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|artifact| {
-                        !artifact.is_empty()
-                            && artifact.len() <= 512
-                            && !artifact.contains("..")
-                            && !artifact.starts_with('/')
-                    });
-                if !digest_ok {
-                    panic!("qualification action {id} has no valid evidence digest");
-                }
-                if !artifact_ok {
-                    panic!("qualification action {id} has no safe artifact");
-                }
-                qualified.push(code);
-            }
-            "FAIL" | "SKIP" => {
-                let reason_ok = action
-                    .get("reason")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|reason| !reason.trim().is_empty());
-                if !reason_ok {
-                    panic!("qualification action {id} {result} requires a reason");
-                }
-            }
-            other => panic!("unknown qualification result for {id}: {other}"),
-        }
-    }
-
-    if require && qualified.is_empty() {
+    if require && validated.qualified_codes.is_empty() {
         panic!("EC qualification manifest contains no PASS action");
     }
-
-    let digest: [u8; 32] = Sha256::digest(&bytes).into();
-    write_module(&output, os, expected_build, digest, &qualified);
+    write_module(
+        &output,
+        os,
+        expected_build,
+        validated.digest,
+        &validated.qualified_codes,
+    );
 }
 
 fn write_module(output: &Path, os: &str, build: &str, digest: [u8; 32], qualified: &[u8]) {
