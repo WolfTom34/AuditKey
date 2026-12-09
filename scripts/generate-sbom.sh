@@ -34,7 +34,7 @@ out = pathlib.Path(sys.argv[1])
 lines = []
 for path in sorted(out.rglob("*.cdx.json")):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    lines.append(f"{digest}  {path.relative_to(out)}")
+    lines.append(f"{digest}  {path.relative_to(out).as_posix()}")
 (out / "SHA256SUMS").write_text("\n".join(lines) + "\n")
 PY
 
