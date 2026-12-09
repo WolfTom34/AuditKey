@@ -38,10 +38,14 @@ jobs:
       - run: npm --prefix src-ui ci --ignore-scripts
       - run: cargo install tauri-cli --locked
       - run: cargo install cargo-cyclonedx --locked
-      - name: Install WiX for MSI
+      - name: Install WiX 3.14 for MSI
         if: runner.os == 'Windows'
-        run: choco install wixtoolset --version=3.14.4 -y --no-progress
-        shell: bash
+        shell: pwsh
+        run: |
+          $wix = Join-Path $env:RUNNER_TEMP "wix314"
+          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile "$env:TEMP\wix314.zip"
+          Expand-Archive "$env:TEMP\wix314.zip" -DestinationPath $wix -Force
+          "$wix" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build unsigned helper bundles
         run: ./scripts/build-order-helper.sh
         shell: bash
