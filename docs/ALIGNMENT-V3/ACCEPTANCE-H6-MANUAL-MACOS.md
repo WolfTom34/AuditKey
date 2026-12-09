@@ -108,7 +108,7 @@ Créer la mission.
   `descriptor.json` ou `content-proof.json` en clair.
 - [ ] `export_delivery/export-test-1/` contient uniquement le shareable, jamais
   `report.internal.aakp`.
-- [ ] Le lecteur Tauri affiche le rapport interne en mémoire.
+- [ ] « Consulter le rapport interne » ouvre la fenêtre isolée `report-reader` ; le cockpit principal ne reçoit pas le rapport.
 - [ ] `aak-verify --report-package` vérifie le paquet shareable avec le secret.
 
 Inspection rapide :
