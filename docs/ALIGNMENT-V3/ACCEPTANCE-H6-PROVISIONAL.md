@@ -13,6 +13,7 @@ Machine : macOS 27.2.1 (26B131), Apple Silicon.
 - Publication U11 : packages interne/shareable, absence de sidecars clairs, remise
   shareable-only, Backup B v2, lecteur interne et CLI.
 - Validation visuelle H2 du helper : acceptée le 8 décembre 2026 (build dev non signé).
+- CI helper `release-order-helper` run `48356728044` : macOS et Windows verts, DMG macOS, MSI + NSIS Windows, SBOM portable et gate `--prepare` OK. Artefacts **non signés**, donc preuve de packaging seulement.
 
 ## 2. Preuves
 
@@ -30,7 +31,7 @@ helper DMG (dev)  SHA-256 04f936fa0369b00dcf73b3e6580d24596af1f33db668f487e95fd5
 - Site, endpoint H3, pipeline de commande réel.
 - Navigateur et fallback WASM.
 - Build signé/notarié Apple et Authenticode.
-- Windows 11 26H2 `26300.9974`.
+- Windows 11 26H2 `26300.9974` : le build CI Windows n’est pas une acceptance sur machine de référence.
 - Parcours GUI manuel complet de l'application AAK sur une Clé A réelle.
 
 ## 4. Conditions pour l'acceptance H6 finale
