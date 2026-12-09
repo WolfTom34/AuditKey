@@ -78,6 +78,7 @@ fn run() -> Result<(), String> {
             &passphrase_env,
             &verifying_key,
             extract.as_deref(),
+            (now_utc_s != 0).then_some(now_utc_s),
         );
     }
     if anchor_path.as_os_str().is_empty() || now_utc_s == 0 {
@@ -99,6 +100,7 @@ fn verify_report_package(
     passphrase_env: &str,
     verifying_key: &ed25519_dalek::VerifyingKey,
     extract: Option<&std::path::Path>,
+    now_utc_s: Option<u64>,
 ) -> Result<(), String> {
     let passphrase = std::env::var(passphrase_env)
         .map_err(|_| format!("passphrase environment variable {passphrase_env} is absent"))?;
@@ -130,6 +132,36 @@ fn verify_report_package(
         extract,
     )
     .map_err(|error| format!("report package verification failed: {error:?}"))?;
+    let (trust, time, freshness, archival, trust_pinned) =
+        if let Some(now) = now_utc_s.filter(|_| external_anchor) {
+            let mut store = TrustStore::new();
+            store
+                .install_anchor(anchor.clone(), now)
+                .map_err(|_| "anchor refused")?;
+            let assessment = store.assess_archival(&verified.signer, now);
+            if !matches!(assessment.trust, "TRUSTED" | "TRUSTED_TEST" | "ARCHIVAL") {
+                return Err(format!("trust rejected: {}", assessment.trust));
+            }
+            (
+                assessment.trust,
+                assessment.time,
+                assessment.freshness,
+                assessment.trust == "ARCHIVAL",
+                true,
+            )
+        } else {
+            (
+                if external_anchor {
+                    "ANCHOR_MATCHED"
+                } else {
+                    "SELF_ANCHORED"
+                },
+                "NOT_ASSESSED",
+                "UNKNOWN",
+                false,
+                external_anchor,
+            )
+        };
     let readback = &verified.readback;
     let entries: Vec<&str> = readback
         .shareable
@@ -148,8 +180,11 @@ fn verify_report_package(
             "mode": "REPORT_PACKAGE",
             "integrity": "VERIFIED",
             "audience": if verified.shareable_only { "SHAREABLE" } else { "BOTH" },
-            "trust": if external_anchor { "ANCHOR_MATCHED" } else { "SELF_ANCHORED" },
-            "trustPinned": external_anchor,
+            "trust": trust,
+            "time": time,
+            "freshness": freshness,
+            "archival": archival,
+            "trustPinned": trust_pinned,
             "disclosure": "ENCRYPTED_REPORT_PACKAGE",
             "planDigest": hex_encode(&readback.plan_digest),
             "previewDigest": hex_encode(&readback.preview_digest),

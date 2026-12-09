@@ -2545,6 +2545,7 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
             .expect("verifying key"),
         &orchestrator.trust_store,
         orchestrator.now_utc().expect("now"),
+        aak_export::trust::TrustMode::Current,
     )
     .expect("open v2 backup");
     for name in [
@@ -2588,6 +2589,7 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
             .expect("verifying key"),
         &orchestrator.trust_store,
         orchestrator.now_utc().expect("now"),
+        aak_export::trust::TrustMode::Current,
     )
     .is_err());
 }

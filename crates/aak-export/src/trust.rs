@@ -189,6 +189,15 @@ impl TrustAnchor {
     }
 }
 
+/// Whether a historical read is allowed to cross the 168-hour horizon.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TrustMode {
+    /// Current validity only (`TRUSTED`/`TRUSTED_TEST`).
+    Current,
+    /// Historical read: expired/outdated signatures are labeled `ARCHIVAL`, never "currently valid".
+    Archival,
+}
+
 /// Trust assessment for a signature, displayed as separate reader axes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TrustAssessment {
@@ -370,6 +379,22 @@ impl TrustStore {
             trust,
             time,
             freshness,
+        }
+    }
+
+    /// Assesses a historical read. Revoked, compromised, unknown, rollback, and time-uncertain
+    /// identities remain refused; only freshness expiry and identity expiry become `ARCHIVAL`.
+    #[must_use]
+    pub fn assess_archival(&self, identity: &SigningIdentity, now_utc_s: u64) -> TrustAssessment {
+        let base = self.assess(identity, now_utc_s);
+        if matches!(base.trust, "TRUST_OUTDATED" | "IDENTITY_EXPIRED") {
+            TrustAssessment {
+                trust: "ARCHIVAL",
+                freshness: "OUTDATED",
+                ..base
+            }
+        } else {
+            base
         }
     }
 

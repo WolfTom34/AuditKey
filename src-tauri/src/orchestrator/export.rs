@@ -375,8 +375,12 @@ impl MissionOrchestrator {
         if !allow_shareable_only && verified.shareable_only {
             return Err(OrchestratorError::Workflow("EXPORT_PACKAGE_MISSING"));
         }
-        let assessment = self.trust_store.assess(&verified.signer, self.now_utc()?);
-        if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED") {
+        let now = self.now_utc()?;
+        let mut assessment = self.trust_store.assess(&verified.signer, now);
+        if matches!(assessment.trust, "TRUST_OUTDATED" | "IDENTITY_EXPIRED") {
+            assessment = self.trust_store.assess_archival(&verified.signer, now);
+        }
+        if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED" | "ARCHIVAL") {
             return Err(OrchestratorError::Workflow("EXPORT_TRUST_REJECTED"));
         }
         if !verified.shareable_only && self.report_key().iter().any(|byte| *byte != 0) {

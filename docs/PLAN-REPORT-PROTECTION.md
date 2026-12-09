@@ -54,7 +54,16 @@ et rendre Backup B autonome avec le rapport interne.
 | Fichiers | `src-tauri/src/orchestrator/export.rs`, `src-tauri/src/orchestrator/closure.rs`, `crates/aak-export/src/publication.rs` (nouveau), `crates/aak-export/src/bin/aak-verify.rs`, `crates/aak-export/src/lib.rs`, `crates/aak-adapters-sim/src/auth_and_secrets.rs`, `src-tauri/src/orchestrator/presentation.rs`, `src-tauri/src/orchestrator/tests.rs`, `crates/aak-export/tests/report_package_cli.rs` (nouveau) |
 | Contenu | Publication des deux conteneurs AAKRP1, descripteurs, signature de publication canonique, `readback.json`, index d'artefacts complet et shareable ; aucun sidecar clair ; remise shareable seule ; B v2 construite depuis les entrées internes déchiffrées ; lecteur portable `--report-package` avec extraction sûre ; rôles O7 et identifiants opaques dans la présentation shareable. |
 | Tests | Absence de sidecars clairs dans `export/` et `export_delivery/` ; interne contient le nom du dirigeant, shareable non ; index d'artefacts opposé à l'approbation ; altération package/descripteur/signature/readback refusée ; remise shareable seule ; B v2 ouverte avec le seul mot de passe B ; réconciliation après redémarrage ; limites PRODUCTION `REPORT_PACKAGE_LIMITS_UNRESOLVED`. |
-| État | **Fait le 8 décembre 2026** — `publication.rs`, intégration orchestrateur, Backup B v2, CLI shareable et lecteur Tauri interne. Reste hors P2 : ouverture d’archive 168 h et ADRs. Limites de production volontairement non inventées (`REPORT_PACKAGE_LIMITS_UNRESOLVED`) ; le schéma snapshot reste 11. |
+| État | **Fait le 8 décembre 2026** — `publication.rs`, intégration orchestrateur, Backup B v2, CLI shareable, lecteur Tauri interne, readback signé et remise filtrée. Limites de production volontairement non inventées (`REPORT_PACKAGE_LIMITS_UNRESOLVED`) ; le schéma snapshot reste 11. |
+
+### P3 — Ouverture d'archive 168 h
+
+| Élément | Détail |
+|---|---|
+| Fichiers | `crates/aak-export/src/trust.rs`, `backup_v2.rs`, `bin/aak-verify.rs`, `src-tauri/src/orchestrator/export.rs` |
+| Contenu | `TrustMode::Archival` ; `assess_archival` distingue `ARCHIVAL`/`OUTDATED` de la validité courante ; Backup B et packages de rapport restent lisibles après 168 h et après expiration de l'identité, mais refusent toujours révocation, compromission, ancre inconnue, rollback et temps incertain. |
+| Tests | B v2 refusée en mode courant après 168 h, acceptée en mode archive ; identité expirée acceptée en archive ; révocation/compromission toujours refusées ; axe `trust=ARCHIVAL`, `freshness=OUTDATED`. |
+| État | **Fait le 9 décembre 2026** |
 
 ## 3. Invariants
 
