@@ -88,7 +88,7 @@ réserves qui interdisent une clôture PRODUCTION.
 | M2 politique centrale | Navigateurs couverts ; autres actions encore attestatives |
 | Fidélité de rollback | REM12/REM16/REM14/REM17 corrigés ; cas exotiques à qualifier |
 | Pré-état privilégié | Windows REM05 fail-closed ; helper macOS livré pour les lectures/écritures |
-| Helper macOS | **Livré** : token hors `argv`, socket `chown`, peer UID + code signature (D17), approbation liée cible/pré-état, anti-rejeu, liste compilée ; tests positifs signés à faire avec les certificats |
+| Helper macOS | **Livré** : token hors `argv`, socket `chown`, peer UID + code signature (D17), approbation liée cible/pré-état, anti-rejeu, staging REM07/22 (D18), liste compilée ; tests positifs signés à faire avec les certificats |
 | Secrets IPC | `Debug` redigé ; sérialisation IPC non zeroizée |
 
 ### Bloquants sécurité avant R6
@@ -100,10 +100,10 @@ validation dépendante des certificats :
 
 | Bloquant | État |
 |---|---|
-| Provenance des paquets REM07/REM22 | Le chemin et le digest du paquet sont fournis par le client ; le helper doit copier le paquet dans un staging root, vérifier la signature/Team ID et installer cette copie (pas de TOCTOU). **P2 en cours.** |
-| Tests positifs signés | L’authentification du pair, la signature du helper et la notarisation doivent être vérifiées sur une app et un helper signés Developer ID avant R6. |
+| Provenance des paquets REM07/REM22 | **Soldé (D18)** : signataire obligatoire dans le catalogue, staging root/admin, hash et signature sur la copie, installation de la copie. |
+| Tests positifs signés | L’authentification du pair, la signature du helper, la notarisation et un paquet signé doivent être vérifiés sur une app et un helper signés Developer ID avant R6. |
 
-Tant que la provenance REM07/REM22 n’est pas soldée, E5 peut se dérouler en laboratoire
-(`C_lab`, profil `LabUnqualified`) mais aucune EC ne doit être autorisée en PRODUCTION.
+E5 peut se dérouler en laboratoire (`C_lab`, profil `LabUnqualified`). Les tests positifs
+signés restent à rejouer avec les certificats avant R6.
 
 Ces réserves devront être soldées avant toute qualification PRODUCTION.

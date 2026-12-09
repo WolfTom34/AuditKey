@@ -789,6 +789,14 @@ export class CockpitApp {
         }
         add("Auditer le poste suivant", () => void this.runBaseline(), projection.updateCheckPerformed ? "selected" : "");
         if (projection.hostIncluded > 0) {
+          const qualification = projection.ecQualification;
+          const digest = qualification.evidenceDigest
+            ? qualification.evidenceDigest.slice(0, 12)
+            : "aucune";
+          this.choices.insertAdjacentHTML(
+            "beforeend",
+            `<p class="hint">Qualification EC : ${escapeHtml(qualification.os)} ${escapeHtml(qualification.build)} · ${qualification.actions.length} action(s) · preuve ${escapeHtml(digest)} · build hôte ${qualification.hostBuildMatches ? "concordant" : "non concordant"} · helper ${qualification.helperAvailable ? "disponible" : "absent"}.</p>`
+          );
           if (projection.elevated === false) {
             this.choices.insertAdjacentHTML(
               "beforeend",

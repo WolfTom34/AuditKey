@@ -33,41 +33,57 @@ pub(crate) fn plan(
     remediation: EcRemediationId,
     target: &EcTargetParams,
 ) -> Option<MacEcCommandPlan> {
-    let (package_path, package_sha256, verify_kind, verify_value) = match (remediation, target) {
-        (
-            EcRemediationId::Rem07InstallUpdates,
-            EcTargetParams::UpdatePackage {
+    let (package_path, package_sha256, verify_kind, verify_value, signer) =
+        match (remediation, target) {
+            (
+                EcRemediationId::Rem07InstallUpdates,
+                EcTargetParams::UpdatePackage {
+                    package_path,
+                    package_sha256,
+                    verify_kind,
+                    verify_value,
+                    signer,
+                    ..
+                },
+            )
+            | (
+                EcRemediationId::Rem22AvInstall,
+                EcTargetParams::AvPackage {
+                    package_path,
+                    package_sha256,
+                    verify_kind,
+                    verify_value,
+                    signer,
+                    ..
+                },
+            ) => (
                 package_path,
                 package_sha256,
-                verify_kind,
+                *verify_kind,
                 verify_value,
-                ..
-            },
-        )
-        | (
-            EcRemediationId::Rem22AvInstall,
-            EcTargetParams::AvPackage {
-                package_path,
-                package_sha256,
-                verify_kind,
-                verify_value,
-                ..
-            },
-        ) => (package_path, package_sha256, *verify_kind, verify_value),
-        _ => return None,
-    };
+                signer,
+            ),
+            _ => return None,
+        };
     if !package_path.to_ascii_lowercase().ends_with(".pkg") {
         return None;
     }
     let read = read_for(verify_kind, verify_value)?;
     let path = quoted_path(package_path);
     let digest = aak_ports::hex_encode(package_sha256);
-    let mut read_script = String::new();
-    read_script.push_str("pkgutil --check-signature ");
-    read_script.push_str(&path);
-    read_script.push_str(" >/dev/null 2>&1 || { echo 'SIGNATURE_INVALID' >&2; exit 1; }; ");
+    let mut signature = String::new();
+    signature.push_str("sig=$(pkgutil --check-signature ");
+    signature.push_str(&path);
+    signature.push_str(" 2>&1) || { echo 'SIGNATURE_INVALID' >&2; exit 1; }; ");
+    signature.push_str("printf '%s' \"$sig\" | grep -F '(");
+    signature.push_str(signer);
+    signature.push_str(")' >/dev/null || { echo 'SIGNER_MISMATCH' >&2; exit 1; }; ");
+    signature.push_str("spctl --assess --type install -vv ");
+    signature.push_str(&path);
+    signature.push_str(" >/dev/null 2>&1 || { echo 'NOTARIZATION_INVALID' >&2; exit 1; }; ");
+    let mut read_script = signature.clone();
     read_script.push_str(&read);
-    let mut write_script = String::new();
+    let mut write_script = signature;
     write_script.push_str("[ \"$(shasum -a 256 ");
     write_script.push_str(&path);
     write_script.push_str(" | awk '{print $1}')\" = \"");
@@ -97,6 +113,7 @@ mod tests {
             target_version: "1.2.3".into(),
             verify_kind: kind,
             verify_value: value.into(),
+            signer: "TEAMID1234".into(),
         }
     }
 
@@ -115,6 +132,9 @@ mod tests {
         assert!(plan.write_script.contains("shasum -a 256"));
         assert!(plan.read_script.contains("pkgutil --pkg-info"));
         assert!(plan.read_script.contains("--check-signature"));
+        assert!(plan.read_script.contains("SIGNER_MISMATCH"));
+        assert!(plan.write_script.contains("SIGNER_MISMATCH"));
+        assert!(plan.write_script.contains("NOTARIZATION_INVALID"));
         assert!(plan.rollback_script.contains("PKG_ROLLBACK_UNSUPPORTED"));
     }
 
@@ -127,6 +147,7 @@ mod tests {
             target_version: "5.2.1".into(),
             verify_kind: EcPackageVerifyKind::ProcessRunning,
             verify_value: "ContosoAgent".into(),
+            signer: "TEAMID1234".into(),
         };
         let plan = plan(EcRemediationId::Rem22AvInstall, &target).expect("plan");
         assert!(plan.read_script.contains("pgrep -x"));

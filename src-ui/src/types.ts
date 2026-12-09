@@ -210,6 +210,7 @@ export interface UiProjectionDto {
   ecProposalRiskClass?: number | null;
   ecProposalTargetKind?: number | null;
   ecProposalTarget?: EcTargetDto | null;
+  ecQualification: EcQualificationDto;
   ecVerifiedCount: number;
   ecRolledBackCount: number;
   recoveryKeyPending?: boolean;
@@ -313,6 +314,15 @@ export type Stage4EventDto =
   | { type: "confirmMode" }
   | { type: "pedagogicalInteractionOnly" }
   | { type: "requestStage5Handoff" };
+
+export interface EcQualificationDto {
+  os: string;
+  build: string;
+  evidenceDigest?: string | null;
+  actions: string[];
+  hostBuildMatches: boolean;
+  helperAvailable: boolean;
+}
 
 export interface EcTargetDto {
   kind: number;

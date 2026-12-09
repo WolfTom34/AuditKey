@@ -35,6 +35,8 @@ pub(super) struct ResolvedPackage {
     pub verify_kind: EcPackageVerifyKind,
     /// Probe value.
     pub verify_value: String,
+    /// Expected package signer (`Team ID` or certificate thumbprint).
+    pub signer: String,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +56,10 @@ struct PackageEntry {
     sha256: String,
     version: String,
     verify: VerifySpec,
+    #[serde(default)]
+    signer_team_id: Option<String>,
+    #[serde(default)]
+    signer_thumbprint: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +107,35 @@ pub(super) fn resolve(
     if entry.kind != expected_kind {
         return Err(OrchestratorError::Workflow("EC_PACKAGE_KIND_MISMATCH"));
     }
+    let signer = match os {
+        TargetOs::MacOs => {
+            let signer = entry
+                .signer_team_id
+                .clone()
+                .ok_or(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_MISSING"))?;
+            if signer.len() != 10 || !signer.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+                return Err(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_INVALID"));
+            }
+            signer
+        }
+        TargetOs::Windows => {
+            let raw = entry
+                .signer_thumbprint
+                .clone()
+                .ok_or(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_MISSING"))?;
+            let normalized: String = raw
+                .chars()
+                .filter(|character| !character.is_whitespace() && *character != ':')
+                .collect();
+            if !matches!(normalized.len(), 40 | 64)
+                || !normalized.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_INVALID"));
+            }
+            normalized.to_ascii_uppercase()
+        }
+        TargetOs::Other => return Err(OrchestratorError::Workflow("EC_PACKAGE_OS_MISMATCH")),
+    };
     if !is_safe_filename(&entry.filename) {
         return Err(OrchestratorError::Workflow("EC_PACKAGE_FILENAME_INVALID"));
     }
@@ -143,6 +178,7 @@ pub(super) fn resolve(
         target_version: entry.version.clone(),
         verify_kind,
         verify_value,
+        signer,
     })
 }
 
@@ -251,7 +287,8 @@ mod tests {
                 "filename": "update.msu",
                 "sha256": hex_encode(&sha),
                 "version": "1.2.3",
-                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" }
+                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" },
+                "signerThumbprint": "AABBCCDDEEFF00112233445566778899AABBCCDD"
             }]
         });
         std::fs::write(dir.join("catalog.json"), catalog.to_string()).expect("catalog");
@@ -266,6 +303,7 @@ mod tests {
         assert!(resolved.package_path.ends_with("update.msu"));
         assert_eq!(resolved.package_sha256, sha);
         assert_eq!(resolved.verify_value, "KB5031234");
+        assert_eq!(resolved.signer, "AABBCCDDEEFF00112233445566778899AABBCCDD");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -291,6 +329,49 @@ mod tests {
     }
 
     #[test]
+    fn refuses_missing_or_invalid_signer() {
+        let (root, _) = fixture();
+        let catalog = serde_json::json!({
+            "packages": [{
+                "packageRef": "upd-1",
+                "os": "WINDOWS",
+                "arch": "X86_64",
+                "kind": "UPDATE",
+                "filename": "update.msu",
+                "sha256": "00".repeat(32),
+                "version": "1.2.3",
+                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" }
+            }]
+        });
+        std::fs::write(package_dir(&root).join("catalog.json"), catalog.to_string())
+            .expect("catalog");
+        assert!(matches!(
+            resolve(&root, "upd-1", TargetOs::Windows, EcPackageKind::Update),
+            Err(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_MISSING"))
+        ));
+        let catalog = serde_json::json!({
+            "packages": [{
+                "packageRef": "upd-1",
+                "os": "WINDOWS",
+                "arch": "X86_64",
+                "kind": "UPDATE",
+                "filename": "update.msu",
+                "sha256": "00".repeat(32),
+                "version": "1.2.3",
+                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" },
+                "signerThumbprint": "not-a-thumbprint"
+            }]
+        });
+        std::fs::write(package_dir(&root).join("catalog.json"), catalog.to_string())
+            .expect("catalog");
+        assert!(matches!(
+            resolve(&root, "upd-1", TargetOs::Windows, EcPackageKind::Update),
+            Err(OrchestratorError::Workflow("EC_PACKAGE_SIGNER_INVALID"))
+        ));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn refuses_traversal_filename() {
         let (root, _) = fixture();
         let catalog = serde_json::json!({
@@ -302,7 +383,8 @@ mod tests {
                 "filename": "../evil.msu",
                 "sha256": "00".repeat(32),
                 "version": "1.2.3",
-                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" }
+                "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" },
+                "signerThumbprint": "AABBCCDDEEFF00112233445566778899AABBCCDD"
             }]
         });
         std::fs::write(package_dir(&root).join("catalog.json"), catalog.to_string())

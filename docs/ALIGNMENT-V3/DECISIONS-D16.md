@@ -54,7 +54,8 @@ deux hashes, le commit et le digest des preuves sont enregistrés dans le manife
 - Les cinq contrôles E5 : pré-état, approbation unique, exécution, relecture indépendante,
   rollback/refus.
 - Le digest des preuves, désormais compilé dans le binaire, enregistré dans le manifeste de
-  release et le snapshot ; son affichage UI/report reste à implémenter.
+  release et le snapshot ; l’UI affiche le build, le digest et les actions qualifiées. La ligne
+  dédiée du rapport final reste à ajouter.
 - Le refus en PRODUCTION de toute action non qualifiée.
 - La clé O2 et la signature de commande.
 

@@ -9,11 +9,15 @@
 mod imp {
     use std::io::{BufReader, Read, Write};
     use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::io::AsRawFd;
     use std::os::unix::net::{UnixListener, UnixStream};
+    use std::os::unix::process::CommandExt;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
+
+    use sha2::{Digest, Sha256};
 
     use aak_collectors_real::{macos_rollback_script, plan_for_macos};
     use aak_ports::{hex_encode, sha256_digest, EcRemediationId, EcTargetParams};
@@ -25,6 +29,7 @@ mod imp {
     use std::str::FromStr;
 
     const APP_IDENTIFIER: &str = "com.alliance.auditkey";
+    const STAGING_ROOT: &str = "/var/db/aak/ec-staging";
     const MAX_REQUEST_BYTES: usize = 64 * 1024;
     const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
     const MAX_RESPONSE_BYTES: usize = 96 * 1024;
@@ -58,12 +63,22 @@ mod imp {
         consumed_approvals: std::collections::BTreeSet<u64>,
     }
 
+    struct StagingGuard {
+        directory: PathBuf,
+    }
+
+    impl Drop for StagingGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
     enum PeerPolicy {
         UidOnly,
         SignedApp(SecRequirement),
     }
 
-    #[derive(Serialize)]
+    #[derive(Clone, Serialize)]
     struct HelperResponse {
         ok: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -326,23 +341,54 @@ mod imp {
         if request.operation == "shutdown" {
             return Ok(false);
         }
-        let response = process_request(&request, helper_state);
+        let response = process_request(&request, helper_state, expected_uid);
         write_response(stream, &response)?;
         Ok(true)
     }
 
     fn write_response(mut stream: UnixStream, response: &HelperResponse) -> Result<(), String> {
-        let mut bytes = serde_json::to_vec(response).map_err(|error| error.to_string())?;
-        if bytes.len() > MAX_RESPONSE_BYTES {
-            bytes = serde_json::to_vec(&failure("EC_RESPONSE_TOO_LARGE"))
-                .map_err(|error| error.to_string())?;
+        let mut response = response.clone();
+        loop {
+            let mut bytes = serde_json::to_vec(&response).map_err(|error| error.to_string())?;
+            if bytes.len() <= MAX_RESPONSE_BYTES {
+                bytes.push(b'\n');
+                stream
+                    .write_all(&bytes)
+                    .map_err(|error| error.to_string())?;
+                stream.flush().map_err(|error| error.to_string())?;
+                return Ok(());
+            }
+            if !shrink_response(&mut response) {
+                let fallback = failure("EC_RESPONSE_TOO_LARGE");
+                let mut bytes = serde_json::to_vec(&fallback).map_err(|error| error.to_string())?;
+                bytes.push(b'\n');
+                stream
+                    .write_all(&bytes)
+                    .map_err(|error| error.to_string())?;
+                stream.flush().map_err(|error| error.to_string())?;
+                return Ok(());
+            }
         }
-        bytes.push(b'\n');
-        stream
-            .write_all(&bytes)
-            .map_err(|error| error.to_string())?;
-        stream.flush().map_err(|error| error.to_string())?;
-        Ok(())
+    }
+
+    fn shrink_response(response: &mut HelperResponse) -> bool {
+        if response.stdout.len() >= response.stderr.len() {
+            truncate_utf8(&mut response.stdout)
+        } else {
+            truncate_utf8(&mut response.stderr)
+        }
+    }
+
+    fn truncate_utf8(value: &mut String) -> bool {
+        if value.is_empty() {
+            return false;
+        }
+        let mut length = value.len() / 2;
+        while length > 0 && !value.is_char_boundary(length) {
+            length -= 1;
+        }
+        value.truncate(length);
+        true
     }
 
     fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
@@ -356,7 +402,11 @@ mod imp {
         difference == 0
     }
 
-    fn process_request(request: &HelperRequest, state: &mut HelperState) -> HelperResponse {
+    fn process_request(
+        request: &HelperRequest,
+        state: &mut HelperState,
+        expected_uid: u32,
+    ) -> HelperResponse {
         let Ok(remediation) = EcRemediationId::try_from(request.remediation) else {
             return failure("EC_NOT_EXECUTABLE");
         };
@@ -380,7 +430,19 @@ mod imp {
         } else {
             None
         };
-        let Some(plan) = plan_for_macos(remediation, &request.target) else {
+        let staged = if request.operation == "write" {
+            match stage_package(&request.target, expected_uid) {
+                Ok(staged) => staged,
+                Err(code) => return failure(code),
+            }
+        } else {
+            None
+        };
+        let effective_target = staged
+            .as_ref()
+            .map(|(target, _)| target)
+            .unwrap_or(&request.target);
+        let Some(plan) = plan_for_macos(remediation, effective_target) else {
             return failure("EC_NO_PLAN");
         };
         let script = match request.operation.as_str() {
@@ -454,6 +516,208 @@ mod imp {
         value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
     }
 
+    fn stage_package(
+        target: &EcTargetParams,
+        expected_uid: u32,
+    ) -> Result<Option<(EcTargetParams, StagingGuard)>, &'static str> {
+        let (package_path, package_sha256, signer) = match target {
+            EcTargetParams::UpdatePackage {
+                package_path,
+                package_sha256,
+                signer,
+                ..
+            }
+            | EcTargetParams::AvPackage {
+                package_path,
+                package_sha256,
+                signer,
+                ..
+            } => (package_path, package_sha256, signer),
+            _ => return Ok(None),
+        };
+        if !package_path.to_ascii_lowercase().ends_with(".pkg") {
+            return Err("EC_PACKAGE_INVALID");
+        }
+        let metadata =
+            std::fs::symlink_metadata(package_path).map_err(|_| "EC_PACKAGE_FILE_ABSENT")?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_file()
+            || (metadata.uid() != 0 && metadata.uid() != expected_uid)
+            || metadata.permissions().mode() & 0o022 != 0
+        {
+            return Err("EC_PACKAGE_FILE_INVALID");
+        }
+        let staging_root = ensure_staging_root()?;
+        let mut nonce = [0u8; 8];
+        getrandom::fill(&mut nonce).map_err(|_| "EC_STAGING_UNAVAILABLE")?;
+        let directory = staging_root.join(hex_encode(&nonce));
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder
+            .create(&directory)
+            .map_err(|_| "EC_STAGING_UNAVAILABLE")?;
+        let guard = StagingGuard {
+            directory: directory.clone(),
+        };
+        let staged_path = directory.join("package.pkg");
+        copy_and_hash(
+            Path::new(package_path),
+            &staged_path,
+            package_sha256,
+            expected_uid,
+        )?;
+        verify_staged_package(&staged_path, signer)?;
+        let staged_target = replace_package_path(target, &staged_path)?;
+        Ok(Some((staged_target, guard)))
+    }
+
+    fn ensure_staging_root() -> Result<PathBuf, &'static str> {
+        let root = Path::new(STAGING_ROOT);
+        if !root.exists() {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.recursive(true).mode(0o700);
+            builder.create(root).map_err(|_| "EC_STAGING_UNAVAILABLE")?;
+        }
+        let metadata = std::fs::symlink_metadata(root).map_err(|_| "EC_STAGING_UNAVAILABLE")?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_dir()
+            || metadata.uid() != 0
+            || metadata.permissions().mode() & 0o077 != 0
+        {
+            return Err("EC_STAGING_INVALID");
+        }
+        Ok(root.to_path_buf())
+    }
+
+    fn copy_and_hash(
+        source: &Path,
+        destination: &Path,
+        expected: &[u8; 32],
+        expected_uid: u32,
+    ) -> Result<(), &'static str> {
+        use std::os::unix::io::FromRawFd;
+
+        let source_path = std::ffi::CString::new(source.as_os_str().as_bytes())
+            .map_err(|_| "EC_PACKAGE_FILE_INVALID")?;
+        // SAFETY: the path is a valid NUL-terminated string; the returned descriptor is owned
+        // by `File` immediately. `O_NOFOLLOW` refuses a symlink swapped after the metadata check.
+        let descriptor = unsafe {
+            libc::open(
+                source_path.as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if descriptor < 0 {
+            return Err("EC_PACKAGE_FILE_ABSENT");
+        }
+        // SAFETY: `descriptor` is a freshly opened file descriptor and is not used elsewhere.
+        let mut input = unsafe { std::fs::File::from_raw_fd(descriptor) };
+        let opened = input.metadata().map_err(|_| "EC_PACKAGE_FILE_INVALID")?;
+        if !opened.is_file()
+            || (opened.uid() != 0 && opened.uid() != expected_uid)
+            || opened.permissions().mode() & 0o022 != 0
+        {
+            return Err("EC_PACKAGE_FILE_INVALID");
+        }
+        let mut output = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(destination)
+            .map_err(|_| "EC_STAGING_UNAVAILABLE")?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = input
+                .read(&mut buffer)
+                .map_err(|_| "EC_PACKAGE_READ_FAILED")?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+            output
+                .write_all(&buffer[..read])
+                .map_err(|_| "EC_STAGING_WRITE_FAILED")?;
+        }
+        output.flush().map_err(|_| "EC_STAGING_WRITE_FAILED")?;
+        let actual: [u8; 32] = hasher.finalize().into();
+        if &actual != expected {
+            return Err("EC_PACKAGE_DIGEST_MISMATCH");
+        }
+        Ok(())
+    }
+
+    fn verify_staged_package(path: &Path, signer: &str) -> Result<(), &'static str> {
+        let signature = Command::new("/usr/sbin/pkgutil")
+            .arg("--check-signature")
+            .arg(path)
+            .output()
+            .map_err(|_| "EC_PACKAGE_SIGNATURE_UNREADABLE")?;
+        if !signature.status.success() {
+            return Err("EC_PACKAGE_SIGNATURE_INVALID");
+        }
+        let output = String::from_utf8_lossy(&signature.stdout);
+        if !output.contains(&format!("({signer})")) {
+            return Err("EC_PACKAGE_SIGNER_MISMATCH");
+        }
+        let assessment = Command::new("/usr/sbin/spctl")
+            .args(["--assess", "--type", "install", "-vv"])
+            .arg(path)
+            .output()
+            .map_err(|_| "EC_PACKAGE_SIGNATURE_UNREADABLE")?;
+        if !assessment.status.success() {
+            return Err("EC_PACKAGE_NOTARIZATION_INVALID");
+        }
+        Ok(())
+    }
+
+    fn replace_package_path(
+        target: &EcTargetParams,
+        staged_path: &Path,
+    ) -> Result<EcTargetParams, &'static str> {
+        let path = staged_path
+            .to_str()
+            .ok_or("EC_STAGING_UNAVAILABLE")?
+            .to_owned();
+        match target {
+            EcTargetParams::UpdatePackage {
+                package_ref,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+                signer,
+                ..
+            } => Ok(EcTargetParams::UpdatePackage {
+                package_ref: package_ref.clone(),
+                package_path: path,
+                package_sha256: *package_sha256,
+                target_version: target_version.clone(),
+                verify_kind: *verify_kind,
+                verify_value: verify_value.clone(),
+                signer: signer.clone(),
+            }),
+            EcTargetParams::AvPackage {
+                package_ref,
+                package_sha256,
+                target_version,
+                verify_kind,
+                verify_value,
+                signer,
+                ..
+            } => Ok(EcTargetParams::AvPackage {
+                package_ref: package_ref.clone(),
+                package_path: path,
+                package_sha256: *package_sha256,
+                target_version: target_version.clone(),
+                verify_kind: *verify_kind,
+                verify_value: verify_value.clone(),
+                signer: signer.clone(),
+            }),
+            _ => Err("EC_PACKAGE_INVALID"),
+        }
+    }
+
     fn failure(code: &str) -> HelperResponse {
         HelperResponse {
             ok: false,
@@ -471,6 +735,7 @@ mod imp {
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
+            .process_group(0)
             .spawn()
             .map_err(|_| "EC_HELPER_SPAWN_FAILED")?;
         let mut stdout = child.stdout.take().ok_or("EC_HELPER_SPAWN_FAILED")?;
@@ -496,12 +761,24 @@ mod imp {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) if start.elapsed() > SCRIPT_TIMEOUT => {
-                    let _ = child.kill();
+                    let pid = child.id() as libc::pid_t;
+                    // SAFETY: `process_group(0)` put the shell in its own group; a negative
+                    // pid targets that group so descendants (installer, daemon) are stopped.
+                    unsafe {
+                        libc::kill(-pid, libc::SIGKILL);
+                    }
                     let _ = child.wait();
                     return Err("EC_HELPER_TIMEOUT");
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-                Err(_) => return Err("EC_HELPER_WAIT_FAILED"),
+                Err(_) => {
+                    let pid = child.id() as libc::pid_t;
+                    // SAFETY: same process-group rationale as the timeout path.
+                    unsafe {
+                        libc::kill(-pid, libc::SIGKILL);
+                    }
+                    return Err("EC_HELPER_WAIT_FAILED");
+                }
             }
         };
         let stdout = out_reader.join().unwrap_or_default();
@@ -534,7 +811,7 @@ mod imp {
                 before_state: None,
                 approval: None,
             };
-            let response = process_request(&request, &mut HelperState::default());
+            let response = process_request(&request, &mut HelperState::default(), 0);
             assert!(!response.ok);
             assert_eq!(response.code.as_deref(), Some("EC_NOT_EXECUTABLE"));
         }
@@ -580,6 +857,78 @@ mod imp {
                 Some("ABCDE12345")
             );
             assert!(team_id_from_codesign_output("TeamIdentifier=not set").is_none());
+        }
+
+        #[test]
+        fn package_copy_verifies_digest() {
+            let directory =
+                std::env::temp_dir().join(format!("aak-ec-helper-copy-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).expect("temp dir");
+            let source = directory.join("source.pkg");
+            std::fs::write(&source, b"payload").expect("source");
+            let uid = std::fs::metadata(&source).expect("metadata").uid();
+            let digest: [u8; 32] = Sha256::digest(b"payload").into();
+            let staged = directory.join("staged.pkg");
+            assert_eq!(copy_and_hash(&source, &staged, &digest, uid), Ok(()));
+            assert_eq!(
+                copy_and_hash(&source, &directory.join("wrong.pkg"), &[0u8; 32], uid),
+                Err("EC_PACKAGE_DIGEST_MISMATCH")
+            );
+            let _ = std::fs::remove_dir_all(directory);
+        }
+
+        #[test]
+        fn staged_package_requires_a_valid_signature() {
+            let directory = std::env::temp_dir()
+                .join(format!("aak-ec-helper-signature-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).expect("temp dir");
+            let fake = directory.join("package.pkg");
+            std::fs::write(&fake, b"not a signed package").expect("package");
+            assert!(matches!(
+                verify_staged_package(&fake, "ABCDE12345"),
+                Err("EC_PACKAGE_SIGNATURE_INVALID" | "EC_PACKAGE_SIGNATURE_UNREADABLE")
+            ));
+            let _ = std::fs::remove_dir_all(directory);
+        }
+
+        #[test]
+        fn response_truncation_stays_on_utf8_boundaries() {
+            let mut value = "éééé".to_owned();
+            assert!(truncate_utf8(&mut value));
+            assert!(value.is_char_boundary(value.len()));
+            assert!(value.len() < 8);
+            assert!(!truncate_utf8(&mut String::new()));
+        }
+
+        #[test]
+        fn staging_rewrites_only_the_path() {
+            let target = EcTargetParams::UpdatePackage {
+                package_ref: "upd-1".into(),
+                package_path: "/Volumes/AAK-A/ec-packages/update.pkg".into(),
+                package_sha256: [0xAB; 32],
+                target_version: "1.2.3".into(),
+                verify_kind: aak_ports::EcPackageVerifyKind::PkgReceipt,
+                verify_value: "com.example.update".into(),
+                signer: "ABCDE12345".into(),
+            };
+            let staged = replace_package_path(
+                &target,
+                Path::new("/var/db/aak/ec-staging/1234/package.pkg"),
+            )
+            .expect("staged target");
+            match staged {
+                EcTargetParams::UpdatePackage {
+                    package_path,
+                    signer,
+                    ..
+                } => {
+                    assert_eq!(package_path, "/var/db/aak/ec-staging/1234/package.pkg");
+                    assert_eq!(signer, "ABCDE12345");
+                }
+                _ => panic!("wrong target kind"),
+            }
         }
     }
 }

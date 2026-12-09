@@ -1014,6 +1014,24 @@ impl From<aak_core::TargetObservation> for TargetObservationDto {
     }
 }
 
+/// Secret-free compiled EC qualification DTO.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcQualificationDto {
+    /// Target OS of the compiled manifest.
+    pub os: String,
+    /// Reference build compiled into the candidate.
+    pub build: String,
+    /// Persisted evidence digest, if the mission was opened under a qualified build.
+    pub evidence_digest: Option<String>,
+    /// Qualified `REMxx` labels.
+    pub actions: Vec<String>,
+    /// Whether the running host build matches the reference build.
+    pub host_build_matches: bool,
+    /// Whether the privileged macOS helper is available.
+    pub helper_available: bool,
+}
+
 /// Secret-free UI projection DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1102,6 +1120,8 @@ pub struct UiProjectionDto {
     pub ec_proposal_target_kind: Option<u8>,
     /// Exact non-secret target of the pending proposal.
     pub ec_proposal_target: Option<crate::snapshot::EcTargetDto>,
+    /// Compiled EC qualification.
+    pub ec_qualification: EcQualificationDto,
     /// Verified `EC` count.
     pub ec_verified_count: u16,
     /// Rolled-back `EC` count.
@@ -1251,6 +1271,17 @@ impl From<UiProjection> for UiProjectionDto {
             ec_proposal_risk_class: value.ec_proposal_risk_class,
             ec_proposal_target_kind: value.ec_proposal_target_kind,
             ec_proposal_target: value.ec_proposal_target,
+            ec_qualification: EcQualificationDto {
+                os: value.ec_qualification.os.to_owned(),
+                build: value.ec_qualification.build.to_owned(),
+                evidence_digest: value
+                    .ec_qualification
+                    .evidence_digest
+                    .map(|digest| hex32(&digest)),
+                actions: value.ec_qualification.actions,
+                host_build_matches: value.ec_qualification.host_build_matches,
+                helper_available: value.ec_qualification.helper_available,
+            },
             ec_verified_count: value.ec_verified_count,
             ec_rolled_back_count: value.ec_rolled_back_count,
             recovery_key_pending: value.recovery_key_pending,
@@ -1932,6 +1963,14 @@ mod tests {
             ec_proposal_risk_class: None,
             ec_proposal_target_kind: None,
             ec_proposal_target: None,
+            ec_qualification: crate::orchestrator::EcQualificationView {
+                os: "other",
+                build: "",
+                evidence_digest: None,
+                actions: Vec::new(),
+                host_build_matches: false,
+                helper_available: false,
+            },
             ec_verified_count: 0,
             ec_rolled_back_count: 0,
             recovery_key_pending: false,

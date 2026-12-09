@@ -60,8 +60,8 @@ use aak_ports::{
 pub mod missions;
 pub use presentation::{ReportAudience, ReportPresentationView, ReportSectionView};
 pub use projection::{
-    CapabilityEntry, CapabilityManifest, HostSessionView, OrderRecapView, ParcDeviceView,
-    ParcRoomView, ParcView, UiProjection,
+    CapabilityEntry, CapabilityManifest, EcQualificationView, HostSessionView, OrderRecapView,
+    ParcDeviceView, ParcRoomView, ParcView, UiProjection,
 };
 
 /// One completed `EC` outcome, kept for the report and the projection.

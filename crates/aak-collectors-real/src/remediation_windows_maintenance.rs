@@ -51,46 +51,65 @@ fn quoted_path(path: &str) -> String {
 /// Builds the exact Windows plan for REM07/REM22.
 #[must_use]
 pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Option<EcCommandPlan> {
-    let (package_path, package_sha256, verify_kind, verify_value) = match (remediation, target) {
-        (
-            EcRemediationId::Rem07InstallUpdates,
-            EcTargetParams::UpdatePackage {
+    let (package_path, package_sha256, verify_kind, verify_value, signer) =
+        match (remediation, target) {
+            (
+                EcRemediationId::Rem07InstallUpdates,
+                EcTargetParams::UpdatePackage {
+                    package_path,
+                    package_sha256,
+                    verify_kind,
+                    verify_value,
+                    signer,
+                    ..
+                },
+            )
+            | (
+                EcRemediationId::Rem22AvInstall,
+                EcTargetParams::AvPackage {
+                    package_path,
+                    package_sha256,
+                    verify_kind,
+                    verify_value,
+                    signer,
+                    ..
+                },
+            ) => (
                 package_path,
                 package_sha256,
-                verify_kind,
+                *verify_kind,
                 verify_value,
-                ..
-            },
-        )
-        | (
-            EcRemediationId::Rem22AvInstall,
-            EcTargetParams::AvPackage {
-                package_path,
-                package_sha256,
-                verify_kind,
-                verify_value,
-                ..
-            },
-        ) => (package_path, package_sha256, *verify_kind, verify_value),
-        _ => return None,
-    };
+                signer,
+            ),
+            _ => return None,
+        };
     let read = read_for(verify_kind, verify_value)?;
     let path = quoted_path(package_path);
     let signature = format!(
-        "$sig=Get-AuthenticodeSignature {path}; if ($sig.Status -ne 'Valid') {{ Write-Error 'SIGNATURE_INVALID'; exit 1 }}; "
+        "$sig=Get-AuthenticodeSignature {path}; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '{signer}') {{ Write-Error 'SIGNATURE_INVALID'; exit 1 }}; "
     );
     let mut read_with_signature = String::with_capacity(signature.len() + read.len());
     read_with_signature.push_str(&signature);
     read_with_signature.push_str(&read);
     let verify = deferred_verify(&read);
     let digest = aak_ports::hex_encode(package_sha256).to_ascii_uppercase();
-    let precheck = format!(
-        "$h=(Get-FileHash -Algorithm SHA256 {path}).Hash; if ($h -ne '{digest}') {{ Write-Error 'DIGEST_MISMATCH'; exit 1 }}; "
-    );
     let lower = package_path.to_ascii_lowercase();
-    let (install, rollback) = if lower.ends_with(".msu") {
+    let extension = if lower.ends_with(".msu") {
+        "msu"
+    } else if lower.ends_with(".msi") {
+        "msi"
+    } else {
+        return None;
+    };
+    let staging = format!(
+        "$stage=Join-Path $env:ProgramData 'AAK\\ec-staging'; New-Item -ItemType Directory -Force -Path $stage | Out-Null; $copy=Join-Path $stage '{digest}.{extension}'; Copy-Item -LiteralPath {path} -Destination $copy -Force; "
+    );
+    let precheck = format!(
+        "{staging}$sig=Get-AuthenticodeSignature -LiteralPath $copy; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '{signer}') {{ Write-Error 'SIGNATURE_INVALID'; exit 1 }}; $h=(Get-FileHash -Algorithm SHA256 -LiteralPath $copy).Hash; if ($h -ne '{digest}') {{ Write-Error 'DIGEST_MISMATCH'; exit 1 }}; "
+    );
+    let (install, rollback) = if extension == "msu" {
         (
-            format!("wusa.exe {path} /quiet /norestart"),
+            "wusa.exe $copy /quiet /norestart".to_owned(),
             if verify_kind == EcPackageVerifyKind::KbInstalled {
                 let kb = verify_value
                     .strip_prefix("KB")
@@ -101,14 +120,15 @@ pub(crate) fn plan(remediation: EcRemediationId, target: &EcTargetParams) -> Opt
                 return None;
             },
         )
-    } else if lower.ends_with(".msi") {
+    } else {
         (
-            format!("msiexec.exe /i {path} /qn /norestart"),
+            "msiexec.exe /i $copy /qn /norestart".to_owned(),
             format!("msiexec.exe /x {path} /qn /norestart"),
         )
-    } else {
-        return None;
     };
+    let install = format!(
+        "try {{ {install} }} finally {{ Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }}"
+    );
     let mut write = String::with_capacity(precheck.len() + install.len());
     write.push_str(&precheck);
     write.push_str(&install);
@@ -133,6 +153,7 @@ mod tests {
             target_version: "1.2.3".into(),
             verify_kind: kind,
             verify_value: value.into(),
+            signer: "AABBCCDDEEFF00112233445566778899AABBCCDD".into(),
         }
     }
 
@@ -147,8 +168,10 @@ mod tests {
             ),
         )
         .expect("plan");
-        assert!(plan.write_command.contains("wusa.exe"));
+        assert!(plan.write_command.contains("wusa.exe $copy"));
         assert!(plan.write_command.contains("Get-FileHash"));
+        assert!(plan.write_command.contains("Get-AuthenticodeSignature"));
+        assert!(plan.write_command.contains("Copy-Item"));
         assert!(plan.read_command.contains("Get-HotFix"));
         assert!(plan.read_command.contains("Get-AuthenticodeSignature"));
         assert!(plan.verify_command.contains("Deferred"));
@@ -164,6 +187,7 @@ mod tests {
             target_version: "5.2.1".into(),
             verify_kind: EcPackageVerifyKind::ServiceRunning,
             verify_value: "ContosoAgent".into(),
+            signer: "AABBCCDDEEFF00112233445566778899AABBCCDD".into(),
         };
         let plan = plan(EcRemediationId::Rem22AvInstall, &target).expect("plan");
         assert!(plan.write_command.contains("msiexec.exe /i"));

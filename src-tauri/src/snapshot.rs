@@ -390,6 +390,9 @@ pub struct EcTargetDto {
     /// Verification probe value.
     #[serde(default)]
     pub verify_value: Option<String>,
+    /// Expected package signer (Team ID or certificate thumbprint).
+    #[serde(default)]
+    pub signer: Option<String>,
     /// Volume reference for `REM09`.
     #[serde(default)]
     pub volume_ref: Option<String>,

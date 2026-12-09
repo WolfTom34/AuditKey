@@ -122,16 +122,22 @@ absente ou incohérente, ou une opération inconnue est refusée.
 - Le helper ne survit pas à un redémarrage ; la session doit être ré-autorisée.
 - Le sidecar est déclaré dans `tauri.release.conf.json` ; sa signature et sa notarisation
   doivent être vérifiées sur le bundle final.
-- Un timeout tue `/bin/sh`, pas nécessairement ses descendants (`installer`, daemon) ; le
-  passage à un groupe de processus et `killpg` reste à faire.
+- Le script tourne dans son propre groupe de processus ; un timeout tue le groupe entier
+  (`killpg`), pas seulement `/bin/sh`. Les réponses JSON sont tronquées par champ si nécessaire
+  pour rester sous la borne du client.
 
-## 7. Bloquants avant PRODUCTION
+## 7. Provenance REM07/REM22
 
-1. **Provenance REM07/REM22** : le helper doit copier le paquet dans un staging root, vérifier
-   sa signature/Team ID, puis installer cette copie. Le chemin fourni par le client ne doit
-   jamais être installé directement (P2).
-2. **Tests positifs signés** : l’authentification du pair et la notarisation doivent être
-   vérifiées sur une application et un helper signés Developer ID avant R6.
+Le helper copie le paquet dans `/var/db/aak/ec-staging` (root, `0700`), vérifie le hash pendant
+la copie, exige `pkgutil --check-signature` avec le Team ID attendu et
+`spctl --assess --type install`, puis installe la copie. Le chemin fourni par le client n’est
+jamais installé. Voir `DECISIONS-D18.md`.
+
+## 8. Bloquant restant
+
+**Tests positifs signés** : l’authentification du pair, la signature du helper, la
+notarisation et un paquet signé doivent être vérifiés sur une application et un helper signés
+Developer ID avant R6.
 
 E5 en laboratoire (`C_lab`, `LabUnqualified`) n’utilise pas ce helper : il passe par
 `osascript` et demande donc une autorisation par écriture.

@@ -173,6 +173,8 @@ pub struct UiProjection {
     pub ec_proposal_target_kind: Option<u8>,
     /// Exact non-secret target of the pending proposal.
     pub ec_proposal_target: Option<crate::snapshot::EcTargetDto>,
+    /// Compiled EC qualification visible to the operator.
+    pub ec_qualification: EcQualificationView,
     /// Number of `EC` remediations verified by independent readback.
     pub ec_verified_count: u16,
     /// Number of `EC` rollbacks executed.
@@ -279,6 +281,23 @@ pub struct CapabilityManifest {
     pub entries: Vec<CapabilityEntry>,
     /// Whether the manifest contains simulated sources.
     pub simulated: bool,
+}
+
+/// Compiled EC qualification shown to the operator.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct EcQualificationView {
+    /// Target OS of the compiled manifest.
+    pub os: &'static str,
+    /// Reference OS build compiled into the candidate.
+    pub build: &'static str,
+    /// Persisted evidence digest of the mission, if the mission was opened under a qualified build.
+    pub evidence_digest: Option<[u8; 32]>,
+    /// Qualified action labels (`REMxx`).
+    pub actions: Vec<String>,
+    /// Whether the running host build matches the reference build.
+    pub host_build_matches: bool,
+    /// Whether the privileged macOS helper is available (always true off macOS).
+    pub helper_available: bool,
 }
 
 impl MissionOrchestrator {
@@ -414,6 +433,21 @@ impl MissionOrchestrator {
                 .ec_proposal
                 .as_ref()
                 .map(|proposal| super::lifecycle::ec_target_to_dto(&proposal.target)),
+            ec_qualification: EcQualificationView {
+                os: aak_ports::ec_qualification::QUALIFICATION_OS,
+                build: aak_ports::ec_qualification::QUALIFICATION_BUILD,
+                evidence_digest: self.ec_qualification_digest,
+                actions: aak_ports::ec_qualification::QUALIFIED_CODES
+                    .iter()
+                    .map(|code| format!("REM{code:02}"))
+                    .collect(),
+                host_build_matches: super::lifecycle::host_build_matches_reference(),
+                helper_available: if self.config.target_os == aak_ports::TargetOs::MacOs {
+                    super::lifecycle::macos_helper_path().is_some()
+                } else {
+                    true
+                },
+            },
             ec_verified_count: u16::try_from(
                 (0..usize::from(self.host_soa.included_count))
                     .map(|index| self.host_soa.ec_verified_mask[index].count_ones() as usize)

@@ -73,6 +73,14 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     ecProposalApproved: false,
     ecProposalConsumed: false,
     ecProposalApplied: false,
+    ecQualification: {
+      os: "macos",
+      build: "26B131",
+      evidenceDigest: null,
+      actions: [],
+      hostBuildMatches: true,
+      helperAvailable: true
+    },
     ecVerifiedCount: 0,
     ecRolledBackCount: 0,
     targetListDigest: null,

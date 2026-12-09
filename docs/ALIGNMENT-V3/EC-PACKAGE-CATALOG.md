@@ -33,7 +33,8 @@ l’application.
       "filename": "windows11.0-kb5031234-x64.msu",
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "version": "10.0.26300.1234",
-      "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" }
+      "verify": { "kind": "KB_INSTALLED", "value": "KB5031234" },
+      "signerThumbprint": "AABBCCDDEEFF00112233445566778899AABBCCDD"
     },
     {
       "packageRef": "mac-av-contoso",
@@ -43,7 +44,8 @@ l’application.
       "filename": "contoso-agent.pkg",
       "sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
       "version": "5.2.1",
-      "verify": { "kind": "PROCESS_RUNNING", "value": "ContosoAgent" }
+      "verify": { "kind": "PROCESS_RUNNING", "value": "ContosoAgent" },
+      "signerTeamId": "ABCDE12345"
     }
   ]
 }
@@ -60,6 +62,8 @@ l’application.
 | `version` | Version attendue après installation, token borné |
 | `verify.kind` | Vocabulaire fermé ci-dessous |
 | `verify.value` | Valeur du probe, token borné |
+| `signerTeamId` | **macOS obligatoire** : Team ID Developer ID Installer, 10 alphanumériques |
+| `signerThumbprint` | **Windows obligatoire** : empreinte du certificat Authenticode, 40 ou 64 hexadécimaux |
 
 ---
 
@@ -82,13 +86,20 @@ Aucune commande n’est lue depuis le catalogue. Le probe est un enum, pas un sc
 2. L’OS, l’architecture et le `kind` doivent correspondre.
 3. Le fichier doit être un fichier simple sous `ec-packages/`, taille > 0 et ≤ 2 Gio.
 4. Le SHA-256 du fichier est recalculé et comparé à `sha256`.
-5. L’adaptateur vérifie la signature du paquet :
-   - Windows : `Get-AuthenticodeSignature` doit retourner `Valid` ;
-   - macOS : `pkgutil --check-signature` doit réussir.
-6. Le SHA-256 est revérifié **immédiatement avant l’installation** (`Get-FileHash` /
-   `shasum -a 256`) pour fermer la fenêtre TOCTOU entre proposition et exécution.
-7. Le paquet, le chemin, le digest, la version et le probe sont liés à l’approbation à usage
-   unique par le digest de cible.
+5. Le signataire attendu est obligatoire et validé : `signerTeamId` (macOS) ou
+   `signerThumbprint` (Windows).
+6. Le paquet est **copié dans un staging root/admin** :
+   - macOS : `/var/db/aak/ec-staging`, `0700` root, copie `0600`, hash pendant la copie ;
+   - Windows : `C:\ProgramData\AAK\ec-staging`, copie admin.
+7. La signature est vérifiée **sur la copie stagée** :
+   - macOS : `pkgutil --check-signature` doit contenir le Team ID attendu, et
+     `spctl --assess --type install` doit réussir ;
+   - Windows : `Get-AuthenticodeSignature` doit être `Valid` avec le thumbprint attendu.
+8. Le SHA-256 est revérifié **immédiatement avant l’installation** (`Get-FileHash` /
+   `shasum -a 256`) sur la copie stagée. L’installation utilise cette copie, jamais le chemin
+   fourni par le client.
+9. Le paquet, le chemin, le digest, le signataire, la version et le probe sont liés à
+   l’approbation à usage unique par le digest de cible.
 
 ---
 
@@ -107,6 +118,10 @@ Aucune commande n’est lue depuis le catalogue. Le probe est un enum, pas un sc
 | `EC_PACKAGE_FILE_INVALID` | Taille nulle ou > 2 Gio |
 | `EC_PACKAGE_DIGEST_INVALID` | SHA-256 mal formé |
 | `EC_PACKAGE_DIGEST_MISMATCH` | Fichier altéré |
+| `EC_PACKAGE_SIGNER_MISSING` | Signataire attendu absent du catalogue |
+| `EC_PACKAGE_SIGNER_INVALID` | Team ID ou thumbprint mal formé |
+| `EC_PACKAGE_SIGNER_MISMATCH` | Signature valide mais signataire différent |
+| `EC_PACKAGE_NOTARIZATION_INVALID` | Paquet non notarié / rejeté par `spctl` |
 | `EC_PACKAGE_VERIFY_INVALID` | Probe hors vocabulaire |
 | `EC_PACKAGE_VERIFY_MISMATCH` | Probe incompatible avec l’OS |
 

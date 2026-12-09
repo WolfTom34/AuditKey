@@ -34,6 +34,7 @@ sécurité/acceptance.
 | `DECISIONS-D15.md` | Amendement : REM23 reclassée AM (17 / 10 / 0) |
 | `DECISIONS-D16.md` | Qualification EC compilée, sans clé dédiée |
 | `DECISIONS-D17.md` | Helper lié à l’application signée et à l’approbation |
+| `DECISIONS-D18.md` | Provenance et staging des paquets REM07/REM22 |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |

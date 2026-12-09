@@ -100,6 +100,7 @@ impl MissionOrchestrator {
                         target_version: resolved.target_version,
                         verify_kind: resolved.verify_kind,
                         verify_value: resolved.verify_value,
+                        signer: resolved.signer,
                     }
                 } else {
                     aak_ports::EcTargetParams::AvPackage {
@@ -109,6 +110,7 @@ impl MissionOrchestrator {
                         target_version: resolved.target_version,
                         verify_kind: resolved.verify_kind,
                         verify_value: resolved.verify_value,
+                        signer: resolved.signer,
                     }
                 }
             } else {

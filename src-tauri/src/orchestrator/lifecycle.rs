@@ -870,7 +870,7 @@ impl MissionOrchestrator {
 }
 
 /// Whether the running host matches the reference build compiled into the qualification.
-fn host_build_matches_reference() -> bool {
+pub(super) fn host_build_matches_reference() -> bool {
     host_os_build().as_deref() == Some(aak_ports::ec_qualification::QUALIFICATION_BUILD)
 }
 
@@ -923,7 +923,7 @@ fn host_os_build() -> Option<String> {
 ///
 /// A symlink, a group/other-writable file, or a file owned by neither the app user nor root is
 /// refused. This is not a code-signature check; the helper remains a signed-app trust boundary.
-fn macos_helper_path() -> Option<std::path::PathBuf> {
+pub(super) fn macos_helper_path() -> Option<std::path::PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let path = executable.parent()?.join("aak-ec-helper");
     let metadata = std::fs::symlink_metadata(&path).ok()?;
@@ -1109,6 +1109,7 @@ pub(super) fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::sna
         package_sha256: None,
         verify_kind: None,
         verify_value: None,
+        signer: None,
         volume_ref: None,
         account_name: None,
         share_name: None,
@@ -1143,6 +1144,7 @@ pub(super) fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::sna
             target_version,
             verify_kind,
             verify_value,
+            signer,
         }
         | EcTargetParams::AvPackage {
             package_ref,
@@ -1151,6 +1153,7 @@ pub(super) fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::sna
             target_version,
             verify_kind,
             verify_value,
+            signer,
         } => {
             dto.package_ref = Some(package_ref.clone());
             dto.package_path = Some(package_path.clone());
@@ -1158,6 +1161,7 @@ pub(super) fn ec_target_to_dto(target: &aak_ports::EcTargetParams) -> crate::sna
             dto.target_version = Some(target_version.clone());
             dto.verify_kind = Some(*verify_kind as u8);
             dto.verify_value = Some(verify_value.clone());
+            dto.signer = Some(signer.clone());
         }
         EcTargetParams::DiskEncryption { volume_ref } => {
             dto.volume_ref = Some(volume_ref.clone());
@@ -1197,6 +1201,7 @@ fn package_fields_from_dto(
     String,
     aak_ports::EcPackageVerifyKind,
     String,
+    String,
 )> {
     use aak_ports::EcPackageVerifyKind;
     let package_path = dto.package_path.clone()?;
@@ -1211,12 +1216,14 @@ fn package_fields_from_dto(
         _ => return None,
     };
     let verify_value = dto.verify_value.clone()?;
+    let signer = dto.signer.clone()?;
     Some((
         package_path,
         package_sha256,
         target_version,
         verify_kind,
         verify_value,
+        signer,
     ))
 }
 
@@ -1252,7 +1259,7 @@ pub(super) fn ec_target_from_dto(
         8 => EcTargetParams::MacOsGuestAccount,
         9 => EcTargetParams::MacOsRemoteManagement,
         10 => {
-            let (package_path, package_sha256, target_version, verify_kind, verify_value) =
+            let (package_path, package_sha256, target_version, verify_kind, verify_value, signer) =
                 package_fields_from_dto(dto)?;
             EcTargetParams::UpdatePackage {
                 package_ref: dto.package_ref.clone()?,
@@ -1261,6 +1268,7 @@ pub(super) fn ec_target_from_dto(
                 target_version,
                 verify_kind,
                 verify_value,
+                signer,
             }
         }
         11 => EcTargetParams::DiskEncryption {
@@ -1316,7 +1324,7 @@ pub(super) fn ec_target_from_dto(
             target_path: dto.backup_path.clone()?,
         },
         20 => {
-            let (package_path, package_sha256, target_version, verify_kind, verify_value) =
+            let (package_path, package_sha256, target_version, verify_kind, verify_value, signer) =
                 package_fields_from_dto(dto)?;
             EcTargetParams::AvPackage {
                 package_ref: dto.package_ref.clone()?,
@@ -1325,6 +1333,7 @@ pub(super) fn ec_target_from_dto(
                 target_version,
                 verify_kind,
                 verify_value,
+                signer,
             }
         }
         _ => return None,

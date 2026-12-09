@@ -374,6 +374,8 @@ pub enum EcTargetParams {
         verify_kind: EcPackageVerifyKind,
         /// Probe value (KB id, service name, receipt id, process name).
         verify_value: String,
+        /// Expected package signer (`Team ID` on macOS, certificate thumbprint on Windows).
+        signer: String,
     },
     /// REM09: system volume to encrypt.
     DiskEncryption {
@@ -437,6 +439,8 @@ pub enum EcTargetParams {
         verify_kind: EcPackageVerifyKind,
         /// Probe value (service name or process name).
         verify_value: String,
+        /// Expected package signer (`Team ID` on macOS, certificate thumbprint on Windows).
+        signer: String,
     },
 }
 
@@ -498,6 +502,7 @@ impl EcTargetParams {
                 target_version,
                 verify_kind,
                 verify_value,
+                signer,
             }
             | Self::AvPackage {
                 package_ref,
@@ -506,6 +511,7 @@ impl EcTargetParams {
                 target_version,
                 verify_kind,
                 verify_value,
+                signer,
             } => {
                 push_len_prefixed(&mut bytes, package_ref);
                 push_len_prefixed(&mut bytes, package_path);
@@ -513,6 +519,7 @@ impl EcTargetParams {
                 push_len_prefixed(&mut bytes, target_version);
                 bytes.push(*verify_kind as u8);
                 push_len_prefixed(&mut bytes, verify_value);
+                push_len_prefixed(&mut bytes, signer);
             }
             Self::DiskEncryption { volume_ref } => push_len_prefixed(&mut bytes, volume_ref),
             Self::LocalAdminAccount { account_name } => {
@@ -570,6 +577,7 @@ impl EcTargetParams {
                 package_sha256,
                 target_version,
                 verify_value,
+                signer,
                 ..
             }
             | Self::AvPackage {
@@ -578,6 +586,7 @@ impl EcTargetParams {
                 package_sha256,
                 target_version,
                 verify_value,
+                signer,
                 ..
             } => {
                 is_safe_package_ref(package_ref)
@@ -585,6 +594,7 @@ impl EcTargetParams {
                     && *package_sha256 != [0u8; 32]
                     && is_safe_ec_token(target_version)
                     && is_safe_ec_token(verify_value)
+                    && is_safe_ec_token(signer)
             }
             Self::DiskEncryption { volume_ref } => is_safe_volume_ref(volume_ref),
             Self::LocalAdminAccount { account_name } => is_safe_ec_token(account_name),
