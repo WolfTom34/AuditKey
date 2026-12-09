@@ -135,6 +135,7 @@ fn run() -> Result<(), String> {
     )
 }
 
+#[allow(clippy::too_many_arguments)] // CLI parser surface; grouped for readability.
 fn verify_report_package(
     dir: &std::path::Path,
     anchor_path: &std::path::Path,
