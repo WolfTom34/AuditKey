@@ -1,9 +1,9 @@
 # Helper privilégié macOS — EC
 
-Statut : implémentation, 8 décembre 2026.
+Statut : implémentation, 9 décembre 2026.
 Portée : lecture et écriture privilégiées des EC macOS sans UAC à chaque opération.
 La liste des actions autorisées est celle du manifeste compilé (D16) ; le helper n'exécute
-aucune action absente de cette liste.
+aucune action absente de cette liste. Il n'accepte que l'application signée (D17).
 
 ---
 
@@ -31,9 +31,17 @@ Un client se connecte, envoie une ligne JSON, ferme l’écriture, lit une ligne
   "operation": "read | write | verify | rollback | shutdown",
   "remediation": 16,
   "target": { "type": "discoveryProtocol", "protocol": "SMB_SIGNING" },
-  "before_state": "base64 (rollback uniquement)"
+  "before_state": "base64 (write et rollback)",
+  "approval": {
+    "id": 42,
+    "targetDigest": "64 hex",
+    "beforeStateDigest": "64 hex"
+  }
 }
 ```
+
+`approval` est obligatoire pour `write`. Les identifiants consommés sont conservés dans la
+session ; un rejeu retourne `EC_APPROVAL_REPLAY`.
 
 Réponse :
 
@@ -54,28 +62,37 @@ En cas de refus : `{"ok":false,"code":"EC_NO_PLAN"}`.
 
 Le helper n’accepte **aucun script libre**. Il :
 
-1. vérifie le token de session ;
-2. refuse toute action absente de la liste de qualification compilée
+1. vérifie que l’UID pair correspond et que le processus appelant est l’application signée
+   (`SecCodeCheckValidity`) ;
+2. vérifie le token de session ;
+3. refuse toute action absente de la liste de qualification compilée
    (`EC_UNQUALIFIED_IN_PRODUCTION`) ;
-3. résout `EcRemediationId` et `EcTargetParams` ;
-4. exige `target.is_valid()` et `remediation.accepts_target_kind(...)` ;
-5. sélectionne le script fixe via `plan_for_macos` ou `macos_rollback_script` ;
-6. exécute `/bin/sh -c` sur ce script uniquement ;
-7. borne la sortie à 64 Kio et le délai à 120 s.
+4. résout `EcRemediationId` et `EcTargetParams` ;
+5. exige `target.is_valid()` et `remediation.accepts_target_kind(...)` ;
+6. pour `write`, exige une approbation liée à la cible et au pré-état
+   (`EC_APPROVAL_REQUIRED`, `EC_APPROVAL_INVALID`, `EC_APPROVAL_REPLAY`) ;
+7. sélectionne le script fixe via `plan_for_macos` ou `macos_rollback_script` ;
+8. exécute `/bin/sh -c` sur ce script uniquement ;
+9. borne la sortie à 64 Kio et le délai à 120 s.
 
-Une cible invalide, une action non cataloguée, une action non qualifiée ou une opération
-inconnue est refusée.
+Une cible invalide, une action non cataloguée, une action non qualifiée, une approbation
+absente ou incohérente, ou une opération inconnue est refusée.
 
 ---
 
 ## 4. Sécurité de session
 
 - Répertoire de session sous `TMPDIR`, `0700`, propriétaire = UID appelant.
-- Socket `helper.sock`, `0600`.
+- Socket `helper.sock`, `0600`, `chown` vers l’UID appelant.
 - Token aléatoire 256 bits, écrit dans `token` (`0600`) avant le lancement, lu puis supprimé
   par le helper. Il n'apparaît jamais dans la ligne de commande ni dans `ps`.
 - Le helper vérifie que le répertoire et le fichier de token ne sont pas des liens symboliques,
   que le répertoire appartient à l’UID attendu et que le token est en `0600`.
+- **Authentification du pair** : `getpeereid` + `LOCAL_PEERPID` + `SecCodeCheckValidity` contre
+  `identifier "com.alliance.auditkey"`, ancre Apple et Team ID. En release, le helper refuse
+  de démarrer s’il n’est pas lui-même signé ; en debug, le profil `UidOnly` est explicite.
+- **Approbation** : `approval.id`, `targetDigest`, `beforeStateDigest` ; ensemble des
+  approbations consommées pour refuser un rejeu.
 - Aucun secret ne reste sur disque après la lecture du token ; les réponses passent par le
   socket.
 - Le helper ne journalise ni stdout ni stderr.
@@ -98,10 +115,10 @@ inconnue est refusée.
 ## 6. Limites connues
 
 - Le helper n’est pas encore couvert par une revue Security dédiée.
-- Le socket vérifie l’UID pair (`getpeereid`) et est `chown` vers l’utilisateur de l’app ;
-  il ne vérifie pas encore la **signature de l’application** ni l’**approbation à usage
-  unique**. Un processus du même UID qui obtient le token peut donc exécuter une action
-  autorisée. C’est un **bloquant avant R6**.
+- Le contrôle positif de signature (appelant signé + helper signé) nécessite les certificats
+  Apple ; les tests négatifs et unitaires sont exécutables sans certificat.
+- Le helper fait confiance à l’application signée pour l’approbation opérateur. Une app
+  signée compromise reste hors modèle D17.
 - Le helper ne survit pas à un redémarrage ; la session doit être ré-autorisée.
 - Le sidecar est déclaré dans `tauri.release.conf.json` ; sa signature et sa notarisation
   doivent être vérifiées sur le bundle final.
@@ -110,15 +127,11 @@ inconnue est refusée.
 
 ## 7. Bloquants avant PRODUCTION
 
-1. **Liaison approbation** : le helper ne reçoit pas de preuve signée de l’approbation à usage
-   unique. Il faut vérifier la signature de l’application appelante (peer PID + code
-   signature) ou une autorisation signée par la mission.
-2. **Provenance REM07/REM22** : le helper doit copier le paquet dans un staging root, vérifier
+1. **Provenance REM07/REM22** : le helper doit copier le paquet dans un staging root, vérifier
    sa signature/Team ID, puis installer cette copie. Le chemin fourni par le client ne doit
-   jamais être installé directement.
-3. **Signature du helper** : vérifier le code signé du binaire et du processus appelant avant
-   d’exécuter une opération privilégiée.
+   jamais être installé directement (P2).
+2. **Tests positifs signés** : l’authentification du pair et la notarisation doivent être
+   vérifiées sur une application et un helper signés Developer ID avant R6.
 
 E5 en laboratoire (`C_lab`, `LabUnqualified`) n’utilise pas ce helper : il passe par
-`osascript` et demande donc une autorisation par écriture. Aucune EC ne doit être autorisée en
-PRODUCTION avant la levée de ces trois points.
+`osascript` et demande donc une autorisation par écriture.

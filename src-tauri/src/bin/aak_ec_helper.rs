@@ -16,16 +16,30 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use aak_collectors_real::{macos_rollback_script, plan_for_macos};
-    use aak_ports::{EcRemediationId, EcTargetParams};
+    use aak_ports::{hex_encode, sha256_digest, EcRemediationId, EcTargetParams};
     use base64::Engine;
+    use security_framework::os::macos::code_signing::{
+        Flags, GuestAttributes, SecCode, SecRequirement,
+    };
     use serde::{Deserialize, Serialize};
+    use std::str::FromStr;
 
+    const APP_IDENTIFIER: &str = "com.alliance.auditkey";
     const MAX_REQUEST_BYTES: usize = 64 * 1024;
     const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
     const MAX_RESPONSE_BYTES: usize = 96 * 1024;
     const MAX_AUTH_FAILURES: u32 = 10;
     const SCRIPT_TIMEOUT: Duration = Duration::from_secs(120);
     const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+    #[derive(Clone, Deserialize)]
+    struct HelperApproval {
+        id: u64,
+        #[serde(rename = "targetDigest")]
+        target_digest: String,
+        #[serde(rename = "beforeStateDigest")]
+        before_state_digest: String,
+    }
 
     #[derive(Deserialize)]
     struct HelperRequest {
@@ -35,6 +49,18 @@ mod imp {
         target: EcTargetParams,
         #[serde(default)]
         before_state: Option<String>,
+        #[serde(default)]
+        approval: Option<HelperApproval>,
+    }
+
+    #[derive(Default)]
+    struct HelperState {
+        consumed_approvals: std::collections::BTreeSet<u64>,
+    }
+
+    enum PeerPolicy {
+        UidOnly,
+        SignedApp(SecRequirement),
     }
 
     #[derive(Serialize)]
@@ -86,6 +112,8 @@ mod imp {
         if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("invalid token".into());
         }
+        let peer_policy = peer_policy()?;
+        let mut helper_state = HelperState::default();
         let socket_path = session_dir.join("helper.sock");
         let _ = std::fs::remove_file(&socket_path);
         let listener = UnixListener::bind(&socket_path).map_err(|error| error.to_string())?;
@@ -109,8 +137,15 @@ mod imp {
             match listener.accept() {
                 Ok((stream, _)) => {
                     last_activity = Instant::now();
-                    if !handle_connection(stream, &token, uid, &mut failed_auth)
-                        .map_err(|error| format!("handle: {error}"))?
+                    if !handle_connection(
+                        stream,
+                        &token,
+                        uid,
+                        &peer_policy,
+                        &mut failed_auth,
+                        &mut helper_state,
+                    )
+                    .map_err(|error| format!("handle: {error}"))?
                     {
                         break;
                     }
@@ -142,11 +177,97 @@ mod imp {
         Ok(())
     }
 
+    fn peer_policy() -> Result<PeerPolicy, String> {
+        if cfg!(debug_assertions) {
+            return Ok(PeerPolicy::UidOnly);
+        }
+        let self_code = SecCode::for_self(Flags::default())
+            .map_err(|error| format!("helper code unavailable: {error}"))?;
+        let anchor = SecRequirement::from_str("anchor apple generic")
+            .map_err(|_| "invalid anchor requirement".to_owned())?;
+        self_code
+            .check_validity(Flags::default(), &anchor)
+            .map_err(|_| "helper is not signed by Apple".to_owned())?;
+        let team = self_team_id()?;
+        Ok(PeerPolicy::SignedApp(app_requirement(&team)?))
+    }
+
+    fn app_requirement(team_id: &str) -> Result<SecRequirement, String> {
+        SecRequirement::from_str(&format!(
+            "identifier \"{APP_IDENTIFIER}\" and anchor apple generic \
+             and certificate leaf[subject.OU] = \"{team_id}\""
+        ))
+        .map_err(|_| "invalid app requirement".to_owned())
+    }
+
+    fn self_team_id() -> Result<String, String> {
+        let executable =
+            std::env::current_exe().map_err(|_| "helper path unavailable".to_owned())?;
+        let output = Command::new("/usr/bin/codesign")
+            .args(["-dv", "--verbose=4"])
+            .arg(&executable)
+            .output()
+            .map_err(|_| "codesign unavailable".to_owned())?;
+        if !output.status.success() {
+            return Err("helper signature unreadable".into());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        team_id_from_codesign_output(&stderr)
+            .or_else(|| team_id_from_codesign_output(&stdout))
+            .ok_or_else(|| "helper has no TeamIdentifier".to_owned())
+    }
+
+    fn team_id_from_codesign_output(output: &str) -> Option<String> {
+        output.lines().find_map(|line| {
+            let value = line.strip_prefix("TeamIdentifier=")?.trim();
+            (!value.is_empty() && value != "not set").then(|| value.to_owned())
+        })
+    }
+
+    fn peer_pid(stream: &UnixStream) -> Result<libc::pid_t, String> {
+        let mut pid: libc::pid_t = 0;
+        let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+        // SAFETY: `stream` owns a live Unix socket and `pid`/`length` are valid out-parameters.
+        let result = unsafe {
+            libc::getsockopt(
+                stream.as_raw_fd(),
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                &mut pid as *mut libc::pid_t as *mut libc::c_void,
+                &mut length,
+            )
+        };
+        if result != 0 {
+            return Err(format!(
+                "peer pid unavailable: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(pid)
+    }
+
+    fn verify_peer(stream: &UnixStream, policy: &PeerPolicy) -> Result<(), String> {
+        let PeerPolicy::SignedApp(requirement) = policy else {
+            return Ok(());
+        };
+        let pid = peer_pid(stream)?;
+        let mut attributes = GuestAttributes::new();
+        attributes.set_pid(pid);
+        let guest = SecCode::copy_guest_with_attribues(None, &attributes, Flags::default())
+            .map_err(|error| format!("peer code unavailable: {error}"))?;
+        guest
+            .check_validity(Flags::default(), requirement)
+            .map_err(|error| format!("peer signature rejected: {error}"))
+    }
+
     fn handle_connection(
         stream: UnixStream,
         expected_token: &str,
         expected_uid: u32,
+        peer_policy: &PeerPolicy,
         failed_auth: &mut u32,
+        helper_state: &mut HelperState,
     ) -> Result<bool, String> {
         stream
             .set_nonblocking(false)
@@ -162,6 +283,10 @@ mod imp {
         let peer_result =
             unsafe { libc::getpeereid(stream.as_raw_fd(), &mut peer_uid, &mut peer_gid) };
         if peer_result != 0 || peer_uid != expected_uid {
+            write_response(stream, &failure("EC_PEER_REJECTED"))?;
+            return Ok(true);
+        }
+        if verify_peer(&stream, peer_policy).is_err() {
             write_response(stream, &failure("EC_PEER_REJECTED"))?;
             return Ok(true);
         }
@@ -201,7 +326,7 @@ mod imp {
         if request.operation == "shutdown" {
             return Ok(false);
         }
-        let response = process_request(&request);
+        let response = process_request(&request, helper_state);
         write_response(stream, &response)?;
         Ok(true)
     }
@@ -231,7 +356,7 @@ mod imp {
         difference == 0
     }
 
-    fn process_request(request: &HelperRequest) -> HelperResponse {
+    fn process_request(request: &HelperRequest, state: &mut HelperState) -> HelperResponse {
         let Ok(remediation) = EcRemediationId::try_from(request.remediation) else {
             return failure("EC_NOT_EXECUTABLE");
         };
@@ -247,6 +372,14 @@ mod imp {
         ) {
             return failure("EC_OPERATION_INVALID");
         }
+        let approval_id = if request.operation == "write" {
+            match validate_write_approval(request, &request.target) {
+                Ok(id) => Some(id),
+                Err(code) => return failure(code),
+            }
+        } else {
+            None
+        };
         let Some(plan) = plan_for_macos(remediation, &request.target) else {
             return failure("EC_NO_PLAN");
         };
@@ -272,6 +405,11 @@ mod imp {
             }
             _ => return failure("EC_OPERATION_INVALID"),
         };
+        if let Some(approval_id) = approval_id {
+            if !state.consumed_approvals.insert(approval_id) {
+                return failure("EC_APPROVAL_REPLAY");
+            }
+        }
         match run_script(&script) {
             Ok((stdout, stderr, exit)) => HelperResponse {
                 ok: true,
@@ -282,6 +420,38 @@ mod imp {
             },
             Err(code) => failure(code),
         }
+    }
+
+    fn validate_write_approval(
+        request: &HelperRequest,
+        target: &EcTargetParams,
+    ) -> Result<u64, &'static str> {
+        let Some(approval) = request.approval.as_ref() else {
+            return Err("EC_APPROVAL_REQUIRED");
+        };
+        if approval.id == 0
+            || !is_hex64(&approval.target_digest)
+            || !is_hex64(&approval.before_state_digest)
+        {
+            return Err("EC_APPROVAL_INVALID");
+        }
+        if approval.target_digest != hex_encode(&target.digest()) {
+            return Err("EC_APPROVAL_INVALID");
+        }
+        let Some(before) = request.before_state.as_deref() else {
+            return Err("EC_PRE_STATE_REQUIRED");
+        };
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(before) else {
+            return Err("EC_PRE_STATE_INVALID");
+        };
+        if approval.before_state_digest != hex_encode(&sha256_digest(&bytes)) {
+            return Err("EC_APPROVAL_INVALID");
+        }
+        Ok(approval.id)
+    }
+
+    fn is_hex64(value: &str) -> bool {
+        value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
     }
 
     fn failure(code: &str) -> HelperResponse {
@@ -362,10 +532,54 @@ mod imp {
                 remediation: 8,
                 target: EcTargetParams::DefenderRealtime,
                 before_state: None,
+                approval: None,
             };
-            let response = process_request(&request);
+            let response = process_request(&request, &mut HelperState::default());
             assert!(!response.ok);
             assert_eq!(response.code.as_deref(), Some("EC_NOT_EXECUTABLE"));
+        }
+
+        #[test]
+        fn write_requires_a_valid_approval_binding() {
+            let target = EcTargetParams::DefenderRealtime;
+            let before = base64::engine::general_purpose::STANDARD.encode(b"pre-state");
+            let valid = HelperApproval {
+                id: 7,
+                target_digest: hex_encode(&target.digest()),
+                before_state_digest: hex_encode(&sha256_digest(b"pre-state")),
+            };
+            let mut request = HelperRequest {
+                token: String::new(),
+                operation: "write".to_owned(),
+                remediation: 2,
+                target: target.clone(),
+                before_state: Some(before),
+                approval: None,
+            };
+            assert_eq!(
+                validate_write_approval(&request, &target),
+                Err("EC_APPROVAL_REQUIRED")
+            );
+            request.approval = Some(HelperApproval {
+                target_digest: hex_encode(&[0u8; 32]),
+                ..valid.clone()
+            });
+            assert_eq!(
+                validate_write_approval(&request, &target),
+                Err("EC_APPROVAL_INVALID")
+            );
+            request.approval = Some(valid);
+            assert_eq!(validate_write_approval(&request, &target), Ok(7));
+        }
+
+        #[test]
+        fn team_identifier_is_parsed_from_codesign_output() {
+            let output = "Executable=/tmp/aak-ec-helper\nIdentifier=aak-ec-helper\nTeamIdentifier=ABCDE12345\n";
+            assert_eq!(
+                team_id_from_codesign_output(output).as_deref(),
+                Some("ABCDE12345")
+            );
+            assert!(team_id_from_codesign_output("TeamIdentifier=not set").is_none());
         }
     }
 }

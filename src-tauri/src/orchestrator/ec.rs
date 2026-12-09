@@ -336,7 +336,7 @@ impl MissionOrchestrator {
         ) {
             Ok(evidence) => evidence,
             Err(error @ aak_ports::PortError::CapabilityUnavailable(code))
-                if (130..=139).contains(&code) =>
+                if (130..=139).contains(&code) || code == 141 || (143..=146).contains(&code) =>
             {
                 return Err(error.into());
             }

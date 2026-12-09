@@ -202,10 +202,11 @@ impl RealMacRemediationAdapter {
         remediation: EcRemediationId,
         target: &EcTargetParams,
         before_state: Option<&[u8]>,
+        approval: Option<crate::macos_helper::MacHelperApproval>,
     ) -> Result<crate::macos_helper::MacHelperOutput, PortError> {
         let result = {
             let mut helper = self.helper_client()?;
-            helper.request(operation, remediation, target, before_state)
+            helper.request(operation, remediation, target, before_state, approval)
         };
         if result.is_err() {
             // A dead or restarted helper must be re-authorized on the next operation.
@@ -372,7 +373,7 @@ impl RealMacRemediationAdapter {
         cancel: &CancelToken,
     ) -> Result<String, PortError> {
         if self.helper_path.is_some() {
-            let output = self.helper_request(operation, remediation, target, None)?;
+            let output = self.helper_request(operation, remediation, target, None, None)?;
             if output.exit != 0 {
                 return Err(PortError::CapabilityUnavailable(EC_PRE_STATE_UNREADABLE));
             }
@@ -388,14 +389,26 @@ impl RealMacRemediationAdapter {
 
     fn apply_script(
         &self,
-        remediation: EcRemediationId,
+        approval: &SingleUseEcApproval,
         target: &EcTargetParams,
+        before_state: &[u8],
         script: &str,
         budget: ExecutionBudget,
         cancel: &CancelToken,
     ) -> Result<i32, PortError> {
         if self.helper_path.is_some() {
-            let output = self.helper_request("write", remediation, target, None)?;
+            let helper_approval = crate::macos_helper::MacHelperApproval {
+                id: approval.approval_id,
+                target_digest: approval.target_digest,
+                before_state_digest: approval.before_state_digest,
+            };
+            let output = self.helper_request(
+                "write",
+                approval.remediation,
+                target,
+                Some(before_state),
+                Some(helper_approval),
+            )?;
             return Ok(output.exit);
         }
         if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
@@ -454,8 +467,9 @@ impl RemediationPort for RealMacRemediationAdapter {
             ));
         }
         let exit_code = self.apply_script(
-            approval.remediation,
+            approval,
             target,
+            pre_text.as_bytes(),
             &plan.write_script,
             budget,
             cancel,
@@ -591,7 +605,8 @@ impl RemediationPort for RealMacRemediationAdapter {
             };
         if current != before_value {
             if self.helper_path.is_some() {
-                let _ = self.helper_request("rollback", remediation, target, Some(before_state))?;
+                let _ =
+                    self.helper_request("rollback", remediation, target, Some(before_state), None)?;
             } else {
                 if matches!(self.profile, EcExecutionProfile::ProductionQualified) {
                     return Err(PortError::CapabilityUnavailable(EC_HELPER_REQUIRED));

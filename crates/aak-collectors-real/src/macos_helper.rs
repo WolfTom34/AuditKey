@@ -25,11 +25,31 @@ pub struct MacHelperOutput {
     pub exit: i32,
 }
 
+/// Approval binding sent with a privileged write.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MacHelperApproval {
+    /// Single-use approval identifier.
+    pub id: u64,
+    /// SHA-256 digest of the typed target.
+    pub target_digest: [u8; 32],
+    /// SHA-256 digest of the pre-state.
+    pub before_state_digest: [u8; 32],
+}
+
 /// A live privileged helper session over a 0600 Unix socket.
 pub struct MacHelperClient {
     socket_path: PathBuf,
     token: String,
     session_dir: PathBuf,
+}
+
+#[derive(Serialize)]
+struct HelperApprovalWire {
+    id: u64,
+    #[serde(rename = "targetDigest")]
+    target_digest: String,
+    #[serde(rename = "beforeStateDigest")]
+    before_state_digest: String,
 }
 
 #[derive(Serialize)]
@@ -40,6 +60,8 @@ struct HelperRequest<'a> {
     target: &'a EcTargetParams,
     #[serde(skip_serializing_if = "Option::is_none")]
     before_state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval: Option<HelperApprovalWire>,
 }
 
 #[derive(Deserialize)]
@@ -145,6 +167,7 @@ impl MacHelperClient {
         remediation: EcRemediationId,
         target: &EcTargetParams,
         before_state: Option<&[u8]>,
+        approval: Option<MacHelperApproval>,
     ) -> Result<MacHelperOutput, PortError> {
         let request = HelperRequest {
             token: &self.token,
@@ -153,6 +176,11 @@ impl MacHelperClient {
             target,
             before_state: before_state
                 .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
+            approval: approval.map(|approval| HelperApprovalWire {
+                id: approval.id,
+                target_digest: hex_encode(&approval.target_digest),
+                before_state_digest: hex_encode(&approval.before_state_digest),
+            }),
         };
         let mut body = serde_json::to_vec(&request)
             .map_err(|_| PortError::CapabilityUnavailable(HELPER_REFUSED))?;
@@ -187,6 +215,10 @@ impl MacHelperClient {
                 Some("EC_PRE_STATE_REQUIRED" | "EC_PRE_STATE_INVALID") => 135,
                 Some("EC_HELPER_TIMEOUT") => 142,
                 Some("EC_UNQUALIFIED_IN_PRODUCTION") => 131,
+                Some("EC_APPROVAL_REQUIRED") => 143,
+                Some("EC_APPROVAL_INVALID") => 144,
+                Some("EC_APPROVAL_REPLAY") => 145,
+                Some("EC_PEER_REJECTED") => 146,
                 _ => HELPER_REFUSED,
             };
             return Err(PortError::CapabilityUnavailable(code));

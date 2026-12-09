@@ -88,23 +88,22 @@ réserves qui interdisent une clôture PRODUCTION.
 | M2 politique centrale | Navigateurs couverts ; autres actions encore attestatives |
 | Fidélité de rollback | REM12/REM16/REM14/REM17 corrigés ; cas exotiques à qualifier |
 | Pré-état privilégié | Windows REM05 fail-closed ; helper macOS livré pour les lectures/écritures |
-| Helper macOS | **Livré** : token hors `argv`, socket `chown` + peer UID, liste compilée, sidecar configuré ; signature/notarisation à valider |
-| Liaison approbation/helper | **Bloquant avant R6** : le helper ne vérifie pas encore la signature de l’app ni l’approbation à usage unique ; un processus du même UID peut exécuter une action autorisée s’il obtient le token |
+| Helper macOS | **Livré** : token hors `argv`, socket `chown`, peer UID + code signature (D17), approbation liée cible/pré-état, anti-rejeu, liste compilée ; tests positifs signés à faire avec les certificats |
 | Secrets IPC | `Debug` redigé ; sérialisation IPC non zeroizée |
 
 ### Bloquants sécurité avant R6
 
 L’audit Security du helper macOS (8 décembre 2026) a confirmé que la liste compilée ne peut
-pas être contournée par un fichier runtime, mais il reste trois bloquants à solder avant
-d’utiliser le helper en PRODUCTION :
+pas être contournée par un fichier runtime. D17 a soldé la liaison approbation/helper et
+l’authentification du processus appelant ; il reste un bloquant fonctionnel et une
+validation dépendante des certificats :
 
 | Bloquant | État |
 |---|---|
-| Liaison approbation / helper | Le helper vérifie l’UID pair et la liste compilée, mais pas la signature de l’app ni l’approbation à usage unique. Un processus du même UID qui obtient le token peut exécuter une action autorisée. |
-| Provenance des paquets REM07/REM22 | Le chemin et le digest du paquet sont fournis par le client ; le helper doit copier le paquet dans un staging root, vérifier la signature/Team ID et installer cette copie (pas de TOCTOU). |
-| Signature du helper | Le chemin est contrôlé (symlink, mode, propriétaire), mais pas encore la signature code du binaire ni celle du processus appelant. |
+| Provenance des paquets REM07/REM22 | Le chemin et le digest du paquet sont fournis par le client ; le helper doit copier le paquet dans un staging root, vérifier la signature/Team ID et installer cette copie (pas de TOCTOU). **P2 en cours.** |
+| Tests positifs signés | L’authentification du pair, la signature du helper et la notarisation doivent être vérifiées sur une app et un helper signés Developer ID avant R6. |
 
-Tant que ces bloquants ne sont pas soldés, E5 peut se dérouler en laboratoire (`C_lab`,
-profil `LabUnqualified`) mais aucune EC ne doit être autorisée en PRODUCTION.
+Tant que la provenance REM07/REM22 n’est pas soldée, E5 peut se dérouler en laboratoire
+(`C_lab`, profil `LabUnqualified`) mais aucune EC ne doit être autorisée en PRODUCTION.
 
 Ces réserves devront être soldées avant toute qualification PRODUCTION.

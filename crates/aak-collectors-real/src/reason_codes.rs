@@ -47,6 +47,14 @@ pub const EC_HOST_NOT_MACOS: u16 = 139;
 pub const EC_HELPER_REQUIRED: u16 = 141;
 /// `EC` execution exceeded its budget; the effect may be unknown.
 pub const EC_EXEC_TIMEOUT: u16 = 142;
+/// `EC` privileged write carried no approval binding.
+pub const EC_APPROVAL_REQUIRED: u16 = 143;
+/// `EC` approval binding does not match the target or pre-state.
+pub const EC_APPROVAL_INVALID: u16 = 144;
+/// `EC` approval was already consumed in this helper session.
+pub const EC_APPROVAL_REPLAY: u16 = 145;
+/// `EC` peer is not the signed application.
+pub const EC_PEER_REJECTED: u16 = 146;
 
 /// `H10` local administrator group unreadable.
 pub const H10_ADMIN_GROUP_UNREADABLE: u16 = 1110;
