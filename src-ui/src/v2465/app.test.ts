@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CockpitBridge } from "../bridge";
+import { setLanguage } from "../i18n";
 import { baseProjection } from "../test-support/fixtures";
 import type {
   CompanyProfileDto,
@@ -87,6 +88,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
   document.body.classList.remove("aak-v2465-host");
   window.localStorage.clear();
+  setLanguage("fr");
 });
 
 const hostSession = (overrides: Partial<HostSessionViewDto> = {}): HostSessionViewDto => ({
@@ -816,5 +818,35 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
       deviceId: 7,
       review: "lift"
     });
+  });
+
+  it("traduit les écrans en anglais", async () => {
+    setLanguage("en");
+    const projection = baseProjection({
+      phase: "ACTIVATION",
+      orderRecap: {
+        orderId: "CMD-1",
+        company: "Exemple SAS",
+        director: "Camille Martin",
+        contractReference: "CMD-2026-001",
+        documents: 3,
+        product: "CLE-V1",
+        licenseDays: 365
+      }
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.body.textContent).toContain("Your order");
+    expect(document.body.textContent).toContain("Host coverage");
+  });
+
+  it("place le focus sur le titre et expose un lien d'évitement", async () => {
+    const projection = baseProjection({ phase: "ACTIVATION" });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.activeElement?.id).toBe("screenTitle");
+    expect(document.querySelector("a.skip-link")?.getAttribute("href")).toBe("#screenTitle");
   });
 });

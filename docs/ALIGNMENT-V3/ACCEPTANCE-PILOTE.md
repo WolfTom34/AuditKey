@@ -18,6 +18,7 @@ Statut : **re-basé D20 le 10 décembre 2026**. Aucune exécution avant C1 + R6.
 - [ ] Les décisions `Corriger` / `Plus tard` / `Ne pas corriger` sont tracées ; `Ne pas corriger` porte une réserve signée.
 - [ ] Le rapport U11 est généré après validation du dirigeant ; aucun PDF clair.
 - [ ] Les 16 écrans et la 5e phase sont accessibles.
+- [ ] La nouvelle UI V24.6.5 est accessible par `?ui=v2465` ; le cockpit historique reste le défaut.
 - [ ] La licence 365 j + 15 j est affichée et respectée.
 - [ ] Un nouvel audit est possible après clôture, avec séquence et rescan.
 - [ ] Le prochain audit est planifié au plus tard à 3 mois après la clôture.

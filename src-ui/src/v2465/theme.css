@@ -307,6 +307,23 @@
   align-items: start;
 }
 
+.aak-v2465 .skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.aak-v2465 .skip-link:focus {
+  left: 12px;
+}
+
 .aak-v2465 .topbar {
   grid-column: 1 / -1;
   position: sticky;

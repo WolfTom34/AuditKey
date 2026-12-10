@@ -25,6 +25,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 6.1 livrée le 10 décembre 2026** : rescan comparatif et exclusions héritées avec
 > revue `keep`/`lift` dans la carte.
+>
+> **Vague 7 — base (10 décembre 2026)** : principaux libellés FR/EN, focus titre, lien
+> d'évitement et test no-demo. La validation R6-B reste à compléter.
 
 Légende :
 

@@ -25,6 +25,8 @@ R6 ne démarre que si :
 
 - C1 terminé sur `7e3170d`.
 - Build V3 avec **V24.6.5**, 16 écrans, 5e phase et licence 365 j.
+- Nouvelle UI accessible par `?ui=v2465` ; le cockpit historique reste le défaut jusqu'à la
+  validation R6-B.
 - Politique D21 validée et implémentée (`RISK-POLICY-D21.md`).
 - Commande réelle `AAK-ORDER-V2` avec bloc `company`, `commande.age` +
   `order-identity.age`, pas de format clair/TEST.

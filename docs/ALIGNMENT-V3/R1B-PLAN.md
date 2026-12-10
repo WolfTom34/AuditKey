@@ -114,6 +114,10 @@ Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpi
 > **Vague 6.1 livrée le 10 décembre 2026** : `RescanView` compare le parc courant au snapshot
 > de l'audit précédent (`nouveau`/`disparu`/`modifie`) et expose les exclusions héritées avec
 > revue `keep`/`lift` dans la carte.
+>
+> **Vague 7 — base (10 décembre 2026)** : principaux libellés FR/EN des 16 écrans, focus sur
+> le titre, lien d'évitement et test no-demo. La couverture FR/EN complète, l'audit
+> d'accessibilité manuel et les builds macOS/Windows restent à faire avant R6-A/B/C.
 
 ---
 

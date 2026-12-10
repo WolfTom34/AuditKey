@@ -598,6 +598,11 @@ export function shell(options: ShellOptions): HTMLElement {
       "div",
       { class: "layout" },
       h(
+        "a",
+        { class: "skip-link", attrs: { href: "#screenTitle" } },
+        text("Aller au contenu", "Skip to content")
+      ),
+      h(
         "header",
         { class: "topbar glass" },
         logo,

@@ -20,6 +20,7 @@ import { toView } from "./adapter";
 import { button, notice } from "./components";
 import { h } from "./dom";
 import { setV2465 } from "./flag";
+import { getLanguage, setLanguage, translateDocument } from "../i18n";
 import { LICENSE_LABELS } from "./license";
 import { auditorContent, loginContent } from "./screens/auditor";
 import type {
@@ -70,7 +71,7 @@ const IMPLEMENTED: readonly ScreenId[] = [
 export class V2465App {
   private projection: UiProjectionDto | null = null;
   private screen: ScreenId = "commande";
-  private language: "fr" | "en" = "fr";
+  private language: "fr" | "en" = getLanguage();
   private theme: "light" | "dark" = "light";
   private alfredLevel: Level = "COMPRENDRE";
   private missions: readonly MissionSummaryDto[] = [];
@@ -85,6 +86,7 @@ export class V2465App {
   private error: string | null = null;
   private unsubscribe: (() => void) | null = null;
   private mount: HTMLElement | null = null;
+  private lastRenderedScreen: ScreenId | null = null;
   private openForm: OpenForm = {
     auditId: "",
     assetId: "",
@@ -217,6 +219,9 @@ export class V2465App {
       }
     });
     this.ensureMount().replaceChildren(root);
+    setLanguage(this.language);
+    translateDocument(this.ensureMount());
+    this.focusTitle(this.screen);
   }
 
   private renderWithoutMission(): void {
@@ -250,6 +255,15 @@ export class V2465App {
       }
     });
     this.ensureMount().replaceChildren(root);
+    setLanguage(this.language);
+    translateDocument(this.ensureMount());
+    this.focusTitle("missions");
+  }
+
+  private focusTitle(screen: ScreenId): void {
+    if (this.lastRenderedScreen === screen) return;
+    this.lastRenderedScreen = screen;
+    this.ensureMount().querySelector<HTMLElement>("#screenTitle")?.focus();
   }
 
   private withError(content: readonly Node[]): readonly Node[] {
