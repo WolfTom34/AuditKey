@@ -237,6 +237,18 @@ impl MissionOrchestrator {
             }
             UiEvent::Stage5D07AuditorEntry { auditor_secret } => self.stage5_d07(auditor_secret),
             UiEvent::Stage6ReviewExclusion { device_id, review } => {
+                self.actor()?;
+                if !matches!(
+                    self.phase,
+                    MissionPhase::Network | MissionPhase::Hosts | MissionPhase::Report
+                ) {
+                    return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
+                }
+                if self.exclusion_reviews.len() >= 256
+                    && !self.exclusion_reviews.contains_key(&device_id)
+                {
+                    return Err(OrchestratorError::Workflow("EXCLUSION_REVIEW_CAPACITY"));
+                }
                 self.exclusion_reviews.insert(device_id, review);
                 Ok(self.projection())
             }

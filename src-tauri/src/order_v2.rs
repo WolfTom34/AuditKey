@@ -22,7 +22,7 @@ pub const ORDER_V2_LICENSE_DAYS: u16 = 365;
 pub enum OrderV2ErrorCode {
     /// Fichier trop volumineux.
     TooLarge,
-    /// JSON invalide ou dupliqué.
+    /// JSON invalide.
     InvalidJson,
     /// Champ inconnu.
     UnknownField,
@@ -284,7 +284,12 @@ impl OrderV2 {
             } else {
                 OrderV2ErrorCode::InvalidJson
             };
-            OrderV2Error::new(code, None, detail)
+            let message = if code == OrderV2ErrorCode::UnknownField {
+                detail
+            } else {
+                "JSON invalide.".to_owned()
+            };
+            OrderV2Error::new(code, None, message)
         })?;
         order.validate()?;
         Ok(order)

@@ -19,6 +19,7 @@ export interface LicenseRecordDto {
   status: LicenseState;
   firstAuditId: string;
   lastVerifiedAtUtcS: number;
+  protection?: "UNPROTECTED" | "K_MAC";
 }
 
 /** Gate d'écran calculée par Rust. */

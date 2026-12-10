@@ -105,7 +105,8 @@ export function activationContent(ctx: ScreenContext): readonly HTMLElement[] {
   }
   if (projection.phase === "ACTIVATION") {
     const canActivate =
-      projection.orderStatus === "VERIFIED" || projection.orderStatus === "ABSENT";
+      projection.orderStatus === "VERIFIED" ||
+      (projection.simulated && projection.orderStatus === "ABSENT");
     const input = h("input", {
       value: ctx.envelope,
       attrs: {
@@ -224,7 +225,7 @@ export function companyContent(ctx: ScreenContext): readonly Node[] {
     items.push(
       notice(
         "info",
-        "La présentation guidée S01–S07 reste dans le cockpit classique jusqu'à la vague 3. Terminez-la, puis revenez ici pour D02–D07."
+        "La présentation guidée S01–S07 reste dans le cockpit classique ; elle n'est pas encore portée dans la nouvelle UI. Terminez-la, puis revenez ici pour D02–D07."
       )
     );
   }

@@ -45,6 +45,7 @@ sécurité/acceptance.
 | `ORDER-V2-CONTRACT.md` | `AAK-ORDER-V2` et bloc `company` |
 | `LICENSE-AND-FOLLOWUP.md` | Licence 365 j, séquence et suivi |
 | `RISK-POLICY-D21.md` | Politique risque / priorité / score / points |
+| `REVIEW-FINAL-2026-12-10.md` | Revue finale, correctifs et réserves |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |

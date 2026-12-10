@@ -206,13 +206,64 @@ pub fn create_mission(
     let mut mission = config.into_config()?;
     let root = mission.key_a_dir.clone();
     let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
+    match registry.entry(mission.audit_id.0) {
+        Ok(_) => return Err("AUDIT_ID_ALREADY_EXISTS".to_owned()),
+        Err(crate::mission_registry::RegistryError::MissionNotFound) => {}
+        Err(error) => return Err(error.code().to_owned()),
+    }
+    let previous_audit = previous_audit_id
+        .as_deref()
+        .map(parse_hex16)
+        .transpose()?
+        .map(|id| id.0);
+    let license = crate::license::load_for(
+        &root,
+        mission.environment == aak_ports::EnvironmentMode::Production,
+    )
+    .map_err(|error| error.code().to_owned())?;
+    let now = registry_now();
+    let license_state = license
+        .as_ref()
+        .map_or(crate::license::LicenseState::Absent, |record| {
+            record.state_at(now, true)
+        });
+    if license.is_some() && license_state != crate::license::LicenseState::Active {
+        return Err("LICENSE_NOT_ACTIVE".to_owned());
+    }
+    if let Some(previous) = previous_audit {
+        if previous == mission.audit_id.0 {
+            return Err("PREVIOUS_AUDIT_SELF_REFERENCE".to_owned());
+        }
+        let entry = registry
+            .entry(previous)
+            .map_err(|error| error.code().to_owned())?;
+        if entry.state == crate::mission_registry::MissionState::Purged {
+            return Err("PREVIOUS_AUDIT_PURGED".to_owned());
+        }
+        if entry.closed_at_utc_s.is_none() {
+            return Err("PREVIOUS_AUDIT_NOT_CLOSED".to_owned());
+        }
+        if let (Some(entry_license), Some(record)) = (entry.license_id.as_deref(), license.as_ref())
+        {
+            if entry_license != record.license_id {
+                return Err("PREVIOUS_AUDIT_LICENSE_MISMATCH".to_owned());
+            }
+        }
+        if license_state != crate::license::LicenseState::Active {
+            return Err("LICENSE_NOT_ACTIVE".to_owned());
+        }
+    }
     let mission_dir = registry
         .ensure_mission(mission.audit_id.0, mission.asset_id.0, registry_now(), None)
         .map_err(|error| error.code().to_owned())?;
-    if let Some(previous) = previous_audit_id {
-        let previous = parse_hex16(&previous)?;
+    if let Some(previous) = previous_audit {
         registry
-            .set_previous_audit(mission.audit_id.0, previous.0)
+            .set_previous_audit(mission.audit_id.0, previous)
+            .map_err(|error| error.code().to_owned())?;
+    }
+    if let Some(record) = license.as_ref() {
+        registry
+            .set_license_id(mission.audit_id.0, &record.license_id)
             .map_err(|error| error.code().to_owned())?;
     }
     mission.key_a_root = Some(root);
@@ -309,6 +360,19 @@ pub fn set_next_audit_due(request: NextAuditDueRequest) -> Result<(), String> {
     let audit = parse_hex16(&request.audit_id)?.0;
     let registry = MissionRegistry::open(PathBuf::from(&request.key_a_dir))
         .map_err(|error| error.code().to_owned())?;
+    let entry = registry
+        .entry(audit)
+        .map_err(|error| error.code().to_owned())?;
+    if entry.closed_at_utc_s.is_none() {
+        return Err("MISSION_NOT_CLOSED".to_owned());
+    }
+    let now = registry_now();
+    if request.due_utc_s <= now {
+        return Err("NEXT_AUDIT_DATE_PAST".to_owned());
+    }
+    if request.due_utc_s > aak_core::add_calendar_months_utc(now, 3) {
+        return Err("NEXT_AUDIT_DATE_TOO_FAR".to_owned());
+    }
     registry
         .set_next_audit_due(audit, request.due_utc_s)
         .map_err(|error| error.code().to_owned())

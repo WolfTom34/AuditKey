@@ -882,6 +882,13 @@ export const messages: Record<string, string> = {
   "Série (facultatif)": "Serial (optional)",
   "Temps non qualifié": "Time unavailable",
   "Téléchargement": "Download",
+  "La présentation guidée S01–S07 reste dans le cockpit classique ; elle n'est pas encore portée dans la nouvelle UI. Terminez-la, puis revenez ici pour D02–D07.": "The S01–S07 guided presentation remains in the historical cockpit; it is not yet ported to the new UI. Complete it, then return here for D02–D07.",
+  "Le parcours réseau est disponible dans les écrans Déclaration, Scan, Carte et Sécurité.": "The network path is available in the Declaration, Scan, Map and Security screens.",
+  "Disponible avec le code dirigeant via U11": "Available with the Director code via U11",
+  "Le rapport clôturé reste accessible via U11 avec le code dirigeant. Aucun PDF clair n'est produit.": "The closed report remains accessible via U11 with the Director code. No clear PDF is produced.",
+  "Un nouvel audit exige l'audit précédent clôturé, une licence ACTIVE et la séquence suivante. Le rescan comparatif apparaîtra dans la carte après le scan.": "A new audit requires the previous audit closed, an ACTIVE licence and the next sequence. Comparative rescan will appear in the map after the scan.",
+  "V24.6.5 · 16 écrans et licence": "V24.6.5 · 16 screens and licence",
+  "La date du prochain audit se planifie dans l'écran Suivi.": "The next audit date is scheduled in the Follow-up screen.",
 };
 
 const normalized = new Map<string, string>();

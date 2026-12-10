@@ -188,7 +188,7 @@ export function auditorContent(ctx: ScreenContext): readonly Node[] {
     );
   }
   if (projection.stage5D07Done) {
-    items.push(notice("ok", "Session auditeur active. Le parcours réseau est disponible en vague 3."));
+    items.push(notice("ok", "Session auditeur active. Le parcours réseau est disponible dans les écrans Déclaration, Scan, Carte et Sécurité."));
   }
   if (projection.auditorRenewalRequired) {
     items.push(

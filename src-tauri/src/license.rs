@@ -21,6 +21,12 @@ pub const GRACE_DAYS: u64 = 15;
 pub const DAY_SECONDS: u64 = 86_400;
 /// Chemin relatif de l'enregistrement dans le volume `A`.
 pub const LICENSE_RELATIVE_PATH: &str = "aak/license.json";
+/// Taille maximale de l'enregistrement de licence.
+pub const MAX_LICENSE_BYTES: u64 = 16 * 1024;
+/// Protection attendue en PRODUCTION.
+pub const LICENSE_PROTECTION_K_MAC: &str = "K_MAC";
+/// Protection de l'implémentation TEST actuelle.
+pub const LICENSE_PROTECTION_UNPROTECTED: &str = "UNPROTECTED";
 
 /// État de licence affiché et utilisé par les gates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -71,6 +77,8 @@ pub enum LicenseError {
     Overflow,
     /// Lecture ou écriture de l'enregistrement impossible.
     StorageFailure,
+    /// En PRODUCTION, l'enregistrement n'est pas authentifié par `K_mac`.
+    UnverifiedProtection,
 }
 
 impl LicenseError {
@@ -83,6 +91,7 @@ impl LicenseError {
             Self::Rollback => "LICENSE_TIME_ROLLBACK",
             Self::Overflow => "LICENSE_OVERFLOW",
             Self::StorageFailure => "LICENSE_STORAGE_FAILURE",
+            Self::UnverifiedProtection => "LICENSE_UNVERIFIED_PROTECTION",
         }
     }
 }
@@ -111,6 +120,9 @@ pub struct LicenseRecord {
     pub first_audit_id: String,
     /// Dernière observation de temps qualifiée.
     pub last_verified_at_utc_s: u64,
+    /// Protection au repos : `UNPROTECTED` (TEST) ou `K_MAC` (PRODUCTION).
+    #[serde(default = "default_protection")]
+    pub protection: String,
 }
 
 impl LicenseRecord {
@@ -146,6 +158,7 @@ impl LicenseRecord {
             status: LicenseState::Active,
             first_audit_id,
             last_verified_at_utc_s: now_utc_s,
+            protection: LICENSE_PROTECTION_UNPROTECTED.to_owned(),
         })
     }
 
@@ -174,6 +187,24 @@ impl LicenseRecord {
         if self.expires_at_utc_s != expected_expiry || self.grace_expires_at_utc_s != expected_grace
         {
             return Err(LicenseError::InvalidRecord);
+        }
+        if self.protection != LICENSE_PROTECTION_UNPROTECTED
+            && self.protection != LICENSE_PROTECTION_K_MAC
+        {
+            return Err(LicenseError::InvalidRecord);
+        }
+        Ok(())
+    }
+
+    /// Valide l'enregistrement pour l'environnement cible.
+    ///
+    /// # Errors
+    /// Retourne [`LicenseError::UnverifiedProtection`] en PRODUCTION si l'enregistrement n'est
+    /// pas authentifié par `K_mac`, et les erreurs de [`Self::validate`] sinon.
+    pub fn validate_for(&self, production: bool) -> Result<(), LicenseError> {
+        self.validate()?;
+        if production && self.protection != LICENSE_PROTECTION_K_MAC {
+            return Err(LicenseError::UnverifiedProtection);
         }
         Ok(())
     }
@@ -246,16 +277,28 @@ pub fn license_path(root: &Path) -> PathBuf {
 /// Returns [`LicenseError::InvalidRecord`] if the file is corrupt or tampered, and
 /// [`LicenseError::StorageFailure`] if it cannot be read.
 pub fn load(root: &Path) -> Result<Option<LicenseRecord>, LicenseError> {
-    match std::fs::read(license_path(root)) {
-        Ok(bytes) => {
-            let record: LicenseRecord =
-                serde_json::from_slice(&bytes).map_err(|_| LicenseError::InvalidRecord)?;
-            record.validate()?;
-            Ok(Some(record))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(LicenseError::StorageFailure),
+    let path = license_path(root);
+    if !path.exists() {
+        return Ok(None);
     }
+    let bytes = read_bounded(&path, MAX_LICENSE_BYTES)?;
+    let record: LicenseRecord =
+        serde_json::from_slice(&bytes).map_err(|_| LicenseError::InvalidRecord)?;
+    record.validate()?;
+    Ok(Some(record))
+}
+
+/// Loads and validates the license for the target environment.
+///
+/// # Errors
+/// Returns [`LicenseError::UnverifiedProtection`] in PRODUCTION when the record is not
+/// authenticated by `K_mac`, plus the errors of [`load`].
+pub fn load_for(root: &Path, production: bool) -> Result<Option<LicenseRecord>, LicenseError> {
+    let record = load(root)?;
+    if let Some(record) = &record {
+        record.validate_for(production)?;
+    }
+    Ok(record)
 }
 
 /// Writes the license record atomically with owner-only permissions.
@@ -272,7 +315,12 @@ pub fn save(root: &Path, record: &LicenseRecord) -> Result<(), LicenseError> {
     let tmp = path.with_extension("tmp");
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
@@ -285,7 +333,43 @@ pub fn save(root: &Path, record: &LicenseRecord) -> Result<(), LicenseError> {
         .and_then(|()| file.sync_all())
         .map_err(|_| LicenseError::StorageFailure)?;
     std::fs::rename(&tmp, &path).map_err(|_| LicenseError::StorageFailure)?;
+    #[cfg(unix)]
+    if let Ok(directory) = std::fs::File::open(parent) {
+        let _ = directory.sync_all();
+    }
     Ok(())
+}
+
+/// Writes the license for the target environment.
+///
+/// # Errors
+/// Returns [`LicenseError::UnverifiedProtection`] in PRODUCTION when the record is not
+/// authenticated by `K_mac`, plus the errors of [`save`].
+pub fn save_for(root: &Path, record: &LicenseRecord, production: bool) -> Result<(), LicenseError> {
+    record.validate_for(production)?;
+    save(root, record)
+}
+
+fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, LicenseError> {
+    use std::io::Read;
+    let metadata = std::fs::symlink_metadata(path).map_err(|_| LicenseError::StorageFailure)?;
+    if !metadata.file_type().is_file() {
+        return Err(LicenseError::StorageFailure);
+    }
+    let mut file = std::fs::File::open(path).map_err(|_| LicenseError::StorageFailure)?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| LicenseError::StorageFailure)?;
+    if bytes.len() as u64 > max {
+        return Err(LicenseError::InvalidRecord);
+    }
+    Ok(bytes)
+}
+
+fn default_protection() -> String {
+    LICENSE_PROTECTION_UNPROTECTED.to_owned()
 }
 
 fn valid_identifier(value: &str) -> bool {
@@ -663,6 +747,35 @@ mod tests {
         std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
         std::fs::write(&path, b"{ not json").expect("write");
         assert_eq!(load(&root), Err(LicenseError::InvalidRecord));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn license_production_requires_k_mac() {
+        let record = record();
+        assert_eq!(
+            record.validate_for(true),
+            Err(LicenseError::UnverifiedProtection)
+        );
+        let mut protected = record.clone();
+        protected.protection = LICENSE_PROTECTION_K_MAC.to_owned();
+        protected.validate_for(true).expect("protected");
+    }
+
+    #[test]
+    fn license_load_for_rejects_unprotected_in_production() {
+        let root = temp_root("production-protection");
+        let record = record();
+        save(&root, &record).expect("save");
+        assert_eq!(
+            load_for(&root, true),
+            Err(LicenseError::UnverifiedProtection)
+        );
+        assert!(load_for(&root, false).expect("test").is_some());
+        let mut protected = record;
+        protected.protection = LICENSE_PROTECTION_K_MAC.to_owned();
+        save(&root, &protected).expect("save protected");
+        assert!(load_for(&root, true).expect("production").is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 }

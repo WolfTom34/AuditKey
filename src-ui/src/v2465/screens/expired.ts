@@ -17,7 +17,7 @@ export function expiredContent(ctx: ScreenContext): readonly Node[] {
             ? LICENSE_LABELS[ctx.view.license][ctx.language]
             : "Inconnue"
         },
-        { term: "Téléchargement", value: "Disponible avec le code dirigeant (vague 2)" }
+        { term: "Téléchargement", value: "Disponible avec le code dirigeant via U11" }
       ])
     ),
     card(
@@ -25,7 +25,7 @@ export function expiredContent(ctx: ScreenContext): readonly Node[] {
       h(
         "p",
         { class: "muted small-text" },
-        "Le téléchargement de l'audit complet reste possible avec le code dirigeant. Il sera branché en vague 2."
+        "Le rapport clôturé reste accessible via U11 avec le code dirigeant. Aucun PDF clair n'est produit."
       )
     )
   ];

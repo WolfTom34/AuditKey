@@ -696,7 +696,15 @@ impl MissionOrchestrator {
                 .parc
                 .into_parc()
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
-            exclusion_reviews: std::collections::BTreeMap::new(),
+            exclusion_reviews: dto
+                .exclusion_reviews
+                .into_iter()
+                .filter_map(|entry| match entry.review {
+                    1 => Some((entry.device_id, ExclusionReview::Keep)),
+                    2 => Some((entry.device_id, ExclusionReview::Lift)),
+                    _ => None,
+                })
+                .collect(),
             order: order_state,
             order_digest_at_activation: dto.order_digest_at_activation,
             h26_declarations,
@@ -823,6 +831,17 @@ impl MissionOrchestrator {
             host_sessions: self.host_sessions_dto(),
             active_host: self.host_sessions.active(),
             parc: (&self.parc).into(),
+            exclusion_reviews: self
+                .exclusion_reviews
+                .iter()
+                .map(|(device_id, review)| crate::snapshot::ExclusionReviewDto {
+                    device_id: *device_id,
+                    review: match review {
+                        ExclusionReview::Keep => 1,
+                        ExclusionReview::Lift => 2,
+                    },
+                })
+                .collect(),
             order_digest_at_activation: self.order_digest_at_activation,
             network: self.network_soa.into(),
             target_list: (&self.targets).into(),

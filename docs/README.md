@@ -138,6 +138,7 @@ architecture fonctionnelle, Export v2, référence générale.
 - `ALIGNMENT-V3/ORDER-V2-CONTRACT.md` — `AAK-ORDER-V2` et bloc `company`.
 - `ALIGNMENT-V3/LICENSE-AND-FOLLOWUP.md` — licence 365 j et suivi.
 - `ALIGNMENT-V3/RISK-POLICY-D21.md` — politique risque / priorité / score.
+- `ALIGNMENT-V3/REVIEW-FINAL-2026-12-10.md` — revue finale et réserves.
 - `ALIGNMENT-V3/ACCEPTANCE-PILOTE.md` — critères du pilote.
 - `ALIGNMENT-V3/TICKETS-R1-R6.md` — backlog.
 - `ALIGNMENT-V3/PHASE-C-ISOLATION.md` — séparation avec la Phase C.

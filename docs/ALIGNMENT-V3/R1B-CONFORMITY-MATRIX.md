@@ -121,15 +121,17 @@ Légende :
 
 ---
 
-## 6. Écrans backend à spécifier avant code
+## 6. Dépendances backend — état
 
-- `entreprise` : projection `company` complète, PII minimisée.
-- `carte` : `column`, `row`, `floor`, `tone`, `alertCount` dans le DTO de pièce.
-- `poste` : checkpoints des 8 modules et worklist.
-- `remediation` : historique d'action, mode, verifiabilité, raison manuelle.
-- `suivi` : licence, audits précédents, prochain audit.
-- `nouvelAudit` : séquence, rescan, exclusions keep/lift.
-- `missions` : liste/archivage/purge.
+- `entreprise` : **fait** — `CompanyProfile` V2 en lecture seule.
+- `carte` : **partiel** — pièces, postes, actions et rescan ; les coordonnées, l'étage, le
+  ton et le nombre d'alertes par pièce du plan ne sont pas exposés.
+- `poste` : **fait** — checkpoints des 8 modules, baseline et décisions.
+- `remediation` : **partiel** — EC en 4 étapes ; l'historique détaillé des actions reste
+  dans le cockpit classique.
+- `suivi` : **fait** — licence, audits, prochain audit.
+- `nouvelAudit` : **fait** — séquence, rescan et exclusions `keep`/`lift`.
+- `missions` : **partiel** — liste ; archivage et purge restent dans le cockpit classique.
 
-Toute donnée absente doit produire un état explicite `UNAVAILABLE`/`POLICY_UNRESOLVED`,
-jamais une valeur inventée.
+Ces écarts doivent être arbitrés avant R6-B. Toute donnée absente doit produire un état
+explicite `UNAVAILABLE`/`POLICY_UNRESOLVED`, jamais une valeur inventée.

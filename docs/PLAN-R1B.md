@@ -141,6 +141,16 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 - **Dette** : `app.ts` ~800 lignes, `network.ts` ~520, `hosts.ts` ~400, `report.ts` ~400,
   `followup.ts` ~280 ; poursuivre le découpage vers 300–400 lignes par fichier.
+- **Revue finale (10 décembre 2026)** : correctifs de sécurité appliqués — licence PRODUCTION
+  non authentifiée refusée, `audit_id` existant refusé, audit précédent clôturé/non purgé et
+  licence ACTIVE vérifiés, rescan limité à l'audit précédent identifié et snapshot borné,
+  écritures `O_NOFOLLOW`, lectures bornées, revue d'exclusion avec acteur/phase et persistée,
+  `same_device` à identifiants forts, `next_sequence_available` calculé. Tests : 222 Rust,
+  195 UI. Points ouverts : focus en cours de saisie, `K_mac` PR6, builds macOS/Windows,
+  campagne a11y manuelle. Détail : `REVIEW-FINAL-2026-12-10.md`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (revue finale) : 222 tests Rust, 195 tests UI,
+  9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 
 ## Règles
 

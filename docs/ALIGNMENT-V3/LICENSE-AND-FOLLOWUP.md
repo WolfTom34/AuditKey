@@ -41,9 +41,14 @@ aak/license.json      # enregistrement autoritaire, protégé K_time/K_mac
   "anchorCounter": 12,
   "status": "ACTIVE",
   "firstAuditId": "…",
-  "lastVerifiedAtUtcS": 1765000000
+  "lastVerifiedAtUtcS": 1765000000,
+  "protection": "UNPROTECTED"
 }
 ```
+
+> **Protection au repos** : l'implémentation TEST écrit `protection: UNPROTECTED` (JSON `0600`).
+> En PRODUCTION, `K_MAC` est requis ; une licence non authentifiée est refusée avec
+> `LICENSE_UNVERIFIED_PROTECTION` et la release reste gatée par PR6.
 
 ### 1.1 Démarrage
 
@@ -95,10 +100,13 @@ MissionEntry
 
 Règles :
 
-- `auditSequence` est monotone, attribué sous verrou du registre, jamais réutilisé ;
+- `auditSequence` est monotone, attribué sous le verrou logique du registre (mono-écrivain),
+  jamais réutilisé ;
 - une purge laisse un **tombstone** `PURGED` pour conserver la séquence ;
 - le registre est autoritaire pour la séquence et le cycle de vie ;
 - le snapshot de mission est autoritaire pour les faits d'audit ;
+- les écritures sont atomiques (tmp + fsync + rename) mais **non verrouillées entre
+  processus** : un seul écrivain est supposé.
 - la licence est autoritaire pour la licence ;
 - migration v2 → v3 idempotente, avec sauvegarde et test de reprise.
 

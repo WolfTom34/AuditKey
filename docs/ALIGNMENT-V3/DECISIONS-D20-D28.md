@@ -44,9 +44,12 @@ Références : `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`, `ORDER-V2-CONTRACT.md`
    possible avec le code dirigeant.
 6. Un nouvel audit exige une licence **`ACTIVE`** ; `GRACE` ne sert qu'à terminer un audit
    déjà en cours.
-6. L'enregistrement de licence est autoritaire, protégé par `K_time`/`K_mac`, avec compteur
-   d'ancrage et refus du rollback.
-7. Le registre de missions ne conserve qu'un lien et un statut non autoritaire pour
+7. L'enregistrement de licence est autoritaire. Cible PRODUCTION : protégé par
+   `K_time`/`K_mac`, compteur d'ancrage et refus du rollback. L'implémentation TEST actuelle
+   est un JSON `0600` avec `protection: UNPROTECTED` ; en PRODUCTION, une licence non
+   authentifiée est refusée (`LICENSE_UNVERIFIED_PROTECTION`) et la release reste gatée par
+   PR6.
+8. Le registre de missions ne conserve qu'un lien et un statut non autoritaire pour
    l'affichage.
 
 ## D23 — Cadence de suivi : 3 mois maximum

@@ -1673,6 +1673,16 @@ impl DeliverableDto {
     }
 }
 
+/// One exclusion review inherited from the previous audit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExclusionReviewDto {
+    /// Previous device id.
+    pub device_id: u32,
+    /// `1` keep, `2` lift.
+    pub review: u8,
+}
+
 /// Complete mission snapshot DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1712,6 +1722,9 @@ pub struct SnapshotDto {
     /// R3 — rooms and devices.
     #[serde(default)]
     pub parc: ParcDto,
+    /// R3 — exclusion reviews inherited from the previous audit.
+    #[serde(default)]
+    pub exclusion_reviews: Vec<ExclusionReviewDto>,
     /// Order digest captured at activation.
     #[serde(default)]
     pub order_digest_at_activation: Option<[u8; 32]>,

@@ -203,7 +203,7 @@ export class V2465App {
       alfredLevel: this.alfredLevel,
       journal,
       actions: this.actions(),
-      hint: "Vague 6 · suivi et nouvel audit",
+      hint: "V24.6.5 · 16 écrans et licence",
       children: this.withError(this.content(view)),
       onLanguageChange: (language) => {
         this.language = language;
@@ -407,7 +407,14 @@ export class V2465App {
       return h(
         "div",
         { class: "row" },
-        button("Voir les missions", () => this.navigate("missions"), { variant: "primary" }),
+        projection &&
+        (projection.reportSections.length > 0 ||
+          projection.exportState === "PUBLISHED_VERIFIED")
+          ? button("Voir le rapport", () => this.navigate("rapport"), {
+              variant: "primary"
+            })
+          : null,
+        button("Voir les missions", () => this.navigate("missions")),
         back
       );
     }
@@ -682,7 +689,7 @@ export class V2465App {
         return h(
           "p",
           {},
-          "Un nouvel audit exige l'audit précédent clôturé, une licence ACTIVE et la séquence suivante. Le rescan comparatif reste à brancher."
+          "Un nouvel audit exige l'audit précédent clôturé, une licence ACTIVE et la séquence suivante. Le rescan comparatif apparaîtra dans la carte après le scan."
         );
       case "expired":
         return h(

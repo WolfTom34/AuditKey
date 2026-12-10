@@ -552,7 +552,16 @@ fn read_bounded(path: &Path, max: u64, label: &str) -> Result<Vec<u8>, String> {
     if !metadata.file_type().is_file() {
         return Err(format!("{label} doit être un fichier régulier."));
     }
-    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut file = {
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW);
+        }
+        options.open(path).map_err(|error| error.to_string())?
+    };
     let mut bytes = Vec::new();
     file.by_ref()
         .take(max.saturating_add(1))

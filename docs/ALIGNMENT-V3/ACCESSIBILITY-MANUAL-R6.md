@@ -113,6 +113,8 @@ Critères : mêmes critères que VoiceOver, plus l'absence de double annonce blo
 - Le formulaire inline du parc (renommage/exclusion) est atteignable et validable au clavier.
 - Le sélecteur FR/EN, le thème et les actions de remédiation sont atteignables.
 - Le focus revient au titre après un changement d'écran, sans voler une saisie en cours.
+- Une saisie en cours peut perdre le focus lors d'un changement de langue ou de thème :
+  vérifier ce point et le corriger avant R6-B.
 
 ## 6. Zoom 200 % et 400 %
 

@@ -22,6 +22,8 @@ const MISSIONS_DIR: &str = "missions";
 const LEGACY_DIR: &str = "legacy";
 const REGISTRY_SCHEMA: u16 = 3;
 const REGISTRY_SCHEMA_V2: u64 = 2;
+const MAX_INDEX_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Mission lifecycle in the registry.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -344,12 +346,44 @@ impl MissionRegistry {
             return Err(RegistryError::InvalidMetadata);
         }
         let mut index = self.read_index()?;
+        let previous_state = index
+            .missions
+            .iter()
+            .find(|entry| entry.audit_id == previous_audit_id)
+            .map(|entry| entry.state)
+            .ok_or(RegistryError::MissionNotFound)?;
+        if previous_state == MissionState::Purged {
+            return Err(RegistryError::InvalidMetadata);
+        }
         let entry = index
             .missions
             .iter_mut()
             .find(|entry| entry.audit_id == audit_id)
             .ok_or(RegistryError::MissionNotFound)?;
         entry.previous_audit_id = Some(previous_audit_id);
+        self.write_index(&index)
+    }
+
+    /// Links a mission to its volume-level licence.
+    ///
+    /// # Errors
+    /// Returns [`RegistryError::InvalidMetadata`] for an empty or oversized licence id, or
+    /// [`RegistryError`] if the mission is unknown or the index cannot be written.
+    pub fn set_license_id(
+        &self,
+        audit_id: [u8; 16],
+        license_id: &str,
+    ) -> Result<(), RegistryError> {
+        if license_id.is_empty() || license_id.len() > 128 {
+            return Err(RegistryError::InvalidMetadata);
+        }
+        let mut index = self.read_index()?;
+        let entry = index
+            .missions
+            .iter_mut()
+            .find(|entry| entry.audit_id == audit_id)
+            .ok_or(RegistryError::MissionNotFound)?;
+        entry.license_id = Some(license_id.to_owned());
         self.write_index(&index)
     }
 
@@ -392,7 +426,7 @@ impl MissionRegistry {
     fn ensure_volume(&self) -> Result<(), RegistryError> {
         let path = self.registry_dir().join(VOLUME_FILE);
         if path.exists() {
-            let bytes = fs::read(&path).map_err(|_| RegistryError::StorageFailure)?;
+            let bytes = read_bounded(&path, MAX_INDEX_BYTES)?;
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|_| RegistryError::CorruptIndex)?;
             let schema = value.get("schemaVersion").and_then(|value| value.as_u64());
@@ -455,7 +489,7 @@ impl MissionRegistry {
 
     fn read_index(&self) -> Result<MissionIndex, RegistryError> {
         let path = self.registry_dir().join(INDEX_FILE);
-        let bytes = fs::read(&path).map_err(|_| RegistryError::StorageFailure)?;
+        let bytes = read_bounded(&path, MAX_INDEX_BYTES)?;
         let index: MissionIndex =
             serde_json::from_slice(&bytes).map_err(|_| RegistryError::CorruptIndex)?;
         if index.schema_version != REGISTRY_SCHEMA {
@@ -537,7 +571,29 @@ impl MissionRegistry {
                 continue;
             };
             let target = destination.join(name);
+            if source.is_dir() {
+                if target.exists() {
+                    let fallback = self
+                        .registry_dir()
+                        .join(LEGACY_DIR)
+                        .join(format!("{}.dup", name.to_string_lossy()));
+                    fs::rename(&source, fallback).map_err(|_| RegistryError::StorageFailure)?;
+                } else {
+                    fs::rename(&source, &target).map_err(|_| RegistryError::StorageFailure)?;
+                }
+                continue;
+            }
             if target.exists() {
+                let source_len = fs::metadata(&source).map(|m| m.len()).unwrap_or(u64::MAX);
+                let target_len = fs::metadata(&target).map(|m| m.len()).unwrap_or(u64::MAX);
+                if source_len > MAX_SNAPSHOT_BYTES || target_len > MAX_SNAPSHOT_BYTES {
+                    let fallback = self
+                        .registry_dir()
+                        .join(LEGACY_DIR)
+                        .join(format!("{}.large", name.to_string_lossy()));
+                    fs::rename(&source, fallback).map_err(|_| RegistryError::StorageFailure)?;
+                    continue;
+                }
                 let source_bytes = fs::read(&source).map_err(|_| RegistryError::StorageFailure)?;
                 let target_bytes = fs::read(&target).map_err(|_| RegistryError::StorageFailure)?;
                 if source_bytes == target_bytes {
@@ -602,6 +658,12 @@ fn find_legacy_audit(files: &[PathBuf]) -> Option<[u8; 16]> {
         })
         .collect();
     for path in snapshots.iter().rev() {
+        let Ok(metadata) = fs::metadata(path) else {
+            continue;
+        };
+        if metadata.len() > MAX_SNAPSHOT_BYTES {
+            continue;
+        }
         let Ok(bytes) = fs::read(path) else { continue };
         if bytes.len() < 40 || &bytes[..8] != b"AAKSNAP1" {
             continue;
@@ -629,7 +691,12 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RegistryError> {
     let tmp = path.with_extension("tmp");
     let mut options = OpenOptions::new();
     options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
@@ -641,7 +708,31 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), RegistryError> {
         .and_then(|()| file.sync_all())
         .map_err(|_| RegistryError::StorageFailure)?;
     fs::rename(&tmp, path).map_err(|_| RegistryError::StorageFailure)?;
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        if let Ok(directory) = fs::File::open(parent) {
+            let _ = directory.sync_all();
+        }
+    }
     Ok(())
+}
+
+fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, RegistryError> {
+    use std::io::Read;
+    let metadata = fs::symlink_metadata(path).map_err(|_| RegistryError::StorageFailure)?;
+    if !metadata.file_type().is_file() {
+        return Err(RegistryError::StorageFailure);
+    }
+    let mut file = fs::File::open(path).map_err(|_| RegistryError::StorageFailure)?;
+    let mut bytes = Vec::new();
+    let mut limited = (&mut file).take(max.saturating_add(1));
+    limited
+        .read_to_end(&mut bytes)
+        .map_err(|_| RegistryError::StorageFailure)?;
+    if bytes.len() as u64 > max {
+        return Err(RegistryError::CorruptIndex);
+    }
+    Ok(bytes)
 }
 
 fn now_utc_s() -> u64 {
@@ -934,10 +1025,20 @@ mod tests {
             .expect("report");
         let previous = [0x41; 16];
         registry
+            .ensure_mission(previous, [0; 16], 1_699_000_000, None)
+            .expect("previous mission");
+        registry
+            .mark_closed(previous, 1_699_500_000)
+            .expect("previous closed");
+        registry
             .set_previous_audit(audit, previous)
             .expect("previous audit");
+        registry
+            .set_license_id(audit, "LIC-001")
+            .expect("license link");
         let entry = registry.entry(audit).expect("entry");
         assert_eq!(entry.previous_audit_id, Some(previous));
+        assert_eq!(entry.license_id.as_deref(), Some("LIC-001"));
         assert_eq!(
             entry.next_audit_due_utc_s,
             Some(1_700_000_000 + 90 * 86_400)

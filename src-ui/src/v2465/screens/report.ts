@@ -300,7 +300,7 @@ export function clotureContent(ctx: ScreenContext): readonly Node[] {
   items.push(
     notice(
       "info",
-      "La date du prochain audit sera enregistrée dans le registre v3 à la clôture (vague 6)."
+      "La date du prochain audit se planifie dans l'écran Suivi."
     )
   );
   if (ctx.exportDelivery) {

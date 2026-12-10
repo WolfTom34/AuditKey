@@ -411,7 +411,10 @@ impl MissionOrchestrator {
         let time_available = time_observation
             .as_ref()
             .is_some_and(|timestamp| timestamp.is_usable());
-        let license_load = crate::license::load(self.config.root_dir());
+        let license_load = crate::license::load_for(
+            self.config.root_dir(),
+            self.config.environment == aak_ports::EnvironmentMode::Production,
+        );
         if license_load.is_err() {
             notices.push("Licence illisible : nouvel audit bloqué jusqu'à réconciliation.".into());
         }
@@ -427,7 +430,7 @@ impl MissionOrchestrator {
                 time_available,
                 previous_audit_closed: self.phase == MissionPhase::Closed
                     || self.closure_record.is_some(),
-                next_sequence_available: true,
+                next_sequence_available: self.next_sequence_available(),
                 report_validated: matches!(view.report_state, ReportState::Validated),
                 u11_available: matches!(view.export_state, ExportState::PublishedVerified),
             },
@@ -751,6 +754,28 @@ impl MissionOrchestrator {
         }
     }
 
+    /// Whether the registry can still assign a monotone audit sequence.
+    fn next_sequence_available(&self) -> bool {
+        let Some(root) = self.config.key_a_root.as_ref() else {
+            return true;
+        };
+        if !root.join("aak/index.json").exists() {
+            return true;
+        }
+        let Ok(registry) = crate::mission_registry::MissionRegistry::open(root.clone()) else {
+            return false;
+        };
+        let Ok(entries) = registry.list() else {
+            return false;
+        };
+        entries
+            .iter()
+            .map(|entry| entry.audit_sequence)
+            .max()
+            .unwrap_or(0)
+            < u32::MAX
+    }
+
     /// Compares the current parc with the previous audit's parc, when linked.
     fn rescan_view(&self) -> RescanView {
         let Some(root) = self.config.key_a_root.as_ref() else {
@@ -771,6 +796,22 @@ impl MissionOrchestrator {
         let previous_dir = registry.mission_dir(previous_id);
         if !previous_dir.join("key_a_manifest.bin").exists() {
             return RescanView::default();
+        }
+        const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
+        if let Ok(entries) = std::fs::read_dir(&previous_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with("snapshot_") && name.ends_with(".bin") {
+                    let too_large = entry
+                        .metadata()
+                        .map(|metadata| metadata.len() > MAX_SNAPSHOT_BYTES)
+                        .unwrap_or(true);
+                    if too_large {
+                        return RescanView::default();
+                    }
+                }
+            }
         }
         let origin = match self.config.environment {
             aak_ports::EnvironmentMode::Test => aak_ports::EvidenceOrigin::Simulated {
@@ -796,6 +837,9 @@ impl MissionOrchestrator {
         let Ok(dto) = serde_json::from_slice::<crate::snapshot::SnapshotDto>(&bytes[40..]) else {
             return RescanView::default();
         };
+        if dto.audit_id != previous_id || dto.key_a_id != self.config.key_a_id.0 {
+            return RescanView::default();
+        }
         let Ok(previous) = dto.parc.into_parc() else {
             return RescanView::default();
         };
@@ -884,19 +928,13 @@ impl MissionOrchestrator {
 
 fn same_device(current: &aak_core::ParcDevice, previous: &aak_core::ParcDevice) -> bool {
     if let (Some(left), Some(right)) = (current.asset_id, previous.asset_id) {
-        if left == right {
-            return true;
-        }
+        return left == right;
     }
     if let (Some(left), Some(right)) = (current.mac, previous.mac) {
-        if left == right {
-            return true;
-        }
+        return left == right;
     }
     if let (Some(left), Some(right)) = (current.ipv4, previous.ipv4) {
-        if left == right {
-            return true;
-        }
+        return left == right;
     }
     current.label.eq_ignore_ascii_case(&previous.label)
 }
@@ -922,4 +960,63 @@ pub(super) fn is_elevated() -> bool {
         let elevated = false;
         elevated
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_device;
+    use aak_core::{ParcDevice, ParcDeviceState, ParcSource};
+    use aak_ports::AssetId;
+
+    fn device(label: &str) -> ParcDevice {
+        ParcDevice {
+            id: 1,
+            room_id: 1,
+            label: label.to_owned(),
+            asset_id: None,
+            ipv4: None,
+            mac: None,
+            serial: None,
+            source: ParcSource::Declared,
+            state: ParcDeviceState::Declared,
+            observed_at_utc_s: None,
+            exclusion_reason: None,
+        }
+    }
+
+    #[test]
+    fn rescan_conflicting_asset_is_not_a_label_match() {
+        let mut current = device("PC-COMPTA");
+        let mut previous = device("PC-COMPTA");
+        current.asset_id = Some(AssetId([1; 16]));
+        previous.asset_id = Some(AssetId([2; 16]));
+        assert!(!same_device(&current, &previous));
+        previous.asset_id = Some(AssetId([1; 16]));
+        assert!(same_device(&current, &previous));
+    }
+
+    #[test]
+    fn rescan_conflicting_mac_is_not_a_label_match() {
+        let mut current = device("PC-COMPTA");
+        let mut previous = device("PC-COMPTA");
+        current.mac = Some([1; 6]);
+        previous.mac = Some([2; 6]);
+        assert!(!same_device(&current, &previous));
+        previous.mac = Some([1; 6]);
+        assert!(same_device(&current, &previous));
+    }
+
+    #[test]
+    fn rescan_label_fallback_only_without_strong_ids() {
+        let mut current = device("PC-COMPTA");
+        let mut previous = device("PC-COMPTA");
+        current.ipv4 = Some([192, 168, 1, 10]);
+        previous.ipv4 = Some([192, 168, 1, 11]);
+        assert!(!same_device(&current, &previous));
+        previous.ipv4 = Some([192, 168, 1, 10]);
+        assert!(same_device(&current, &previous));
+        current.ipv4 = None;
+        previous.ipv4 = None;
+        assert!(same_device(&current, &previous));
+    }
 }

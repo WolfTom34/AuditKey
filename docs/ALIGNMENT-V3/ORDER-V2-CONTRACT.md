@@ -115,6 +115,10 @@ Règles globales :
 - aucun secret, code ou hash OS ;
 - les valeurs sont affichées comme du texte, jamais interprétées comme du HTML.
 
+> Les erreurs de champ sont mappées sur `INVALID_SCHEMA` avec un détail ; le code précis
+> (`ORDER_V2_INVALID_SIRET`, `ORDER_V2_INVALID_FIELD`, etc.) reste disponible dans
+> `OrderV2ErrorCode` pour les tests et le diagnostic.
+
 ---
 
 ## 4. Liaison côté clé
@@ -123,8 +127,8 @@ Le site ne fournit pas `audit_id` ni `key_a_id`. À l'import/activation :
 
 1. la clé génère `audit_id` si la mission n'en a pas ;
 2. elle utilise son `key_a_id` local ;
-3. elle écrit un enregistrement de liaison dans l'espace protégé de la Clé A :
-   `{ orderDigest, auditId, keyAId, boundAtUtcS }` ;
+3. la liaison est portée par le snapshot de mission : `audit_id`, `key_a_id` et
+   `order_digest_at_activation` ; aucun fichier de liaison séparé n'est créé ;
 4. elle stocke le digest de la commande dans le snapshot ;
 5. toute modification ultérieure de `commande.age` produit `ORDER_CHANGED_AFTER_ACTIVATION`.
 

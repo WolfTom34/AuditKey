@@ -61,7 +61,11 @@ impl MissionOrchestrator {
         let audit = aak_ports::hex_encode(&self.config.audit_id.0);
         let record =
             crate::license::LicenseRecord::start(format!("LIC-{audit}"), audit, now_utc_s)?;
-        crate::license::save(root, &record)?;
+        crate::license::save_for(
+            root,
+            &record,
+            self.config.environment == EnvironmentMode::Production,
+        )?;
         Ok(true)
     }
 
