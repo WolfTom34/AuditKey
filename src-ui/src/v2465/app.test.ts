@@ -532,4 +532,111 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
 
     expect(dispatch).toHaveBeenCalledWith({ type: "stage7ApproveEc" });
   });
+
+  it("affiche la clôture et sa checklist", async () => {
+    const projection = baseProjection({
+      phase: "REPORT",
+      reportSections: [{ id: "1", title: "Synthèse", lines: ["ok"] }],
+      closureGates: [{ gate: "COVERAGE", status: "PASSED", detailCode: 0 }],
+      closureReserves: []
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.querySelector("[data-screen='cloture']")).not.toBeNull();
+    expect(document.body.textContent).toContain("Checklist de clôture");
+    expect(document.body.textContent).toContain("COVERAGE");
+  });
+
+  it("prépare le rapport depuis la clôture", async () => {
+    const projection = baseProjection({ phase: "REPORT", reportState: "NOT_PREPARED" });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+
+    const prepare = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Préparer le rapport"
+    ) as HTMLButtonElement;
+    prepare.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage8PrepareReport" });
+  });
+
+  it("valide le candidat avec SECRET_UI", async () => {
+    const handle: SecretHandleDto = { slot: 0, generation: 1, kind: 1, roleTag: 1 };
+    const promptSecret = vi.fn(async () => handle);
+    const projection = baseProjection({
+      phase: "REPORT",
+      reportState: "AWAITING_DIRECTOR_VALIDATION",
+      candidateDigest: "ab".repeat(32)
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { promptSecret, dispatch }));
+    await app.start();
+
+    const validate = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Valider le candidat"
+    ) as HTMLButtonElement;
+    validate.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(promptSecret).toHaveBeenCalledWith(
+      "DIRECTOR_CODE",
+      "Valider le rapport en tant que dirigeant"
+    );
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage8ValidateDirector",
+      presentedCandidateDigest: "ab".repeat(32),
+      directorSecret: handle
+    });
+  });
+
+  it("affiche le rapport 9 sections et ouvre U11", async () => {
+    const openReportReader = vi.fn(async () => undefined);
+    const projection = baseProjection({
+      phase: "REPORT",
+      reportState: "VALIDATED",
+      exportState: "PUBLISHED_VERIFIED",
+      reportSections: [{ id: "1", title: "Synthèse", lines: ["ok"] }]
+    });
+    const app = new V2465App(
+      bridgeFor(projection, [], { openReportReader } as Partial<CockpitBridge>)
+    );
+    await app.start();
+
+    const see = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir le rapport"
+    ) as HTMLButtonElement;
+    see.click();
+    expect(document.querySelector("[data-screen='rapport']")).not.toBeNull();
+    expect(document.body.textContent).toContain("Synthèse");
+    expect(document.body.textContent).toContain("U11");
+
+    const open = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Ouvrir le rapport interne (U11)"
+    ) as HTMLButtonElement;
+    open.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(openReportReader).toHaveBeenCalled();
+  });
+
+  it("ferme le secret d'export", async () => {
+    const projection = baseProjection({
+      phase: "REPORT",
+      step8State: "SECRET_REMITTANCE_PENDING"
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+
+    const close = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Fermer et détruire le secret"
+    ) as HTMLButtonElement;
+    close.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage8CloseExportSecret" });
+  });
 });

@@ -103,6 +103,10 @@ Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpi
 > **Vague 4 livrée le 10 décembre 2026** : `postes`, `poste` et `remediation`, avec baseline
 > P1, 8 modules, décisions tracées et EC en 4 étapes (proposer, approuver, exécuter/vérifier,
 > rollback).
+>
+> **Vague 5 livrée le 10 décembre 2026** : `cloture` et `rapport`, avec checklist des gates,
+> validation dirigeant, livrables, secret 60 s, Backup B, 9 sections publiques et lecteur U11.
+> La date du prochain audit sera écrite dans le registre v3 en vague 6.
 
 ---
 

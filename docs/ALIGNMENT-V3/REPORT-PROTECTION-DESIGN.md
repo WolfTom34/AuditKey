@@ -7,6 +7,10 @@ Source : `UX-COMMANDE.md` U11/§7, `R5-REPORT.md`, reconnaissance export/B et ra
 > **D26/D27 (10 décembre 2026)** : le journal de session de la maquette V24.6.5 est une
 > annexe **interne** du paquet U11. Il n'est jamais inclus dans le shareable, un PDF ou un
 > export clair. Aucun `window.print()` ni PDF navigateur n'est utilisé en PRODUCTION.
+>
+> **Vague 5 (10 décembre 2026)** : l'écran `rapport` affiche les 9 sections publiques et
+> ouvre le lecteur U11 après `PUBLISHED_VERIFIED`. La révélation du secret est bornée à 60 s
+> et passe par la fenêtre sécurisée ; aucun PDF clair n'est produit.
 
 ## 0. Constat vérifié dans le code actuel
 

@@ -6,7 +6,9 @@
  */
 
 import type {
+  ExportDeliveryDto,
   MissionSummaryDto,
+  ReaderAxesDto,
   SecretHandleDto,
   UiEventDto,
   UiProjectionDto
@@ -52,6 +54,8 @@ export interface ScreenContext extends MissionsContext {
   readonly designation: Designation;
   readonly handover: Handover;
   readonly selectedHostSlot: number | null;
+  readonly exportAxes: ReaderAxesDto | null;
+  readonly exportDelivery: ExportDeliveryDto | null;
   setEnvelope(value: string): void;
   setDesignation(value: Designation): void;
   setHandover(value: Handover): void;
@@ -60,7 +64,7 @@ export interface ScreenContext extends MissionsContext {
   navigate(screen: ScreenId): void;
   dispatch(event: UiEventDto): Promise<void>;
   promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE" | "BACKUP_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null>;
   activate(): Promise<void>;
@@ -70,4 +74,10 @@ export interface ScreenContext extends MissionsContext {
   renewAuditorCode(): Promise<void>;
   openHandover(): Promise<void>;
   importTargets(file: File): Promise<void>;
+  validateCandidate(): Promise<void>;
+  revealExportSecret(): Promise<void>;
+  openInternalReport(): Promise<void>;
+  verifyExportAxes(): Promise<void>;
+  deliverExportPackage(): Promise<void>;
+  backupWithPassphrase(): Promise<void>;
 }

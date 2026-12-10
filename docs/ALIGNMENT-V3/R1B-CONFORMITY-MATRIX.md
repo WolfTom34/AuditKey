@@ -16,6 +16,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 4 livrée le 10 décembre 2026** : `postes`, `poste` et `remediation`, avec baseline
 > P1, 8 modules, décisions et EC en 4 étapes.
+>
+> **Vague 5 livrée le 10 décembre 2026** : `cloture` et `rapport`, avec gates, validation
+> dirigeant, livrables, secret 60 s, Backup B, 9 sections et lecteur U11.
 
 Légende :
 

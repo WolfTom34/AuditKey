@@ -90,10 +90,21 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (vague 4) : 217 tests Rust, 181 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 5 (`cloture`, `rapport`) avec U11 9 sections + annexe,
-  couverture 70 %, remise séparée et Backup B.
-- **Dette** : `app.ts` ~700 lignes, `network.ts` 487, `hosts.ts` ~400 ; poursuivre le
-  découpage vers 300–400 lignes par fichier avant la vague 5.
+- **Vague 5 réalisée le 10 décembre 2026** :
+  - `cloture` : couverture, checklist des gates, réserves, préparation du rapport,
+    soumission du candidat, validation dirigeant, livrables, secret 60 s, Backup B et clôture.
+  - `rapport` : 9 sections publiques, lecteur U11 après publication vérifiée, aucun PDF clair
+    ni impression navigateur.
+  - `secret` : révélation bornée à 60 s via la fenêtre sécurisée, fermeture/destruction,
+    vérification des axes T1.1 et remise TEST.
+  - Tests : 186 tests UI, 44 tests `v2465` ; Rust inchangé à 217.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 5) : 217 tests Rust, 186 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 6 (`suivi`, `nouvelAudit`) avec licence, séquence, rescan,
+  exclusions `keep`/`lift`, et écriture de `nextAuditDueUtcS` dans le registre v3.
+- **Dette** : `app.ts` ~760 lignes, `network.ts` 487, `hosts.ts` ~400, `report.ts` ~400 ;
+  poursuivre le découpage vers 300–400 lignes par fichier avant la vague 6.
 
 ## Règles
 

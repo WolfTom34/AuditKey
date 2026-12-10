@@ -8,6 +8,10 @@ Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 > la release PRODUCTION reste gatée par PR6. Le fichier est relu à chaque projection et
 > l'état affiché est recalculé avec le temps qualifié ; un fichier illisible produit
 > `ABSENT` + notice, jamais `ACTIVE`.
+>
+> **Vague 5 (10 décembre 2026)** : l'écran `cloture` affiche les gates et la couverture.
+> L'écriture de `nextAuditDueUtcS` dans le registre v3 reste branchée en vague 6, avec
+> l'écran `suivi` et la fenêtre « au plus tard 3 mois ».
 
 ---
 

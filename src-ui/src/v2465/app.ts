@@ -8,8 +8,10 @@
 
 import type { CockpitBridge } from "../bridge";
 import type {
+  ExportDeliveryDto,
   MissionConfigDto,
   MissionSummaryDto,
+  ReaderAxesDto,
   SecretHandleDto,
   UiEventDto,
   UiProjectionDto
@@ -37,6 +39,7 @@ import {
   securityContent
 } from "./screens/network";
 import { activationContent, companyContent, orderContent } from "./screens/order";
+import { clotureContent, rapportContent } from "./screens/report";
 import { shell, type JournalEntry, type ScreenGate, type ScreenId } from "./shell";
 import "./theme.css";
 
@@ -55,6 +58,8 @@ const IMPLEMENTED: readonly ScreenId[] = [
   "postes",
   "poste",
   "remediation",
+  "cloture",
+  "rapport",
   "missions",
   "expired"
 ];
@@ -72,6 +77,8 @@ export class V2465App {
   private designation: Designation = "OTHER";
   private handover: Handover = "DECLARED_DELIVERED";
   private selectedHostSlot: number | null = null;
+  private exportAxes: ReaderAxesDto | null = null;
+  private exportDelivery: ExportDeliveryDto | null = null;
   private error: string | null = null;
   private unsubscribe: (() => void) | null = null;
   private mount: HTMLElement | null = null;
@@ -139,7 +146,9 @@ export class V2465App {
       case "HOSTS":
         return "postes";
       case "REPORT":
-        return "postes";
+        return "cloture";
+      case "CLOSED":
+        return "rapport";
       default:
         return "commande";
     }
@@ -189,7 +198,7 @@ export class V2465App {
       alfredLevel: this.alfredLevel,
       journal,
       actions: this.actions(),
-      hint: "Vague 4 · postes, bilan et remédiation",
+      hint: "Vague 5 · clôture, rapport U11 et Backup B",
       children: this.withError(this.content(view)),
       onLanguageChange: (language) => {
         this.language = language;
@@ -273,6 +282,10 @@ export class V2465App {
         return posteContent(ctx);
       case "remediation":
         return remediationContent(ctx);
+      case "cloture":
+        return clotureContent(ctx);
+      case "rapport":
+        return rapportContent(ctx);
       default:
         return orderContent(ctx);
     }
@@ -310,6 +323,8 @@ export class V2465App {
       designation: this.designation,
       handover: this.handover,
       selectedHostSlot: this.selectedHostSlot,
+      exportAxes: this.exportAxes,
+      exportDelivery: this.exportDelivery,
       setEnvelope: (value) => {
         this.envelope = value;
       },
@@ -335,7 +350,13 @@ export class V2465App {
       auditorEntry: () => this.auditorEntry(),
       renewAuditorCode: () => this.renewAuditorCode(),
       openHandover: () => this.openHandover(),
-      importTargets: (file) => this.importTargets(file)
+      importTargets: (file) => this.importTargets(file),
+      validateCandidate: () => this.validateCandidate(),
+      revealExportSecret: () => this.revealExportSecret(),
+      openInternalReport: () => this.openInternalReport(),
+      verifyExportAxes: () => this.verifyExportAxes(),
+      deliverExportPackage: () => this.deliverExportPackage(),
+      backupWithPassphrase: () => this.backupWithPassphrase()
     };
   }
 
@@ -489,6 +510,31 @@ export class V2465App {
         back
       );
     }
+    if (this.screen === "cloture") {
+      return h(
+        "div",
+        { class: "row" },
+        projection &&
+        (projection.reportSections.length > 0 ||
+          projection.reportState === "VALIDATED" ||
+          projection.exportState === "PUBLISHED_VERIFIED")
+          ? button("Voir le rapport", () => this.navigate("rapport"), { variant: "primary" })
+          : null,
+        back
+      );
+    }
+    if (this.screen === "rapport") {
+      return h(
+        "div",
+        { class: "row" },
+        projection && !projection.closureRecordPresent
+          ? button("Retour à la clôture", () => this.navigate("cloture"), {
+              variant: "primary"
+            })
+          : null,
+        back
+      );
+    }
     return h(
       "div",
       { class: "row" },
@@ -565,6 +611,18 @@ export class V2465App {
           {},
           "Une EC se propose, s'approuve, s'exécute puis se vérifie par relecture indépendante. Le rollback est disponible après application."
         );
+      case "cloture":
+        return h(
+          "p",
+          {},
+          "La clôture exige la couverture, les gates et une validation dirigeant. La date du prochain audit sera enregistrée dans le registre v3."
+        );
+      case "rapport":
+        return h(
+          "p",
+          {},
+          "Le rapport contient neuf sections publiques. L'annexe interne reste dans U11, sans PDF clair ni impression navigateur."
+        );
       case "expired":
         return h(
           "p",
@@ -604,7 +662,11 @@ export class V2465App {
   }
 
   private async promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
+    purpose:
+      | "DIRECTOR_CODE"
+      | "AUDITOR_CODE"
+      | "ORDER_PASSPHRASE"
+      | "BACKUP_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (!this.bridge.promptSecret) {
@@ -684,6 +746,76 @@ export class V2465App {
     } catch (error) {
       this.error = String(error);
       this.render();
+    }
+  }
+
+  private async validateCandidate(): Promise<void> {
+    const handle = await this.promptSecret(
+      "DIRECTOR_CODE",
+      "Valider le rapport en tant que dirigeant"
+    );
+    if (!handle) return;
+    await this.dispatch({
+      type: "stage8ValidateDirector",
+      presentedCandidateDigest: this.projection?.candidateDigest ?? "",
+      directorSecret: handle
+    });
+  }
+
+  private async revealExportSecret(): Promise<void> {
+    await this.dispatch({ type: "stage8RevealExportSecret" });
+    if (this.bridge.openSecretWindow) {
+      try {
+        await this.bridge.openSecretWindow(
+          "export",
+          this.projection?.secretRemainingMs ?? null
+        );
+      } catch (error) {
+        this.error = String(error);
+        this.render();
+      }
+    }
+  }
+
+  private async openInternalReport(): Promise<void> {
+    try {
+      await this.bridge.openReportReader();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async verifyExportAxes(): Promise<void> {
+    try {
+      this.exportAxes = await this.bridge.verifyExportAxes();
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async deliverExportPackage(): Promise<void> {
+    try {
+      this.exportDelivery = await this.bridge.deliverExportPackage();
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async backupWithPassphrase(): Promise<void> {
+    const handle = await this.promptSecret(
+      "BACKUP_PASSPHRASE",
+      "Phrase secrète de sauvegarde"
+    );
+    if (handle) {
+      await this.dispatch({
+        type: "stage8BackupAndCloseWithPassphrase",
+        backupPassphrase: handle
+      });
     }
   }
 
