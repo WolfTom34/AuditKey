@@ -88,6 +88,10 @@ Règles :
 
 Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpit.
 
+> **Vague 1 livrée le 10 décembre 2026** : shell, `commande`, `missions` (liste en lecture
+> seule), `expired`, licence et gates dans la projection, B1 V2 branché. Le cockpit
+> historique reste le défaut ; bascule par `?ui=v2465` ou `localStorage["aak.ui"]`.
+
 ---
 
 ## 5. Règles d'adaptation de la maquette

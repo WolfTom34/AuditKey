@@ -37,11 +37,23 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   les champs absents sont nommés dans `unavailable`. `toUiEvent` refuse `NOT_IMPLEMENTED`
   (démo, `applyAction`, import direct) et `SECRET_REQUIRED` (reprise, déverrouillage,
   validation dirigeant, backup avec phrase secrète). 6 tests.
+- **Vague 1 réalisée le 10 décembre 2026** :
+  - `AAK-ORDER-V2` branché dans le chemin chiffré B1 ; V1 refusée en PRODUCTION, V2 liée
+    par l'Envelope ID et le digest.
+  - Licence démarrée à l'activation, stockée dans `aak/license.json` (atomique, `0600`),
+    relue dans la projection avec l'état recalculé et les gates.
+  - `UiProjectionDto` expose `license` et `gates` ; l'adaptateur les mappe sans calcul.
+  - Nouvelle entrée V24.6.5 derrière `?ui=v2465` / `localStorage["aak.ui"]`, avec
+    `commande`, `missions` (liste en lecture seule) et `expired`.
+  - Tests : 216 tests Rust, 169 tests UI, 27 tests `v2465`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 1) : 216 tests Rust, 169 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 - **`./scripts/check-all.sh` → `check-all=OK`** (après C5) : 213 tests Rust, 160 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 1 des écrans (shell, `commande`, `missions`, `expired`) derrière
-  un flag, sans remplacer le cockpit actuel.
+- **Prochaine étape** : vague 2 (`entreprise`, `activation`, `auditeur`, `login`) avec
+  `SECRET_UI`, ouverture d'une mission depuis `missions`, et parité étape 3/5.
 
 ## Règles
 

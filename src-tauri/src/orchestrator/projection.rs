@@ -97,6 +97,10 @@ pub struct UiProjection {
     pub order_status: &'static str,
     /// Signed order recap.
     pub order_recap: Option<OrderRecapView>,
+    /// Volume-level license record, if present.
+    pub license: Option<crate::license::LicenseRecord>,
+    /// Screen gates computed by the license policy.
+    pub gates: Vec<crate::license::ScreenGateDto>,
     /// Global route stage number.
     pub route_stage: u8,
     /// Actor role label (`NONE`, `BOOTSTRAP`, `DIRECTOR`, `AUDITOR`).
@@ -361,6 +365,30 @@ impl MissionOrchestrator {
         for outcome in &self.ec_outcomes {
             latest_ec.insert(outcome.remediation, *outcome);
         }
+        let time_available = time_observation
+            .as_ref()
+            .is_some_and(|timestamp| timestamp.is_usable());
+        let license_load = crate::license::load(self.config.root_dir());
+        if license_load.is_err() {
+            notices.push("Licence illisible : nouvel audit bloqué jusqu'à réconciliation.".into());
+        }
+        let license = license_load.ok().flatten();
+        let mut license_view = license.clone();
+        if let Some(record) = license_view.as_mut() {
+            record.status = record.state_at(now_utc.unwrap_or(0), time_available);
+        }
+        let gates = crate::license::screen_gates(
+            license.as_ref(),
+            crate::license::GateInputs {
+                now_utc_s: now_utc.unwrap_or(0),
+                time_available,
+                previous_audit_closed: self.phase == MissionPhase::Closed
+                    || self.closure_record.is_some(),
+                next_sequence_available: true,
+                report_validated: matches!(view.report_state, ReportState::Validated),
+                u11_available: matches!(view.export_state, ExportState::PublishedVerified),
+            },
+        );
         UiProjection {
             phase: self.phase,
             order_status: self.order.status.label(),
@@ -373,6 +401,8 @@ impl MissionOrchestrator {
                 product: recap.product.clone(),
                 license_days: recap.license_days,
             }),
+            license: license_view,
+            gates,
             route_stage: self.header.route_stage,
             actor: actor_label(self.actor),
             accompaniment_mode: self.header.accompaniment_mode,

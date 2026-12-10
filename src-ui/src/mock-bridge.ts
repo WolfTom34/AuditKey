@@ -17,6 +17,8 @@ const initial = (): UiProjectionDto => ({
   phase: "ACTIVATION",
   orderStatus: "ABSENT",
   orderRecap: null,
+  license: null,
+  gates: [],
   routeStage: 3,
   actor: "NONE",
   accompanimentMode: "NONE",

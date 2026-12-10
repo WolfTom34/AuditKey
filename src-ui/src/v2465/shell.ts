@@ -12,6 +12,11 @@ import type { LicenseState } from "./license";
 
 export type { LicenseState } from "./license";
 
+/** Vrai si la chaîne est un écran connu du registre. */
+export function isScreenId(value: string): value is ScreenId {
+  return Object.prototype.hasOwnProperty.call(SCREENS, value);
+}
+
 export type ScreenId =
   | "commande"
   | "activation"
@@ -267,7 +272,7 @@ export const SCREENS: Readonly<Record<ScreenId, ScreenMeta>> = {
   expired: {
     id: "expired",
     phase: "follow",
-    title: { fr: "Licence expirée", en: "Licence expired" },
+    title: { fr: "Licence indisponible", en: "Licence unavailable" },
     intro: {
       fr: "La licence ne permet plus de nouvel audit. Le téléchargement de l'audit complet reste possible avec le code dirigeant.",
       en: "The licence no longer allows a new audit. The full audit can still be downloaded with the Director code."

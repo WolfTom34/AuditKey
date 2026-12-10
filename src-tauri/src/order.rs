@@ -50,6 +50,8 @@ pub enum OrderStatus {
     DecryptFailed,
     /// Plaintext legacy order refused in PRODUCTION.
     PlaintextRefused,
+    /// `AAK-ORDER-V1` encrypted order refused in PRODUCTION (D28).
+    V1RefusedInProduction,
 }
 
 impl OrderStatus {
@@ -72,6 +74,7 @@ impl OrderStatus {
             Self::IdentityMissing => "ORDER_IDENTITY_MISSING",
             Self::DecryptFailed => "ORDER_DECRYPT_FAILED",
             Self::PlaintextRefused => "ORDER_PLAINTEXT_REFUSED",
+            Self::V1RefusedInProduction => "ORDER_V1_REFUSED_IN_PRODUCTION",
         }
     }
 
@@ -396,6 +399,7 @@ fn encrypted_status(status: OrderStatus, detail: impl Into<String>) -> OrderStat
 #[must_use]
 pub fn load_encrypted_order(
     root: &Path,
+    production: bool,
     audit_id: [u8; 16],
     envelope_id: &str,
     key_a_id: [u8; 16],
@@ -445,6 +449,54 @@ pub fn load_encrypted_order(
             );
         }
     };
+    let schema = serde_json::from_slice::<serde_json::Value>(plaintext.as_slice())
+        .ok()
+        .and_then(|value| {
+            value
+                .get("schema")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    if schema == crate::order_v2::ORDER_V2_SCHEMA {
+        let order = match crate::order_v2::OrderV2::parse(plaintext.as_slice()) {
+            Ok(order) => order,
+            Err(error) => return encrypted_status(OrderStatus::InvalidSchema, error.detail),
+        };
+        if !order.envelope_matches(envelope_id) {
+            return encrypted_status(OrderStatus::Mismatch, "Liaison enveloppe divergente.");
+        }
+        let recap = OrderRecap {
+            order_id: order.order.reference.clone(),
+            company: order.company.legal_name.clone(),
+            director: format!("{} {}", order.director.first_name, order.director.last_name)
+                .trim()
+                .to_owned(),
+            contract_reference: order.order.reference.clone(),
+            // V2 does not carry a document count; the UI displays "—" for zero.
+            documents: 0,
+            product: order.offer.product.clone(),
+            license_days: order.offer.license_days,
+        };
+        let mut digest_input = Vec::with_capacity(ciphertext.len() + identity_bytes.len());
+        digest_input.extend_from_slice(&ciphertext);
+        digest_input.extend_from_slice(&identity_bytes);
+        let digest = aak_ports::sha256_digest(&digest_input);
+        digest_input.fill(0);
+        return OrderState {
+            status: OrderStatus::Verified,
+            recap: Some(recap),
+            detail: None,
+            digest: Some(digest),
+            protection: OrderProtectionMode::EncryptedAge,
+        };
+    }
+    if schema == "AAK-ORDER-V1" && production {
+        return encrypted_status(
+            OrderStatus::V1RefusedInProduction,
+            "Commande V1 refusée en PRODUCTION : réémettez une commande AAK-ORDER-V2.",
+        );
+    }
     let payload: OrderPayload = match serde_json::from_slice(plaintext.as_slice()) {
         Ok(value) => value,
         Err(error) => {
@@ -535,6 +587,51 @@ mod tests {
         .expect("valid order")
     }
 
+    fn valid_order_v2_bytes() -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "schema": "AAK-ORDER-V2",
+            "preparedAt": "2026-12-10T10:00:00Z",
+            "order": {
+                "reference": "CMD-2026-001",
+                "envelopeIdExpected": "ENV-2026-001",
+                "contractSignedAt": "2026-12-09T15:00:00Z",
+                "termsVersion": "2026-12",
+                "termsAcceptedAt": "2026-12-09T15:00:00Z"
+            },
+            "company": {
+                "legalName": "Exemple SAS",
+                "siret": "73282932000074",
+                "sector": "Industrie"
+            },
+            "director": {
+                "firstName": "Camille",
+                "lastName": "Martin",
+                "role": "GERANT",
+                "roleOther": null,
+                "email": "camille@example.fr",
+                "phone": "+33612345678"
+            },
+            "organisation": {
+                "employees": 24,
+                "sites": [{ "name": "Siège", "city": "Lyon" }]
+            },
+            "it": {
+                "estimatedWorkstations": 18,
+                "management": "MIXTE"
+            },
+            "activity": "Atelier de fabrication et de pose de menuiseries sur mesure.",
+            "perceivedRisk": {
+                "level": "MODERE",
+                "note": "Vigilance sur les accès distants"
+            },
+            "offer": {
+                "product": "CLE-V1",
+                "licenseDays": 365
+            }
+        }))
+        .expect("v2 order")
+    }
+
     fn encrypted_root(tag: &str, payload: &[u8]) -> (std::path::PathBuf, String) {
         use aak_order_keygen::{encrypt_order_for_public_key, generate_order_key};
 
@@ -594,6 +691,7 @@ mod tests {
         let (root, password) = encrypted_root("decrypt", &valid_order_bytes());
         let state = load_encrypted_order(
             &root,
+            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -606,21 +704,42 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_order_is_accepted_in_production() {
-        let (root, password) = encrypted_root("production", &valid_order_bytes());
-        assert_eq!(
-            load(&root, true).status,
-            OrderStatus::PassphraseRequired,
-            "the encrypted format must be requested, not refused, in PRODUCTION"
-        );
+    fn encrypted_order_v2_decrypts_and_maps_recap() {
+        let (root, password) = encrypted_root("v2", &valid_order_v2_bytes());
         let state = load_encrypted_order(
             &root,
+            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
             password.as_bytes(),
         );
         assert_eq!(state.status, OrderStatus::Verified);
+        let recap = state.recap.expect("recap");
+        assert_eq!(recap.company, "Exemple SAS");
+        assert_eq!(recap.director, "Camille Martin");
+        assert_eq!(recap.license_days, 365);
+        assert_eq!(recap.documents, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn encrypted_order_v1_is_refused_in_production() {
+        let (root, password) = encrypted_root("production", &valid_order_bytes());
+        assert_eq!(
+            load(&root, true).status,
+            OrderStatus::PassphraseRequired,
+            "the encrypted format must be requested before the V1 refusal"
+        );
+        let state = load_encrypted_order(
+            &root,
+            true,
+            [0x11; 16],
+            "ENV-2026-001",
+            [0xa1; 16],
+            password.as_bytes(),
+        );
+        assert_eq!(state.status, OrderStatus::V1RefusedInProduction);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -629,6 +748,7 @@ mod tests {
         let (root, _) = encrypted_root("bad-password", &valid_order_bytes());
         let state = load_encrypted_order(
             &root,
+            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -657,6 +777,7 @@ mod tests {
         std::fs::write(&path, ciphertext).expect("tamper");
         let state = load_encrypted_order(
             &root,
+            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],
@@ -677,6 +798,7 @@ mod tests {
         let (root, password) = encrypted_root("mismatch", payload.as_bytes());
         let state = load_encrypted_order(
             &root,
+            false,
             [0x11; 16],
             "ENV-2026-001",
             [0xa1; 16],

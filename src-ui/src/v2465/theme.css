@@ -1147,3 +1147,15 @@
     transition: none !important;
   }
 }
+
+/* Hôte de la nouvelle application : neutralise le padding du cockpit historique. */
+body.aak-v2465-host {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  background: #f6f7fb;
+}
+
+body.aak-v2465-host:has(.aak-v2465[data-theme="dark"]) {
+  background: #0b1020;
+}

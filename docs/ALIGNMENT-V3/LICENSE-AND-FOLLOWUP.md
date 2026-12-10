@@ -3,6 +3,12 @@
 Statut : **validé par le porteur produit**, 10 décembre 2026.
 Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 
+> **Implémentation vague 1 (10 décembre 2026)** : `aak/license.json` est écrit de façon
+> atomique avec permissions `0600`. La protection `K_mac` au repos reste à brancher (PR6) ;
+> la release PRODUCTION reste gatée par PR6. Le fichier est relu à chaque projection et
+> l'état affiché est recalculé avec le temps qualifié ; un fichier illisible produit
+> `ABSENT` + notice, jamais `ACTIVE`.
+
 ---
 
 ## 1. Licence volume-level

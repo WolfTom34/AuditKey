@@ -19,13 +19,11 @@ import {
   type CockpitCommand,
   type CockpitView
 } from "./contracts";
-import type { ScreenId } from "./shell";
+import { isScreenId, type ScreenId } from "./shell";
 
 const BASE_UNAVAILABLE: readonly string[] = [
-  "license",
   "risk",
   "score",
-  "gates",
   "company.siret",
   "company.sector",
   "company.activity",
@@ -49,6 +47,17 @@ export function toView(projection: UiProjectionDto, screen: ScreenId): CockpitVi
       }
     : null;
   const unavailable = company ? [...BASE_UNAVAILABLE] : [...BASE_UNAVAILABLE, "company"];
+  if (!projection.license) unavailable.push("license");
+  const gates: Partial<Record<ScreenId, string>> = {};
+  for (const gate of projection.gates ?? []) {
+    if (!isScreenId(gate.screen)) {
+      unavailable.push(`gates.${gate.screen}`);
+      continue;
+    }
+    if (!gate.allowed) {
+      gates[gate.screen] = gate.reasonText ?? gate.reasonCode ?? "Indisponible";
+    }
+  }
   return {
     screen,
     phase: projection.phase,
@@ -64,7 +73,7 @@ export function toView(projection: UiProjectionDto, screen: ScreenId): CockpitVi
       codeHandedOver: projection.stage5D06HandedOver,
       name: null
     },
-    license: null,
+    license: projection.license?.status ?? null,
     risk: null,
     score: null,
     coverage: {
@@ -88,7 +97,7 @@ export function toView(projection: UiProjectionDto, screen: ScreenId): CockpitVi
       backupBState: projection.backupBState,
       sections: projection.reportSections
     },
-    gates: {},
+    gates,
     unavailable
   };
 }

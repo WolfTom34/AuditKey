@@ -76,7 +76,15 @@ const projection = baseProjection({
   reportState: "VALIDATED",
   step8State: "CLOSED",
   exportState: "PUBLISHED_VERIFIED",
-  backupBState: "VERIFIED"
+  backupBState: "VERIFIED",
+  gates: [
+    {
+      screen: "nouvelAudit",
+      allowed: false,
+      reasonCode: "LICENSE_GRACE_CLOSE_ONLY",
+      reasonText: "Grâce limitée"
+    }
+  ]
 });
 
 function eventFor(command: CockpitCommand): string {
@@ -106,7 +114,7 @@ describe("adaptateur V24.6.5", () => {
     expect(view.unavailable).toContain("license");
     expect(view.unavailable).toContain("risk");
     expect(view.unavailable).toContain("score");
-    expect(view.unavailable).toContain("gates");
+    expect(view.gates.nouvelAudit).toBe("Grâce limitée");
     expect(view.unavailable).toContain("company.siret");
   });
 
@@ -116,6 +124,23 @@ describe("adaptateur V24.6.5", () => {
     expect(view.unavailable).toContain("company");
     expect(view.license).toBeNull();
     expect(view.risk).toBeNull();
+  });
+
+  it("signale une gate dont l'écran est inconnu", () => {
+    const view = toView(
+      baseProjection({
+        gates: [
+          {
+            screen: "inconnu",
+            allowed: false,
+            reasonCode: "UNKNOWN",
+            reasonText: null
+          }
+        ]
+      }),
+      "commande"
+    );
+    expect(view.unavailable).toContain("gates.inconnu");
   });
 
   it("ne contient aucun code ni secret", () => {

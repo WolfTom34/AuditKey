@@ -33,6 +33,7 @@ impl MissionOrchestrator {
             .map_err(OrchestratorError::Port)?;
         let state = crate::order::load_encrypted_order(
             self.config.root_dir(),
+            self.config.environment == EnvironmentMode::Production,
             self.config.audit_id.0,
             &self.config.envelope_id_expected,
             self.config.key_a_id.0,
@@ -46,6 +47,22 @@ impl MissionOrchestrator {
         self.order
             .apply_activation_digest(self.order_digest_at_activation);
         Ok(self.projection())
+    }
+
+    /// Starts the volume-level license once, at activation.
+    ///
+    /// The license is authoritative only after a successful atomic write. A failure is surfaced
+    /// as a notice and leaves the mission without a new-audit right; it never invents `ACTIVE`.
+    fn ensure_license_started(&self, now_utc_s: u64) -> Result<bool, crate::license::LicenseError> {
+        let root = self.config.root_dir();
+        if crate::license::load(root)?.is_some() {
+            return Ok(false);
+        }
+        let audit = aak_ports::hex_encode(&self.config.audit_id.0);
+        let record =
+            crate::license::LicenseRecord::start(format!("LIC-{audit}"), audit, now_utc_s)?;
+        crate::license::save(root, &record)?;
+        Ok(true)
     }
 
     pub(super) fn activate(
@@ -74,6 +91,7 @@ impl MissionOrchestrator {
                 Stage3BlockReason::ActivationTimeProvenanceIncomplete,
             )
         })?;
+        let activation_now = time_observation.utc_seconds;
         let key_status = self.store.poll_key_a_status()?;
         let capacity = self.store.check_key_a_free_bytes(4_096)?;
         let prewrite_guards_ok =
@@ -161,6 +179,9 @@ impl MissionOrchestrator {
                 crate::order::OrderStatus::IdentityMissing => "ORDER_IDENTITY_MISSING",
                 crate::order::OrderStatus::DecryptFailed => "ORDER_DECRYPT_FAILED",
                 crate::order::OrderStatus::PlaintextRefused => "ORDER_PLAINTEXT_REFUSED",
+                crate::order::OrderStatus::V1RefusedInProduction => {
+                    "ORDER_V1_REFUSED_IN_PRODUCTION"
+                }
                 crate::order::OrderStatus::Verified => "ORDER_FILE_VERIFIED",
             };
             return Err(OrchestratorError::Workflow(reason));
@@ -201,6 +222,15 @@ impl MissionOrchestrator {
                 self.header.revision = Revision(u64::from(activation_ref.revision));
                 self.advance_phase(MissionTransitionEvent::ActivationCompleted)?;
                 self.order_digest_at_activation = self.order.digest;
+                match self.ensure_license_started(activation_now) {
+                    Ok(true) => self
+                        .notices
+                        .push("Licence démarrée à l'activation (365 j + 15 j).".into()),
+                    Ok(false) => {}
+                    Err(error) => self
+                        .notices
+                        .push(format!("Licence non enregistrée : {}.", error.code())),
+                }
                 self.notices.push("Activation confirmée sur Clé A.".into());
                 Ok(self.projection())
             }

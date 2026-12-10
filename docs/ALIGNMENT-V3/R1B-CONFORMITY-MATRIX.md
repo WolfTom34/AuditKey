@@ -3,6 +3,10 @@
 Statut : **référence d'intégration**, 10 décembre 2026.
 Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 
+> **Vague 1 livrée le 10 décembre 2026** : `commande`, `missions` (lecture seule) et `expired`
+> derrière le flag `?ui=v2465`. Les écrans `activation`, `entreprise`, `auditeur` et `login`
+> restent en vague 2 ; les autres vagues suivent.
+
 Légende :
 
 - `DIRECT` : portage visuel/UX sans changement de contrat.

@@ -1076,6 +1076,10 @@ pub struct UiProjectionDto {
     pub order_status: String,
     /// Signed order recap.
     pub order_recap: Option<OrderRecapDto>,
+    /// Volume-level license record, if present.
+    pub license: Option<crate::license::LicenseRecord>,
+    /// Screen gates computed by the license policy.
+    pub gates: Vec<crate::license::ScreenGateDto>,
     /// Route stage.
     pub route_stage: u8,
     /// Actor.
@@ -1262,6 +1266,8 @@ impl From<UiProjection> for UiProjectionDto {
             phase: value.phase.to_string(),
             order_status: value.order_status.to_owned(),
             order_recap: value.order_recap.map(Into::into),
+            license: value.license,
+            gates: value.gates,
             route_stage: value.route_stage,
             actor: value.actor.to_owned(),
             accompaniment_mode: mode_label(value.accompaniment_mode).to_owned(),
@@ -1990,6 +1996,8 @@ mod tests {
             phase: aak_core::MissionPhase::Activation,
             order_status: "ABSENT",
             order_recap: None,
+            license: None,
+            gates: Vec::new(),
             route_stage: 3,
             actor: "NONE",
             accompaniment_mode: aak_ports::AccompanimentMode::None,

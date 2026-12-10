@@ -3,6 +3,11 @@
 //! Une licence par Clé A, pas par mission. Le temps qualifié (`K_time`) est requis pour
 //! démarrer et pour ouvrir un nouvel audit ; un temps indisponible ou un recul bloque les
 //! nouveaux audits sans inventer de succès. Ce module est pur : aucune I/O, aucun secret.
+//!
+//! Limitation wave 1 : l'enregistrement est un JSON atomique `aak/license.json`. La protection
+//! `K_mac` au repos reste à brancher (PR6) ; la release PRODUCTION reste gatée par PR6.
+
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +19,8 @@ pub const LICENSE_DAYS: u64 = 365;
 pub const GRACE_DAYS: u64 = 15;
 /// Secondes dans une journée.
 pub const DAY_SECONDS: u64 = 86_400;
+/// Chemin relatif de l'enregistrement dans le volume `A`.
+pub const LICENSE_RELATIVE_PATH: &str = "aak/license.json";
 
 /// État de licence affiché et utilisé par les gates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -62,6 +69,8 @@ pub enum LicenseError {
     Rollback,
     /// Dépassement arithmétique.
     Overflow,
+    /// Lecture ou écriture de l'enregistrement impossible.
+    StorageFailure,
 }
 
 impl LicenseError {
@@ -73,6 +82,7 @@ impl LicenseError {
             Self::TimeUnavailable => "LICENSE_TIME_UNAVAILABLE",
             Self::Rollback => "LICENSE_TIME_ROLLBACK",
             Self::Overflow => "LICENSE_OVERFLOW",
+            Self::StorageFailure => "LICENSE_STORAGE_FAILURE",
         }
     }
 }
@@ -222,6 +232,60 @@ impl LicenseRecord {
         self.status = state;
         Ok(state)
     }
+}
+
+/// Absolute path of the license record under a volume root.
+#[must_use]
+pub fn license_path(root: &Path) -> PathBuf {
+    root.join(LICENSE_RELATIVE_PATH)
+}
+
+/// Loads the license record, if present.
+///
+/// # Errors
+/// Returns [`LicenseError::InvalidRecord`] if the file is corrupt or tampered, and
+/// [`LicenseError::StorageFailure`] if it cannot be read.
+pub fn load(root: &Path) -> Result<Option<LicenseRecord>, LicenseError> {
+    match std::fs::read(license_path(root)) {
+        Ok(bytes) => {
+            let record: LicenseRecord =
+                serde_json::from_slice(&bytes).map_err(|_| LicenseError::InvalidRecord)?;
+            record.validate()?;
+            Ok(Some(record))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(LicenseError::StorageFailure),
+    }
+}
+
+/// Writes the license record atomically with owner-only permissions.
+///
+/// # Errors
+/// Returns [`LicenseError::InvalidRecord`] if the record is inconsistent, and
+/// [`LicenseError::StorageFailure`] if the write fails.
+pub fn save(root: &Path, record: &LicenseRecord) -> Result<(), LicenseError> {
+    record.validate()?;
+    let path = license_path(root);
+    let parent = path.parent().ok_or(LicenseError::StorageFailure)?;
+    std::fs::create_dir_all(parent).map_err(|_| LicenseError::StorageFailure)?;
+    let bytes = serde_json::to_vec_pretty(record).map_err(|_| LicenseError::StorageFailure)?;
+    let tmp = path.with_extension("tmp");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    use std::io::Write;
+    let mut file = options
+        .open(&tmp)
+        .map_err(|_| LicenseError::StorageFailure)?;
+    file.write_all(&bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| LicenseError::StorageFailure)?;
+    std::fs::rename(&tmp, &path).map_err(|_| LicenseError::StorageFailure)?;
+    Ok(())
 }
 
 fn valid_identifier(value: &str) -> bool {
@@ -566,5 +630,39 @@ mod tests {
         let mut license = record();
         license.expires_at_utc_s += 1;
         assert_eq!(license.validate(), Err(LicenseError::InvalidRecord));
+    }
+
+    fn temp_root(label: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "aak-license-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("root");
+        root
+    }
+
+    #[test]
+    fn license_store_round_trip() {
+        let root = temp_root("round-trip");
+        assert_eq!(load(&root), Ok(None));
+        let record = record();
+        save(&root, &record).expect("save");
+        assert_eq!(load(&root), Ok(Some(record)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn license_store_rejects_tampered_json() {
+        let root = temp_root("tampered");
+        let path = license_path(&root);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(&path, b"{ not json").expect("write");
+        assert_eq!(load(&root), Err(LicenseError::InvalidRecord));
+        let _ = std::fs::remove_dir_all(root);
     }
 }

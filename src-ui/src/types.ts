@@ -7,6 +7,8 @@ export type Phase =
   | "REPORT"
   | "CLOSED";
 
+import type { LicenseRecordDto, ScreenGateDto } from "./v2465/license";
+
 export type Mode = "NONE" | "PAS_A_PAS" | "COMPRENDRE" | "DETAILS";
 export type Section = "S01" | "S02" | "S03" | "S04" | "S05" | "S06" | "S07";
 export type ReportState =
@@ -185,6 +187,8 @@ export interface UiProjectionDto {
   phase: Phase;
   orderStatus: string;
   orderRecap: OrderRecapDto | null;
+  license: LicenseRecordDto | null;
+  gates: ScreenGateDto[];
   routeStage: number;
   actor: string;
   accompanimentMode: Mode;
