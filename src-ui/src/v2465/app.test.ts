@@ -7,6 +7,7 @@ import type {
   FindingDto,
   HostSessionViewDto,
   LicenseRecordDto,
+  MissionConfigDto,
   MissionSummaryDto,
   SecretHandleDto,
   UiEventDto,
@@ -108,6 +109,12 @@ const hostFinding = (): FindingDto => ({
   priorityCode: 1,
   covered: true,
   unfavorable: true
+});
+
+const closedMission = (): MissionSummaryDto => ({
+  ...missionSummary(),
+  state: "ARCHIVED",
+  closedAtUtcS: 100
 });
 
 describe("application V24.6.5 — vagues 1 à 3", () => {
@@ -638,5 +645,131 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(dispatch).toHaveBeenCalledWith({ type: "stage8CloseExportSecret" });
+  });
+
+  it("affiche le suivi depuis le rapport", async () => {
+    const projection = baseProjection({
+      phase: "CLOSED",
+      closureRecordPresent: true,
+      license: license("ACTIVE")
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.querySelector("[data-screen='rapport']")).not.toBeNull();
+    const suivi = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir le suivi"
+    ) as HTMLButtonElement;
+    suivi.click();
+
+    expect(document.querySelector("[data-screen='suivi']")).not.toBeNull();
+    expect(document.body.textContent).toContain("Prochain audit");
+    expect(document.body.textContent).toContain("Licence active");
+  });
+
+  it("planifie le prochain audit dans le registre", async () => {
+    const setNextAuditDue = vi.fn(async () => undefined);
+    const projection = baseProjection({
+      phase: "CLOSED",
+      closureRecordPresent: true,
+      license: license("ACTIVE")
+    });
+    const app = new V2465App(
+      bridgeFor(projection, [closedMission()], {
+        setNextAuditDue
+      } as Partial<CockpitBridge>)
+    );
+    await app.start();
+    const suivi = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir le suivi"
+    ) as HTMLButtonElement;
+    suivi.click();
+
+    const path = document.querySelector(
+      "input[aria-label='Chemin de la Clé A']"
+    ) as HTMLInputElement;
+    path.value = "/tmp/aak-a";
+    path.dispatchEvent(new Event("input", { bubbles: true }));
+    const list = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Lister"
+    ) as HTMLButtonElement;
+    list.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const date = document.querySelector(
+      "input[aria-label='Date du prochain audit']"
+    ) as HTMLInputElement;
+    date.value = "2026-12-31";
+    const plan = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Planifier"
+    ) as HTMLButtonElement;
+    plan.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(setNextAuditDue).toHaveBeenCalledWith(
+      "/tmp/aak-a",
+      closedMission().auditId,
+      Math.floor(Date.parse("2026-12-31T00:00:00Z") / 1000)
+    );
+  });
+
+  it("crée un nouvel audit lié à l'audit précédent", async () => {
+    const closed = closedMission();
+    const createMission = vi.fn(async (_config: MissionConfigDto) =>
+      baseProjection({ phase: "ACTIVATION" })
+    );
+    const projection = baseProjection({
+      phase: "CLOSED",
+      closureRecordPresent: true,
+      license: license("ACTIVE")
+    });
+    const app = new V2465App(
+      bridgeFor(projection, [closed], { createMission } as Partial<CockpitBridge>)
+    );
+    await app.start();
+    const suivi = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir le suivi"
+    ) as HTMLButtonElement;
+    suivi.click();
+
+    const path = document.querySelector(
+      "input[aria-label='Chemin de la Clé A']"
+    ) as HTMLInputElement;
+    path.value = "/tmp/aak-a";
+    path.dispatchEvent(new Event("input", { bubbles: true }));
+    const list = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Lister"
+    ) as HTMLButtonElement;
+    list.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const newAudit = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Préparer un nouvel audit"
+    ) as HTMLButtonElement;
+    newAudit.click();
+    expect(document.querySelector("[data-screen='nouvelAudit']")).not.toBeNull();
+
+    const keyB = document.querySelector("input[aria-label='Clé B']") as HTMLInputElement;
+    keyB.value = "/tmp/aak-b";
+    const keyAId = document.querySelector("input[aria-label='Key A ID']") as HTMLInputElement;
+    keyAId.value = "a1".repeat(16);
+    const envelope = document.querySelector(
+      "input[aria-label='Envelope ID']"
+    ) as HTMLInputElement;
+    envelope.value = "ENV-NOUVEAU";
+    const create = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Créer le nouvel audit"
+    ) as HTMLButtonElement;
+    create.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(createMission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keyADir: "/tmp/aak-a",
+        keyBDir: "/tmp/aak-b",
+        envelopeId: "ENV-NOUVEAU",
+        previousAuditId: closed.auditId
+      })
+    );
   });
 });

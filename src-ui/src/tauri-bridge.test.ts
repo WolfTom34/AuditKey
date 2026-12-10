@@ -17,6 +17,7 @@ const BRIDGE_COMMANDS = [
   "create_mission",
   "open_mission",
   "list_missions",
+  "set_next_audit_due",
   "archive_mission",
   "purge_mission",
   "get_projection",
@@ -273,6 +274,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.createMission(demoConfig);
   await target.openMission(demoConfig);
   await target.listMissions("/Volumes/AAK-A");
+  await target.setNextAuditDue("/Volumes/AAK-A", "11".repeat(16), 1_700_000_000);
   await target.archiveMission("/Volumes/AAK-A", "11".repeat(16));
   await target.purgeMission("/Volumes/AAK-A", "11".repeat(16), {
     slot: 0,

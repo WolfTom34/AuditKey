@@ -132,6 +132,7 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     createMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
     openMission: vi.fn(async (_config: MissionConfigDto) => baseProjection()),
     listMissions: vi.fn(async (_keyADir: string) => []),
+    setNextAuditDue: vi.fn(async () => undefined),
     archiveMission: vi.fn(async (_keyADir: string, _auditId: string) => undefined),
     purgeMission: vi.fn(async () => ({
       status: "PURGED" as const,

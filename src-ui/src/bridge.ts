@@ -16,6 +16,7 @@ export interface CockpitBridge {
   createMission(config: MissionConfigDto): Promise<UiProjectionDto>;
   openMission(config: MissionConfigDto): Promise<UiProjectionDto>;
   listMissions(keyADir: string): Promise<MissionSummaryDto[]>;
+  setNextAuditDue(keyADir: string, auditId: string, dueUtcS: number): Promise<void>;
   archiveMission(keyADir: string, auditId: string): Promise<void>;
   purgeMission(
     keyADir: string,

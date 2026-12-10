@@ -19,6 +19,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 5 livrée le 10 décembre 2026** : `cloture` et `rapport`, avec gates, validation
 > dirigeant, livrables, secret 60 s, Backup B, 9 sections et lecteur U11.
+>
+> **Vague 6 livrée le 10 décembre 2026** : `suivi` et `nouvelAudit`, date du prochain audit
+> dans le registre v3 et lien `previous_audit_id`. Rescan/exclusions à brancher en 6.1.
 
 Légende :
 

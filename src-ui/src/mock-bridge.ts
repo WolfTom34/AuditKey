@@ -140,6 +140,16 @@ export class MockBridge implements CockpitBridge {
     return this.missions.map((mission) => ({ ...mission }));
   }
 
+  async setNextAuditDue(
+    _keyADir: string,
+    auditId: string,
+    dueUtcS: number
+  ): Promise<void> {
+    this.missions = this.missions.map((mission) =>
+      mission.auditId === auditId ? { ...mission, nextAuditDueUtcS: dueUtcS } : mission
+    );
+  }
+
   async archiveMission(_keyADir: string, auditId: string): Promise<void> {
     this.missions = this.missions.map((mission) =>
       mission.auditId === auditId ? { ...mission, state: "ARCHIVED" } : mission

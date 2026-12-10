@@ -12,6 +12,10 @@ Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 > **Vague 5 (10 décembre 2026)** : l'écran `cloture` affiche les gates et la couverture.
 > L'écriture de `nextAuditDueUtcS` dans le registre v3 reste branchée en vague 6, avec
 > l'écran `suivi` et la fenêtre « au plus tard 3 mois ».
+>
+> **Vague 6 (10 décembre 2026)** : `set_next_audit_due` écrit la date dans le registre v3
+> (bornée à trois mois par l'UI) ; `previous_audit_id` est lié à la création. Le rescan
+> comparatif et les exclusions `keep`/`lift` restent à brancher.
 
 ---
 

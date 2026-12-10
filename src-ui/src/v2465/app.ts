@@ -30,6 +30,7 @@ import type {
   ScreenContext
 } from "./screens/context";
 import { expiredContent } from "./screens/expired";
+import { nouvelAuditContent, suiviContent } from "./screens/followup";
 import { postesContent, posteContent, remediationContent } from "./screens/hosts";
 import { missionsContent } from "./screens/missions";
 import {
@@ -60,6 +61,8 @@ const IMPLEMENTED: readonly ScreenId[] = [
   "remediation",
   "cloture",
   "rapport",
+  "suivi",
+  "nouvelAudit",
   "missions",
   "expired"
 ];
@@ -198,7 +201,7 @@ export class V2465App {
       alfredLevel: this.alfredLevel,
       journal,
       actions: this.actions(),
-      hint: "Vague 5 · clôture, rapport U11 et Backup B",
+      hint: "Vague 6 · suivi et nouvel audit",
       children: this.withError(this.content(view)),
       onLanguageChange: (language) => {
         this.language = language;
@@ -286,6 +289,10 @@ export class V2465App {
         return clotureContent(ctx);
       case "rapport":
         return rapportContent(ctx);
+      case "suivi":
+        return suiviContent(ctx);
+      case "nouvelAudit":
+        return nouvelAuditContent(ctx);
       default:
         return orderContent(ctx);
     }
@@ -309,6 +316,8 @@ export class V2465App {
       },
       loadMissions: () => this.loadMissions(),
       openSelectedMission: () => this.openSelectedMission(),
+      setNextAuditDue: (auditId, dueUtcS) => this.setNextAuditDue(auditId, dueUtcS),
+      createNewAudit: (config) => this.createNewAudit(config),
       render: () => this.render()
     };
   }
@@ -532,6 +541,32 @@ export class V2465App {
               variant: "primary"
             })
           : null,
+        projection?.closureRecordPresent
+          ? button("Voir le suivi", () => this.navigate("suivi"), { variant: "primary" })
+          : null,
+        back
+      );
+    }
+    if (this.screen === "suivi") {
+      const closed = this.missions.some(
+        (mission) => mission.closedAtUtcS !== null && mission.state !== "PURGED"
+      );
+      return h(
+        "div",
+        { class: "row" },
+        projection?.license?.status === "ACTIVE" && closed
+          ? button("Préparer un nouvel audit", () => this.navigate("nouvelAudit"), {
+              variant: "primary"
+            })
+          : null,
+        back
+      );
+    }
+    if (this.screen === "nouvelAudit") {
+      return h(
+        "div",
+        { class: "row" },
+        button("Retour au suivi", () => this.navigate("suivi"), { variant: "primary" }),
         back
       );
     }
@@ -622,6 +657,18 @@ export class V2465App {
           "p",
           {},
           "Le rapport contient neuf sections publiques. L'annexe interne reste dans U11, sans PDF clair ni impression navigateur."
+        );
+      case "suivi":
+        return h(
+          "p",
+          {},
+          "Le suivi affiche la licence, la séquence et la date du prochain audit. Un audit en retard est signalé sans prolonger la licence."
+        );
+      case "nouvelAudit":
+        return h(
+          "p",
+          {},
+          "Un nouvel audit exige l'audit précédent clôturé, une licence ACTIVE et la séquence suivante. Le rescan comparatif reste à brancher."
         );
       case "expired":
         return h(
@@ -816,6 +863,28 @@ export class V2465App {
         type: "stage8BackupAndCloseWithPassphrase",
         backupPassphrase: handle
       });
+    }
+  }
+
+  private async setNextAuditDue(auditId: string, dueUtcS: number): Promise<void> {
+    try {
+      await this.bridge.setNextAuditDue(this.keyADir, auditId, dueUtcS);
+      await this.loadMissions();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async createNewAudit(config: MissionConfigDto): Promise<void> {
+    this.error = null;
+    try {
+      this.projection = await this.bridge.createMission(config);
+      this.screen = this.defaultScreen(this.projection);
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
     }
   }
 

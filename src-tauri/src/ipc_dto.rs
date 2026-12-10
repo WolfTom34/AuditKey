@@ -95,6 +95,9 @@ pub struct MissionConfigDto {
     /// Closure profile: `DEMO` (default) or `COMPLETE`.
     #[serde(default)]
     pub closure_profile: aak_core::ClosureProfile,
+    /// Previous audit identifier hex, for a follow-up mission.
+    #[serde(default)]
+    pub previous_audit_id: Option<String>,
 }
 
 impl MissionConfigDto {
@@ -154,6 +157,18 @@ impl MissionConfigDto {
 pub struct MissionListRequest {
     /// Mounted `Clé A` root directory.
     pub key_a_dir: String,
+}
+
+/// Next audit due request (mounted `Clé A` root).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextAuditDueRequest {
+    /// Mounted `Clé A` root directory.
+    pub key_a_dir: String,
+    /// Audit identifier hex.
+    pub audit_id: String,
+    /// Next audit due date, UTC seconds.
+    pub due_utc_s: u64,
 }
 
 /// Mission summary for the cockpit list.

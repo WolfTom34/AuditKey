@@ -5,6 +5,7 @@ fn main() {
             "create_mission",
             "open_mission",
             "list_missions",
+            "set_next_audit_due",
             "archive_mission",
             "purge_mission",
             "get_projection",

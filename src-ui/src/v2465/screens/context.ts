@@ -7,6 +7,7 @@
 
 import type {
   ExportDeliveryDto,
+  MissionConfigDto,
   MissionSummaryDto,
   ReaderAxesDto,
   SecretHandleDto,
@@ -42,6 +43,8 @@ export interface MissionsContext {
   selectMission(mission: MissionSummaryDto): void;
   loadMissions(): Promise<void>;
   openSelectedMission(): Promise<void>;
+  setNextAuditDue(auditId: string, dueUtcS: number): Promise<void>;
+  createNewAudit(config: MissionConfigDto): Promise<void>;
   render(): void;
 }
 

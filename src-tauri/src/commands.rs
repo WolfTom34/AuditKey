@@ -17,9 +17,9 @@ use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
     error_text, hex32, parse_hex16, parse_mode, parse_secret_purpose, AlfredBlockDto,
     ArchiveMissionRequest, AskAlfredRequest, CapabilityManifestDto, ExportDeliveryDto,
-    InternalReportDto, MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto,
-    PurgeMissionRequest, ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto,
-    UiProjectionDto,
+    InternalReportDto, MissionConfigDto, MissionListRequest, MissionSummaryDto,
+    NextAuditDueRequest, PurgeMissionDto, PurgeMissionRequest, ReaderAxesDto, SecretHandleDto,
+    SecretSubmissionDto, UiEventDto, UiProjectionDto,
 };
 #[cfg(feature = "test-harness")]
 use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
@@ -202,12 +202,19 @@ pub fn create_mission(
     state: State<'_, AppState>,
     config: MissionConfigDto,
 ) -> Result<UiProjectionDto, String> {
+    let previous_audit_id = config.previous_audit_id.clone();
     let mut mission = config.into_config()?;
     let root = mission.key_a_dir.clone();
     let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
     let mission_dir = registry
         .ensure_mission(mission.audit_id.0, mission.asset_id.0, registry_now(), None)
         .map_err(|error| error.code().to_owned())?;
+    if let Some(previous) = previous_audit_id {
+        let previous = parse_hex16(&previous)?;
+        registry
+            .set_previous_audit(mission.audit_id.0, previous.0)
+            .map_err(|error| error.code().to_owned())?;
+    }
     mission.key_a_root = Some(root);
     mission.key_a_dir = mission_dir;
     let unlocked = unlock_or_initialize(&state, &mission, true)?;
@@ -290,6 +297,21 @@ pub fn list_missions(request: MissionListRequest) -> Result<Vec<MissionSummaryDt
         .map_err(|error| error.code().to_owned())?;
     let entries = registry.list().map_err(|error| error.code().to_owned())?;
     Ok(entries.iter().map(MissionSummaryDto::from_entry).collect())
+}
+
+/// Sets the next audit due date for a mission in the registry.
+///
+/// # Errors
+/// Returns a message if the audit identifier is invalid, the mission is unknown, or the
+/// registry cannot be written.
+#[command]
+pub fn set_next_audit_due(request: NextAuditDueRequest) -> Result<(), String> {
+    let audit = parse_hex16(&request.audit_id)?.0;
+    let registry = MissionRegistry::open(PathBuf::from(&request.key_a_dir))
+        .map_err(|error| error.code().to_owned())?;
+    registry
+        .set_next_audit_due(audit, request.due_utc_s)
+        .map_err(|error| error.code().to_owned())
 }
 
 /// Archives a mission without deleting its directory.

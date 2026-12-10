@@ -101,10 +101,23 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (vague 5) : 217 tests Rust, 186 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 6 (`suivi`, `nouvelAudit`) avec licence, séquence, rescan,
-  exclusions `keep`/`lift`, et écriture de `nextAuditDueUtcS` dans le registre v3.
-- **Dette** : `app.ts` ~760 lignes, `network.ts` 487, `hosts.ts` ~400, `report.ts` ~400 ;
-  poursuivre le découpage vers 300–400 lignes par fichier avant la vague 6.
+- **Vague 6 réalisée le 10 décembre 2026** :
+  - `suivi` : licence, missions, séquence, date du prochain audit et signalement du retard.
+  - `nouvelAudit` : audit précédent clôturé, licence `ACTIVE`, séquence suivante, nouveaux
+    identifiants, Envelope ID et création liée à l'audit précédent.
+  - Commande Tauri `set_next_audit_due` : écriture dans le registre v3, date bornée à trois
+    mois par l'UI.
+  - `previous_audit_id` : lié à la création de mission dans le registre v3.
+  - Rescan comparatif et exclusions `keep`/`lift` : non exposés par le backend, notice
+    explicite dans les écrans ; à brancher en vague 6.1.
+  - Tests : 217 tests Rust, 189 tests UI, 47 tests `v2465`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 6) : 217 tests Rust, 189 tests UI,
+  9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 7, validation R6-A/B/C (FR/EN, accessibilité, macOS/Windows,
+  build sans artefact démo, 16 écrans + 5e phase + licence).
+- **Dette** : `app.ts` ~800 lignes, `network.ts` 487, `hosts.ts` ~400, `report.ts` ~400,
+  `followup.ts` ~280 ; poursuivre le découpage vers 300–400 lignes par fichier.
 
 ## Règles
 

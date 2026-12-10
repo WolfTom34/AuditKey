@@ -30,7 +30,7 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | ID | Tâche | Dépendance |
 |---|---|---|
 | R1b-01 | Design system | V24.6.5 — **fait (10 déc.)** |
-| R1b-02 | Application aux 16 écrans | R1a — **vagues 1–5 faites** (`commande`, `activation`, `entreprise`, `auditeur`, `login`, `declaration`, `scan`, `carte`, `securite`, `postes`, `poste`, `remediation`, `cloture`, `rapport`, `missions`, `expired`) |
+| R1b-02 | Application aux 16 écrans | R1a — **vagues 1–6 faites** (16 écrans métier + `missions`/`expired`) |
 | R1b-03 | Licence 365 j et 5e phase | R1b-02 — **contrats faits** ; écrans de suivi en vague 6 |
 | R1b-04 | Validation visuelle, FR/EN et accessibilité | R1b-02 — en attente des vagues |
 

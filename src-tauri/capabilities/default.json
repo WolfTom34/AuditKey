@@ -9,6 +9,7 @@
     "allow-create-mission",
     "allow-open-mission",
     "allow-list-missions",
+    "allow-set-next-audit-due",
     "allow-archive-mission",
     "allow-purge-mission",
     "allow-get-projection",

@@ -63,6 +63,7 @@ export interface MissionConfigDto {
   networkMode: "SIMULATED" | "REAL";
   freeBytes: number;
   backupBRealTest: boolean;
+  previousAuditId?: string | null;
 }
 
 export interface MissionSummaryDto {

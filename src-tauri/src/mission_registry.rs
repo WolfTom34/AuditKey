@@ -330,6 +330,29 @@ impl MissionRegistry {
         self.write_index(&index)
     }
 
+    /// Records the previous audit in the follow-up chain.
+    ///
+    /// # Errors
+    /// Returns [`RegistryError::InvalidMetadata`] for a self-reference, or [`RegistryError`]
+    /// if the mission is unknown or the index cannot be written.
+    pub fn set_previous_audit(
+        &self,
+        audit_id: [u8; 16],
+        previous_audit_id: [u8; 16],
+    ) -> Result<(), RegistryError> {
+        if audit_id == previous_audit_id {
+            return Err(RegistryError::InvalidMetadata);
+        }
+        let mut index = self.read_index()?;
+        let entry = index
+            .missions
+            .iter_mut()
+            .find(|entry| entry.audit_id == audit_id)
+            .ok_or(RegistryError::MissionNotFound)?;
+        entry.previous_audit_id = Some(previous_audit_id);
+        self.write_index(&index)
+    }
+
     /// Records the report digest and closure profile.
     ///
     /// # Errors
@@ -909,7 +932,12 @@ mod tests {
         registry
             .set_report_metadata(audit, [0x7a; 32], "V1_LIMITED")
             .expect("report");
+        let previous = [0x41; 16];
+        registry
+            .set_previous_audit(audit, previous)
+            .expect("previous audit");
         let entry = registry.entry(audit).expect("entry");
+        assert_eq!(entry.previous_audit_id, Some(previous));
         assert_eq!(
             entry.next_audit_due_utc_s,
             Some(1_700_000_000 + 90 * 86_400)

@@ -54,6 +54,10 @@ export class TauriBridge implements CockpitBridge {
     return invoke<MissionSummaryDto[]>("list_missions", { request: { keyADir } });
   }
 
+  setNextAuditDue(keyADir: string, auditId: string, dueUtcS: number): Promise<void> {
+    return invoke("set_next_audit_due", { request: { keyADir, auditId, dueUtcS } });
+  }
+
   archiveMission(keyADir: string, auditId: string): Promise<void> {
     return invoke("archive_mission", { request: { keyADir, auditId } });
   }
