@@ -73,6 +73,18 @@ export interface MissionSummaryDto {
   retentionDeadlineUtcS: number;
   retentionBasis: string;
   displayName: string | null;
+  /** v3 — séquence monotone, absente des anciens fixtures. */
+  auditSequence?: number;
+  /** v3 — audit précédent, hex. */
+  previousAuditId?: string | null;
+  /** v3 — licence liée. */
+  licenseId?: string | null;
+  /** v3 — prochain audit dû, UTC secondes. */
+  nextAuditDueUtcS?: number | null;
+  /** v3 — digest du rapport publié, hex. */
+  reportDigest?: string | null;
+  /** v3 — profil de clôture. */
+  closureProfile?: string | null;
 }
 
 export interface PurgeMissionDto {
@@ -467,3 +479,7 @@ export type UiEventDto =
       type: "stage8BackupAndCloseWithPassphrase";
       backupPassphrase: import("./types").SecretHandleDto;
     };
+
+// Contrats R1b — miroirs typés, l'autorité reste Rust.
+export type { LicenseRecordDto, LicenseState, ScreenGateDto } from "./v2465/license";
+export type { OrderV2, OrderV2Recap } from "./v2465/order-v2";

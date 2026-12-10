@@ -28,3 +28,11 @@ Toute modification de D1–D8 passe par un avenant daté dans ce fichier, avec i
 ## Avenants
 
 Les décisions D9–D12 sont consignées dans `DECISIONS-D9-D12.md`.
+
+**Avenant D20 (10 décembre 2026)** : D1, D3, D4 et D8 sont amendées pour R6.
+
+- D1 : R6 couvre la cible V24.6.5, les 16 écrans, la 5e phase et la licence 365 j.
+- D3 : l'étape 9 n'est plus post-pilote ; elle est dans R6.
+- D4 : la licence 365 j n'est plus post-pilote ; elle est dans R6.
+- D8 : la référence UI est V24.6.5, pas V24.6.4.
+- Détail : `DECISIONS-D20-D28.md`.

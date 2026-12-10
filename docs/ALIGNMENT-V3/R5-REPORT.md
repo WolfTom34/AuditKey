@@ -1,13 +1,17 @@
 # R5 — Rapport final en 9 sections
 
-Statut : **structure figée le 1er décembre 2026** (D12). Aucun code avant R2–R4 et O2.
+Statut : **structure figée le 1er décembre 2026** (D12). Aucun code avant R2–R4 et B1.
+
+> **D26 (10 décembre 2026)** : les 9 sections restent la structure publique. Le journal de
+> session de la maquette V24.6.5 devient une **annexe interne U11**, jamais incluse dans le
+> paquet shareable ni dans un PDF clair.
 
 ## 1. Les 9 sections
 
 | # | Section | Contenu | Sources |
 |---|---|---|---|
 | 1 | **Synthèse et écart de perception** | Ressenti D01, résultat de l’audit, indicateur, message clé | D01, `ReportCandidate` |
-| 2 | **Identité, périmètre et méthode** | Entreprise, sites, périmètre, dates, règles versionnées, méthode | O2, D03, ruleset |
+| 2 | **Identité, périmètre et méthode** | Entreprise, sites, périmètre, dates, règles versionnées, méthode | B1 V2, D03, ruleset |
 | 3 | **Couverture et complétude** | Couverture hôte/réseau, seuil, statut des postes, réserves | `hostCoverage`, R2 |
 | 4 | **Parc réseau et cartographie** | Déclaré/observé/confirmé, écarts, exclusions, incertitudes | R3, R19 |
 | 5 | **Postes audités** | Liste, statut, baseline, modules, EC vérifiées | R2, R4 |

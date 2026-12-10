@@ -4,6 +4,9 @@ Statut : **D1–D3 implémentés le 7 décembre 2026** ; acceptance manuelle et 
 à faire. Remplace `ORDER-FILE-CONTRACT.md` pour les commandes chiffrées ; l'ancien contrat
 signé reste lisible en TEST.
 
+> **D24 (10 décembre 2026)** : le schéma PRODUCTION devient `AAK-ORDER-V2` avec un bloc
+> `company` obligatoire. Voir `ORDER-V2-CONTRACT.md`. V1 reste TEST uniquement.
+
 ## 1. Fichiers sur la Clé A
 
 ```text

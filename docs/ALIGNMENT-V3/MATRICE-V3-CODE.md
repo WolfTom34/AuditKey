@@ -4,6 +4,10 @@ Statut : R0, lecture seule. Aucune exécution, aucune acceptance.
 Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent mais incomplet ;
 **ABSENT** = non livré ; **DÉCISION** = dépend d'un arbitrage.
 
+> **Re-base D20 (10 décembre 2026)** : R6 inclut les 16 écrans, la 5e phase et la licence
+> 365 j. Le tableau ci-dessous reste l'instantané de `7e3170d` ; les lignes Suivi et licence
+> sont à lire avec `R1B-PLAN.md` et `R1B-CONFORMITY-MATRIX.md`.
+
 ## 1. Parcours V3
 
 | Étape V3 | Attendu | Code au HEAD | Statut | Cible |
@@ -16,23 +20,23 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | 6. Phase 1 réseau | Parc par pièce, scan, carte | Parc, carte, actions, sync R19 | **OK** | Maintenu |
 | 7. Phase 2 postes | Multi-postes, 8 modules, décisions | 3 postes, modules, décisions, réserves | **OK** | Identité physique à durcir |
 | 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via commande.age (B1) |
-| 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | POST-PILOTE |
+| 9. Suivi | Plan d'action, comparaison | Absent | **ABSENT** | **R6 (D20)** |
 
-## 2. Écrans V24.6.4
+## 2. Écrans V24.6.5 (re-base D20)
 
 | Écran | Code | Statut | Cible |
 |---|---|---|---|
 | Préparer · Votre commande | Récap commande B1 (chiffré) | **OK** | Maintenu ; format signé legacy TEST |
 | Préparer · Activer la clé | Envelope ID + D05 + garde commande | **OK** | Maintenu |
-| Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | R1a |
-| Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | R1a |
+| Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | **R1b / V2 company** |
+| Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | **R1b / SECRET_UI** |
 | Explorer · Déclarer le parc | D03 + import TOML + parc | **OK** | Maintenu |
 | Explorer · Scan / Votre parc | Carte, pièces, actions, sync | **OK** | Maintenu |
 | Auditer · Audit des postes | 3 postes séquentiels | **OK** | Identité physique à durcir |
 | Auditer · Bilan du poste | 8 modules + décisions | **OK** | Alfred local livré |
-| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via commande.age (B1) |
-| Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | POST-PILOTE |
-| Licence expirée | Absent | **DÉCISION** | D4/POST-PILOTE |
+| Restituer · Clôturer / Rapport | 9 sections, U11 | **OK** | 9 sections + annexe interne |
+| Suivre · Tableau / Nouvel audit | Absent | **ABSENT** | **R6 (D20)** |
+| Licence expirée | Absent | **DÉCISION** | **R6 (D22)** |
 
 ## 3. Écarts techniques à traiter hors UX
 
@@ -42,8 +46,8 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Carte / pièces | Implémenté (parc, carte, actions) | Rapprochement contradictions à compléter |
 | Rapport narratif | 9 sections, identité via commande B1 | Maintenu |
 | Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | POST-PILOTE-03 |
-| Licence 365 j | Absente | D4/POST-PILOTE-02 |
-| `requires_license_purchase` | Toujours faux | POST-PILOTE-07 |
+| Licence 365 j | Absente | **R6 (D22)** |
+| `requires_license_purchase` | Toujours faux | **R6 (D22)** |
 | R02/H11/R10/R24 | Sans règle | POST-PILOTE-04 |
 | H23 | Hors produit | Décision |
 | H04-A UX | Helper borné, pas d'annonce/acceptation | POST-PILOTE-06 |
@@ -63,7 +67,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Ticket | État | Preuve |
 |---|---|---|
-| R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué POST-PILOTE |
+| R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` cible R6 (D20) |
 | R1a-02 Résumé commande/entreprise | **OK** | récap B1 ; O2 legacy non requis |
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |

@@ -1,0 +1,61 @@
+# PLAN R1b — Design system V24.6.5 et contrats backend
+
+Status: Validated
+Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
+`ORDER-V2-CONTRACT.md`, `LICENSE-AND-FOLLOWUP.md`, `RISK-POLICY-D21.md`.
+
+> Validation : GO du porteur produit du 10 décembre 2026 (« Oui, lancer ») pour R1b-01
+> (design system) et les contrats backend. Ce plan ne couvre ni l'intégration des écrans,
+> ni le remplacement du cockpit, ni le moteur complet : chaque phase reste derrière un flag.
+
+## Périmètre
+
+- Phase C1 : design system namespacé, composants typés, shell squelette, registre des écrans.
+- Phase C2 : contrat `AAK-ORDER-V2` (Rust + miroir TS), validation pure, aucun I/O.
+- Phase C3 : licence 365 j + 15 j et gates d'écran (Rust + miroir TS), état pur.
+- Phase C4 : registre de missions v3 (séquence, lien licence, tombstones) + miroirs TS.
+- Phase C5 : adaptateur `CockpitEngineAdapter` (mapping seul, allowlist de commandes).
+- Hors périmètre : câblage des 16 écrans, migration réelle des données, calcul D21 dans le
+  moteur, U11, EC 4 étapes. Ces travaux suivent dans les vagues R1b-02 à R1b-04.
+
+## Phases
+
+| Phase | Contenu | Fichiers (max 5) | Tests d'acceptance | État |
+|---|---|---|---|---|
+| **C1** | Design system : tokens, base, `h`/`patch`, composants, shell, registre des 16 écrans + `missions`/`expired` | `src-ui/src/v2465/dom.ts`<br>`src-ui/src/v2465/theme.css`<br>`src-ui/src/v2465/components.ts`<br>`src-ui/src/v2465/shell.ts`<br>`src-ui/src/v2465/design-system.test.ts` | `npm --prefix src-ui run typecheck`<br>`npm --prefix src-ui test -- v2465` | [x] |
+| **C2** | `AAK-ORDER-V2` : enveloppe, `company`, validation (taille, champs inconnus, SIRET/Luhn, rôles, sites), digest, refus V1 en PRODUCTION | `src-tauri/src/order_v2.rs`<br>`src-tauri/src/lib.rs`<br>`src-ui/src/v2465/order-v2.ts`<br>`src-ui/src/v2465/order-v2.test.ts` | `cargo test -p aak-tauri --features test-harness order_v2_`<br>`npm --prefix src-ui test -- order-v2` | [x] |
+| **C3** | Licence : états `ACTIVE`/`GRACE`/`EXPIRED`/`TIME_UNAVAILABLE`, bornes 365/15 j, gates `missions`/`expired`/`nouvelAudit`/`suivi` | `src-tauri/src/license.rs`<br>`src-tauri/src/lib.rs`<br>`src-ui/src/v2465/license.ts`<br>`src-ui/src/v2465/license.test.ts` | `cargo test -p aak-tauri --features test-harness 'license::'`<br>`npm --prefix src-ui test -- license` | [x] |
+| **C4** | Registre v3 : `auditSequence`, `previousAuditId`, `licenseId`, `nextAuditDueUtcS`, `reportDigest`, `closureProfile`, tombstone `PURGED` | `src-tauri/src/mission_registry.rs`<br>`src-tauri/src/ipc_dto.rs`<br>`src-tauri/src/lib.rs`<br>`src-ui/src/types.ts` | `cargo test -p aak-tauri --features test-harness 'mission_registry::'`<br>`npm --prefix src-ui run typecheck` | [x] |
+| **C5** | Adaptateur : `UiProjectionDto` → `CockpitView`, `CockpitCommand` → `UiEventDto`, refus `NOT_IMPLEMENTED`, secrets `SECRET_REQUIRED`, zéro secret | `src-ui/src/v2465/contracts.ts`<br>`src-ui/src/v2465/adapter.ts`<br>`src-ui/src/v2465/adapter.test.ts` | `npm --prefix src-ui test -- adapter` | [x] |
+
+## Journal
+
+- **C1–C4 réalisés le 10 décembre 2026** : `cargo test -p aak-tauri --features test-harness`
+  → 213 tests, `cargo clippy -D warnings` et `cargo fmt --check` verts ;
+  `npm --prefix src-ui test` → 154 tests, `tsc --noEmit` vert.
+- **C5 réalisé le 10 décembre 2026** : `toView` ne calcule ni risque, ni score, ni licence ;
+  les champs absents sont nommés dans `unavailable`. `toUiEvent` refuse `NOT_IMPLEMENTED`
+  (démo, `applyAction`, import direct) et `SECRET_REQUIRED` (reprise, déverrouillage,
+  validation dirigeant, backup avec phrase secrète). 6 tests.
+- **`./scripts/check-all.sh` → `check-all=OK`** (après C5) : 213 tests Rust, 160 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 1 des écrans (shell, `commande`, `missions`, `expired`) derrière
+  un flag, sans remplacer le cockpit actuel.
+
+## Règles
+
+1. Aucun calcul de verdict, priorité, risque, score, gate ou autorisation dans l'UI.
+2. Toute donnée absente produit `UNAVAILABLE` ou `POLICY_UNRESOLVED`, jamais une valeur
+   favorable.
+3. Aucun secret dans les types, le DOM, les logs ou les tests.
+4. Chaque phase est indépendante et `cargo`/`vitest`-vérifiable seule.
+5. Le cockpit actuel reste le chemin par défaut ; le nouveau shell n'est pas monté par
+   `main.ts` avant la vague 1 et son flag.
+6. Toute modification de ce plan passe par un avenant daté.
+
+## Critère de sortie global
+
+`scripts/check-all.sh` vert, `cargo clippy -D warnings`, `cargo test --workspace`,
+`npm --prefix src-ui run typecheck`, `npm --prefix src-ui test`, `cargo doc`, puis revue
+`Test` + `Review` sans `[BLOCKING]`/`[IMPORTANT]`.

@@ -330,8 +330,8 @@ l'absence d'adaptateur.
 - Les seuils non arbitrés (taille maximale, timeout, délai de vérification) : port `POLICY`,
   `POLICY_UNRESOLVED` en PRODUCTION tant qu'ils ne sont pas fixés.
 - La qualification d'une build ou d'une édition OS : elle exige une preuve de laboratoire.
-- Le sort de POST-PILOTE (étape 9, licence, chiffrement au repos, H04-A, Alfred complet,
-  règles R02/H11/R10/R24, rétention).
+- Le sort de POST-PILOTE (chiffrement au repos, H04-A, Alfred complet, règles
+  R02/H11/R10/R24, rétention). L'étape 9 et la licence 365 j sont dans R6 (D20).
 
 ---
 

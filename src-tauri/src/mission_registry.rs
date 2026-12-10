@@ -20,7 +20,8 @@ const INDEX_FILE: &str = "index.json";
 const VOLUME_FILE: &str = "volume.json";
 const MISSIONS_DIR: &str = "missions";
 const LEGACY_DIR: &str = "legacy";
-const REGISTRY_SCHEMA: u16 = 2;
+const REGISTRY_SCHEMA: u16 = 3;
+const REGISTRY_SCHEMA_V2: u64 = 2;
 
 /// Mission lifecycle in the registry.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -64,6 +65,24 @@ pub struct MissionEntry {
     pub closed_at_utc_s: Option<u64>,
     /// Display name for the mission list.
     pub display_name: Option<String>,
+    /// Monotone audit sequence, assigned under the registry lock.
+    #[serde(default)]
+    pub audit_sequence: u32,
+    /// Previous audit in the follow-up chain.
+    #[serde(default)]
+    pub previous_audit_id: Option<[u8; 16]>,
+    /// License that authorizes this mission.
+    #[serde(default)]
+    pub license_id: Option<String>,
+    /// Next audit due date, at most three months after closure.
+    #[serde(default)]
+    pub next_audit_due_utc_s: Option<u64>,
+    /// SHA-256 of the published report.
+    #[serde(default)]
+    pub report_digest: Option<[u8; 32]>,
+    /// Closure profile used for the mission.
+    #[serde(default)]
+    pub closure_profile: Option<String>,
 }
 
 /// Machine-readable mission index.
@@ -91,6 +110,10 @@ pub enum RegistryError {
     ConfinementViolation,
     /// A file operation failed.
     StorageFailure,
+    /// The monotone audit sequence is exhausted.
+    SequenceOverflow,
+    /// Closure metadata is empty or out of bounds.
+    InvalidMetadata,
 }
 
 impl RegistryError {
@@ -104,6 +127,8 @@ impl RegistryError {
             Self::MissionActive => "REGISTRY_MISSION_ACTIVE",
             Self::ConfinementViolation => "REGISTRY_CONFINEMENT_VIOLATION",
             Self::StorageFailure => "REGISTRY_STORAGE_FAILURE",
+            Self::SequenceOverflow => "REGISTRY_SEQUENCE_OVERFLOW",
+            Self::InvalidMetadata => "REGISTRY_INVALID_METADATA",
         }
     }
 }
@@ -195,6 +220,7 @@ impl MissionRegistry {
                 entry.display_name = display_name;
             }
         } else {
+            let audit_sequence = next_sequence(&index.missions)?;
             index.missions.push(MissionEntry {
                 audit_id,
                 asset_id,
@@ -203,6 +229,12 @@ impl MissionRegistry {
                 last_activity_utc_s: now_utc_s,
                 closed_at_utc_s: None,
                 display_name,
+                audit_sequence,
+                previous_audit_id: None,
+                license_id: None,
+                next_audit_due_utc_s: None,
+                report_digest: None,
+                closure_profile: None,
             });
         }
         self.write_index(&index)?;
@@ -275,6 +307,54 @@ impl MissionRegistry {
         self.write_index(&index)
     }
 
+    /// Sets the next audit due date (at most three months after closure).
+    ///
+    /// # Errors
+    /// Returns [`RegistryError::InvalidMetadata`] for a zero date, or [`RegistryError`] if the
+    /// mission is unknown or the index cannot be written.
+    pub fn set_next_audit_due(
+        &self,
+        audit_id: [u8; 16],
+        due_utc_s: u64,
+    ) -> Result<(), RegistryError> {
+        if due_utc_s == 0 {
+            return Err(RegistryError::InvalidMetadata);
+        }
+        let mut index = self.read_index()?;
+        let entry = index
+            .missions
+            .iter_mut()
+            .find(|entry| entry.audit_id == audit_id)
+            .ok_or(RegistryError::MissionNotFound)?;
+        entry.next_audit_due_utc_s = Some(due_utc_s);
+        self.write_index(&index)
+    }
+
+    /// Records the report digest and closure profile.
+    ///
+    /// # Errors
+    /// Returns [`RegistryError::InvalidMetadata`] for an empty or oversized profile, or
+    /// [`RegistryError`] if the mission is unknown or the index cannot be written.
+    pub fn set_report_metadata(
+        &self,
+        audit_id: [u8; 16],
+        report_digest: [u8; 32],
+        closure_profile: &str,
+    ) -> Result<(), RegistryError> {
+        if closure_profile.is_empty() || closure_profile.len() > 64 {
+            return Err(RegistryError::InvalidMetadata);
+        }
+        let mut index = self.read_index()?;
+        let entry = index
+            .missions
+            .iter_mut()
+            .find(|entry| entry.audit_id == audit_id)
+            .ok_or(RegistryError::MissionNotFound)?;
+        entry.report_digest = Some(report_digest);
+        entry.closure_profile = Some(closure_profile.to_owned());
+        self.write_index(&index)
+    }
+
     fn ensure_layout(&self) -> Result<(), RegistryError> {
         for dir in [
             self.registry_dir(),
@@ -292,12 +372,27 @@ impl MissionRegistry {
             let bytes = fs::read(&path).map_err(|_| RegistryError::StorageFailure)?;
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|_| RegistryError::CorruptIndex)?;
-            if value.get("schemaVersion").and_then(|v| v.as_u64())
-                != Some(u64::from(REGISTRY_SCHEMA))
-            {
-                return Err(RegistryError::CorruptIndex);
+            let schema = value.get("schemaVersion").and_then(|value| value.as_u64());
+            if schema == Some(u64::from(REGISTRY_SCHEMA)) {
+                return Ok(());
             }
-            return Ok(());
+            if schema == Some(REGISTRY_SCHEMA_V2) {
+                let migrated = serde_json::json!({
+                    "schemaVersion": REGISTRY_SCHEMA,
+                    "createdAtUtcS": value
+                        .get("createdAtUtcS")
+                        .cloned()
+                        .unwrap_or_else(|| serde_json::json!(now_utc_s())),
+                    "layout": "aak/missions/<audit>",
+                    "migratedFrom": REGISTRY_SCHEMA_V2
+                });
+                return write_atomic(
+                    &path,
+                    &serde_json::to_vec_pretty(&migrated)
+                        .map_err(|_| RegistryError::StorageFailure)?,
+                );
+            }
+            return Err(RegistryError::CorruptIndex);
         }
         let value = serde_json::json!({
             "schemaVersion": REGISTRY_SCHEMA,
@@ -312,13 +407,27 @@ impl MissionRegistry {
 
     fn ensure_index(&self) -> Result<(), RegistryError> {
         let path = self.registry_dir().join(INDEX_FILE);
-        if path.exists() {
+        if !path.exists() {
+            return self.write_index(&MissionIndex {
+                schema_version: REGISTRY_SCHEMA,
+                missions: Vec::new(),
+            });
+        }
+        let bytes = fs::read(&path).map_err(|_| RegistryError::StorageFailure)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| RegistryError::CorruptIndex)?;
+        let schema = value.get("schemaVersion").and_then(|value| value.as_u64());
+        if schema == Some(u64::from(REGISTRY_SCHEMA)) {
             return Ok(());
         }
-        self.write_index(&MissionIndex {
-            schema_version: REGISTRY_SCHEMA,
-            missions: Vec::new(),
-        })
+        if schema == Some(REGISTRY_SCHEMA_V2) {
+            let mut index: MissionIndex =
+                serde_json::from_slice(&bytes).map_err(|_| RegistryError::CorruptIndex)?;
+            assign_sequences(&mut index.missions);
+            index.schema_version = REGISTRY_SCHEMA;
+            return self.write_index(&index);
+        }
+        Err(RegistryError::CorruptIndex)
     }
 
     fn read_index(&self) -> Result<MissionIndex, RegistryError> {
@@ -425,6 +534,24 @@ impl MissionRegistry {
             self.ensure_mission(audit_id, [0u8; 16], now_utc_s(), None)?;
         }
         Ok(())
+    }
+}
+
+fn next_sequence(entries: &[MissionEntry]) -> Result<u32, RegistryError> {
+    entries
+        .iter()
+        .map(|entry| entry.audit_sequence)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or(RegistryError::SequenceOverflow)
+}
+
+fn assign_sequences(entries: &mut [MissionEntry]) {
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by_key(|&index| (entries[index].created_at_utc_s, entries[index].audit_id));
+    for (position, index) in order.into_iter().enumerate() {
+        entries[index].audit_sequence = u32::try_from(position + 1).unwrap_or(u32::MAX);
     }
 }
 
@@ -655,5 +782,165 @@ mod tests {
         let registry = MissionRegistry::open(root.clone()).expect("registry");
         assert!(root.join("aak/legacy/commit_00000001.rec").exists());
         assert!(registry.list().expect("list").is_empty());
+    }
+
+    #[test]
+    fn registry_v3_assigns_monotonic_sequences_and_keeps_tombstones() {
+        let root = temp_dir("v3_sequence");
+        let registry = MissionRegistry::open(root).expect("registry");
+        let audit_a = [0xa1; 16];
+        let audit_b = [0xb2; 16];
+        let audit_c = [0xc3; 16];
+        let audit_d = [0xd4; 16];
+        registry
+            .ensure_mission(audit_a, [0; 16], 1_700_000_000, Some("A".into()))
+            .expect("a");
+        registry
+            .ensure_mission(audit_b, [0; 16], 1_700_000_001, Some("B".into()))
+            .expect("b");
+        registry
+            .ensure_mission(audit_c, [0; 16], 1_700_000_002, Some("C".into()))
+            .expect("c");
+        assert_eq!(registry.entry(audit_a).expect("a").audit_sequence, 1);
+        assert_eq!(registry.entry(audit_b).expect("b").audit_sequence, 2);
+        assert_eq!(registry.entry(audit_c).expect("c").audit_sequence, 3);
+
+        registry.mark_purged(audit_b).expect("purge b");
+        registry
+            .ensure_mission(audit_d, [0; 16], 1_700_000_003, Some("D".into()))
+            .expect("d");
+        assert_eq!(registry.entry(audit_d).expect("d").audit_sequence, 4);
+        let purged = registry.entry(audit_b).expect("b");
+        assert_eq!(purged.state, MissionState::Purged);
+        assert_eq!(purged.audit_sequence, 2);
+    }
+
+    #[test]
+    fn registry_v3_migrates_v2_index_idempotently() {
+        let root = temp_dir("v3_migration");
+        fs::create_dir_all(root.join("aak/missions")).expect("missions");
+        fs::write(
+            root.join("aak/volume.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 2,
+                "createdAtUtcS": 1,
+                "layout": "aak/missions/<audit>"
+            }))
+            .expect("volume"),
+        )
+        .expect("volume file");
+        fs::write(
+            root.join("aak/index.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 2,
+                "missions": [
+                    {
+                        "auditId": serde_json::to_value([0x21u8; 16]).expect("id"),
+                        "assetId": serde_json::to_value([0u8; 16]).expect("asset"),
+                        "state": "ACTIVE",
+                        "createdAtUtcS": 20,
+                        "lastActivityUtcS": 20,
+                        "closedAtUtcS": null,
+                        "displayName": "Deuxième"
+                    },
+                    {
+                        "auditId": serde_json::to_value([0x11u8; 16]).expect("id"),
+                        "assetId": serde_json::to_value([0u8; 16]).expect("asset"),
+                        "state": "ACTIVE",
+                        "createdAtUtcS": 10,
+                        "lastActivityUtcS": 10,
+                        "closedAtUtcS": null,
+                        "displayName": "Première"
+                    }
+                ]
+            }))
+            .expect("index"),
+        )
+        .expect("index file");
+
+        let registry = MissionRegistry::open(root.clone()).expect("registry");
+        let entries = registry.list().expect("list");
+        assert_eq!(entries.len(), 2);
+        let first = entries
+            .iter()
+            .find(|entry| entry.audit_id == [0x11u8; 16])
+            .expect("first");
+        let second = entries
+            .iter()
+            .find(|entry| entry.audit_id == [0x21u8; 16])
+            .expect("second");
+        assert_eq!(first.audit_sequence, 1);
+        assert_eq!(second.audit_sequence, 2);
+
+        let index: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("aak/index.json")).expect("read"))
+                .expect("json");
+        assert_eq!(index.get("schemaVersion").and_then(|v| v.as_u64()), Some(3));
+        let volume: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("aak/volume.json")).expect("read"))
+                .expect("json");
+        assert_eq!(
+            volume.get("schemaVersion").and_then(|v| v.as_u64()),
+            Some(3)
+        );
+
+        let registry = MissionRegistry::open(root).expect("registry again");
+        assert_eq!(
+            registry.entry([0x11u8; 16]).expect("first").audit_sequence,
+            1
+        );
+        assert_eq!(
+            registry.entry([0x21u8; 16]).expect("second").audit_sequence,
+            2
+        );
+    }
+
+    #[test]
+    fn registry_v3_sets_next_audit_due_and_report_metadata() {
+        let root = temp_dir("v3_metadata");
+        let registry = MissionRegistry::open(root).expect("registry");
+        let audit = [0x42; 16];
+        registry
+            .ensure_mission(audit, [0; 16], 1_700_000_000, None)
+            .expect("mission");
+        registry
+            .set_next_audit_due(audit, 1_700_000_000 + 90 * 86_400)
+            .expect("due");
+        registry
+            .set_report_metadata(audit, [0x7a; 32], "V1_LIMITED")
+            .expect("report");
+        let entry = registry.entry(audit).expect("entry");
+        assert_eq!(
+            entry.next_audit_due_utc_s,
+            Some(1_700_000_000 + 90 * 86_400)
+        );
+        assert_eq!(entry.report_digest, Some([0x7a; 32]));
+        assert_eq!(entry.closure_profile.as_deref(), Some("V1_LIMITED"));
+
+        assert_eq!(
+            registry.set_next_audit_due(audit, 0),
+            Err(RegistryError::InvalidMetadata)
+        );
+        assert_eq!(
+            registry.set_report_metadata(audit, [0; 32], ""),
+            Err(RegistryError::InvalidMetadata)
+        );
+    }
+
+    #[test]
+    fn registry_v3_refuses_sequence_overflow() {
+        let root = temp_dir("v3_overflow");
+        let registry = MissionRegistry::open(root).expect("registry");
+        let audit = [0x51; 16];
+        registry
+            .ensure_mission(audit, [0; 16], 1_700_000_000, None)
+            .expect("mission");
+        let mut index = registry.read_index().expect("index");
+        index.missions[0].audit_sequence = u32::MAX;
+        registry.write_index(&index).expect("write");
+        let error = registry
+            .ensure_mission([0x52; 16], [0; 16], 1_700_000_001, None)
+            .expect_err("overflow");
+        assert_eq!(error, RegistryError::SequenceOverflow);
     }
 }

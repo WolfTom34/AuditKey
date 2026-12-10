@@ -7,7 +7,7 @@ sécurité/acceptance.
 |---|---|
 | `DECISIONS-D1-D8.md` | Journal des décisions validées le 1er décembre 2026 |
 | `MATRICE-V3-CODE.md` | État V3 ↔ code au HEAD `7e3170d` |
-| `CONTRAT-UX-PROVISOIRE.md` | 5 phases, 10 écrans, états et règles d'affichage |
+| `CONTRAT-UX-PROVISOIRE.md` | Historique R1a ; remplacé par V24.6.5 (D20) |
 | `ACCEPTANCE-PILOTE.md` | Critères de sortie du pilote P1 |
 | `TICKETS-R1-R6.md` | Backlog séquencé et dépendances |
 | `PHASE-C-ISOLATION.md` | Règles de séparation avec la Phase C |
@@ -39,6 +39,12 @@ sécurité/acceptance.
 | `DECISIONS-D17.md` | Helper lié à l’application signée et à l’approbation |
 | `DECISIONS-D18.md` | Provenance et staging des paquets REM07/REM22 |
 | `DECISIONS-D19.md` | B1 remplace O2 en PRODUCTION, sans clé Alliance |
+| `DECISIONS-D20-D28.md` | Cible V24.6.5, B1 V2, licence, suivi et périmètre R6 |
+| `R1B-PLAN.md` | Plan directeur d’intégration de la maquette |
+| `R1B-CONFORMITY-MATRIX.md` | Matrice des 16 écrans et des invariants |
+| `ORDER-V2-CONTRACT.md` | `AAK-ORDER-V2` et bloc `company` |
+| `LICENSE-AND-FOLLOWUP.md` | Licence 365 j, séquence et suivi |
+| `RISK-POLICY-D21.md` | Politique risque / priorité / score / points |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |
@@ -60,9 +66,9 @@ sécurité/acceptance.
 ## Règles
 
 - Aucun code produit n'est modifié avant validation R0.
-- La maquette V24.6.4 n'est pas encore disponible ; le contrat UX provisoire s'appuie sur
+- La maquette V24.6.5 est la cible ; le contrat UX provisoire reste l'historique R1a. Il s'appuie sur
   V3 et l'annexe de la revue.
-- R1 est scindé en R1a (fonctionnel) et R1b (habillage V24.6.4).
+- R1 est scindé en R1a (fonctionnel) et R1b (cible V24.6.5, 16 écrans).
 - La Phase C reste en attente ; aucun tag de release n'est créé.
 
 ## Référence

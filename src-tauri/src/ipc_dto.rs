@@ -178,6 +178,18 @@ pub struct MissionSummaryDto {
     pub retention_basis: String,
     /// Optional display name.
     pub display_name: Option<String>,
+    /// Monotone audit sequence (v3).
+    pub audit_sequence: u32,
+    /// Previous audit identifier hex (v3).
+    pub previous_audit_id: Option<String>,
+    /// License identifier (v3).
+    pub license_id: Option<String>,
+    /// Next audit due UTC seconds (v3).
+    pub next_audit_due_utc_s: Option<u64>,
+    /// Report digest hex (v3).
+    pub report_digest: Option<String>,
+    /// Closure profile (v3).
+    pub closure_profile: Option<String>,
 }
 
 impl MissionSummaryDto {
@@ -197,6 +209,14 @@ impl MissionSummaryDto {
             ),
             retention_basis: "LAST_ACTIVITY".to_owned(),
             display_name: entry.display_name.clone(),
+            audit_sequence: entry.audit_sequence,
+            previous_audit_id: entry.previous_audit_id.map(|id| hex16(&id)),
+            license_id: entry.license_id.clone(),
+            next_audit_due_utc_s: entry.next_audit_due_utc_s,
+            report_digest: entry
+                .report_digest
+                .map(|digest| aak_ports::hex_encode(&digest)),
+            closure_profile: entry.closure_profile.clone(),
         }
     }
 }

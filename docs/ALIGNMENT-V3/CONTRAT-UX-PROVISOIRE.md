@@ -1,6 +1,7 @@
 # Contrat UX provisoire V3
 
-Statut : **provisoire**. La maquette V24.6.4 et l'exemple PDF restent attendus pour R1b.
+Statut : **remplacé par la cible V24.6.5** (D20). Ce contrat reste la référence historique
+de R1a ; l'intégration R1b suit `R1B-PLAN.md` et `R1B-CONFORMITY-MATRIX.md`.
 Source : parcours V3, annexe de la revue, décisions D1–D8.
 
 ## 1. Phases
@@ -11,7 +12,7 @@ Source : parcours V3, annexe de la revue, décisions D1–D8.
 | 02 Explorer | Auditeur | Connexion auditeur · Déclarer le parc · Scan réseau · Votre parc |
 | 03 Auditer | Auditeur | Audit des postes · Bilan du poste |
 | 04 Restituer | Dirigeant + auditeur | Clôturer l'audit · Rapport |
-| 05 Suivre | Dirigeant + auditeur | Tableau de suivi · Nouvel audit (POST-PILOTE) |
+| 05 Suivre | Dirigeant + auditeur | Tableau de suivi · Nouvel audit (cible R6, D20) |
 
 ## 2. Règles d'affichage
 
@@ -111,4 +112,4 @@ Source : parcours V3, annexe de la revue, décisions D1–D8.
 ## 6. R1a vs R1b
 
 - **R1a** : structure, navigation, libellés, états, wireframes ci-dessus.
-- **R1b** : design system V24.6.4, palette, typographie, composants, mise en page.
+- **R1b** : design system V24.6.5, palette, typographie, composants, mise en page ; 16 écrans.

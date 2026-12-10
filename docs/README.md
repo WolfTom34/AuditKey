@@ -129,9 +129,16 @@ architecture fonctionnelle, Export v2, référence générale.
 ## Alignement V3
 
 - `ALIGNMENT-V3/README.md` — index du chantier produit/UX.
-- `ALIGNMENT-V3/DECISIONS-D1-D8.md` — décisions validées.
+- `ALIGNMENT-V3/DECISIONS-D1-D8.md` — décisions validées (amendées par D20).
+- `ALIGNMENT-V3/DECISIONS-D20-D28.md` — cible V24.6.5, B1 V2, licence et R6.
 - `ALIGNMENT-V3/MATRICE-V3-CODE.md` — état V3 ↔ code.
-- `ALIGNMENT-V3/CONTRAT-UX-PROVISOIRE.md` — 5 phases, 10 écrans.
+- `ALIGNMENT-V3/CONTRAT-UX-PROVISOIRE.md` — historique R1a ; cible V24.6.5.
+- `ALIGNMENT-V3/R1B-PLAN.md` — plan d'intégration de la maquette.
+- `ALIGNMENT-V3/R1B-CONFORMITY-MATRIX.md` — matrice des 16 écrans.
+- `ALIGNMENT-V3/ORDER-V2-CONTRACT.md` — `AAK-ORDER-V2` et bloc `company`.
+- `ALIGNMENT-V3/LICENSE-AND-FOLLOWUP.md` — licence 365 j et suivi.
+- `ALIGNMENT-V3/RISK-POLICY-D21.md` — politique risque / priorité / score.
 - `ALIGNMENT-V3/ACCEPTANCE-PILOTE.md` — critères du pilote.
 - `ALIGNMENT-V3/TICKETS-R1-R6.md` — backlog.
 - `ALIGNMENT-V3/PHASE-C-ISOLATION.md` — séparation avec la Phase C.
+- `PLAN-R1B.md` — plan de phases C1 → C5 (design system et contrats).

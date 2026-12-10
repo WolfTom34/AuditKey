@@ -5,6 +5,11 @@
 **Source de décisions** : `docs/DECISIONS.md`, `docs/aak/AAK_Decisions_2026-11-05.md` (v2.9), `docs/PRODUCTION-SCOPE.md`.
 **Dépôt** : `/Users/tomwolf/Alfred/AuditKey`.
 
+> **Addendum D20 (10 décembre 2026)** : le périmètre R6 inclut les 16 écrans, la 5e phase
+> et la licence 365 j. Les mentions « étape 9 » et « licence » en non-goals/post-pilote sont
+> remplacées pour R6 par `DECISIONS-D20-D28.md` et `R1B-PLAN.md`. Les autres phases PR0–PR8
+> restent le cadre de productionnalisation.
+
 > Ce document est le **plan de référence importé** dans le dépôt. Il ne modifie pas le code ; il décrit l’implémentation production, les phases, les ADR, les preuves attendues et les conditions d’exécution. Il est distinct du plan démonstrateur `docs/PLAN.md` (P0–P69).
 >
 > **Identifiants** : les phases sont `PR0`–`PR8` (distinctes des P0–P69 du dépôt). Les workstreams officiels restent `D0/D2–D6`, `E1`–`E7` et `F1`–`F3` : E1 EC, E2 actions, E3 rapport, E4 export/T1.1, E5 secret, E6 Backup B, E7 clôture. La protection `Clé A` est `EP-1`–`EP-5` ; les réponses du questionnaire sont `Q-*` et ne réutilisent pas les identifiants officiels.

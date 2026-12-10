@@ -12,10 +12,12 @@ pub mod commands;
 pub mod f1_replay;
 pub mod h26;
 pub mod ipc_dto;
+pub mod license;
 pub mod mission_registry;
 pub mod orchestrator;
 pub mod order;
 pub mod order_keys;
+pub mod order_v2;
 pub mod snapshot;
 
 use tauri::{Emitter, Manager};

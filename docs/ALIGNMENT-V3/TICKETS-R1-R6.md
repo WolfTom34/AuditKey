@@ -11,7 +11,7 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R0-03 | Contrat UX provisoire | `CONTRAT-UX-PROVISOIRE.md` |
 | R0-04 | Acceptance pilote | `ACCEPTANCE-PILOTE.md` |
 | R0-05 | Isolation Phase C | `PHASE-C-ISOLATION.md` |
-| R0-06 | Référence UI | V24.6.4 ou R1b différé |
+| R0-06 | Référence UI | **V24.6.5 validée (D20)** |
 
 ## R1a — Socle fonctionnel
 
@@ -25,13 +25,15 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R1a-06 | Accessibilité de base | R1a-01 — **fait (automatisé)**, VoiceOver/NVDA à faire |
 | R1a-07 | Tests UI/i18n | R1a-01 — **fait** (119 Vitest) |
 
-## R1b — Habillage V24.6.4
+## R1b — Cible V24.6.5 (16 écrans)
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| R1b-01 | Design system | V24.6.4 |
-| R1b-02 | Application aux 10 écrans | R1a |
-| R1b-03 | Validation visuelle | R1b-02 |
+| R1b-01 | Design system | V24.6.5 |
+| R1b-02 | Application aux 16 écrans | R1a |
+| R1b-03 | Licence 365 j et 5e phase | R1b-02 |
+| R1b-04 | Validation visuelle, FR/EN et accessibilité | R1b-02 |
+
 
 ## R2 — Multi-postes
 
@@ -109,11 +111,11 @@ Registre : `REMEDIATION-CLASSIFICATION-V3.md`.
 
 | ID | Tâche | Dépendance |
 |---|---|---|
-| POST-PILOTE-01 | Étape 9 | R6 |
-| POST-PILOTE-02 | Licence 365 j | D4 |
+| POST-PILOTE-01 | ~~Étape 9~~ | **R6 (D20)** |
+| POST-PILOTE-02 | ~~Licence 365 j~~ | **R6 (D22)** |
 | POST-PILOTE-03 | Chiffrement au repos | R6 |
 | POST-PILOTE-04 | R02/H11/R10/R24 | R6 |
 | POST-PILOTE-05 | Alfred complet | R1 |
 | POST-PILOTE-06 | H04-A UX | R1 |
-| POST-PILOTE-07 | Licence à acheter | POST-PILOTE-02 |
+| POST-PILOTE-07 | ~~Licence à acheter~~ | **R6 (D22)** |
 | POST-PILOTE-08 | Rétention 12 mois | R6 |

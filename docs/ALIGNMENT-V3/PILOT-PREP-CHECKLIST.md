@@ -12,9 +12,12 @@ Modèle de preuves : `R6-EVIDENCE-TEMPLATE.md`.
 - [ ] LAN isolé sans WAN, plan d'adressage et VLAN R20 documentés.
 - [ ] 3 postes réels identifiés (nom, asset_id, hostname, identifiant matériel).
 - [ ] Clé A préparée pour chaque poste, H26 déclaré.
-- [ ] Données de commande réelles chiffrées (`commande.age` + `order-identity.age`), pas de format clair/TEST.
+- [ ] Commande réelle `AAK-ORDER-V2` (`commande.age` + `order-identity.age`, bloc `company`), pas de format clair/TEST.
+- [ ] Licence 365 j + 15 j prête et démarrée sur `K_time`.
+- [ ] 16 écrans + 5e phase disponibles, politique D21 validée.
 - [ ] Scénario 3 postes : inclusion → baseline → bilan → décisions → retrait clé.
-- [ ] Captures UI, journaux sans secret, PDF 9 sections, hashes.
+- [ ] Captures UI, journaux sans secret, paquets U11 9 sections + annexe, hashes.
+- [ ] Suivi et nouvel audit : séquence, rescan, exclusions keep/lift.
 - [ ] Réserves O05 et identité physique documentées.
 
 ## F — Polissage
@@ -35,7 +38,7 @@ Modèle de preuves : `R6-EVIDENCE-TEMPLATE.md`.
 
 ## Conditions d'arrêt
 
-- Secret dans un journal, rapport, PDF ou Backup B.
+- Secret dans un journal, rapport, PDF, paquet U11 ou Backup B.
 - Couverture hôte < 70 %.
 - Donnée de commande simulée en démonstration.
 - Identité poste non concordante en PRODUCTION.

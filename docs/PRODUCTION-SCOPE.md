@@ -4,6 +4,10 @@ Statut : `Validated` (cadre PR0)
 Date : 28 novembre 2026
 Sources : `docs/PRODUCTION-PLAN.md`, `docs/DECISIONS.md`, `docs/aak/AAK_Decisions_2026-11-05.md` (v2.9), `docs/ACCEPTANCE-PRODUCTION.md`
 
+> **Addendum D20 (10 décembre 2026)** : pour R6, le périmètre inclut les 16 écrans, la 5e
+> phase et la licence 365 j. Les non-goals « étape 9 » et « licence post-pilote » sont
+> remplacés pour R6 par `DECISIONS-D20-D28.md`. Les autres non-goals restent inchangés.
+
 ## 1. Objet
 
 Ce document fixe le périmètre de la production AAK, les statuts autorisés, les builds de

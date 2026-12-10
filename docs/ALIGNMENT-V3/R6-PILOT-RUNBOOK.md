@@ -1,7 +1,8 @@
 # R6 — Runbook du pilote 3 postes
 
-Statut : **préparé, non exécuté**. R6 dépend de C1, du deuxième Mac, de Windows
-`26300.9974`, des certificats, du LAN isolé et de la validation d'accessibilité.
+Statut : **re-basé D20, non exécuté**. R6 couvre désormais les **16 écrans**, la **5e phase**
+et la **licence 365 j**, en plus de C1, du deuxième Mac, de Windows `26300.9974`, des
+certificats, du LAN isolé et de l'accessibilité.
 
 ## 0. Préflight obligatoire
 
@@ -23,11 +24,13 @@ R6 ne démarre que si :
 ## 1. Prérequis
 
 - C1 terminé sur `7e3170d`.
-- Build V3 avec R1a/R2/R3/R4/R5 et les correctifs i18n/accessibilité.
+- Build V3 avec **V24.6.5**, 16 écrans, 5e phase et licence 365 j.
+- Politique D21 validée et implémentée (`RISK-POLICY-D21.md`).
+- Commande réelle `AAK-ORDER-V2` avec bloc `company`, `commande.age` +
+  `order-identity.age`, pas de format clair/TEST.
 - 3 postes réels, Clé A, code auditeur, H26 par poste.
 - macOS 27.2.1 `26B131` + Windows 26H2 `26300.9974`.
 - LAN isolé, aucun WAN.
-- Données de commande réelles chiffrées (`commande.age`), pas de format clair/TEST.
 - Preuve d'accessibilité manuelle : `ACCESSIBILITY-MANUAL-R6.md`.
 
 ## 2. J-1 — préparation
@@ -41,15 +44,19 @@ R6 ne démarre que si :
 
 ## 3. Jour J — séquence
 
-1. Démarrer la mission, déverrouiller et vérifier la commande chiffrée (`VERIFIED`).
-2. Déclarer 3 pièces et 3 postes.
-3. Auditer P1 : baseline, 8 modules, décisions, EC si pertinent.
-4. Retirer la Clé A, passer à P2, puis P3.
-5. Rapprocher le parc et vérifier les écarts.
-6. Préparer et prévisualiser le rapport 9 sections.
-7. Validation dirigeant, PDF, publication vérifiée.
-8. Remise séparée du secret, Backup B, clôture.
-9. Capturer les preuves après chaque étape, jamais après coup.
+1. Démarrer la mission, déverrouiller et vérifier la commande V2 chiffrée (`VERIFIED`).
+2. Vérifier la licence : démarrage à l’activation, 365 j + 15 j, source `K_time`.
+3. Déclarer 3 pièces et 3 postes.
+4. Auditer P1 : baseline, 8 modules, décisions, EC si pertinent.
+5. Retirer la Clé A, passer à P2, puis P3.
+6. Rapprocher le parc et vérifier les écarts.
+7. Préparer et prévisualiser le rapport **9 sections + annexe interne**.
+8. Validation dirigeant, publication U11 vérifiée par relecture, remise séparée du secret,
+   Backup B, clôture.
+9. Vérifier la 5e phase : suivi, licence, prochain audit planifié au plus tard à 3 mois.
+10. Créer un nouvel audit de démonstration : séquence suivante, rescan, exclusions
+    `keep`/`lift`.
+11. Capturer les preuves après chaque étape, jamais après coup.
 
 ## 4. Preuves
 
@@ -57,8 +64,11 @@ R6 ne démarre que si :
 reports/v1/pilot/
   environment.json
   p1-captures/ p2-captures/ p3-captures/
-  p1-report.pdf p2-report.pdf p3-report.pdf
-  report-9-sections.pdf
+  report.internal.aakp report.shareable.aakp
+  report.readback.json report.readback.sig.json
+  report-9-sections-preview.json
+  license.json
+  followup.json
   coverage.json
   decisions.json
   evidence-hashes.json
@@ -82,7 +92,12 @@ reports/v1/pilot/
 
 ## 6. Go / No-Go
 
-**Go** si : C1 vert, 3 postes disponibles, `commande.age` + `order-identity.age` réels,
-certificats valides, LAN isolé opérationnel, opérateurs désignés, accessibilité validée.
+**Go** si : C1 vert, 3 postes disponibles, commande **V2** réelle avec bloc `company`,
+licence `ACTIVE`, politique D21 validée, 16 écrans + 5e phase disponibles, certificats
+valides, LAN isolé opérationnel, opérateurs désignés, accessibilité validée.
 
-**No-Go** si : un prérequis manque ou un critère d'arrêt est déclenché.
+**No-Go** si : un prérequis manque, la politique D21 n’est pas validée, la licence est
+absente/expirée, ou un critère d’arrêt est déclenché.
+
+Les trois gates sont obligatoires : **R6-A technique**, **R6-B UX/produit**, **R6-C
+sécurité**. Un Go technique ne compense jamais un No-Go UX ou sécurité.
