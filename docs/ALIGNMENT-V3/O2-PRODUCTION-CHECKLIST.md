@@ -1,6 +1,15 @@
-# O2 — Checklist de passage en PRODUCTION
+# O2 — Checklist de passage en PRODUCTION (format signé legacy)
 
-Statut : **prête à exécuter** quand Alliance fournit la clé et l'échantillon signé.
+Statut : **legacy TEST — n'est plus une condition de release B1**. Conservée uniquement
+pour une éventuelle signature Alliance future. Le chemin PRODUCTION retenu est B1 :
+`order/commande.age` + `order/order-identity.age`, sans signature Alliance.
+
+> **Clarification du 9 décembre 2026** — O2 désigne ici le vérificateur signé
+> `commande.json` + `commande.sig.json`. Le point ouvert `O2` de `UX-COMMANDE.md`
+> (« format de récupération ») est distinct et déjà tranché : un seul `recovery.json`.
+> En PRODUCTION B1, le format clair est refusé avant toute vérification de clé ; les
+> statuts `TEST_KEY_IN_PRODUCTION` et `PRODUCTION_KEY_MISSING` restent définis comme
+> défense en profondeur mais ne sont plus atteignables.
 
 ## 1. Cérémonie Alliance
 
@@ -36,6 +45,8 @@ Cela met à jour `src-tauri/src/order_keys.rs`. Rebuild obligatoire.
 ## 5. Release
 
 - [ ] `order-keys.toml` et `order_keys.rs` cohérents.
+- [ ] `./scripts/check-order-keys.sh --require-production` vert.
+- [ ] `./scripts/r6-preflight.sh` sans `BLOCKED`.
 - [ ] SBOM et gate release incluent le binaire reconstruit.
 - [ ] Aucune clé privée dans le dépôt.
 - [ ] Preuve de signature Alliance archivée.

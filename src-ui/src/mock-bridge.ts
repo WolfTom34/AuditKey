@@ -329,6 +329,10 @@ export class MockBridge implements CockpitBridge {
         p.reportState = "VALIDATED";
         p.step8State = "DELIVERABLES";
         break;
+      case "stage8PrepareDeliverables":
+        p.exportState = "AWAITING_CONFIRMATION";
+        p.step8State = "DELIVERABLES";
+        break;
       case "stage8PublishDeliverables":
         p.exportState = "PUBLISHED_VERIFIED";
         p.step8State = "SECRET_REMITTANCE_PENDING";
@@ -368,6 +372,9 @@ export class MockBridge implements CockpitBridge {
     if (purpose === "AUDITOR_CODE") {
       return { slot: 1, generation: 1, kind: 2, roleTag: 2 };
     }
+    if (purpose === "ORDER_PASSPHRASE") {
+      return { slot: 3, generation: 1, kind: 7, roleTag: 1 };
+    }
     return { slot: 3, generation: 1, kind: 3, roleTag: 2 };
   }
 
@@ -395,6 +402,10 @@ export class MockBridge implements CockpitBridge {
     this.projection.secretDeadlineMonoMs = null;
     this.projection.step8State = "BACKUP_PENDING";
     return new TextEncoder().encode("EXPORT-SECRET-DEMO");
+  }
+
+  async openReportReader(): Promise<void> {
+    return undefined;
   }
 
   async readRecoveryKey(): Promise<Uint8Array> {

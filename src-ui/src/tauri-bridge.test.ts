@@ -27,6 +27,7 @@ const BRIDGE_COMMANDS = [
   "read_handover_code",
   "read_export_secret",
   "read_recovery_key",
+  "open_report_reader",
   "ask_alfred",
   "get_capability_manifest",
   "verify_export_axes",
@@ -34,9 +35,10 @@ const BRIDGE_COMMANDS = [
 ] as const;
 
 /** Test-harness commands; `run_f1_replay` is absent from the production bridge. */
+const READER_ONLY_COMMANDS = ["read_internal_report"] as const;
 const TEST_HARNESS_COMMANDS = ["inject_lab_incident", "run_f1_replay"] as const;
 const DEBUG_ONLY_COMMANDS = new Set(["run_f1_replay"]);
-const ALL_COMMANDS = [...BRIDGE_COMMANDS, ...TEST_HARNESS_COMMANDS];
+const ALL_COMMANDS = [...BRIDGE_COMMANDS, ...READER_ONLY_COMMANDS, ...TEST_HARNESS_COMMANDS];
 
 function declaredCommands(): string[] {
   const source = readFileSync(COMMANDS_RS, "utf8");
@@ -286,6 +288,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.readHandoverCode();
   await target.readExportSecret();
   await target.readRecoveryKey();
+  await target.openReportReader();
   await target.askAlfred("E3-ACT", "COMPRENDRE");
   await target.capabilityManifest();
   await target.verifyExportAxes();

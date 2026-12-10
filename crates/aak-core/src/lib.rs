@@ -66,7 +66,8 @@ pub use parc::{
     ParcSource, Room, MAX_DEVICES, MAX_ROOMS,
 };
 pub use report::{
-    R19Summary, ReportAction, ReportCandidate, ReportDecision, ReportFinding, ReportReserve,
+    R19Summary, ReportAction, ReportBindings, ReportCandidate, ReportDecision, ReportFinding,
+    ReportReserve,
 };
 pub use retention::{
     evaluate_retention, simulate_purge, DossierKind, DossierRetentionInput, PurgePlan, PurgeReason,

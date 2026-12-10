@@ -185,6 +185,7 @@ impl MissionOrchestrator {
         self.notices.clear();
         match event {
             UiEvent::Activate { envelope_id } => self.activate(&envelope_id),
+            UiEvent::Stage3UnlockOrder { order_passphrase } => self.unlock_order(order_passphrase),
             UiEvent::Stage4(event) => self.stage4_event(event),
             UiEvent::Stage5D01 { risk } => {
                 let actor = self.actor()?;
@@ -427,6 +428,7 @@ impl MissionOrchestrator {
                 presented_candidate_digest,
                 director_secret,
             } => self.stage8_validate(presented_candidate_digest, director_secret),
+            UiEvent::Stage8PrepareDeliverables => self.stage8_prepare_plan(),
             UiEvent::Stage8PublishDeliverables => self.stage8_publish(),
             UiEvent::Stage8RevealExportSecret => self.stage8_reveal_secret(),
             UiEvent::Stage8CloseExportSecret => self.stage8_close_secret(),

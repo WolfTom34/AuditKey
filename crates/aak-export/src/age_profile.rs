@@ -36,7 +36,10 @@ pub fn identity_from_seed(seed: &[u8; 32]) -> Result<x25519::Identity, ExportErr
         .map_err(|_| ExportError::InvalidSeed)
 }
 
-fn encrypt_age(plaintext: &[u8], recipient: &dyn age::Recipient) -> Result<Vec<u8>, ExportError> {
+pub(crate) fn encrypt_age(
+    plaintext: &[u8],
+    recipient: &dyn age::Recipient,
+) -> Result<Vec<u8>, ExportError> {
     let encryptor = age::Encryptor::with_recipients(std::iter::once(recipient))
         .map_err(|_| ExportError::EncryptionFailed)?;
     let mut ciphertext = Vec::new();
@@ -50,7 +53,10 @@ fn encrypt_age(plaintext: &[u8], recipient: &dyn age::Recipient) -> Result<Vec<u
     Ok(ciphertext)
 }
 
-fn decrypt_age(ciphertext: &[u8], identity: &dyn age::Identity) -> Result<Vec<u8>, ExportError> {
+pub(crate) fn decrypt_age(
+    ciphertext: &[u8],
+    identity: &dyn age::Identity,
+) -> Result<Vec<u8>, ExportError> {
     let decryptor =
         age::Decryptor::new_buffered(ciphertext).map_err(|_| ExportError::DecryptionFailed)?;
     let mut reader = decryptor

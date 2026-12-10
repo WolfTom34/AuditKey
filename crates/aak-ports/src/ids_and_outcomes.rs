@@ -287,6 +287,28 @@ pub enum AuthorityContext {
     },
 }
 
+impl AuthorityContext {
+    /// Stable role code used by report actions (`1 = Auditor`, `2 = Director`).
+    #[must_use]
+    pub const fn role_code(self) -> Option<u8> {
+        match self {
+            Self::Auditor { .. } => Some(1),
+            Self::Director { .. } => Some(2),
+            Self::None | Self::BootstrapOnboardingOnly => None,
+        }
+    }
+
+    /// Stable role label for externally delivered reports.
+    #[must_use]
+    pub const fn role_label(code: u8) -> &'static str {
+        match code {
+            1 => "AUDITOR",
+            2 => "DIRECTOR",
+            _ => "rôle non attribué",
+        }
+    }
+}
+
 /// Open business/technical parameters from the corpus (`Q-012`, `Q-019`, `OPEN-*`, `O08`, `O05`).
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

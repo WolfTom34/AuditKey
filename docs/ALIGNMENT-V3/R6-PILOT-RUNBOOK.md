@@ -1,38 +1,87 @@
 # R6 — Runbook du pilote 3 postes
 
 Statut : **préparé, non exécuté**. R6 dépend de C1, du deuxième Mac, de Windows
-`26300.9974`, des certificats et du LAN isolé.
+`26300.9974`, des certificats, du LAN isolé et de la validation d'accessibilité.
 
-## Prérequis
+## 0. Préflight obligatoire
+
+```bash
+./scripts/r6-preflight.sh
+```
+
+Le préflight vérifie le worktree, le build macOS, les preuves C1, la clé PRODUCTION Alliance
+et liste les confirmations manuelles. Il écrit
+`reports/generated/r6-preflight/r6-readiness.json`.
+
+R6 ne démarre que si :
+
+- C1 est terminé sur le build gelé ;
+- le préflight ne contient aucun `BLOCKED` ;
+- les `MANUAL` sont confirmés et datés dans le journal de campagne.
+
+## 1. Prérequis
 
 - C1 terminé sur `7e3170d`.
-- Build V3 avec R1a/R2/R3/R4/R5.
+- Build V3 avec R1a/R2/R3/R4/R5 et les correctifs i18n/accessibilité.
 - 3 postes réels, Clé A, code auditeur, H26 par poste.
 - macOS 27.2.1 `26B131` + Windows 26H2 `26300.9974`.
 - LAN isolé, aucun WAN.
 - Données de commande réelles signées (pas de simulation).
+- Preuve d'accessibilité manuelle : `ACCESSIBILITY-MANUAL-R6.md`.
 
-## Parcours
+## 2. J-1 — préparation
 
-1. Préparer la mission et la commande.
-2. Déclarer 3 postes et au moins 3 pièces.
-3. Auditer chaque poste séquentiellement, avec retrait/rebranchement de clé.
-4. Enregistrer les décisions par constat.
+1. Vérifier la topologie et l'absence de route par défaut.
+2. Vérifier les 3 identités : `asset_id`, hostname, identifiant matériel.
+3. Préparer une Clé A par poste ; vérifier l'espace et l'intégrité.
+4. Imprimer/ouvrir la checklist `PILOT-PREP-CHECKLIST.md`.
+5. Désigner l'opérateur, le témoin et le propriétaire des preuves.
+6. Vérifier que le secret de remise et les codes ne sont jamais affichés hors `SECRET_UI`.
+
+## 3. Jour J — séquence
+
+1. Démarrer la mission, vérifier la commande signée (`VERIFIED`).
+2. Déclarer 3 pièces et 3 postes.
+3. Auditer P1 : baseline, 8 modules, décisions, EC si pertinent.
+4. Retirer la Clé A, passer à P2, puis P3.
 5. Rapprocher le parc et vérifier les écarts.
-6. Préparer, prévisualiser et valider le rapport 9 sections.
-7. Publier, remettre le secret, Backup B, clôturer.
+6. Préparer et prévisualiser le rapport 9 sections.
+7. Validation dirigeant, PDF, publication vérifiée.
+8. Remise séparée du secret, Backup B, clôture.
+9. Capturer les preuves après chaque étape, jamais après coup.
 
-## Preuves
+## 4. Preuves
 
-- Captures UI des 3 postes.
-- Journaux sans secret.
-- PDF 9 sections.
-- Couverture hôte ≥ 70 %.
-- Hash des preuves et rapport signé.
+```text
+reports/v1/pilot/
+  environment.json
+  p1-captures/ p2-captures/ p3-captures/
+  p1-report.pdf p2-report.pdf p3-report.pdf
+  report-9-sections.pdf
+  coverage.json
+  decisions.json
+  evidence-hashes.json
+  accessibility/
+```
 
-## Conditions d'arrêt
+- hashes via `scripts/hash-acceptance-evidence.sh` ;
+- captures sans secret ;
+- couverture hôte globale ≥ 70 % ;
+- réserves O05 visibles ;
+- sign-off produit + sécurité.
 
-- Un secret dans un journal, rapport ou Backup B.
-- Une couverture < 70 %.
-- Un poste sans justification.
-- Une donnée de commande simulée.
+## 5. Conditions d'arrêt
+
+- secret dans un journal, rapport, PDF ou Backup B ;
+- couverture < 70 % ;
+- identité poste non concordante en PRODUCTION ;
+- donnée de commande simulée ;
+- rejeu après `UNKNOWN` ;
+- action clavier impossible ou trappe de focus sur un écran du parcours.
+
+## 6. Go / No-Go
+
+**Go** si : C1 vert, 3 postes disponibles, clé PRODUCTION épinglée, certificats valides,
+LAN isolé opérationnel, données réelles signées, opérateurs désignés, accessibilité validée.
+
+**No-Go** si : un prérequis manque ou un critère d'arrêt est déclenché.

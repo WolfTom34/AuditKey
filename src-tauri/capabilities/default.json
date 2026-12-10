@@ -17,6 +17,8 @@
     "allow-ask-alfred",
     "allow-get-capability-manifest",
     "allow-verify-export-axes",
-    "allow-deliver-export-package"
+    "allow-deliver-export-package",
+    "allow-read-recovery-key",
+    "allow-open-report-reader"
   ]
 }

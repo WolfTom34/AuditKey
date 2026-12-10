@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Alliance Audit Key — Rapport interne</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; padding: 20px; background: #10151b; color: #e8eef4; font: 14px/1.5 system-ui, sans-serif; }
+      h1 { margin: 0 0 6px; font-size: 16px; }
+      p { margin: 0 0 12px; color: #a9b8c6; }
+      pre { max-height: 70vh; overflow: auto; padding: 14px; border: 1px solid #2d3b49; border-radius: 8px; background: #0a0e12; color: #dce8f7; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; }
+      #status { min-height: 20px; color: #f0b36a; }
+      button { margin-top: 12px; padding: 8px 14px; border: 1px solid #3a4b5c; border-radius: 6px; background: #1a2530; color: #e8eef4; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">Rapport interne</h1>
+    <p>Cette fenêtre isolée lit le rapport interne en mémoire. Aucune copie disque n’est créée.</p>
+    <pre id="body" aria-live="polite"></pre>
+    <p id="status" role="status" aria-live="polite"></p>
+    <button id="close" type="button">Fermer</button>
+    <script type="module" src="/src/report-main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+== check-production-release: ./scripts/check-production.sh --release
+check-production: manifest v2 metadata OK
+MISSING: artifacts/sbom/rust/aak-ports.cdx.json
+MISSING: artifacts/sbom/rust/src-tauri.cdx.json
+MISSING: artifacts/sbom/npm/aak-ui.cdx.json
+MISSING: artifacts/sbom/SHA256SUMS
+MISSING: artifacts/release/manifest.json
+MISSING: artifacts/release/SHA256SUMS
+MISSING: artifacts/release/bundles/manifest.json
+MISSING: inputs/acceptance/macos-27.2.1.json
+MISSING: inputs/acceptance/windows-26h2.json
+MISSING: inputs/acceptance/certificates.json
+MISSING: inputs/acceptance/signature-proof.json
+check-production=RELEASE_BLOCKED
+Required evidence: SBOM, macOS/Windows acceptance, certificates, CI proof.
+exit=1

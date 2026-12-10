@@ -4,7 +4,7 @@ export default defineConfig({
   clearScreen: false,
   build: {
     rollupOptions: {
-      input: ["index.html", "secret.html"]
+      input: ["index.html", "secret.html", "report.html"]
     }
   },
   server: {

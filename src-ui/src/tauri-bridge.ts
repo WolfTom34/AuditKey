@@ -30,6 +30,8 @@ function secretPurposeCode(purpose: string): number {
       return 4;
     case "BACKUP_PASSPHRASE":
       return 5;
+    case "ORDER_PASSPHRASE":
+      return 7;
     default:
       throw new Error(`unknown secret purpose: ${purpose}`);
   }
@@ -76,7 +78,7 @@ export class TauriBridge implements CockpitBridge {
   }
 
   async promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE" | "ORDER_PASSPHRASE",
     _title: string
   ): Promise<SecretHandleDto | null> {
     const request =
@@ -146,6 +148,10 @@ export class TauriBridge implements CockpitBridge {
 
   readRecoveryKey(): Promise<Uint8Array> {
     return invoke<ArrayBuffer>("read_recovery_key").then(toBytes);
+  }
+
+  openReportReader(): Promise<void> {
+    return invoke("open_report_reader");
   }
 
   async openSecretWindow(

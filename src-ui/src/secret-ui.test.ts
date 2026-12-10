@@ -175,6 +175,24 @@ describe("SecretUi.promptCode — code entry", () => {
     expect(result).toEqual(HANDLE);
     expect(bridge.submitSecret).toHaveBeenCalledTimes(1);
   });
+
+  it("submits the order password with the password wording", async () => {
+    const prompt = secretUi.promptCode("ORDER_PASSPHRASE", "Mot de passe de commande");
+    await flush();
+    input()!.value = "x".repeat(65);
+    submit().click();
+    await flush();
+    expect(help()).toBe("La saisie doit contenir entre 1 et 64 octets.");
+    expect(bridge.submitSecret).not.toHaveBeenCalled();
+
+    input()!.value = "a".repeat(43);
+    submit().click();
+    await flush();
+
+    expect(await prompt).toEqual(HANDLE);
+    expect(bridge.submitSecret).toHaveBeenCalledTimes(1);
+    expect(lastSubmittedBytes).toHaveLength(43);
+  });
 });
 
 describe("SecretUi.promptCode — keyboard focus", () => {

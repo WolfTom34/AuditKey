@@ -140,6 +140,7 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     readHandoverCode: vi.fn(async () => new TextEncoder().encode("12345678")),
     readExportSecret: vi.fn(async () => new TextEncoder().encode("EXPORT-SECRET-DEMO")),
     readRecoveryKey: vi.fn(async () => new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678")),
+    openReportReader: vi.fn(async () => undefined),
     askAlfred: vi.fn(async () => ({
       contentId: "E3-ACT",
       mode: "COMPRENDRE",

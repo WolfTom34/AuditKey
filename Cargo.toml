@@ -7,6 +7,8 @@ members = [
   "crates/aak-test-doubles",
   "crates/aak-collectors-real",
   "crates/aak-export",
+  "crates/aak-order-keygen",
+  "crates/aak-order-helper",
   "crates/aak-testkit",
   "src-tauri",
 ]

@@ -1,0 +1,5 @@
+== build-release: ./scripts/build-release.sh artifacts/release
+    Finished `release` profile [optimized] target(s) in 0.38s
+    Finished `release` profile [optimized] target(s) in 0.13s
+release-manifest=artifacts/release/manifest.json
+exit=0

@@ -43,6 +43,16 @@ impl MissionOrchestrator {
             .perceived_risk
             .map_or("non déclaré".to_owned(), |risk| format!("{risk:?}"));
         let internal = audience == ReportAudience::Internal;
+        let actor_label = |actor: Option<u8>| -> String {
+            if internal {
+                format!("{actor:?}")
+            } else {
+                match actor {
+                    Some(code) => AuthorityContext::role_label(code).to_owned(),
+                    None => "rôle non attribué".to_owned(),
+                }
+            }
+        };
         let mut sections = Vec::with_capacity(9);
 
         sections.push(ReportSectionView {
@@ -71,11 +81,18 @@ impl MissionOrchestrator {
             title: "Identité, périmètre et méthode",
             lines: vec![
                 match self.order.recap.as_ref() {
-                    Some(recap) => format!(
+                    Some(recap) if internal => format!(
                         "Commande {} · {} · dirigeant {} · contrat {} · {} document(s) · statut {}.",
                         recap.order_id,
                         recap.company,
-                        if internal { recap.director.as_str() } else { "non nominatif" },
+                        recap.director,
+                        recap.contract_reference,
+                        recap.documents,
+                        self.order.status.label()
+                    ),
+                    Some(recap) => format!(
+                        "Commande [identifiant opaque] · {} · dirigeant rôle DIRECTOR · contrat {} · {} document(s) · statut {}.",
+                        recap.company,
                         recap.contract_reference,
                         recap.documents,
                         self.order.status.label()
@@ -85,10 +102,14 @@ impl MissionOrchestrator {
                         self.order.status.label()
                     ),
                 },
-                format!(
-                    "Mission : {}.",
-                    aak_ports::hex_encode(&self.config.audit_id.0)
-                ),
+                if internal {
+                    format!(
+                        "Mission : {}.",
+                        aak_ports::hex_encode(&self.config.audit_id.0)
+                    )
+                } else {
+                    "Mission : [identifiant opaque].".to_owned()
+                },
                 format!(
                     "Règles : v{} · digest {}.",
                     self.rules.rules_catalog_version(),
@@ -273,11 +294,7 @@ impl MissionOrchestrator {
                         action.action_id,
                         action.kind,
                         label,
-                        if internal {
-                            format!("{:?}", action.decided_by)
-                        } else {
-                            "non nominatif".to_owned()
-                        },
+                        actor_label(action.decided_by),
                         if justification.is_empty() {
                             "non affichée"
                         } else {
@@ -334,8 +351,10 @@ impl MissionOrchestrator {
                         )
                     ) {
                         lines.push(format!(
-                            "Réserve action #{} · {:?} · acteur {:?}.",
-                            action.action_id, action.kind, action.decided_by
+                            "Réserve action #{} · {:?} · acteur {}.",
+                            action.action_id,
+                            action.kind,
+                            actor_label(action.decided_by)
                         ));
                     }
                 }

@@ -27,10 +27,11 @@ export interface CockpitBridge {
   dispatch(event: UiEventDto): Promise<UiProjectionDto>;
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;
   submitKeyPassphrase?(bytes: Uint8Array): Promise<SecretHandleDto>;
-  promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE", title: string): Promise<SecretHandleDto | null>;
+  promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE" | "ORDER_PASSPHRASE", title: string): Promise<SecretHandleDto | null>;
   readHandoverCode(): Promise<Uint8Array>;
   readExportSecret(): Promise<Uint8Array>;
   readRecoveryKey(): Promise<Uint8Array>;
+  openReportReader(): Promise<void>;
   openSecretWindow?(kind: "handover" | "export", remainingMs?: number | null): Promise<void>;
   askAlfred(contentId: string, mode: string): Promise<AlfredBlockDto>;
   injectIncident?(kind: string): Promise<UiProjectionDto>;

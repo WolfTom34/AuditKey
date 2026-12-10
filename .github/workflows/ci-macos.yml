@@ -25,8 +25,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: src-ui/package-lock.json
+          cache-dependency-path: |
+            src-ui/package-lock.json
+            crates/aak-order-helper/ui-tests/package-lock.json
       - run: npm --prefix src-ui ci --ignore-scripts
+      - run: npm --prefix crates/aak-order-helper/ui-tests ci --ignore-scripts
       - run: ./scripts/check-all.sh
         shell: bash
       - name: Install CycloneDX

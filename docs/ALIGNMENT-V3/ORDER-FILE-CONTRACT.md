@@ -1,6 +1,8 @@
 # O0 — Contrat du fichier de commande signé
 
-Statut : **provisoire**. La politique de signature est dans `ORDER-SIGNING-POLICY.md` ;
+Statut : **hérité, format TEST uniquement**. Pour la V1 PRODUCTION chiffrée, voir
+`ORDER-PROTECTION-CONTRACT.md` ; le présent contrat ne s'applique plus qu'à la
+compatibilité TEST. La politique de signature est dans `ORDER-SIGNING-POLICY.md` ;
 l’exemple de production Alliance reste à fournir.
 Aucun vérificateur de production n'est implémenté tant que le format réel n'est pas connu.
 
@@ -57,6 +59,10 @@ Alliance dès qu'un exemple signé sera fourni.
 - Un changement après activation produit `ORDER_CHANGED_AFTER_ACTIVATION` et une réserve.
 
 ## 5. Tâches O0/O2
+
+> Depuis B1 (9 décembre 2026), ces tâches ne concernent que le format **TEST** hérité.
+> La PRODUCTION utilise `commande.age` + `order-identity.age` et le contrat
+> `ORDER-PROTECTION-CONTRACT.md` ; aucune clé Alliance n'y est requise.
 
 | ID | Tâche | État |
 |---|---|---|

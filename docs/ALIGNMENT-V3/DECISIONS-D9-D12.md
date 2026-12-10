@@ -1,6 +1,7 @@
 # Décisions D9–D12 — Alignement V3
 
-Statut : **validées le 1er décembre 2026**.
+Statut : **validées le 1er décembre 2026** ; D9 complétée par l'avenant B1 du
+9 décembre 2026 (format signé = legacy TEST, B1 = PRODUCTION).
 Complètent `DECISIONS-D1-D8.md` sans les modifier.
 
 | ID | Sujet | Décision | Conséquence |
@@ -9,6 +10,14 @@ Complètent `DECISIONS-D1-D8.md` sans les modifier.
 | **D10** | C0 / C1 et builds | C1 s'exécute sur le build gelé `7e3170d`. Le profil pilote utilise le build V3 ultérieur. La règle « même build » est remplacée par une régression ciblée sur le delta. | `PHASE-C-ISOLATION.md` §6 fait foi ; aucun merge V3 dans C1 |
 | **D11** | R2 — audit multi-postes | Un seul poste actif à la fois. Auto-rattachement conservé : hostname + identifiant matériel concordants, candidat unique, aucune contradiction ; sinon confirmation humaine. `Complet` reste `POLICY_UNRESOLVED`. | UI et rapport affichent `À terminer` avec réserve `O05` ; `Complet` n'est jamais revendiqué sans arbitrage |
 | **D12** | R4/R5 — décisions et rapport | Un auditeur ou un dirigeant peut décider `Corriger`, `Plus tard`, `Ne pas corriger`. `Ne pas corriger` exige une justification et crée une réserve signée. Le dirigeant valide le rapport et les réserves. Les 9 sections du rapport sont figées. | `R4-DECISIONS.md` et `R5-REPORT.md` font foi ; aucune décision silencieuse |
+
+## Avenant B1 — 9 décembre 2026
+
+D9 ne s'applique plus qu'au format signé **TEST** (`commande.json` + `commande.sig.json`).
+Le chemin PRODUCTION B1 utilise `commande.age` + `order-identity.age`, chiffrés, sans
+signature Alliance. Le contrat de référence est `ORDER-PROTECTION-CONTRACT.md` ;
+`O2-PRODUCTION-CHECKLIST.md`, `ORDER-FILE-CONTRACT.md` et `ORDER-SIGNING-POLICY.md`
+sont marqués legacy/test.
 
 ## Avenants
 
