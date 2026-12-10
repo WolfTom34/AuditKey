@@ -37,6 +37,26 @@ describe("i18n FR/EN", () => {
     expect(translate("unknown phrase")).toBe("unknown phrase");
   });
 
+  it("traduit les messages V24.6.5", () => {
+    expect(translate("Séquence attendue : 3.")).toBe("Expected sequence: 3.");
+    expect(translate("D02 enregistré (SELF).")).toBe("D02 recorded (SELF).");
+    expect(translate("3 jours")).toBe("3 days");
+    expect(translate("Champs absents de la projection : company.siret.")).toBe(
+      "Fields missing from the projection: company.siret."
+    );
+    expect(translate("Réserves explicites : R1, R2.")).toBe(
+      "Explicit reserves: R1, R2."
+    );
+    expect(translate("EC appliquée. Vérifications indépendantes : 2.")).toBe(
+      "EC applied. Independent verifications: 2."
+    );
+    expect(translate("12 contrôles")).toBe("12 controls");
+    expect(translate("3/10 couples")).toBe("3/10 pairs");
+    expect(translate("Postes inclus")).toBe("Included hosts");
+    expect(translate("Défavorable")).toBe("Unfavorable");
+    expect(translate("Accès restreints")).toBe("Restricted access");
+  });
+
   it("translates and restores DOM text and attributes", () => {
     document.body.innerHTML =
       '<p>Créer la mission</p><button id="b" title="Fermer">Valider</button>';

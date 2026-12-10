@@ -124,15 +124,18 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 - **Vague 7 — validation en cours (10 décembre 2026)** :
-  - FR/EN : les principaux titres, libellés, boutons et messages des 16 écrans sont traduits ;
-    les messages dynamiques restants sont à compléter.
+  - FR/EN : les titres, libellés, boutons, messages, placeholders, noms de modules et
+    motifs dynamiques des 16 écrans sont traduits ; les statuts techniques restent des codes.
   - Accessibilité : focus sur le titre à chaque changement d'écran, lien d'évitement
     « Aller au contenu », styles de focus existants.
   - No-demo : test de source `v2465` sans `demoHints`, `sampleFile`, `FileSaver`,
     `report-pdf`, `print-report`, `window.print` ; les écrans n'appellent pas `applyAction`.
-  - Reste : couverture FR/EN complète, audit clavier/contraste/zoom, VoiceOver/NVDA,
-    builds macOS/Windows, gates R6-A/B/C.
-  - Tests : 194 tests UI, 52 tests `v2465`.
+  - Reste : audit clavier/contraste/zoom, VoiceOver/NVDA, builds macOS/Windows,
+    gates R6-A/B/C.
+  - Tests : 195 tests UI, 52 tests `v2465`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (wave 7 i18n) : 217 tests Rust, 195 tests UI,
+  9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 - **`./scripts/check-all.sh` → `check-all=OK`** (base vague 7) : 217 tests Rust, 194 tests UI,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).

@@ -32,7 +32,7 @@ Statut : proposition R0. Aucun ticket n'est ouvert avant validation R0.
 | R1b-01 | Design system | V24.6.5 — **fait (10 déc.)** |
 | R1b-02 | Application aux 16 écrans | R1a — **vagues 1–6 + 6.1 faites** (16 écrans métier + `missions`/`expired`, rescan et exclusions) |
 | R1b-03 | Licence 365 j et 5e phase | R1b-02 — **contrats faits** ; écrans de suivi en vague 6 |
-| R1b-04 | Validation visuelle, FR/EN et accessibilité | R1b-02 — **base faite** (i18n partielle, focus, no-demo) ; audit manuel et plateformes à faire |
+| R1b-04 | Validation visuelle, FR/EN et accessibilité | R1b-02 — **i18n étendue et focus faits** ; audit manuel et plateformes à faire |
 
 
 ## R2 — Multi-postes

@@ -28,6 +28,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 7 — base (10 décembre 2026)** : principaux libellés FR/EN, focus titre, lien
 > d'évitement et test no-demo. La validation R6-B reste à compléter.
+>
+> **Vague 7 — i18n étendue (10 décembre 2026)** : placeholders, modules, notices et motifs
+> dynamiques traduits ; audit manuel et plateformes à faire.
 
 Légende :
 
