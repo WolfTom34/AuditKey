@@ -4,6 +4,8 @@ import type { CockpitBridge } from "../bridge";
 import { baseProjection } from "../test-support/fixtures";
 import type {
   CompanyProfileDto,
+  FindingDto,
+  HostSessionViewDto,
   LicenseRecordDto,
   MissionSummaryDto,
   SecretHandleDto,
@@ -63,8 +65,7 @@ const companyProfile = (): CompanyProfileDto => ({
   licenseDays: 365
 });
 
-const missionSummary = (): MissionSummaryDto => ({
-  auditId: "11".repeat(16),
+const missionSummary = (): MissionSummaryDto => ({  auditId: "11".repeat(16),
   assetId: "42".repeat(16),
   state: "ACTIVE",
   createdAtUtcS: 1,
@@ -85,6 +86,28 @@ beforeEach(() => {
   document.body.innerHTML = "";
   document.body.classList.remove("aak-v2465-host");
   window.localStorage.clear();
+});
+
+const hostSession = (overrides: Partial<HostSessionViewDto> = {}): HostSessionViewDto => ({
+  slot: 1,
+  assetId: "42".repeat(16),
+  displayName: "PC-1",
+  state: "BASELINE_CLOSED",
+  status: "COMPLET",
+  recordLen: 26,
+  reviewMask: 0,
+  identityVerified: true,
+  ...overrides
+});
+
+const hostFinding = (): FindingDto => ({
+  hostAssetId: "42".repeat(16),
+  ruleId: 5,
+  module: 2,
+  controlCode: 6,
+  priorityCode: 1,
+  covered: true,
+  unfavorable: true
 });
 
 describe("application V24.6.5 — vagues 1 à 3", () => {
@@ -375,5 +398,138 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
       type: "stage6ApproveR20Probe",
       address: "192.168.1.10"
     });
+  });
+
+  it("affiche les postes et ouvre le bilan", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      hostSessions: [hostSession()],
+      findings: [hostFinding()]
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.querySelector("[data-screen='postes']")).not.toBeNull();
+    expect(document.body.textContent).toContain("PC-1");
+    const open = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Ouvrir"
+    ) as HTMLButtonElement;
+    open.click();
+
+    expect(document.querySelector("[data-screen='poste']")).not.toBeNull();
+    expect(document.body.textContent).toContain("Baseline P1");
+    expect(document.body.textContent).toContain("M01");
+  });
+
+  it("enregistre une décision de poste", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      hostSessions: [hostSession()],
+      findings: [hostFinding()]
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+    const open = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Ouvrir"
+    ) as HTMLButtonElement;
+    open.click();
+
+    const fix = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Corriger"
+    ) as HTMLButtonElement;
+    fix.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "stage7RecordDecision",
+        slot: 1,
+        ruleId: 5,
+        decision: "FIX_NOW"
+      })
+    );
+  });
+
+  it("lance la baseline du poste", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      hostSessions: [hostSession({ state: "INCLUDED" })],
+      findings: [hostFinding()]
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+    const open = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Ouvrir"
+    ) as HTMLButtonElement;
+    open.click();
+
+    const baseline = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Lancer la baseline"
+    ) as HTMLButtonElement;
+    baseline.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage7RunBaseline" });
+  });
+
+  it("propose une EC depuis la remédiation", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      hostSessions: [hostSession()],
+      ecQualification: {
+        os: "macos",
+        build: "26B131",
+        evidenceDigest: null,
+        actions: ["REM01"],
+        hostBuildMatches: true,
+        helperAvailable: true
+      }
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+    const remediation = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir la remédiation"
+    ) as HTMLButtonElement;
+    remediation.click();
+
+    expect(document.querySelector("[data-screen='remediation']")).not.toBeNull();
+    expect(document.body.textContent).toContain("1 · Proposer");
+    const propose = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Proposer l'EC"
+    ) as HTMLButtonElement;
+    propose.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "stage7ProposeEc", remediation: 1 })
+    );
+  });
+
+  it("approuve une EC en attente", async () => {
+    const projection = baseProjection({
+      phase: "HOSTS",
+      hostSessions: [hostSession()],
+      ecProposalPresent: true,
+      ecProposalApproved: false
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+    const remediation = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir la remédiation"
+    ) as HTMLButtonElement;
+    remediation.click();
+
+    expect(document.body.textContent).toContain("2 · Approuver");
+    const approve = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Approuver l'EC"
+    ) as HTMLButtonElement;
+    approve.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage7ApproveEc" });
   });
 });

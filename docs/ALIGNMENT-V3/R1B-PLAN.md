@@ -99,6 +99,10 @@ Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpi
 > **Vague 3 livrée le 10 décembre 2026** : `declaration` (D03, import TOML, parc), `scan`
 > (plan, observation, cibles, progression), `carte` (pièces/postes, actions) et `securite`
 > (constats, couverture, R20 séparé). `app.ts` est découpé en modules `screens/`.
+>
+> **Vague 4 livrée le 10 décembre 2026** : `postes`, `poste` et `remediation`, avec baseline
+> P1, 8 modules, décisions tracées et EC en 4 étapes (proposer, approuver, exécuter/vérifier,
+> rollback).
 
 ---
 

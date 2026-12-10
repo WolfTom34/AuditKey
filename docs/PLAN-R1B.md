@@ -79,10 +79,21 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (vague 3) : 217 tests Rust, 176 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 4 (`postes`, `poste`, `remediation`) avec checkpoints des
-  8 modules, baseline P1/P2 et EC en 4 étapes.
-- **Dette** : `app.ts` 669 lignes et `network.ts` 487 ; poursuivre le découpage vers la cible
-  300–400 lignes par fichier avant la vague 4.
+- **Vague 4 réalisée le 10 décembre 2026** :
+  - `postes` : liste des sessions, inclusion d'un poste (asset, nom, hostname, identifiant
+    matériel), vérification des mises à jour.
+  - `poste` : baseline P1, 8 modules, checkpoints, décisions Corriger / Plus tard / Ne pas
+    corriger avec justification, revue des modules.
+  - `remediation` : EC en 4 étapes (proposer, approuver, exécuter et vérifier, rollback),
+    codes qualifiés, cible non secrète, aucun `applyAction` en un clic.
+  - Tests : 181 tests UI, 39 tests `v2465` ; Rust inchangé à 217.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 4) : 217 tests Rust, 181 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 5 (`cloture`, `rapport`) avec U11 9 sections + annexe,
+  couverture 70 %, remise séparée et Backup B.
+- **Dette** : `app.ts` ~700 lignes, `network.ts` 487, `hosts.ts` ~400 ; poursuivre le
+  découpage vers 300–400 lignes par fichier avant la vague 5.
 
 ## Règles
 

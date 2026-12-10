@@ -51,9 +51,12 @@ export interface ScreenContext extends MissionsContext {
   readonly envelope: string;
   readonly designation: Designation;
   readonly handover: Handover;
+  readonly selectedHostSlot: number | null;
   setEnvelope(value: string): void;
   setDesignation(value: Designation): void;
   setHandover(value: Handover): void;
+  selectHost(slot: number): void;
+  setError(message: string | null): void;
   navigate(screen: ScreenId): void;
   dispatch(event: UiEventDto): Promise<void>;
   promptSecret(

@@ -13,6 +13,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 3 livrée le 10 décembre 2026** : `declaration`, `scan`, `carte` et `securite`, avec
 > D03, import TOML, parc, plan réseau, R20 séparé et voie poste seul.
+>
+> **Vague 4 livrée le 10 décembre 2026** : `postes`, `poste` et `remediation`, avec baseline
+> P1, 8 modules, décisions et EC en 4 étapes.
 
 Légende :
 

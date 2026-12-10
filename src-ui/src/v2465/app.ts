@@ -28,6 +28,7 @@ import type {
   ScreenContext
 } from "./screens/context";
 import { expiredContent } from "./screens/expired";
+import { postesContent, posteContent, remediationContent } from "./screens/hosts";
 import { missionsContent } from "./screens/missions";
 import {
   cartContent,
@@ -51,6 +52,9 @@ const IMPLEMENTED: readonly ScreenId[] = [
   "scan",
   "carte",
   "securite",
+  "postes",
+  "poste",
+  "remediation",
   "missions",
   "expired"
 ];
@@ -67,6 +71,7 @@ export class V2465App {
   private envelope = "";
   private designation: Designation = "OTHER";
   private handover: Handover = "DECLARED_DELIVERED";
+  private selectedHostSlot: number | null = null;
   private error: string | null = null;
   private unsubscribe: (() => void) | null = null;
   private mount: HTMLElement | null = null;
@@ -132,8 +137,9 @@ export class V2465App {
       case "NETWORK":
         return projection.stage5D03Done ? "scan" : "declaration";
       case "HOSTS":
+        return "postes";
       case "REPORT":
-        return "securite";
+        return "postes";
       default:
         return "commande";
     }
@@ -183,7 +189,7 @@ export class V2465App {
       alfredLevel: this.alfredLevel,
       journal,
       actions: this.actions(),
-      hint: "Vague 3 · déclaration, scan, carte et sécurité",
+      hint: "Vague 4 · postes, bilan et remédiation",
       children: this.withError(this.content(view)),
       onLanguageChange: (language) => {
         this.language = language;
@@ -261,6 +267,12 @@ export class V2465App {
         return cartContent(ctx);
       case "securite":
         return securityContent(ctx);
+      case "postes":
+        return postesContent(ctx);
+      case "poste":
+        return posteContent(ctx);
+      case "remediation":
+        return remediationContent(ctx);
       default:
         return orderContent(ctx);
     }
@@ -297,6 +309,7 @@ export class V2465App {
       envelope: this.envelope,
       designation: this.designation,
       handover: this.handover,
+      selectedHostSlot: this.selectedHostSlot,
       setEnvelope: (value) => {
         this.envelope = value;
       },
@@ -305,6 +318,13 @@ export class V2465App {
       },
       setHandover: (value) => {
         this.handover = value;
+      },
+      selectHost: (slot) => {
+        this.selectedHostSlot = slot;
+      },
+      setError: (message) => {
+        this.error = message;
+        this.render();
       },
       navigate: (screen) => this.navigate(screen),
       dispatch: (event) => this.dispatch(event),
@@ -442,6 +462,33 @@ export class V2465App {
         back
       );
     }
+    if (this.screen === "postes") {
+      return h(
+        "div",
+        { class: "row" },
+        button("Voir la remédiation", () => this.navigate("remediation"), {
+          variant: "primary"
+        }),
+        back
+      );
+    }
+    if (this.screen === "poste") {
+      return h(
+        "div",
+        { class: "row" },
+        button("Retour aux postes", () => this.navigate("postes"), { variant: "primary" }),
+        button("Voir la remédiation", () => this.navigate("remediation")),
+        back
+      );
+    }
+    if (this.screen === "remediation") {
+      return h(
+        "div",
+        { class: "row" },
+        button("Retour aux postes", () => this.navigate("postes"), { variant: "primary" }),
+        back
+      );
+    }
     return h(
       "div",
       { class: "row" },
@@ -500,6 +547,24 @@ export class V2465App {
           {},
           "Les constats réseau sont en lecture seule. Les corrections passent par les décisions et les EC qualifiées."
         );
+      case "postes":
+        return h(
+          "p",
+          {},
+          "Chaque poste est audité localement, l'un après l'autre. La clé ne réalise aucun audit distant."
+        );
+      case "poste":
+        return h(
+          "p",
+          {},
+          "La baseline initiale n'est jamais écrasée. Les décisions sont tracées et les EC restent en quatre étapes."
+        );
+      case "remediation":
+        return h(
+          "p",
+          {},
+          "Une EC se propose, s'approuve, s'exécute puis se vérifie par relecture indépendante. Le rollback est disponible après application."
+        );
       case "expired":
         return h(
           "p",
@@ -525,9 +590,12 @@ export class V2465App {
 
   private async dispatch(event: UiEventDto): Promise<void> {
     this.error = null;
+    const previousPhase = this.projection?.phase;
     try {
       this.projection = await this.bridge.dispatch(event);
-      this.screen = this.defaultScreen(this.projection);
+      if (!previousPhase || this.projection.phase !== previousPhase) {
+        this.screen = this.defaultScreen(this.projection);
+      }
       this.render();
     } catch (error) {
       this.error = String(error);
