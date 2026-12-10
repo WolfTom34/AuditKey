@@ -9,6 +9,10 @@ Modèle de preuves : `R6-EVIDENCE-TEMPLATE.md`.
 ## C — R6
 
 - [ ] `./scripts/r6-preflight.sh` sans `BLOCKED`.
+- [ ] `inputs/acceptance/macos-27.2.1.json` produit sur le deuxième Mac.
+- [ ] `inputs/acceptance/windows-26h2.json` produit sur la machine Windows.
+- [ ] `inputs/acceptance/certificates.json` avec fingerprints publics seulement.
+- [ ] `inputs/acceptance/signature-proof.json` produit par la gate de signature.
 - [ ] LAN isolé sans WAN, plan d'adressage et VLAN R20 documentés.
 - [ ] 3 postes réels identifiés (nom, asset_id, hostname, identifiant matériel).
 - [ ] Clé A préparée pour chaque poste, H26 déclaré.

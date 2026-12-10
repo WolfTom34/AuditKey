@@ -21,6 +21,20 @@ R6 ne démarre que si :
 - le préflight ne contient aucun `BLOCKED` ;
 - les `MANUAL` sont confirmés et datés dans le journal de campagne.
 
+### Dernier préflight — 10 décembre 2026
+
+`r6-preflight=BLOCKED` sur `fce9ffd` (`feature/alignement-v3`).
+
+- **PASS** : macOS 27.2.1 (`26B131`), `Mac15,6`, worktree propre.
+- **BLOCKED** : `inputs/acceptance/macos-27.2.1.json`, `windows-26h2.json`,
+  `certificates.json` et `signature-proof.json` sont absents.
+- **MANUAL** : commande B1 chiffrée, O2 legacy, LAN isolé, 3 postes, données de commande,
+  accessibilité et opérateurs.
+- Rapport : `reports/generated/r6-preflight/r6-readiness.json`.
+
+Les quatre fichiers C1 ne doivent être créés qu'après acceptance réelle sur les machines de
+référence ; aucun gabarit local ne doit être placé dans `inputs/acceptance/`.
+
 ## 1. Prérequis
 
 - C1 terminé sur `7e3170d`.
