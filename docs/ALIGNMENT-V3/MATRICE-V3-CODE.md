@@ -8,21 +8,21 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 | Étape V3 | Attendu | Code au HEAD | Statut | Cible |
 |---|---|---|---|---|
-| 1. Commande | Commande, signature, dossier, documents | Récap signé TEST + écran lecture seule | **PARTIEL** | Clé PRODUCTION Alliance |
+| 1. Commande | Commande chiffrée B1, dossier, documents | Récap B1 + écran lecture seule | **OK** | `commande.age` + `order-identity.age` |
 | 2. Préparation | Information personnel, périmètre, BYOD | D05 + D03 | **PARTIEL** | R1a |
 | 3. Activation | Clé, Envelope ID, session | Envelope ID + code dirigeant | **OK** | Conservé (D5) |
 | 4. Présentation | Déroulé, rôles, 3 niveaux | S01–S07, 3 modes | **PARTIEL** | R1a textes + niveau modifiable |
 | 5. Déclarations | Entreprise, auditeur, périmètre, codes | D01–D07 ; périmètre TOML | **PARTIEL** | R1a fiche entreprise/auditeur |
 | 6. Phase 1 réseau | Parc par pièce, scan, carte | Parc, carte, actions, sync R19 | **OK** | Maintenu |
 | 7. Phase 2 postes | Multi-postes, 8 modules, décisions | 3 postes, modules, décisions, réserves | **OK** | Identité physique à durcir |
-| 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via O2 |
+| 8. Phase 3 rapport | 9 sections, PDF, validation | 9 sections, PDF/JSON/MD, validation | **OK** | Identité entreprise via commande.age (B1) |
 | 9. Suivi | Plan d'action, comparaison | Hors V1 | **ABSENT** | POST-PILOTE |
 
 ## 2. Écrans V24.6.4
 
 | Écran | Code | Statut | Cible |
 |---|---|---|---|
-| Préparer · Votre commande | Récap signé TEST | **PARTIEL** | Clé PROD Alliance |
+| Préparer · Votre commande | Récap commande B1 (chiffré) | **OK** | Maintenu ; format signé legacy TEST |
 | Préparer · Activer la clé | Envelope ID + D05 + garde commande | **OK** | Maintenu |
 | Préparer · Votre entreprise | Risque perçu seul | **PARTIEL** | R1a |
 | Préparer · Désigner l'auditeur | SELF/OTHER, pas de nom | **PARTIEL** | R1a |
@@ -30,7 +30,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Explorer · Scan / Votre parc | Carte, pièces, actions, sync | **OK** | Maintenu |
 | Auditer · Audit des postes | 3 postes séquentiels | **OK** | Identité physique à durcir |
 | Auditer · Bilan du poste | 8 modules + décisions | **OK** | Alfred local livré |
-| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via O2 |
+| Restituer · Clôturer / Rapport | 9 sections, PDF/JSON/MD | **OK** | Identité via commande.age (B1) |
 | Suivre · Tableau / Nouvel audit | Hors V1 | **ABSENT** | POST-PILOTE |
 | Licence expirée | Absent | **DÉCISION** | D4/POST-PILOTE |
 
@@ -40,7 +40,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 |---|---|---|
 | Multi-postes | Implémenté (3 postes) | Identité physique à durcir |
 | Carte / pièces | Implémenté (parc, carte, actions) | Rapprochement contradictions à compléter |
-| Rapport narratif | 9 sections, identité via O2 | Maintenu |
+| Rapport narratif | 9 sections, identité via commande B1 | Maintenu |
 | Rapport en clair | PDF/JSON/MD à côté du paquet chiffré | POST-PILOTE-03 |
 | Licence 365 j | Absente | D4/POST-PILOTE-02 |
 | `requires_license_purchase` | Toujours faux | POST-PILOTE-07 |
@@ -64,7 +64,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | Ticket | État | Preuve |
 |---|---|---|
 | R1a-01 Navigation 5 phases | **OK** | rail `Préparer → Suivre`, index 05, `Suivre` marqué POST-PILOTE |
-| R1a-02 Résumé commande/entreprise | **PARTIEL** | vérificateur + écran TEST ; clé PRODUCTION Alliance en attente |
+| R1a-02 Résumé commande/entreprise | **OK** | récap B1 ; O2 legacy non requis |
 | R1a-03 Masquage des codes internes | **OK** | `display-mode.ts`, bouton `Détails`, tests dédiés |
 | R1a-04 Alfred 3 niveaux modifiable | **OK** | sélecteur `alfredMode`, appel `askAlfred` sans mutation |
 | R1a-05 Bandeaux d'état | **OK** | `statusBanners` : réconciliation, poste seul, seuil 70 %, réserves, H26 déclaratif, profil non arbitré |
@@ -79,7 +79,7 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 | R3 parc/carte | **Implémenté** : modèle, snapshot v6, carte, actions, glisser-déposer, sync R19 explicite |
 | R4 décisions | **Implémenté** : UI 8 modules, décisions, justification, réserves, Alfred local et revue de module persistante |
 | R5 9 sections | **Implémenté** : présentation, aperçu UI, PDF/JSON/MD shareable, digest commande |
-| O0 commande signée | **En attente** du format de signature Alliance |
+| O0 commande signée legacy | **Legacy** : B1 est le chemin PRODUCTION ; aucune clé Alliance requise |
 
 ## 7. Règle d'actualisation
 

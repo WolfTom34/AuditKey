@@ -46,6 +46,8 @@ Tous les couples dépassent le seuil WCAG AA de 4,5:1 pour le texte normal.
 
 ## 4. Vérifications manuelles restantes
 
+Protocole détaillé : `ACCESSIBILITY-MANUAL-R6.md` (statut **non exécuté**).
+
 - [ ] VoiceOver macOS : parcours 3 → 8, rail, modales, carte, notices.
 - [ ] NVDA Windows : même parcours sur la build `26300.9974`.
 - [ ] Zoom 200 % et 400 % : absence de scroll horizontal, contenu lisible.

@@ -2,6 +2,10 @@
 
 ## Workflows
 
+Le workflow `release-order-helper.yml` prépare les bundles **non signés** du helper
+(site-only) : DMG macOS, MSI + NSIS Windows, SBOM et gate `--prepare`. Il ne publie
+aucune GitHub Release et ne signe rien ; la signature reste H4.
+
 Deux workflows indépendants s'exécutent sur `push`, `pull_request` et `workflow_dispatch` :
 
 | Workflow | Runner | Contenu |

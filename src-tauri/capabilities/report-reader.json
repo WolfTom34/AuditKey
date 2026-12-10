@@ -1,0 +1,10 @@
+{
+  "identifier": "report-reader",
+  "description": "Isolated internal report reader: only this window may decrypt the report.",
+  "windows": ["report-reader"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "allow-read-internal-report"
+  ]
+}

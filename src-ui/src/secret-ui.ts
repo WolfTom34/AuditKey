@@ -39,7 +39,7 @@ export class SecretUi {
   }
 
   async promptCode(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (this.resolver) {
@@ -49,12 +49,17 @@ export class SecretUi {
     this.title.textContent = title;
     this.help.textContent =
       "Saisie isolée. La valeur n’est jamais conservée dans l’état applicatif, les logs ou Alfred.";
+    const isOrderPassphrase = purpose === "ORDER_PASSPHRASE";
     this.body.innerHTML = `
       <div class="field">
-        <label for="secretInput">Code</label>
+        <label for="secretInput">${isOrderPassphrase ? "Mot de passe" : "Code"}</label>
         <input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-describedby="secretHelp" data-1p-ignore data-lpignore="true">
       </div>
-      <div class="danger">Après 3 échecs consécutifs, le code est bloqué.</div>
+      <div class="danger">${
+        isOrderPassphrase
+          ? "Le mot de passe n’est pas conservé après le déchiffrement."
+          : "Après 3 échecs consécutifs, le code est bloqué."
+      }</div>
     `;
     this.submit.textContent = t("Valider");
     this.submit.disabled = false;
@@ -70,7 +75,10 @@ export class SecretUi {
         input.value = "";
         const encoded = encoder.encode(value);
         if (encoded.length === 0 || encoded.length > 64) {
-          this.help.textContent = "Le code doit contenir entre 1 et 64 octets.";
+          this.help.textContent =
+            purpose === "ORDER_PASSPHRASE"
+              ? "La saisie doit contenir entre 1 et 64 octets."
+              : "Le code doit contenir entre 1 et 64 octets.";
           return;
         }
         this.submit.disabled = true;

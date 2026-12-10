@@ -96,6 +96,7 @@ async function driveToClosure(): Promise<void> {
   await tapChoice("Soumettre le candidat");
   await tapChoice("Valider le candidat");
   await submitSecretCode("Dir#2026");
+  await tapChoice("Préparer les livrables");
   await tapChoice("Publier les livrables");
   await tapChoice("Révéler le secret 60 s");
   expect(text("secretValue")).toBe("EXPORT-SECRET-DEMO");
@@ -181,6 +182,120 @@ describe("CockpitApp — order recap", () => {
     );
 
     expect(text("choices")).toContain("Commande non disponible");
+  });
+
+  it("asks for the order password when the order is encrypted", async () => {
+    const projection = baseProjection({ orderStatus: "ORDER_PASSPHRASE_REQUIRED" });
+    const dispatch = vi.fn(async () => projection);
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => projection),
+      dispatch,
+      promptSecret: vi.fn(async () => ({
+        slot: 3,
+        generation: 1,
+        kind: 7,
+        roleTag: 1
+      }))
+    });
+    await startCockpit(bridge);
+
+    expect(text("choices")).toContain("Commande chiffrée");
+    expect(text("choices")).toContain("Déverrouiller la commande");
+    await tapChoice("Déverrouiller la commande");
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage3UnlockOrder",
+      orderPassphrase: { slot: 3, generation: 1, kind: 7, roleTag: 1 }
+    });
+  });
+
+  it("shows the recap and activation after a successful unlock", async () => {
+    const verified = baseProjection({
+      orderStatus: "VERIFIED",
+      orderRecap: {
+        orderId: "TEST-ORDER-0001",
+        company: "Menuiserie Durand SAS",
+        director: "Paul Durand",
+        contractReference: "CTR-TEST-0001",
+        documents: 1,
+        product: "AAK-V1",
+        licenseDays: 365
+      }
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () =>
+        baseProjection({ orderStatus: "ORDER_PASSPHRASE_REQUIRED" })
+      ),
+      dispatch: vi.fn(async () => verified),
+      promptSecret: vi.fn(async () => ({
+        slot: 3,
+        generation: 1,
+        kind: 7,
+        roleTag: 1
+      }))
+    });
+    await startCockpit(bridge);
+
+    await tapChoice("Déverrouiller la commande");
+    await flush();
+
+    expect(text("choices")).toContain("Menuiserie Durand SAS");
+    expect(text("choices")).toContain("Activer la mission");
+    expect(text("choices")).not.toContain("Déverrouiller la commande");
+  });
+
+  it("offers the unlock action in a later phase after a restart", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({
+            phase: "REPORT",
+            orderStatus: "ORDER_PASSPHRASE_REQUIRED"
+          })
+        )
+      })
+    );
+
+    expect(text("statusBanners")).toContain("Déverrouiller la commande");
+  });
+
+  it("does not offer activation when the AAK identity is missing", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_IDENTITY_MISSING" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Identité AAK absente");
+    expect(text("choices")).not.toContain("Déverrouiller la commande");
+    expect(text("choices")).not.toContain("Activer la mission");
+  });
+
+  it("shows a decryption failure and allows a retry", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_DECRYPT_FAILED" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Mot de passe incorrect ou commande altérée");
+    expect(text("choices")).toContain("Déverrouiller la commande");
+  });
+
+  it("shows the plaintext refusal in production", async () => {
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () =>
+          baseProjection({ orderStatus: "ORDER_PLAINTEXT_REFUSED" })
+        )
+      })
+    );
+
+    expect(text("choices")).toContain("Commande en clair refusée en PRODUCTION");
   });
 });
 
@@ -998,6 +1113,61 @@ describe("CockpitApp — parc map", () => {
     await flush();
     expect(dispatch).toHaveBeenCalledWith({ type: "stage6ConfirmParcDevice", deviceId: 1 });
   });
+
+  it("replaces window.prompt with an accessible inline edit", async () => {
+    const current = baseProjection({
+      phase: "NETWORK",
+      routeStage: 6,
+      parc: {
+        rooms: [{ id: 1, name: "Salon", order: 1 }],
+        devices: [
+          {
+            id: 1,
+            roomId: 1,
+            label: "TV",
+            assetId: null,
+            ipv4: null,
+            mac: null,
+            serial: null,
+            source: "DECLARED",
+            state: "DECLARED",
+            exclusionReason: null
+          }
+        ]
+      }
+    });
+    const bridge = makeBridge({
+      getProjection: vi.fn(async () => current),
+      dispatch: vi.fn(async () => current)
+    });
+    const dispatch = vi.spyOn(bridge, "dispatch");
+    await startCockpit(bridge);
+
+    (document.querySelector('.parc-action[data-parc-action="rename"]') as HTMLButtonElement).click();
+    const renameForm = document.querySelector(".parc-inline-edit") as HTMLFormElement;
+    expect(renameForm).not.toBeNull();
+    const renameInput = renameForm.querySelector("input") as HTMLInputElement;
+    expect(renameInput.getAttribute("placeholder")).toBe("Nouveau nom");
+    renameInput.value = "TV salon";
+    renameForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6RenameParcDevice",
+      deviceId: 1,
+      label: "TV salon"
+    });
+
+    (document.querySelector('.parc-action[data-parc-action="exclude"]') as HTMLButtonElement).click();
+    const excludeForm = document.querySelector(".parc-inline-edit") as HTMLFormElement;
+    const excludeInput = excludeForm.querySelector("input") as HTMLInputElement;
+    excludeInput.value = "";
+    excludeForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await flush();
+    expect(dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "stage6ExcludeParcDevice" })
+    );
+    expect(text("notices")).toContain("Saisie vide.");
+  });
 });
 
 describe("CockpitApp — multi-host", () => {
@@ -1016,7 +1186,8 @@ describe("CockpitApp — multi-host", () => {
               state: "CLOSED",
               status: "UNDETERMINED",
               recordLen: 26,
-              reviewMask: 0
+              reviewMask: 0,
+              identityVerified: true
             },
             {
               slot: 1,
@@ -1025,7 +1196,8 @@ describe("CockpitApp — multi-host", () => {
               state: "INCLUDED",
               status: "UNDETERMINED",
               recordLen: 0,
-              reviewMask: 0
+              reviewMask: 0,
+              identityVerified: false
             }
           ]
         })
@@ -1036,6 +1208,8 @@ describe("CockpitApp — multi-host", () => {
 
     expect(text("choices")).toContain("Poste A");
     expect(text("choices")).toContain("Poste B");
+    expect(text("choices")).toContain("Identité vérifiée");
+    expect(text("choices")).toContain("Identité à confirmer");
     expect(text("choices")).toContain("À terminer — profil non arbitré");
 
     setValue("hostAssetId", "33".repeat(16));
@@ -1051,6 +1225,30 @@ describe("CockpitApp — multi-host", () => {
       hostname: "poste-c",
       hardwareId: "hw-c"
     });
+  });
+});
+
+describe("CockpitApp — internal report reader", () => {
+  it("opens the isolated reader window after publication", async () => {
+    const openReportReader = vi.fn(async () => undefined);
+    const projection = baseProjection({
+      phase: "REPORT",
+      reportState: "VALIDATED",
+      step8State: "SECRET_REMITTANCE_PENDING",
+      exportState: "PUBLISHED_VERIFIED"
+    });
+    await startCockpit(
+      makeBridge({
+        getProjection: vi.fn(async () => projection),
+        openReportReader
+      })
+    );
+
+    await tapChoice("Consulter le rapport interne");
+    await flush();
+
+    expect(openReportReader).toHaveBeenCalledTimes(1);
+    expect(text("trace")).toContain("fenêtre isolée");
   });
 });
 
@@ -1157,6 +1355,7 @@ describe("CockpitApp — report and closure", () => {
     await tapChoice("Soumettre le candidat");
     await tapChoice("Valider le candidat");
     await submitSecretCode("Dir#2026");
+    await tapChoice("Préparer les livrables");
     await tapChoice("Publier les livrables");
     await tapChoice("Révéler le secret 60 s");
     modalSubmit().click();

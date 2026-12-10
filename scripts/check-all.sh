@@ -20,6 +20,9 @@ npm --prefix src-ui run typecheck
 step "ui tests"
 npm --prefix src-ui test
 
+step "helper ui tests"
+npm --prefix crates/aak-order-helper/ui-tests test
+
 step "npm audit (production)"
 npm --prefix src-ui audit --omit=dev
 

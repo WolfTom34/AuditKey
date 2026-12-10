@@ -499,6 +499,24 @@ export class CockpitApp {
       add("PROFIL DE COMPLÉTUDE NON ARBITRÉ", "warn");
     }
     this.statusBanners.innerHTML = chips.join("");
+    const unlockRequired =
+      projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED" ||
+      projection.orderStatus === "ORDER_DECRYPT_FAILED";
+    if (
+      unlockRequired &&
+      projection.phase !== "ACTIVATION" &&
+      projection.phase !== "CLOSED" &&
+      !projection.recoveryRequired &&
+      !projection.sessionLocked
+    ) {
+      const unlock = document.createElement("button");
+      unlock.type = "button";
+      unlock.className = "status-chip warn action";
+      unlock.textContent = t("Déverrouiller la commande");
+      unlock.disabled = this.busy;
+      unlock.addEventListener("click", () => void this.unlockOrder());
+      this.statusBanners.appendChild(unlock);
+    }
   }
 
   private renderNotices(): void {
@@ -701,7 +719,14 @@ export class CockpitApp {
         this.choices.innerHTML = this.orderMarkup(projection) + `
           <div class="field"><label for="activationEnvelope">Envelope ID</label>
           <input id="activationEnvelope" placeholder="ENV-…" spellcheck="false" autocomplete="off"></div>`;
-        add("Activer la mission", () => void this.activate(), "selected");
+        if (
+          projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED" ||
+          projection.orderStatus === "ORDER_DECRYPT_FAILED"
+        ) {
+          add("Déverrouiller la commande", () => void this.unlockOrder(), "selected");
+        } else if (projection.orderStatus === "VERIFIED" || projection.orderStatus === "ABSENT") {
+          add("Activer la mission", () => void this.activate(), "selected");
+        }
         this.trace.textContent = t("Aucun scan ni collecte ne démarre à l’activation.");
         return;
       case "PRESENTATION":
@@ -1185,6 +1210,9 @@ export class CockpitApp {
       <span class="${projection.backupBState === "VERIFIED" ? "ok" : "pending"}">Backup ${projection.backupBState}</span>
     </div>`;
 
+    if (projection.exportState === "PUBLISHED_VERIFIED") {
+      add("Consulter le rapport interne", () => void this.openInternalReport(), "");
+    }
     if (projection.step8State === "SECRET_REMITTANCE_PENDING") {
       const sessionSeconds = projection.secretSessionRemainingMs === null
         ? null
@@ -1244,8 +1272,14 @@ export class CockpitApp {
         add("Valider le candidat", () => void this.validateCandidate(), "selected");
         return;
       case "VALIDATED":
-        this.question.textContent = t("Le rapport est validé. Publiez les livrables vérifiés.");
-        add("Publier les livrables", () => void this.dispatch({ type: "stage8PublishDeliverables" }), "selected");
+        if (projection.exportState === "AWAITING_CONFIRMATION") {
+          this.question.textContent = t("Le plan est préparé. Vérifiez l’aperçu exact puis confirmez la publication.");
+          this.help.textContent = t("L’approbation est à usage unique et consommée avant toute écriture.");
+          add("Publier les livrables", () => void this.dispatch({ type: "stage8PublishDeliverables" }), "selected");
+        } else {
+          this.question.textContent = t("Le rapport est validé. Préparez le plan exact des livrables.");
+          add("Préparer les livrables", () => void this.dispatch({ type: "stage8PrepareDeliverables" }), "selected");
+        }
         return;
       default:
         break;
@@ -1259,12 +1293,29 @@ export class CockpitApp {
     await this.dispatch({ type: "activate", envelopeId: envelope });
   }
 
+  private async unlockOrder(): Promise<void> {
+    const handle = await this.promptCode("ORDER_PASSPHRASE", "Mot de passe de commande");
+    if (!handle) {
+      return;
+    }
+    await this.dispatch({ type: "stage3UnlockOrder", orderPassphrase: handle });
+  }
+
+  private async openInternalReport(): Promise<void> {
+    try {
+      await this.bridge.openReportReader();
+      this.trace.textContent = t("Rapport interne ouvert dans la fenêtre isolée.");
+    } catch (error) {
+      this.showError(String(error));
+    }
+  }
+
   private async stage4(event: Stage4EventDto): Promise<void> {
     await this.dispatch({ type: "stage4", event });
   }
 
   private async promptCode(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (this.bridge.promptSecret) {
@@ -1577,6 +1628,18 @@ export class CockpitApp {
     if (projection.orderStatus === "ABSENT") {
       return '<div class="order-recap warn"><strong>Votre commande</strong><span>Commande non disponible sur cette clé.</span></div>';
     }
+    if (projection.orderStatus === "ORDER_PASSPHRASE_REQUIRED") {
+      return '<div class="order-recap warn"><strong>Votre commande</strong><span>Commande chiffrée : déverrouillez-la avec votre mot de passe.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_DECRYPT_FAILED") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Mot de passe incorrect ou commande altérée.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_IDENTITY_MISSING") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Identité AAK absente sur la Clé A.</span></div>';
+    }
+    if (projection.orderStatus === "ORDER_PLAINTEXT_REFUSED") {
+      return '<div class="order-recap danger"><strong>Votre commande</strong><span>Commande en clair refusée en PRODUCTION.</span></div>';
+    }
     return `<div class="order-recap danger"><strong>Votre commande</strong><span>Signature ou liaison invalide : ${escapeHtml(projection.orderStatus)}.</span></div>`;
   }
 
@@ -1586,6 +1649,55 @@ export class CockpitApp {
     this.alfredNote.textContent =
       "Explication statique locale, sans réseau, sans secret et sans pouvoir de décision.";
     this.help.textContent = explanation;
+  }
+
+  private openParcEdit(deviceId: number, mode: "rename" | "exclude", label: string): void {
+    document.querySelectorAll(".parc-inline-edit").forEach((node) => node.remove());
+    const action = mode === "rename" ? "rename" : "exclude";
+    const button = document.querySelector<HTMLButtonElement>(
+      `.parc-action[data-parc-action="${action}"][data-device-id="${deviceId}"]`
+    );
+    if (!button) {
+      return;
+    }
+    const form = document.createElement("form");
+    form.className = "parc-inline-edit";
+    form.setAttribute("role", "group");
+    form.setAttribute("aria-label", t(mode === "rename" ? "Nouveau nom" : "Motif d’exclusion"));
+    const input = document.createElement("input");
+    input.id = `parcEdit-${mode}-${deviceId}`;
+    input.maxLength = 120;
+    input.value = mode === "rename" ? label : "";
+    const fieldLabel = document.createElement("label");
+    fieldLabel.htmlFor = input.id;
+    fieldLabel.textContent = t(mode === "rename" ? "Nouveau nom" : "Motif d’exclusion");
+    input.placeholder = fieldLabel.textContent;
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.textContent = t("Valider");
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = t("Annuler");
+    cancel.addEventListener("click", () => form.remove());
+    form.append(fieldLabel, input, submit, cancel);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) {
+        this.showError("Saisie vide.");
+        input.focus();
+        return;
+      }
+      if (mode === "rename") {
+        void this.dispatch({ type: "stage6RenameParcDevice", deviceId, label: value });
+      } else {
+        void this.dispatch({ type: "stage6ExcludeParcDevice", deviceId, reason: value });
+      }
+      form.remove();
+    });
+    const device = button.closest(".parc-device");
+    (device ?? button).insertAdjacentElement("afterend", form);
+    input.focus();
   }
 
   private parcMarkup(projection: UiProjectionDto): string {
@@ -1667,15 +1779,9 @@ export class CockpitApp {
         if (button.dataset.parcAction === "confirm") {
           void this.dispatch({ type: "stage6ConfirmParcDevice", deviceId });
         } else if (button.dataset.parcAction === "rename") {
-          const label = window.prompt("Nouveau nom", button.dataset.label ?? "");
-          if (label && label.trim()) {
-            void this.dispatch({ type: "stage6RenameParcDevice", deviceId, label: label.trim() });
-          }
+          this.openParcEdit(deviceId, "rename", button.dataset.label ?? "");
         } else if (button.dataset.parcAction === "exclude") {
-          const reason = window.prompt("Motif d’exclusion");
-          if (reason && reason.trim()) {
-            void this.dispatch({ type: "stage6ExcludeParcDevice", deviceId, reason: reason.trim() });
-          }
+          this.openParcEdit(deviceId, "exclude", "");
         }
       });
     });
@@ -1706,7 +1812,8 @@ export class CockpitApp {
       .map((host) => {
         const state = hostStateLabel(host.state);
         const status = hostStatusLabel(host.status);
-        return `<span class="pending">${escapeHtml(host.displayName)} · ${escapeHtml(state)} · ${escapeHtml(status)}</span>`;
+        const identity = host.identityVerified ? "Identité vérifiée" : "Identité à confirmer";
+        return `<span class="pending">${escapeHtml(host.displayName)} · ${escapeHtml(state)} · ${escapeHtml(status)} · ${escapeHtml(identity)}</span>`;
       })
       .join("")}</div>`;
   }

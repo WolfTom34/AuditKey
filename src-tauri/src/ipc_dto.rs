@@ -299,6 +299,11 @@ pub enum UiEventDto {
         /// Envelope ID.
         envelope_id: String,
     },
+    /// Unlock an encrypted order with the command password handle.
+    Stage3UnlockOrder {
+        /// Opaque command password handle.
+        order_passphrase: SecretHandleDto,
+    },
     /// Stage 4 event.
     Stage4 {
         /// Nested event.
@@ -484,6 +489,8 @@ pub enum UiEventDto {
         /// Fresh Director code handle.
         director_secret: SecretHandleDto,
     },
+    /// Prepare deliverables.
+    Stage8PrepareDeliverables,
     /// Publish deliverables.
     Stage8PublishDeliverables,
     /// Reveal export secret.
@@ -507,6 +514,9 @@ impl UiEventDto {
     pub fn into_event(self) -> Result<UiEvent, String> {
         Ok(match self {
             Self::Activate { envelope_id } => UiEvent::Activate { envelope_id },
+            Self::Stage3UnlockOrder { order_passphrase } => UiEvent::Stage3UnlockOrder {
+                order_passphrase: order_passphrase.into(),
+            },
             Self::Stage4 { event } => UiEvent::Stage4(event.into_event()?),
             Self::Stage5D01 { risk } => UiEvent::Stage5D01 {
                 risk: parse_risk(&risk)?,
@@ -640,6 +650,7 @@ impl UiEventDto {
                     .map_err(|error| format!("presentedCandidateDigest: {error}"))?,
                 director_secret: director_secret.into(),
             },
+            Self::Stage8PrepareDeliverables => UiEvent::Stage8PrepareDeliverables,
             Self::Stage8PublishDeliverables => UiEvent::Stage8PublishDeliverables,
             Self::Stage8RevealExportSecret => UiEvent::Stage8RevealExportSecret,
             Self::Stage8CloseExportSecret => UiEvent::Stage8CloseExportSecret,
@@ -840,6 +851,8 @@ pub struct HostSessionViewDto {
     pub record_len: u8,
     /// Reviewed module mask.
     pub review_mask: u8,
+    /// Whether the physical host identity was confirmed.
+    pub identity_verified: bool,
 }
 
 impl From<HostSessionView> for HostSessionViewDto {
@@ -852,6 +865,7 @@ impl From<HostSessionView> for HostSessionViewDto {
             status: value.status.to_owned(),
             record_len: value.record_len,
             review_mask: value.review_mask,
+            identity_verified: value.identity_verified,
         }
     }
 }
@@ -1416,6 +1430,20 @@ pub struct ReaderAxesDto {
     pub encryption_profile: String,
 }
 
+/// Internal report content returned to the cockpit reader.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InternalReportDto {
+    /// Canonical report JSON.
+    pub json: String,
+    /// Markdown rendering.
+    pub markdown: String,
+    /// Frozen report digest.
+    pub report_digest: String,
+    /// Entry names.
+    pub entries: Vec<String>,
+}
+
 impl From<aak_export::ReaderAxes> for ReaderAxesDto {
     fn from(value: aak_export::ReaderAxes) -> Self {
         Self {
@@ -1573,6 +1601,7 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
         "EXPORT_SECRET" => Ok(SecretPurpose::ExportSecret),
         "KEY_PASSPHRASE" => Ok(SecretPurpose::KeyPassphrase),
         "BACKUP_PASSPHRASE" => Ok(SecretPurpose::BackupPassphrase),
+        "ORDER_PASSPHRASE" => Ok(SecretPurpose::OrderPassphrase),
         other => Err(format!("unknown secret purpose: {other}")),
     }
 }
@@ -1831,6 +1860,23 @@ pub(crate) fn error_text(error: &OrchestratorError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secret_purpose_names_match_the_raw_codes() {
+        assert_eq!(
+            parse_secret_purpose("DIRECTOR_CODE").expect("director") as u8,
+            1
+        );
+        assert_eq!(
+            parse_secret_purpose("BACKUP_PASSPHRASE").expect("backup") as u8,
+            5
+        );
+        assert_eq!(
+            parse_secret_purpose("ORDER_PASSPHRASE").expect("order") as u8,
+            7
+        );
+        assert!(parse_secret_purpose("UNKNOWN").is_err());
+    }
 
     #[test]
     fn network_mode_defaults_to_simulated_and_parses_real() {

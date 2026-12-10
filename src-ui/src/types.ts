@@ -126,6 +126,7 @@ export interface HostSessionViewDto {
   status: string;
   recordLen: number;
   reviewMask: number;
+  identityVerified?: boolean;
 }
 
 export interface ParcRoomViewDto {
@@ -297,6 +298,13 @@ export interface ExportDeliveryDto {
   copiedFiles: number;
 }
 
+export interface InternalReportDto {
+  json: string;
+  markdown: string;
+  reportDigest: string;
+  entries: string[];
+}
+
 export interface AlfredBlockDto {
   contentId: string;
   mode: string;
@@ -350,6 +358,10 @@ export interface EcTargetDto {
 
 export type UiEventDto =
   | { type: "activate"; envelopeId: string }
+  | {
+      type: "stage3UnlockOrder";
+      orderPassphrase: SecretHandleDto;
+    }
   | { type: "stage4"; event: Stage4EventDto }
   | { type: "stage5D01"; risk: string }
   | { type: "stage5D02"; designation: string }
@@ -446,6 +458,7 @@ export type UiEventDto =
       presentedCandidateDigest: string;
       directorSecret: SecretHandleDto;
     }
+  | { type: "stage8PrepareDeliverables" }
   | { type: "stage8PublishDeliverables" }
   | { type: "stage8RevealExportSecret" }
   | { type: "stage8CloseExportSecret" }

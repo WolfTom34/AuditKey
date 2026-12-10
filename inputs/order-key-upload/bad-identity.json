@@ -1,0 +1,6 @@
+{
+  "orderId": "AAK-2026-0001",
+  "publicKey": "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+  "encryptedIdentityB64": "not base64!",
+  "helperVersion": "0.1.0"
+}

@@ -267,6 +267,293 @@ fn simulated_network_mode_is_refused_in_production() {
     ));
 }
 
+fn encrypted_mission() -> (MissionConfig, aak_order_keygen::GeneratedOrderKey) {
+    use aak_order_keygen::{encrypt_order_for_public_key, generate_order_key};
+
+    let mission = config();
+    let payload = fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/ALIGNMENT-V3/test-vectors/valid/commande.json"),
+    )
+    .expect("valid order");
+    let key = generate_order_key().expect("key");
+    let ciphertext = encrypt_order_for_public_key(&key.public_key, &payload).expect("encrypt");
+    fs::create_dir_all(mission.key_a_dir.join("order")).expect("order dir");
+    fs::write(mission.key_a_dir.join("order/commande.age"), ciphertext).expect("ciphertext");
+    fs::write(
+        mission.key_a_dir.join("order/order-identity.age"),
+        &key.encrypted_identity,
+    )
+    .expect("identity");
+    (mission, key)
+}
+
+fn unlock_with(
+    orchestrator: &mut MissionOrchestrator,
+    password: &[u8],
+) -> Result<UiProjection, OrchestratorError> {
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::OrderPassphrase, password)
+        .expect("password handle");
+    orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+        order_passphrase: handle,
+    })
+}
+
+#[test]
+fn report_digest_binds_identity_parc_and_ec() {
+    let base = MissionOrchestrator::new(config())
+        .expect("base")
+        .build_report_candidate()
+        .expect("candidate")
+        .digest();
+    assert_eq!(
+        base,
+        MissionOrchestrator::new(config())
+            .expect("fresh")
+            .build_report_candidate()
+            .expect("fresh candidate")
+            .digest(),
+        "binding digests must be deterministic"
+    );
+
+    let mut identity = MissionOrchestrator::new(config()).expect("identity");
+    identity.order.recap = Some(crate::order::OrderRecap {
+        order_id: "TEST-ORDER-0001".into(),
+        company: "Menuiserie Durand SAS".into(),
+        director: "Paul Durand".into(),
+        contract_reference: "CTR-TEST-0001".into(),
+        documents: 1,
+        product: "AAK-V1".into(),
+        license_days: 365,
+    });
+    assert_ne!(
+        identity
+            .build_report_candidate()
+            .expect("identity candidate")
+            .digest(),
+        base
+    );
+
+    let mut parc = MissionOrchestrator::new(config()).expect("parc");
+    parc.parc.add_room("Atelier").expect("room");
+    assert_ne!(
+        parc.build_report_candidate()
+            .expect("parc candidate")
+            .digest(),
+        base
+    );
+
+    let mut hosts = MissionOrchestrator::new(config()).expect("hosts");
+    hosts
+        .host_sessions
+        .include_host(&mut hosts.host_soa, AssetId([0x55; 16]), "Poste test", 1)
+        .expect("host");
+    assert_ne!(
+        hosts
+            .build_report_candidate()
+            .expect("hosts candidate")
+            .digest(),
+        base
+    );
+
+    let mut ec = MissionOrchestrator::new(config()).expect("ec");
+    ec.ec_outcomes.push(EcOutcome {
+        remediation: aak_ports::EcRemediationId::Rem01EnableFirewall,
+        status: aak_core::RemediationLifecycleStatus::VerifiedSuccess,
+        verified: true,
+        rolled_back: false,
+        evidence_sha: [0x77; 32],
+    });
+    assert_ne!(
+        ec.build_report_candidate().expect("ec candidate").digest(),
+        base
+    );
+}
+
+#[test]
+fn report_key_is_stable_across_restart_and_mission_scoped() {
+    let mission = config();
+    let expected = {
+        let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+        orchestrator.persist_snapshot().expect("snapshot");
+        *orchestrator.report_key()
+    };
+    let mut orchestrator = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(*orchestrator.report_key(), expected);
+    orchestrator.zeroize_report_key();
+    assert_eq!(*orchestrator.report_key(), [0u8; 32]);
+
+    let mut other = config();
+    other.audit_id = AuditId([0x12; 16]);
+    let other_key = {
+        let orchestrator = MissionOrchestrator::new(other).expect("other mission");
+        *orchestrator.report_key()
+    };
+    assert_ne!(other_key, expected);
+}
+
+#[test]
+fn encrypted_order_is_unlocked_with_the_command_password() {
+    let (mission, key) = encrypted_mission();
+
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    assert_eq!(
+        orchestrator.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED"
+    );
+
+    let wrong = orchestrator
+        .submit_secret_ui(
+            SecretPurpose::OrderPassphrase,
+            b"wrong-password-0000000000000000000000000000",
+        )
+        .expect("wrong handle");
+    assert_eq!(
+        orchestrator
+            .dispatch(UiEvent::Stage3UnlockOrder {
+                order_passphrase: wrong
+            })
+            .expect("wrong attempt")
+            .order_status,
+        "ORDER_DECRYPT_FAILED"
+    );
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: wrong
+        }),
+        Err(OrchestratorError::Port(PortError::InvalidSecretHandle))
+    ));
+
+    let handle = orchestrator
+        .submit_secret_ui(SecretPurpose::OrderPassphrase, key.password.as_bytes())
+        .expect("password handle");
+    let projection = orchestrator
+        .dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: handle,
+        })
+        .expect("unlock");
+    assert_eq!(projection.order_status, "VERIFIED");
+    assert_eq!(
+        projection.order_recap.expect("recap").company,
+        "Menuiserie Durand SAS"
+    );
+
+    drop(orchestrator);
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_eq!(
+        reopened.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED",
+        "the password must be requested again after a restart"
+    );
+    let projection = unlock_with(&mut reopened, key.password.as_bytes()).expect("re-unlock");
+    assert_eq!(projection.order_status, "VERIFIED");
+
+    let snapshot =
+        String::from_utf8(reopened.snapshot_dto().to_json().expect("snapshot json")).expect("utf8");
+    assert!(!snapshot.contains("Menuiserie Durand SAS"));
+    assert!(!snapshot.contains(key.password.as_str()));
+}
+
+#[test]
+fn encrypted_order_can_be_unlocked_after_activation_and_detects_changes() {
+    use aak_order_keygen::encrypt_order_for_public_key;
+
+    let (mission, key) = encrypted_mission();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    unlock_with(&mut orchestrator, key.password.as_bytes()).expect("unlock");
+    orchestrator
+        .dispatch(UiEvent::Activate {
+            envelope_id: "ENV-2026-001".into(),
+        })
+        .expect("activation");
+    assert!(orchestrator.order_digest_at_activation.is_some());
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission.clone()).expect("reopen");
+    assert_eq!(
+        reopened.projection().order_status,
+        "ORDER_PASSPHRASE_REQUIRED"
+    );
+    assert_eq!(
+        unlock_with(&mut reopened, key.password.as_bytes())
+            .expect("unlock after restart")
+            .order_status,
+        "VERIFIED"
+    );
+    drop(reopened);
+
+    let payload = fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/ALIGNMENT-V3/test-vectors/valid/commande.json"),
+    )
+    .expect("valid order");
+    let modified = String::from_utf8(payload)
+        .expect("utf8")
+        .replace("Menuiserie Durand SAS", "Menuiserie Durand SARL");
+    let ciphertext =
+        encrypt_order_for_public_key(&key.public_key, modified.as_bytes()).expect("re-encrypt");
+    fs::write(mission.key_a_dir.join("order/commande.age"), ciphertext).expect("tamper");
+
+    let mut tampered = MissionOrchestrator::open_existing(mission).expect("reopen tampered");
+    assert_eq!(
+        unlock_with(&mut tampered, key.password.as_bytes())
+            .expect("unlock tampered")
+            .order_status,
+        "ORDER_CHANGED_AFTER_ACTIVATION"
+    );
+}
+
+#[test]
+fn order_unlock_refuses_non_order_handles_and_plain_missions() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let passphrase = orchestrator
+        .submit_secret_ui(
+            SecretPurpose::OrderPassphrase,
+            b"password-000000000000000000000000000000",
+        )
+        .expect("handle");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: passphrase
+        }),
+        Err(OrchestratorError::Workflow("ORDER_UNLOCK_NOT_REQUIRED"))
+    ));
+
+    let director = orchestrator
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"12345678")
+        .expect("director handle");
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage3UnlockOrder {
+            order_passphrase: director
+        }),
+        Err(OrchestratorError::Unauthorized)
+    ));
+}
+
+#[test]
+fn secret_purpose_codes_and_slots_are_stable() {
+    use SecretPurpose::{
+        AuditorCode, BackupPassphrase, DirectorCode, ExportSecret, KeyPassphrase, OrderPassphrase,
+        RecoveryKey,
+    };
+    for (purpose, code, slot, role) in [
+        (DirectorCode, 1, 0, 1),
+        (AuditorCode, 2, 1, 2),
+        (ExportSecret, 3, 3, 2),
+        (KeyPassphrase, 4, 3, 1),
+        (BackupPassphrase, 5, 3, 1),
+        (RecoveryKey, 6, 2, 2),
+        (OrderPassphrase, 7, 3, 1),
+    ] {
+        assert_eq!(purpose.code(), code);
+        assert_eq!(SecretPurpose::try_from(code).expect("code"), purpose);
+        assert_eq!(purpose.slot(), slot);
+        assert_eq!(purpose.role_tag(), role);
+        assert_eq!(purpose.kind(), code);
+    }
+}
+
 #[test]
 fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
@@ -1191,22 +1478,75 @@ fn nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1() {
         .key_a_dir
         .join("export")
         .join("export-test-1");
-    assert!(export_dir.join("ciphertext.bin").exists());
-    assert!(export_dir.join("manifest.sig.json").exists());
-    let descriptor =
-        fs::read_to_string(export_dir.join("descriptor.json")).expect("export descriptor");
-    assert!(descriptor.contains("SECRET-SCRYPT-V1"));
-    assert!(descriptor.contains("ciphertext_sha256"));
+    for name in [
+        "report.internal.aakp",
+        "report.shareable.aakp",
+        "descriptor.internal.json",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "trust-anchor.json",
+        "readback.json",
+        "readback.sig.json",
+    ] {
+        assert!(export_dir.join(name).exists(), "missing {name}");
+    }
+    for name in [
+        "report.pdf",
+        "report.json",
+        "report.md",
+        "ciphertext.bin",
+        "manifest.sig.json",
+        "descriptor.json",
+        "content-proof.json",
+    ] {
+        assert!(!export_dir.join(name).exists(), "clear sidecar {name}");
+    }
+    let readback: serde_json::Value =
+        serde_json::from_slice(&fs::read(export_dir.join("readback.json")).expect("readback"))
+            .expect("readback json");
+    assert_eq!(readback["audience"], "BOTH");
+    assert_eq!(readback["internal"]["audience"], "INTERNAL");
+    assert_eq!(readback["shareable"]["audience"], "SHAREABLE");
 
     let axes = orchestrator.verify_export_package().expect("T1.1 reader");
     assert_eq!(axes.integrity, "VERIFIED");
     assert_eq!(axes.identity, "TEST_SOFTWARE");
-    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 8);
-    assert!(orchestrator
+    assert_eq!(orchestrator.deliver_export_package().expect("delivery"), 6);
+    let delivery = orchestrator
         .config
         .key_a_dir
-        .join("export_delivery/export-test-1/ciphertext.bin")
-        .exists());
+        .join("export_delivery/export-test-1");
+    assert!(delivery.join("report.shareable.aakp").exists());
+    assert!(delivery.join("descriptor.shareable.json").exists());
+    assert!(delivery.join("publication.sig.json").exists());
+    assert!(delivery.join("readback.json").exists());
+    assert!(delivery.join("readback.sig.json").exists());
+    let delivery_readback: serde_json::Value = serde_json::from_slice(
+        &fs::read(delivery.join("readback.json")).expect("delivery readback"),
+    )
+    .expect("delivery readback json");
+    assert_eq!(delivery_readback["audience"], "SHAREABLE");
+    assert!(delivery_readback["internal"].is_null());
+    assert!(!delivery.join("report.internal.aakp").exists());
+    assert!(!delivery.join("descriptor.internal.json").exists());
+    for name in [
+        "report.pdf",
+        "report.json",
+        "report.md",
+        "ciphertext.bin",
+        "manifest.sig.json",
+        "descriptor.json",
+        "content-proof.json",
+    ] {
+        assert!(
+            !delivery.join(name).exists(),
+            "clear delivery sidecar {name}"
+        );
+    }
+    assert!(matches!(
+        orchestrator.read_internal_report(),
+        Err(OrchestratorError::Workflow("REPORT_KEY_UNAVAILABLE"))
+    ));
 }
 
 #[test]
@@ -1280,6 +1620,10 @@ fn delivery_refuses_a_symlinked_delivery_directory() {
 
 fn run_to_validated_report(orchestrator: &mut MissionOrchestrator) {
     run_to_report(orchestrator);
+    validate_prepared_report(orchestrator);
+}
+
+fn validate_prepared_report(orchestrator: &mut MissionOrchestrator) {
     orchestrator
         .dispatch(UiEvent::Stage8PrepareReport)
         .expect("report prepared");
@@ -1294,6 +1638,191 @@ fn run_to_validated_report(orchestrator: &mut MissionOrchestrator) {
             director_secret,
         })
         .expect("director validated");
+}
+
+#[test]
+fn publication_packages_are_encrypted_and_shareable_redacts_the_director() {
+    use aak_export::report_pkg::{
+        open_report_package_with_mission_key, open_report_package_with_secret, ReportEntryCategory,
+        ReportPackageLimits,
+    };
+
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_report(&mut orchestrator);
+    orchestrator.order.recap = Some(crate::order::OrderRecap {
+        order_id: "TEST-ORDER-0001".into(),
+        company: "Menuiserie Durand SAS".into(),
+        director: "Paul Durand".into(),
+        contract_reference: "CTR-TEST-0001".into(),
+        documents: 1,
+        product: "AAK-V1".into(),
+        license_days: 365,
+    });
+    validate_prepared_report(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+
+    let export_dir = orchestrator.export_dir();
+    let verifying_key = orchestrator
+        .signing_authority
+        .verifying_key()
+        .expect("verifying key");
+    let internal = open_report_package_with_mission_key(
+        &fs::read(export_dir.join("report.internal.aakp")).expect("internal pkg"),
+        orchestrator.report_key(),
+        &orchestrator.config.audit_id.0,
+        &orchestrator.config.key_a_id.0,
+        &verifying_key,
+        ReportPackageLimits::TEST,
+    )
+    .expect("open internal");
+    assert_eq!(
+        internal.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Internal
+    );
+    let internal_json = internal
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportJson)
+        .expect("internal json");
+    let internal_text = String::from_utf8_lossy(&internal_json.bytes);
+    assert!(internal_text.contains("Paul Durand"));
+    let reader = orchestrator
+        .read_internal_report()
+        .expect("internal report reader");
+    assert_eq!(
+        reader.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Internal
+    );
+
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    let secret = orchestrator
+        .read_export_secret_ui()
+        .expect("export secret read");
+    let secret = String::from_utf8(secret.to_vec()).expect("ascii passphrase");
+    let shareable = open_report_package_with_secret(
+        &fs::read(export_dir.join("report.shareable.aakp")).expect("shareable pkg"),
+        &secret,
+        &verifying_key,
+        ReportPackageLimits::TEST,
+    )
+    .expect("open shareable");
+    assert_eq!(
+        shareable.manifest.audience,
+        aak_export::report_pkg::ReportAudience::Shareable
+    );
+    for entry in &shareable.entries {
+        let text = String::from_utf8_lossy(&entry.bytes);
+        assert!(
+            !text.contains("Paul Durand"),
+            "director name in {}",
+            entry.relative_path
+        );
+        assert!(
+            !text.contains("TEST-ORDER-0001"),
+            "order id in {}",
+            entry.relative_path
+        );
+        assert!(
+            !text.contains("11".repeat(16).as_str()),
+            "mission id in {}",
+            entry.relative_path
+        );
+    }
+    let shareable_json = shareable
+        .entries
+        .iter()
+        .find(|entry| entry.category == ReportEntryCategory::ReportJson)
+        .expect("shareable json");
+    assert!(String::from_utf8_lossy(&shareable_json.bytes).contains("Menuiserie Durand SAS"));
+
+    let expected = orchestrator
+        .stage8_view()
+        .expected_published_artifacts_digest
+        .expect("approval artifact index");
+    let readback: serde_json::Value =
+        serde_json::from_slice(&fs::read(export_dir.join("readback.json")).expect("readback"))
+            .expect("readback json");
+    assert_eq!(
+        readback["artifactIndexDigest"].as_str(),
+        Some(aak_ports::hex_encode(&expected).as_str())
+    );
+    assert_eq!(readback["internal"]["audience"], "INTERNAL");
+    assert_eq!(readback["shareable"]["audience"], "SHAREABLE");
+}
+
+#[test]
+fn publication_tampering_is_refused_for_each_artifact() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    let export_dir = orchestrator.export_dir();
+    for name in [
+        "report.internal.aakp",
+        "report.shareable.aakp",
+        "descriptor.internal.json",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "readback.json",
+        "readback.sig.json",
+    ] {
+        let original = fs::read(export_dir.join(name)).expect("original artifact");
+        let mut tampered = original.clone();
+        tampered.push(0x00);
+        fs::write(export_dir.join(name), &tampered).expect("tamper");
+        assert!(
+            orchestrator.verify_export_package().is_err(),
+            "tampered {name} must be refused"
+        );
+        fs::write(export_dir.join(name), &original).expect("restore");
+        orchestrator
+            .verify_export_package()
+            .expect("restored publication verifies");
+    }
+    let internal_package =
+        fs::read(export_dir.join("report.internal.aakp")).expect("internal package");
+    let internal_descriptor =
+        fs::read(export_dir.join("descriptor.internal.json")).expect("internal descriptor");
+    fs::remove_file(export_dir.join("report.internal.aakp")).expect("remove internal package");
+    fs::remove_file(export_dir.join("descriptor.internal.json"))
+        .expect("remove internal descriptor");
+    assert!(
+        orchestrator.verify_export_package().is_err(),
+        "a full Key A publication must never degrade to shareable-only"
+    );
+    fs::write(export_dir.join("report.internal.aakp"), internal_package)
+        .expect("restore internal package");
+    fs::write(
+        export_dir.join("descriptor.internal.json"),
+        internal_descriptor,
+    )
+    .expect("restore internal descriptor");
+    orchestrator
+        .verify_export_package()
+        .expect("restored full publication verifies");
+}
+
+#[test]
+fn production_report_package_limits_are_v1() {
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
+    mission.collector_mode = CollectorMode::Auto;
+    let unlocked = production_unlocked(&mission);
+    let orchestrator =
+        MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
+            .expect("production orchestrator");
+    assert_eq!(
+        orchestrator.report_package_limits().expect("limits"),
+        aak_export::report_pkg::ReportPackageLimits::V1
+    );
 }
 
 #[test]
@@ -1446,7 +1975,7 @@ fn delivery_allows_the_unbound_scrypt_recipient() {
         orchestrator
             .deliver_export_package()
             .expect("scrypt delivery"),
-        8
+        6
     );
 }
 
@@ -1840,6 +2369,7 @@ fn publication_refuses_a_report_changed_after_director_validation() {
             director_secret,
         })
         .expect("validated");
+    prepare_deliverables(&mut orchestrator);
 
     // Simulate a forged/restored state change after validation: the publication must refuse it.
     orchestrator.actions[0].status = ActionBusinessState::Refusee;
@@ -1994,9 +2524,10 @@ fn h26_declaration_rejects_incomplete_fields() {
 }
 
 #[test]
-fn real_backup_b_test_writes_a_verified_package_and_closes() {
+fn real_backup_b_requires_a_passphrase_and_never_writes_a_v1_package() {
     let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2006,18 +2537,20 @@ fn real_backup_b_test_writes_a_verified_package_and_closes() {
     orchestrator
         .dispatch(UiEvent::Stage8CloseExportSecret)
         .expect("secret closed");
-    orchestrator
-        .dispatch(UiEvent::Stage8BackupAndClose)
-        .expect("real backup and close");
-    let projection = orchestrator.projection();
-    assert_eq!(projection.backup_b_state, BackupBState::Verified);
-    assert_eq!(projection.phase, MissionPhase::Closed);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8BackupAndClose),
+        Err(OrchestratorError::Workflow("BACKUP_B_PASSPHRASE_REQUIRED"))
+    );
+    assert_eq!(
+        orchestrator.projection().backup_b_state,
+        BackupBState::NotStarted
+    );
     let packages = fs::read_dir(&orchestrator.config.key_b_dir)
         .expect("key B")
         .flatten()
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("backup_b_"))
         .count();
-    assert_eq!(packages, 1);
+    assert_eq!(packages, 0, "a real backup must never be AAKB1 v1");
 }
 
 #[test]
@@ -2026,6 +2559,7 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
 
     let mut orchestrator = MissionOrchestrator::new(real_backup_config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2068,10 +2602,53 @@ fn real_backup_b_v2_writes_an_encrypted_signed_package_and_closes() {
             .expect("verifying key"),
         &orchestrator.trust_store,
         orchestrator.now_utc().expect("now"),
+        aak_export::trust::TrustMode::Current,
     )
     .expect("open v2 backup");
-    assert!(opened.files.iter().any(|(name, _)| name == "report.json"));
+    for name in [
+        "report.json",
+        "report.md",
+        "report.pdf",
+        "report.shareable.aakp",
+        "descriptor.shareable.json",
+        "publication.sig.json",
+        "trust-anchor.json",
+        "readback.json",
+        "readback.sig.json",
+    ] {
+        assert!(
+            opened.files.iter().any(|(entry, _)| entry == name),
+            "missing {name}"
+        );
+    }
+    assert!(!opened
+        .files
+        .iter()
+        .any(|(entry, _)| entry == "ciphertext.bin" || entry == "content-proof.json"));
+    assert!(!opened
+        .files
+        .iter()
+        .any(|(entry, _)| entry.to_ascii_lowercase().contains("secret")));
     assert!(opened.manifest.secret_excluded);
+    assert_eq!(
+        opened.manifest.report_digest,
+        orchestrator
+            .stage8_view()
+            .validated_report_digest
+            .expect("validated")
+    );
+    assert!(open_backup_v2(
+        &package,
+        "Wrong#Backup#Passphrase#9",
+        &orchestrator
+            .signing_authority
+            .verifying_key()
+            .expect("verifying key"),
+        &orchestrator.trust_store,
+        orchestrator.now_utc().expect("now"),
+        aak_export::trust::TrustMode::Current,
+    )
+    .is_err());
 }
 
 #[test]
@@ -2207,6 +2784,12 @@ fn supervisor_detects_key_removal_and_auditor_expiry() {
 }
 
 /// Drives Stage 3 to the Stage 8 director validation, leaving the candidate frozen.
+fn prepare_deliverables(orchestrator: &mut MissionOrchestrator) {
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareDeliverables)
+        .expect("prepared deliverables");
+}
+
 fn run_to_director_validation(
     orchestrator: &mut MissionOrchestrator,
 ) -> zeroize::Zeroizing<Vec<u8>> {
@@ -2488,6 +3071,16 @@ fn backup_b_failure_is_proven_and_blocks_the_v1_closure() {
 fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage8PublishDeliverables)
+        .expect("published");
+    orchestrator
+        .dispatch(UiEvent::Stage8RevealExportSecret)
+        .expect("revealed");
+    orchestrator
+        .dispatch(UiEvent::Stage8CloseExportSecret)
+        .expect("secret closed");
 
     // Simulate an interruption during the side effect: the durable intent is written first,
     // then the Backup B commit itself returns UNKNOWN.
@@ -2498,7 +3091,7 @@ fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically()
         .inject_lab_incident(LabIncidentKind::CommitUnknown)
         .expect("incident");
     let error = orchestrator
-        .dispatch_inner(UiEvent::Stage8Finalize)
+        .dispatch_inner(UiEvent::Stage8BackupAndClose)
         .expect_err("an UNKNOWN outcome must block the closure");
     assert_eq!(error, OrchestratorError::ReconciliationRequired);
     let projection = orchestrator.projection();
@@ -2509,7 +3102,7 @@ fn backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically()
 
     // Zero automatic replay: the same event is refused, the uncertainty stays pending.
     assert_eq!(
-        orchestrator.dispatch(UiEvent::Stage8Finalize),
+        orchestrator.dispatch(UiEvent::Stage8BackupAndClose),
         Err(OrchestratorError::ReconciliationRequired)
     );
     assert_eq!(
@@ -2651,6 +3244,7 @@ fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
 fn granular_publish_reveal_is_one_shot_and_destroys_the_secret_session() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2695,6 +3289,7 @@ fn interrupted_publication_is_reconciled_after_restart() {
     let mission = config();
     let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
     let auditor_code = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2724,8 +3319,10 @@ fn interrupted_publication_is_reconciled_after_restart() {
     assert!(reopened.stage8_view().pending_uncertainty.is_none());
     assert!(!reconciled.export_secret_available);
     assert_eq!(
-        reopened.dispatch(UiEvent::Stage8PublishDeliverables),
-        Err(OrchestratorError::Workflow("EXPORT_ALREADY_PUBLISHED"))
+        reopened.dispatch(UiEvent::Stage8PrepareDeliverables),
+        Err(OrchestratorError::Stage8(
+            Stage8Error::InvalidWorkflowState("EXPORT_ALREADY_PUBLISHED")
+        ))
     );
 }
 
@@ -2734,6 +3331,7 @@ fn interrupted_publication_is_reconciled_after_restart() {
 fn unknown_backup_b_is_reconciled_from_the_read_only_file() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -2793,6 +3391,7 @@ fn a_publication_write_failure_marks_the_pending_uncertainty() {
     use std::os::unix::fs::PermissionsExt;
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     let export_root = orchestrator
         .export_dir()
         .parent()
@@ -2839,6 +3438,7 @@ fn partial_publication_requires_a_new_plan_and_can_retry() {
         ExportState::FailedPartialOrUnknown
     ));
 
+    prepare_deliverables(&mut orchestrator);
     let republished = orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("new plan after partial publication");
@@ -2847,6 +3447,10 @@ fn partial_publication_requires_a_new_plan_and_can_retry() {
         orchestrator.stage8_view().export_state,
         ExportState::PublishedVerified
     ));
+    assert!(
+        !orchestrator.export_dir().join("ciphertext.bin").exists(),
+        "the retry must remove the stale legacy sidecar"
+    );
 }
 
 #[test]
@@ -2942,9 +3546,20 @@ fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
 }
 
 #[test]
+fn publication_requires_a_prepared_plan() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_director_validation(&mut orchestrator);
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage8PublishDeliverables),
+        Err(OrchestratorError::Workflow("EXPORT_PLAN_NOT_PREPARED"))
+    );
+}
+
+#[test]
 fn inactivity_after_publication_destroys_the_secret_and_allows_backup() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("published");
@@ -3465,6 +4080,7 @@ fn activation_guards_before_commit_refuse_any_write() {
 fn export_secret_staging_cannot_overwrite_the_core_generated_handle() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     let _ = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish");
@@ -3485,6 +4101,7 @@ fn export_secret_staging_cannot_overwrite_the_core_generated_handle() {
 fn mission_snapshot_never_contains_codes_or_export_secret() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     let auditor_code = run_to_director_validation(&mut orchestrator);
+    prepare_deliverables(&mut orchestrator);
     orchestrator
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish");
@@ -3791,6 +4408,7 @@ fn report_reopens_and_both_roles_can_finish_publication() {
         .expect("auditor resume");
     assert!(reopened.projection().auditor_session_active);
 
+    prepare_deliverables(&mut reopened);
     reopened
         .dispatch(UiEvent::Stage8PublishDeliverables)
         .expect("publish after dual resume");

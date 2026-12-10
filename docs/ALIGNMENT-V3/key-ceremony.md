@@ -1,6 +1,9 @@
-# Cérémonie de clé — commande signée Alliance
+# Cérémonie de clé — commande signée Alliance (legacy O2)
 
-Statut : **procédure proposée**. La clé PRODUCTION reste à générer par Alliance.
+Statut : **legacy O2 optionnel**. B1 est le chemin PRODUCTION (`commande.age` +
+`order-identity.age`) et ne nécessite aucune clé Alliance. Cette procédure ne s'applique
+que si O2 est explicitement réactivé pour le format clair TEST/legacy ; elle n'est pas
+un prérequis de R6 ni de la release B1.
 
 ## 1. Génération
 
@@ -16,7 +19,11 @@ openssl pkey -in order-key.pem -pubout -outform DER | tail -c 32 | xxd -p -c 32
 ```
 
 Ajouter la valeur dans `order-keys.toml` avec `environment = "PRODUCTION"`,
-`status = "ACTIVE"`, `not_before`, `not_after`.
+`status = "ACTIVE"`, `not_before`, `not_after`, puis vérifier la cohérence :
+
+```bash
+./scripts/check-order-keys.sh --require-production
+```
 
 ## 3. Signature d’une commande
 

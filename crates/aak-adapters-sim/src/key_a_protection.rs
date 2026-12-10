@@ -150,6 +150,7 @@ pub struct UnlockedKeyProtection {
     k_enc: Zeroizing<[u8; 32]>,
     k_sign: Zeroizing<[u8; 32]>,
     k_export: Zeroizing<[u8; 32]>,
+    k_report: Zeroizing<[u8; 32]>,
 }
 
 impl fmt::Debug for UnlockedKeyProtection {
@@ -168,6 +169,7 @@ impl UnlockedKeyProtection {
         let mut k_enc = Zeroizing::new([0u8; 32]);
         let mut k_sign = Zeroizing::new([0u8; 32]);
         let mut k_export = Zeroizing::new([0u8; 32]);
+        let mut k_report = Zeroizing::new([0u8; 32]);
         hkdf.expand(b"AAK-KMAC-V1", &mut *k_mac)
             .expect("fixed HKDF output length");
         hkdf.expand(b"AAK-KENC-V1", &mut *k_enc)
@@ -176,12 +178,15 @@ impl UnlockedKeyProtection {
             .expect("fixed HKDF output length");
         hkdf.expand(b"AAK-KEXPORT-V1", &mut *k_export)
             .expect("fixed HKDF output length");
+        hkdf.expand(b"AAK-KREPORT-V1", &mut *k_report)
+            .expect("fixed HKDF output length");
         Self {
             mk: Zeroizing::new(mk),
             k_mac,
             k_enc,
             k_sign,
             k_export,
+            k_report,
         }
     }
 
@@ -207,6 +212,12 @@ impl UnlockedKeyProtection {
     #[must_use]
     pub fn k_export(&self) -> &[u8; 32] {
         &self.k_export
+    }
+
+    /// `K_report` for the internal U11 report package.
+    #[must_use]
+    pub fn k_report(&self) -> &[u8; 32] {
+        &self.k_report
     }
 
     /// Seals a bounded payload under `K_enc` with a fresh nonce.
@@ -709,6 +720,8 @@ mod tests {
         assert_ne!(unlocked.k_mac(), unlocked.k_enc());
         assert_ne!(unlocked.k_enc(), unlocked.k_sign());
         assert_ne!(unlocked.k_sign(), unlocked.k_export());
+        assert_ne!(unlocked.k_export(), unlocked.k_report());
+        assert_ne!(unlocked.k_mac(), unlocked.k_report());
         assert_eq!(
             format!("{unlocked:?}"),
             "<REDACTED_UNLOCKED_KEY_PROTECTION>"

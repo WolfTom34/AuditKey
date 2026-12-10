@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-generate-bundle"
+description = "Enables the generate_bundle command."
+commands.allow = ["generate_bundle"]
+
+[[permission]]
+identifier = "deny-generate-bundle"
+description = "Denies the generate_bundle command."
+commands.deny = ["generate_bundle"]

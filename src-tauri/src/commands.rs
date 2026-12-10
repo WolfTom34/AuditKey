@@ -17,8 +17,9 @@ use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
     error_text, hex32, parse_hex16, parse_mode, parse_secret_purpose, AlfredBlockDto,
     ArchiveMissionRequest, AskAlfredRequest, CapabilityManifestDto, ExportDeliveryDto,
-    MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto, PurgeMissionRequest,
-    ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto, UiProjectionDto,
+    InternalReportDto, MissionConfigDto, MissionListRequest, MissionSummaryDto, PurgeMissionDto,
+    PurgeMissionRequest, ReaderAxesDto, SecretHandleDto, SecretSubmissionDto, UiEventDto,
+    UiProjectionDto,
 };
 #[cfg(feature = "test-harness")]
 use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
@@ -667,7 +668,11 @@ pub fn open_secret_window(
         let purpose = purpose.ok_or("SECRET_INPUT_PURPOSE_REQUIRED")?;
         if !matches!(
             purpose.as_str(),
-            "DIRECTOR_CODE" | "AUDITOR_CODE" | "KEY_PASSPHRASE" | "BACKUP_PASSPHRASE"
+            "DIRECTOR_CODE"
+                | "AUDITOR_CODE"
+                | "KEY_PASSPHRASE"
+                | "BACKUP_PASSPHRASE"
+                | "ORDER_PASSPHRASE"
         ) {
             return Err("UNKNOWN_SECRET_PURPOSE".to_owned());
         }
@@ -683,6 +688,7 @@ pub fn open_secret_window(
         let title = match purpose.as_str() {
             "KEY_PASSPHRASE" => "Phrase de passe — Clé A",
             "BACKUP_PASSPHRASE" => "Phrase de passe — Backup B",
+            "ORDER_PASSPHRASE" => "Mot de passe — commande",
             _ => "Saisie du code",
         };
         (
@@ -719,6 +725,35 @@ pub fn open_secret_window(
         .map_err(|error| error.to_string())
 }
 
+/// Opens the isolated internal report reader window.
+///
+/// The main cockpit can request the window, but only the `report-reader` capability grants
+/// `read_internal_report`; the report bytes never cross into the main webview.
+///
+/// # Errors
+/// Returns a message if the window cannot be created.
+#[command]
+pub fn open_report_reader(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window("report-reader") {
+        window.set_focus().map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "report-reader",
+        tauri::WebviewUrl::App("report.html".into()),
+    )
+    .title("Alliance Audit Key — Rapport interne")
+    .inner_size(900.0, 700.0)
+    .min_inner_size(600.0, 420.0)
+    .resizable(true)
+    .center()
+    .build()
+    .map(|_| ())
+    .map_err(|error| error.to_string())
+}
+
 /// Reads the issued Auditor code once for the Director handover.
 ///
 /// # Errors
@@ -744,6 +779,46 @@ pub fn read_export_secret(state: State<'_, AppState>) -> Result<Response, String
             .read_export_secret_ui()
             .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
             .map_err(|error| error_text(&error))
+    })
+}
+
+/// Reads and decrypts the internal report package for the cockpit reader.
+///
+/// # Errors
+/// Returns a message if the mission is not published, no actor is authenticated, or the
+/// internal package cannot be verified.
+#[command]
+pub fn read_internal_report(state: State<'_, AppState>) -> Result<InternalReportDto, String> {
+    with_orchestrator(&state, |orchestrator| {
+        let opened = orchestrator
+            .read_internal_report()
+            .map_err(|error| error_text(&error))?;
+        let mut json = None;
+        let mut markdown = None;
+        let mut entries = Vec::new();
+        for entry in &opened.entries {
+            entries.push(entry.relative_path.clone());
+            match entry.category {
+                aak_export::report_pkg::ReportEntryCategory::ReportJson => {
+                    json = Some(entry.bytes.to_vec());
+                }
+                aak_export::report_pkg::ReportEntryCategory::ReportMd => {
+                    markdown = Some(entry.bytes.to_vec());
+                }
+                aak_export::report_pkg::ReportEntryCategory::ReportPdf => {}
+            }
+        }
+        let json = String::from_utf8(json.ok_or_else(|| "Rapport JSON absent.".to_owned())?)
+            .map_err(|_| "Rapport JSON invalide.".to_owned())?;
+        let markdown =
+            String::from_utf8(markdown.ok_or_else(|| "Rapport Markdown absent.".to_owned())?)
+                .map_err(|_| "Rapport Markdown invalide.".to_owned())?;
+        Ok(InternalReportDto {
+            json,
+            markdown,
+            report_digest: aak_ports::hex_encode(&opened.manifest.report_digest),
+            entries,
+        })
     })
 }
 

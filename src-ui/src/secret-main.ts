@@ -15,6 +15,26 @@ const value = document.getElementById("value") as HTMLDivElement;
 const status = document.getElementById("status") as HTMLDivElement;
 const close = document.getElementById("close") as HTMLButtonElement;
 
+const PURPOSES = {
+  DIRECTOR_CODE: { code: 1, title: "Code dirigeant", label: "Code" },
+  AUDITOR_CODE: { code: 2, title: "Code auditeur", label: "Code" },
+  BACKUP_PASSPHRASE: {
+    code: 5,
+    title: "Phrase de passe — Backup B",
+    label: "Phrase de passe"
+  },
+  ORDER_PASSPHRASE: {
+    code: 7,
+    title: "Mot de passe de commande",
+    label: "Mot de passe"
+  }
+} as const;
+type InputPurpose = keyof typeof PURPOSES;
+
+function isInputPurpose(value: string | null): value is InputPurpose {
+  return value !== null && value in PURPOSES;
+}
+
 function closeWindow(): void {
   void getCurrentWindow().close();
 }
@@ -47,18 +67,16 @@ async function readSecret(): Promise<void> {
 async function inputSecret(): Promise<void> {
   const purpose = params.get("purpose");
   const request = params.get("request");
-  if (
-    (purpose !== "DIRECTOR_CODE" && purpose !== "AUDITOR_CODE") ||
-    !request ||
-    !/^[A-Za-z0-9-]{1,64}$/.test(request)
-  ) {
+  if (!isInputPurpose(purpose) || !request || !/^[A-Za-z0-9-]{1,64}$/.test(request)) {
     status.textContent = "Demande de saisie invalide.";
     return;
   }
-  title.textContent =
-    purpose === "DIRECTOR_CODE" ? "Code dirigeant" : "Code auditeur";
+  const config = PURPOSES[purpose];
+  title.textContent = config.title;
   value.innerHTML =
-    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" aria-label="Code" />';
+    '<input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-label="' +
+    config.label +
+    '" />';
   close.textContent = "Valider";
   const field = document.getElementById("secretInput") as HTMLInputElement;
   field.focus();
@@ -78,7 +96,7 @@ async function inputSecret(): Promise<void> {
       return;
     }
     const body = new Uint8Array(bytes.length + 1);
-    body[0] = purpose === "DIRECTOR_CODE" ? 1 : 2;
+    body[0] = config.code;
     body.set(bytes, 1);
     bytes.fill(0);
     field.value = "";

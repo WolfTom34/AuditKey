@@ -12,8 +12,8 @@ de certificat privé ou de code.
 
 Produit :
 
-- `artifacts/sbom/rust/aak-ports.cdx.json`
-- `artifacts/sbom/rust/src-tauri.cdx.json`
+- `artifacts/sbom/rust/aak-release.cdx.json` (graphe du binaire release, sans
+  `aak-test-doubles` ni `aak-testkit`)
 - `artifacts/sbom/npm/aak-ui.cdx.json`
 
 Les SBOM sont générés avec CycloneDX 1.5. `check-production --release` exige les trois
@@ -32,7 +32,8 @@ fichiers non vides.
 ```
 
 Le build doit correspondre à la référence PR0. La preuve couvre le parcours 3 → 8, la
-couverture hôte ≥ 70 %, les EC macOS qualifiées et les exports T1.1.
+couverture hôte ≥ 70 %, les EC macOS qualifiées et les exports T1.1. La gate exige
+`acceptedAtUtcS > 0`, un `evidenceSha256` de 64 hex et le build exact `27.2.1 (26B131)`.
 
 ## 3. Acceptation Windows
 
@@ -154,3 +155,14 @@ Produit après `scripts/verify-signatures.sh` sur les binaires signés/notariés
 `scripts/build-release.sh` produit `artifacts/release/manifest.json` et `SHA256SUMS`.
 `scripts/package-release.sh` produit les bundles et `artifacts/release/bundles/manifest.json`.
 `check-production --release` vérifie leur présence et l’intégrité des SBOM.
+
+## 11. Préflight C1
+
+```bash
+./scripts/c1-preflight.sh
+```
+
+Le préflight est en lecture seule. Il vérifie le worktree, le build/modèle macOS, les
+artefacts release, le SBOM release, les preuves d'acceptance, la qualification EC et la gate.
+Il écrit `reports/generated/c1-preflight/c1-readiness.json`; `--fail-on-blocked` retourne 1
+tant qu'un prérequis manque. Un préflight `READY` ne remplace jamais l'acceptance C1.

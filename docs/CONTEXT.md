@@ -165,7 +165,7 @@ Le cœur du pipeline export est livré dans `aak-export` :
 - lecteur T1.1 : axes séparés, refus du code auditeur, du portable installé et des OS non qualifiés ;
 - redaction des marqueurs de secrets.
 
-E4b/E4c sont livrés en TEST : `stage8_publish` construit le manifeste, signe, chiffre, écrit les fichiers export, vérifie la relecture et lie plan/aperçu/publication. Le lecteur T1.1 est exposé dans l'UI via `verify_export_axes`, et la remise TEST locale copie les fichiers vers `export_delivery/` avec relecture. Limites à la date E4c : pas de destinataire externe réel, PDF minimal. P21 a depuis livré les profils X25519/age et le PDF complet ; la réception/ouverture distante reste absente.
+E4b/E4c sont livrés en TEST : `stage8_publish` construit le manifeste, signe, chiffre, écrit les fichiers export, vérifie la relecture et lie plan/aperçu/publication. Le lecteur T1.1 est exposé dans l'UI via `verify_export_axes`, et la remise TEST locale copie les fichiers vers `export_delivery/` avec relecture. Limites à la date E4c : pas de destinataire externe réel, PDF minimal. P21 a depuis livré les profils X25519/age et le PDF complet ; la réception/ouverture distante reste absente. U11 (P2, 8 décembre 2026) remplace ce flux par deux conteneurs `AAKRP1` (`report.internal.aakp` avec `K_report`, `report.shareable.aakp` avec le secret d'export), des descripteurs, `publication.sig.json`, `readback.json`, un index d'artefacts approuvé avant écriture et une remise limitée au shareable ; aucun sidecar clair `report.pdf/json/md` n'est écrit, et Backup B v2 relit le rapport interne déchiffré.
 
 ## 0.10 Statut P16 — H10–H26 réels (11 novembre 2026)
 

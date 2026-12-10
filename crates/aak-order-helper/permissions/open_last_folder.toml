@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-open-last-folder"
+description = "Enables the open_last_folder command."
+commands.allow = ["open_last_folder"]
+
+[[permission]]
+identifier = "deny-open-last-folder"
+description = "Denies the open_last_folder command."
+commands.deny = ["open_last_folder"]

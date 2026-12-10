@@ -395,6 +395,9 @@ pub struct Stage8Context {
     validated_coverage: Option<GlobalHostCoverage>,
     retention_expires_utc_s: Option<u64>,
     approval: Option<SingleUseApproval>,
+    prepared_plan_digest: Option<[u8; 32]>,
+    prepared_preview_digest: Option<[u8; 32]>,
+    prepared_from_partial: bool,
     expected_published_artifacts_digest: Option<[u8; 32]>,
     mandatory_deliverables_verified: bool,
     secret_session_active: bool,
@@ -418,7 +421,11 @@ impl Stage8Context {
         Self {
             report_state: view.report_state,
             step8_state: view.step8_state,
-            export_state: view.export_state,
+            export_state: if matches!(view.export_state, ExportState::AwaitingConfirmation) {
+                ExportState::None
+            } else {
+                view.export_state
+            },
             backup_b_state: view.backup_b_state,
             pending_uncertainty: view.pending_uncertainty,
             blocking_security_incident: view.blocking_security_incident,
@@ -428,6 +435,9 @@ impl Stage8Context {
             validated_coverage: view.validated_coverage,
             retention_expires_utc_s: view.retention_expires_utc_s,
             approval: view.approval,
+            prepared_plan_digest: None,
+            prepared_preview_digest: None,
+            prepared_from_partial: false,
             expected_published_artifacts_digest: view.expected_published_artifacts_digest,
             mandatory_deliverables_verified: view.mandatory_deliverables_verified,
             secret_session_active: view.secret_session_active,
@@ -691,6 +701,95 @@ impl Stage8Context {
         }
     }
 
+    /// Records the exact preview and plan selected by the Auditor.
+    ///
+    /// No approval is issued yet; the step is a distinct human confirmation gate. The
+    /// prepared digests are session-local and must be re-prepared after a restart.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if the report is not validated, an approval is pending, or
+    /// the context is not ready.
+    pub fn prepare_deliverable_plan(
+        &mut self,
+        actor: AuthorityContext,
+        plan_digest: [u8; 32],
+        preview_content_digest: [u8; 32],
+        _issued_at_utc_s: u64,
+    ) -> Result<(), Stage8Error> {
+        self.check_ready()?;
+        Self::require_auditor(actor)?;
+        if !matches!(self.report_state, ReportState::Validated) {
+            return Err(Stage8Error::InvalidWorkflowState("REPORT_NOT_VALIDATED"));
+        }
+        if matches!(self.export_state, ExportState::PublishedVerified) {
+            return Err(Stage8Error::InvalidWorkflowState(
+                "EXPORT_ALREADY_PUBLISHED",
+            ));
+        }
+        if let Some(approval) = self.approval {
+            if !approval.consumed {
+                return Err(Stage8Error::InvalidWorkflowState(
+                    "APPROVAL_ALREADY_PENDING",
+                ));
+            }
+        }
+        self.prepared_from_partial =
+            matches!(self.export_state, ExportState::FailedPartialOrUnknown);
+        self.prepared_plan_digest = Some(plan_digest);
+        self.prepared_preview_digest = Some(preview_content_digest);
+        self.export_state = ExportState::AwaitingConfirmation;
+        Ok(())
+    }
+
+    /// Confirms a previously prepared plan and issues the single-use approval.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error::PreviewDigestMismatch`] when the realized plan or preview
+    /// differs from the prepared one.
+    pub fn confirm_prepared_deliverable_plan(
+        &mut self,
+        actor: AuthorityContext,
+        plan_digest: [u8; 32],
+        preview_content_digest: [u8; 32],
+        expected_artifacts_digest: [u8; 32],
+        issued_at_utc_s: u64,
+    ) -> Result<(), Stage8Error> {
+        if self.prepared_plan_digest != Some(plan_digest)
+            || self.prepared_preview_digest != Some(preview_content_digest)
+        {
+            return Err(Stage8Error::PreviewDigestMismatch);
+        }
+        self.prepare_and_confirm_deliverable_plan(
+            actor,
+            plan_digest,
+            preview_content_digest,
+            expected_artifacts_digest,
+            issued_at_utc_s,
+        )?;
+        self.prepared_plan_digest = None;
+        self.prepared_preview_digest = None;
+        Ok(())
+    }
+
+    /// Whether the current prepared plan retries a partial publication.
+    #[must_use]
+    pub const fn prepared_from_partial(&self) -> bool {
+        self.prepared_from_partial
+    }
+
+    /// Marks a publication as in progress before the first byte is written.
+    ///
+    /// The pending uncertainty is persisted by the caller so a crash leaves a reconcilable
+    /// `ExportPublication` marker instead of an orphaned directory.
+    pub fn begin_publication(&mut self, intent_id: u64) {
+        self.pending_uncertainty = Some(PendingUncertainty {
+            intent_id,
+            kind: UncertainOperationKind::ExportPublication,
+        });
+        self.export_state = ExportState::InterruptedReconciliationRequired;
+        self.prepared_from_partial = false;
+    }
+
     /// Prepares an exact deliverable export plan and issues a traced single-use approval (§7 & §8).
     ///
     /// # Errors
@@ -729,24 +828,19 @@ impl Stage8Context {
         Ok(())
     }
 
-    /// Consumes the single-use approval and verifies written deliverable objects (`GenerateVerifyPublish` §9).
+    /// Consumes the single-use export approval before any artifact is written.
     ///
-    /// Invariants:
-    /// - Requires the Auditor and a locally `Validated` report.
-    /// - Consumes the approval *before* publication (cannot be replayed on failure!).
-    /// - The realized content must match the exact approved preview.
-    /// - Partial copy or readback mismatch never yields `PublishedVerified`.
+    /// The realized content must match the exact approved preview. A consumed approval cannot
+    /// be replayed after a failed or partial publication.
     ///
     /// # Errors
-    /// Returns [`Stage8Error`] if approval is missing/consumed, digests mismatch, or state is `UNKNOWN`.
-    pub fn execute_and_verify_publication(
+    /// Returns [`Stage8Error`] if the approval is missing/consumed or digests differ.
+    pub fn consume_export_approval(
         &mut self,
         actor: AuthorityContext,
         plan_digest: [u8; 32],
         realized_content_digest: [u8; 32],
-        observed_destination_digest: Option<[u8; 32]>,
-        uses_ephemeral_secret: bool,
-    ) -> Result<ExportState, Stage8Error> {
+    ) -> Result<(), Stage8Error> {
         self.check_ready()?;
         Self::require_auditor(actor)?;
         if !matches!(self.report_state, ReportState::Validated) {
@@ -761,19 +855,52 @@ impl Stage8Context {
         if approval.preview_content_digest != realized_content_digest {
             return Err(Stage8Error::PreviewDigestMismatch);
         }
-        // Single-use approval is consumed immediately upon attempt start (§9 line 385).
         if let Some(pending) = self.approval.as_mut() {
             pending.consumed = true;
         }
+        Ok(())
+    }
+
+    /// Verifies an already consumed approval against the observed published artifacts.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if the approval is not consumed or the secret is no longer usable.
+    pub fn verify_published_publication(
+        &mut self,
+        actor: AuthorityContext,
+        observed_destination_digest: Option<[u8; 32]>,
+        uses_ephemeral_secret: bool,
+    ) -> Result<ExportState, Stage8Error> {
+        if matches!(self.step8_state, Step8State::Closed) {
+            return Err(Stage8Error::MissionAlreadyClosedReadOnly);
+        }
+        if let Some(pending) = self.pending_uncertainty {
+            if pending.kind != UncertainOperationKind::ExportPublication {
+                return Err(Stage8Error::ReconciliationRequired);
+            }
+        }
+        Self::require_auditor(actor)?;
+        if !matches!(self.report_state, ReportState::Validated) {
+            return Err(Stage8Error::InvalidWorkflowState("REPORT_NOT_VALIDATED"));
+        }
+        let approval = self
+            .approval
+            .ok_or(Stage8Error::InvalidOrConsumedExportApproval)?;
+        if !approval.consumed {
+            return Err(Stage8Error::InvalidOrConsumedExportApproval);
+        }
 
         let Some(expected) = self.expected_published_artifacts_digest else {
+            self.pending_uncertainty = None;
             self.export_state = ExportState::FailedPartialOrUnknown;
             return Ok(self.export_state);
         };
         if observed_destination_digest != Some(expected) {
+            self.pending_uncertainty = None;
             self.export_state = ExportState::FailedPartialOrUnknown;
             return Ok(self.export_state);
         }
+        self.pending_uncertainty = None;
         if uses_ephemeral_secret
             && self.secret_buffer_destroyed
             && self.expected_published_artifacts_digest == Some(expected)
@@ -796,6 +923,28 @@ impl Stage8Context {
             self.step8_state = Step8State::BackupPending;
         }
         Ok(ExportState::PublishedVerified)
+    }
+
+    /// Consumes the approval and verifies written deliverable objects (`GenerateVerifyPublish` §9).
+    ///
+    /// Invariants:
+    /// - Requires the Auditor and a locally `Validated` report.
+    /// - Consumes the approval *before* publication (cannot be replayed on failure!).
+    /// - The realized content must match the exact approved preview.
+    /// - Partial copy or readback mismatch never yields `PublishedVerified`.
+    ///
+    /// # Errors
+    /// Returns [`Stage8Error`] if approval is missing/consumed, digests mismatch, or state is `UNKNOWN`.
+    pub fn execute_and_verify_publication(
+        &mut self,
+        actor: AuthorityContext,
+        plan_digest: [u8; 32],
+        realized_content_digest: [u8; 32],
+        observed_destination_digest: Option<[u8; 32]>,
+        uses_ephemeral_secret: bool,
+    ) -> Result<ExportState, Stage8Error> {
+        self.consume_export_approval(actor, plan_digest, realized_content_digest)?;
+        self.verify_published_publication(actor, observed_destination_digest, uses_ephemeral_secret)
     }
 
     /// Marks a publication as interrupted by a supervisor signal (`CATCH interruption` §9).

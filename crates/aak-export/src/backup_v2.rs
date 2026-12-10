@@ -207,6 +207,7 @@ pub fn open_backup_v2(
     verifying_key: &ed25519_dalek::VerifyingKey,
     trust_store: &TrustStore,
     now_utc_s: u64,
+    trust_mode: crate::trust::TrustMode,
 ) -> Result<OpenedBackupV2, BackupV2Error> {
     let plaintext = open(package, passphrase)?;
     let (manifest_json, rest) = take_blob(&plaintext)?;
@@ -220,8 +221,11 @@ pub fn open_backup_v2(
     verify_manifest_signature_any(manifest_json, &artifact, verifying_key)
         .map_err(|_| BackupV2Error::SignatureInvalid)?;
     let identity = artifact.identity.ok_or(BackupV2Error::SignatureInvalid)?;
-    let assessment = trust_store.assess(&identity, now_utc_s);
-    if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED") {
+    let assessment = match trust_mode {
+        crate::trust::TrustMode::Current => trust_store.assess(&identity, now_utc_s),
+        crate::trust::TrustMode::Archival => trust_store.assess_archival(&identity, now_utc_s),
+    };
+    if !matches!(assessment.trust, "TRUSTED_TEST" | "TRUSTED" | "ARCHIVAL") {
         return Err(BackupV2Error::TrustRejected);
     }
     let mut files = Vec::with_capacity(manifest.entries.len());
@@ -440,12 +444,56 @@ mod tests {
             &authority.verifying_key(),
             &trust,
             1_700_000_100,
+            crate::trust::TrustMode::Current,
         )
         .expect("open");
         assert_eq!(opened.files.len(), 2);
         assert_eq!(opened.files[0].1, b"{}");
         assert_eq!(opened.trust, "TRUSTED_TEST");
         assert!(opened.manifest.secret_excluded);
+    }
+
+    #[test]
+    fn archival_mode_allows_outdated_and_expired_but_not_revoked() {
+        let (authority, trust, manifest, files) = fixture();
+        let package = build_backup_v2(manifest, &files, &authority, "Correct#Backup#Passphrase#9")
+            .expect("package");
+        let outdated = 1_700_000_000 + 200 * 3_600;
+        assert_eq!(
+            open_backup_v2(
+                &package,
+                "Correct#Backup#Passphrase#9",
+                &authority.verifying_key(),
+                &trust,
+                outdated,
+                crate::trust::TrustMode::Current,
+            )
+            .err(),
+            Some(BackupV2Error::TrustRejected)
+        );
+        let opened = open_backup_v2(
+            &package,
+            "Correct#Backup#Passphrase#9",
+            &authority.verifying_key(),
+            &trust,
+            outdated,
+            crate::trust::TrustMode::Archival,
+        )
+        .expect("archival open");
+        assert_eq!(opened.trust, "ARCHIVAL");
+        assert_eq!(opened.files.len(), 2);
+
+        let expired = 1_700_000_000 + 400 * 86_400;
+        let opened = open_backup_v2(
+            &package,
+            "Correct#Backup#Passphrase#9",
+            &authority.verifying_key(),
+            &trust,
+            expired,
+            crate::trust::TrustMode::Archival,
+        )
+        .expect("expired archival open");
+        assert_eq!(opened.trust, "ARCHIVAL");
     }
 
     #[test]
@@ -460,6 +508,7 @@ mod tests {
                 &authority.verifying_key(),
                 &trust,
                 1_700_000_100,
+                crate::trust::TrustMode::Current,
             )
             .err(),
             Some(BackupV2Error::WrongPassphraseOrCorrupt)
@@ -474,6 +523,7 @@ mod tests {
                 &authority.verifying_key(),
                 &trust,
                 1_700_000_100,
+                crate::trust::TrustMode::Current,
             )
             .err(),
             Some(BackupV2Error::WrongPassphraseOrCorrupt)
@@ -507,6 +557,7 @@ mod tests {
                 &authority.verifying_key(),
                 &TrustStore::new(),
                 1_700_000_100,
+                crate::trust::TrustMode::Current,
             )
             .err(),
             Some(BackupV2Error::TrustRejected)
@@ -519,6 +570,7 @@ mod tests {
                 &other.verifying_key(),
                 &trust,
                 1_700_000_100,
+                crate::trust::TrustMode::Current,
             )
             .err(),
             Some(BackupV2Error::SignatureInvalid)

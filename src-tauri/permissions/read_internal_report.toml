@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-read-internal-report"
+description = "Enables the read_internal_report command without any pre-configured scope."
+commands.allow = ["read_internal_report"]
+
+[[permission]]
+identifier = "deny-read-internal-report"
+description = "Denies the read_internal_report command without any pre-configured scope."
+commands.deny = ["read_internal_report"]

@@ -1,6 +1,8 @@
 # Politique de signature des fichiers de commande
 
-Statut : **validée par le porteur produit**, en attente de signature/approbation Alliance.
+Statut : **héritée — s'applique uniquement au format TEST `commande.json` +
+`commande.sig.json`**. Pour la V1 PRODUCTION, voir
+`ORDER-PROTECTION-CONTRACT.md` (B1 : confidentialité age/X25519, sans signature).
 Version : `AAK-ORDER-SIGNING-POLICY-V1`.
 
 ## 1. Objet
