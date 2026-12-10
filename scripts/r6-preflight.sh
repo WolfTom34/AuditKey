@@ -67,14 +67,15 @@ for path in [
 ]:
     add(f"c1.{path}", "PASS" if present(path) else "BLOCKED", "present" if present(path) else "missing")
 
-order = run("./scripts/check-order-keys.sh", "--require-production")
-add("order.production_key", "PASS" if order is not None and order.returncode == 0 else "BLOCKED",
-    "production Alliance key provisioned and coherent" if order is not None and order.returncode == 0
-    else "production Alliance key empty or TOML/Rust mismatch")
+add("order.b1_encrypted", "MANUAL",
+    "confirm commande.age + order-identity.age on Clé A; no clear command")
+add("order.legacy_o2", "MANUAL",
+    "legacy O2 is optional for B1; do not provision an Alliance key for R6")
 
 add("manual.lan_isolation", "MANUAL", "confirm isolated LAN, no WAN, VLAN R20 if used")
 add("manual.hosts", "MANUAL", "confirm 3 hosts: asset_id, hostname, hardware id, H26")
-add("manual.order_data", "MANUAL", "confirm real signed order, no TEST data")
+add("manual.order_data", "MANUAL",
+    "confirm real encrypted order (commande.age + order-identity.age), no legacy clear/TEST data")
 add("manual.accessibility", "MANUAL", "confirm VoiceOver/NVDA, keyboard, zoom 200/400%, contrast")
 add("manual.operators", "MANUAL", "confirm named Director/Auditor operators and evidence owner")
 

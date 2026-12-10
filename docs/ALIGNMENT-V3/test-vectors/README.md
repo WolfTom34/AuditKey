@@ -1,4 +1,7 @@
-# Vecteurs de test — commande signée
+# Vecteurs de test — commande signée (legacy O2)
+
+> Ces vecteurs ne concernent que le format clair TEST. B1 est le chemin PRODUCTION
+> (`commande.age`), sans signature Alliance.
 
 Clé TEST : `test-order-2026-01`
 Clé publique : `1358e2ce6a33ec7e7198a5cbb2d423a9db6ade6c8535b2d22c0ace9b436f145d`

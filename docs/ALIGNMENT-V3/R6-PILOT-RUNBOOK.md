@@ -9,8 +9,9 @@ Statut : **préparé, non exécuté**. R6 dépend de C1, du deuxième Mac, de Wi
 ./scripts/r6-preflight.sh
 ```
 
-Le préflight vérifie le worktree, le build macOS, les preuves C1, la clé PRODUCTION Alliance
-et liste les confirmations manuelles. Il écrit
+Le préflight vérifie le worktree, le build macOS, les preuves C1, la commande B1 chiffrée
+(`commande.age` + `order-identity.age`, sans clé Alliance) et liste les confirmations
+manuelles. Il écrit
 `reports/generated/r6-preflight/r6-readiness.json`.
 
 R6 ne démarre que si :
@@ -26,7 +27,7 @@ R6 ne démarre que si :
 - 3 postes réels, Clé A, code auditeur, H26 par poste.
 - macOS 27.2.1 `26B131` + Windows 26H2 `26300.9974`.
 - LAN isolé, aucun WAN.
-- Données de commande réelles signées (pas de simulation).
+- Données de commande réelles chiffrées (`commande.age`), pas de format clair/TEST.
 - Preuve d'accessibilité manuelle : `ACCESSIBILITY-MANUAL-R6.md`.
 
 ## 2. J-1 — préparation
@@ -40,7 +41,7 @@ R6 ne démarre que si :
 
 ## 3. Jour J — séquence
 
-1. Démarrer la mission, vérifier la commande signée (`VERIFIED`).
+1. Démarrer la mission, déverrouiller et vérifier la commande chiffrée (`VERIFIED`).
 2. Déclarer 3 pièces et 3 postes.
 3. Auditer P1 : baseline, 8 modules, décisions, EC si pertinent.
 4. Retirer la Clé A, passer à P2, puis P3.
@@ -81,7 +82,7 @@ reports/v1/pilot/
 
 ## 6. Go / No-Go
 
-**Go** si : C1 vert, 3 postes disponibles, clé PRODUCTION épinglée, certificats valides,
-LAN isolé opérationnel, données réelles signées, opérateurs désignés, accessibilité validée.
+**Go** si : C1 vert, 3 postes disponibles, `commande.age` + `order-identity.age` réels,
+certificats valides, LAN isolé opérationnel, opérateurs désignés, accessibilité validée.
 
 **No-Go** si : un prérequis manque ou un critère d'arrêt est déclenché.

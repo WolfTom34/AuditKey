@@ -12,19 +12,19 @@ sécurité/acceptance.
 | `TICKETS-R1-R6.md` | Backlog séquencé et dépendances |
 | `PHASE-C-ISOLATION.md` | Règles de séparation avec la Phase C |
 | `ACCESSIBILITY-R1A.md` | Périmètre accessibilité automatisé et vérifications manuelles |
-| `DECISIONS-D9-D12.md` | Commande signée, C0/C1, R2, R4/R5 |
+| `DECISIONS-D9-D12.md` | Commande B1 / signature legacy, C0/C1, R2, R4/R5 |
 | `R2-HOST-SESSION.md` | Blueprint multi-postes |
 | `R4-DECISIONS.md` | Décisions Corriger / Plus tard / Ne pas corriger |
 | `R5-REPORT.md` | Structure figée des 9 sections |
 | `R3-PARC.md` | Blueprint pièces, appareils et carte |
-| `ORDER-FILE-CONTRACT.md` | O0 — contrat provisoire de la commande signée |
+| `ORDER-FILE-CONTRACT.md` | O0 — contrat legacy de la commande signée (TEST) |
 | `R4-UI-PLAN.md` | R4-UI — bilan du poste module par module |
 | `R6-PILOT-RUNBOOK.md` | R6 — runbook du pilote 3 postes |
-| `ORDER-SIGNING-POLICY.md` | Politique de signature Alliance |
-| `order-keys.toml` | Clés publiques épinglées |
-| `key-ceremony.md` | Cérémonie, rotation, révocation |
-| `test-vectors/` | Vecteurs valide, altéré, clé inconnue |
-| `DECISIONS-D13.md` | Politique de signature Alliance |
+| `ORDER-SIGNING-POLICY.md` | Politique de signature Alliance (legacy O2, TEST) |
+| `order-keys.toml` | Clés publiques legacy O2 (TEST uniquement) |
+| `key-ceremony.md` | Cérémonie O2 legacy, rotation, révocation |
+| `test-vectors/` | Vecteurs legacy O2 valide, altéré, clé inconnue |
+| `DECISIONS-D13.md` | Politique de signature Alliance (legacy O2) |
 | `O2-PRODUCTION-CHECKLIST.md` | Legacy TEST — signature Alliance optionnelle ; B1 est le chemin PRODUCTION |
 | `PILOT-PREP-CHECKLIST.md` | Préparation R6, polissage et accessibilité |
 | `EC-WINDOWS-KIT.md` | Pré-état et procédure EC Windows |
@@ -38,6 +38,7 @@ sécurité/acceptance.
 | `DECISIONS-D16.md` | Qualification EC compilée, sans clé dédiée |
 | `DECISIONS-D17.md` | Helper lié à l’application signée et à l’approbation |
 | `DECISIONS-D18.md` | Provenance et staging des paquets REM07/REM22 |
+| `DECISIONS-D19.md` | B1 remplace O2 en PRODUCTION, sans clé Alliance |
 | `REMEDIATION-CLASSIFICATION-V3.md` | Q0 — registre, périmètres EC et classes de risque |
 | `EC-PACKAGE-CATALOG.md` | P7 — catalogue des paquets signés REM07/REM22 |
 | `EC-BACKUP-TARGETS.md` | REM21 — catalogue des cibles de sauvegarde macOS |

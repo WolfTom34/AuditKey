@@ -1,4 +1,5 @@
-//! O2 — command recap verification and encrypted order loading.
+//! Order recap: B1 encrypted production path (`commande.age`) and legacy O2 clear/TEST
+//! verification. B1 does not verify an Alliance signature or require an Alliance key.
 
 use std::path::Path;
 

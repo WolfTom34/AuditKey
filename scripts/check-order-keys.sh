@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks that the pinned Rust PRODUCTION keys and the TOML key registry are coherent.
+# Legacy O2 validator: pinned Rust PRODUCTION keys vs TOML registry.
+# B1 is the production order path and does not use an Alliance signature key.
 # Usage: ./scripts/check-order-keys.sh [--require-production]
 set -euo pipefail
 cd "$(dirname "$0")/.."

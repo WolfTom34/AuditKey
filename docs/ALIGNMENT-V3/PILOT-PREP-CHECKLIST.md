@@ -12,7 +12,7 @@ Modèle de preuves : `R6-EVIDENCE-TEMPLATE.md`.
 - [ ] LAN isolé sans WAN, plan d'adressage et VLAN R20 documentés.
 - [ ] 3 postes réels identifiés (nom, asset_id, hostname, identifiant matériel).
 - [ ] Clé A préparée pour chaque poste, H26 déclaré.
-- [ ] Données de commande réelles signées, pas de données TEST.
+- [ ] Données de commande réelles chiffrées (`commande.age` + `order-identity.age`), pas de format clair/TEST.
 - [ ] Scénario 3 postes : inclusion → baseline → bilan → décisions → retrait clé.
 - [ ] Captures UI, journaux sans secret, PDF 9 sections, hashes.
 - [ ] Réserves O05 et identité physique documentées.
