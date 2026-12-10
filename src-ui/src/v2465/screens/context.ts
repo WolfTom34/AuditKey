@@ -1,0 +1,70 @@
+/**
+ * Contexte partagé par les écrans V24.6.5.
+ *
+ * Les écrans sont des fonctions de rendu pures : elles lisent le contexte et appellent des
+ * actions typées. Aucun écran ne calcule de verdict, de priorité, de risque ou d'autorisation.
+ */
+
+import type {
+  MissionSummaryDto,
+  SecretHandleDto,
+  UiEventDto,
+  UiProjectionDto
+} from "../../types";
+import type { CockpitView } from "../contracts";
+import type { ScreenId } from "../shell";
+
+export type Language = "fr" | "en";
+export type Designation = "SELF" | "OTHER";
+export type Handover = "DECLARED_DELIVERED" | "SELF_ACCESS_PREPARED";
+
+export interface OpenForm {
+  auditId: string;
+  assetId: string;
+  keyAId: string;
+  keyBDir: string;
+  envelopeId: string;
+  environment: "TEST" | "PRODUCTION";
+  targetOs: "MACOS" | "WINDOWS" | "OTHER";
+  networkMode: "SIMULATED" | "REAL";
+}
+
+/** Contexte minimal de l'écran `missions`, disponible même sans projection. */
+export interface MissionsContext {
+  readonly missions: readonly MissionSummaryDto[];
+  readonly missionError: string | null;
+  readonly keyADir: string;
+  readonly openForm: OpenForm;
+  setKeyADir(value: string): void;
+  setOpenForm<K extends keyof OpenForm>(key: K, value: OpenForm[K]): void;
+  selectMission(mission: MissionSummaryDto): void;
+  loadMissions(): Promise<void>;
+  openSelectedMission(): Promise<void>;
+  render(): void;
+}
+
+/** Contexte complet d'un écran avec projection. */
+export interface ScreenContext extends MissionsContext {
+  readonly projection: UiProjectionDto;
+  readonly view: CockpitView;
+  readonly language: Language;
+  readonly envelope: string;
+  readonly designation: Designation;
+  readonly handover: Handover;
+  setEnvelope(value: string): void;
+  setDesignation(value: Designation): void;
+  setHandover(value: Handover): void;
+  navigate(screen: ScreenId): void;
+  dispatch(event: UiEventDto): Promise<void>;
+  promptSecret(
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
+    title: string
+  ): Promise<SecretHandleDto | null>;
+  activate(): Promise<void>;
+  unlockOrder(): Promise<void>;
+  createDirectorCode(): Promise<void>;
+  auditorEntry(): Promise<void>;
+  renewAuditorCode(): Promise<void>;
+  openHandover(): Promise<void>;
+  importTargets(file: File): Promise<void>;
+}

@@ -10,6 +10,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 > **Vague 2 livrée le 10 décembre 2026** : `activation`, `entreprise`, `auditeur`, `login`,
 > profil `CompanyProfile` V2 et ouverture d'une mission depuis `missions`. D03 reste dans le
 > cockpit classique jusqu'à la vague 3.
+>
+> **Vague 3 livrée le 10 décembre 2026** : `declaration`, `scan`, `carte` et `securite`, avec
+> D03, import TOML, parc, plan réseau, R20 séparé et voie poste seul.
 
 Légende :
 

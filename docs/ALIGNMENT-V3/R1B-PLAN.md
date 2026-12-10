@@ -95,6 +95,10 @@ Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpi
 > **Vague 2 livrée le 10 décembre 2026** : `CompanyProfile` V2, `activation`, `entreprise`,
 > `auditeur`, `login`, ouverture d'une mission depuis `missions`, `SECRET_UI` pour le mot de
 > passe de commande, D04 et D07. D03 reste dans le cockpit classique jusqu'à la vague 3.
+>
+> **Vague 3 livrée le 10 décembre 2026** : `declaration` (D03, import TOML, parc), `scan`
+> (plan, observation, cibles, progression), `carte` (pièces/postes, actions) et `securite`
+> (constats, couverture, R20 séparé). `app.ts` est découpé en modules `screens/`.
 
 ---
 

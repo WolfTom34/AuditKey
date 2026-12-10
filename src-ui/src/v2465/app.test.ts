@@ -87,7 +87,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe("application V24.6.5 — vague 1", () => {
+describe("application V24.6.5 — vagues 1 à 3", () => {
   it("affiche la commande et la licence active", async () => {
     const projection = baseProjection({
       orderRecap: {
@@ -268,5 +268,112 @@ describe("application V24.6.5 — vague 1", () => {
         envelopeId: "ENV-2026-001"
       })
     );
+  });
+
+  it("affiche D03 puis passe au scan", async () => {
+    const dispatch = vi.fn(async (_event: UiEventDto) =>
+      baseProjection({ phase: "NETWORK", stage5D03Done: true })
+    );
+    const app = new V2465App(
+      bridgeFor(baseProjection({ phase: "NETWORK" }), [], { dispatch })
+    );
+    await app.start();
+
+    expect(document.querySelector("[data-screen='declaration']")).not.toBeNull();
+    expect(document.body.textContent).toContain("D03 · Périmètre");
+    const confirm = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Confirmer le périmètre"
+    ) as HTMLButtonElement;
+    confirm.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage5D03",
+      hasContradiction: false,
+      includeByod: false
+    });
+  });
+
+  it("approuve le plan de découverte", async () => {
+    const dispatch = vi.fn(async (_event: UiEventDto) =>
+      baseProjection({
+        phase: "NETWORK",
+        stage5D03Done: true,
+        networkPlanApproved: true
+      })
+    );
+    const app = new V2465App(
+      bridgeFor(baseProjection({ phase: "NETWORK", stage5D03Done: true }), [], { dispatch })
+    );
+    await app.start();
+
+    expect(document.querySelector("[data-screen='scan']")).not.toBeNull();
+    const approve = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Approuver le plan"
+    ) as HTMLButtonElement;
+    approve.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage6ApproveNetworkPlan" });
+  });
+
+  it("affiche la carte puis la sécurité et sonde R20", async () => {
+    const projection = baseProjection({
+      phase: "NETWORK",
+      stage5D03Done: true,
+      networkPlanApproved: true,
+      networkPairsDone: 5,
+      networkPairsTotal: 10,
+      networkPassState: "COMPLETED",
+      parc: {
+        rooms: [{ id: 1, name: "Bureau", order: 1 }],
+        devices: [
+          {
+            id: 10,
+            roomId: 1,
+            label: "PC-1",
+            assetId: null,
+            ipv4: "192.168.1.10",
+            mac: null,
+            serial: null,
+            source: "OBSERVED",
+            state: "TO_QUALIFY",
+            exclusionReason: null
+          }
+        ]
+      }
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+
+    const carte = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir la carte"
+    ) as HTMLButtonElement;
+    carte.click();
+    expect(document.querySelector("[data-screen='carte']")).not.toBeNull();
+    expect(document.body.textContent).toContain("PC-1");
+
+    const securite = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Passer à la sécurité"
+    ) as HTMLButtonElement;
+    securite.click();
+    expect(document.querySelector("[data-screen='securite']")).not.toBeNull();
+    expect(document.body.textContent).toContain("R20");
+
+    const address = document.querySelector(
+      "input[aria-label='Adresse pour R20']"
+    ) as HTMLInputElement;
+    address.value = "192.168.1.10";
+    const probe = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Sonder R20"
+    ) as HTMLButtonElement;
+    probe.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6ApproveR20Probe",
+      address: "192.168.1.10"
+    });
   });
 });

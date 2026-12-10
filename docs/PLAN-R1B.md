@@ -66,10 +66,23 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (vague 2) : 217 tests Rust, 173 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 3 (`declaration`, `scan`, `carte`, `securite`) avec D03, le plan
-  réseau, la carte des pièces et les gates réseau.
-- **Dette identifiée** : `src-ui/src/v2465/app.ts` (~900 lignes) doit être découpé en modules
-  d'écran avant la vague 3, pour rester dans la cible 300–400 lignes par fichier.
+- **Vague 3 réalisée le 10 décembre 2026** :
+  - `app.ts` découpé en modules `screens/` (order, auditor, missions, network, expired,
+    context) ; le contrôleur ne rend plus que le shell, l'état et les actions.
+  - `declaration` : D03, import TOML, ajout de pièces et de postes, synchronisation du parc.
+  - `scan` : approbation du plan, observation des voisins, confirmation des cibles,
+    progression des couples, clôture partielle et voie poste seul avec réserve.
+  - `carte` : pièces et postes, confirmer, renommer, déplacer, exclure, synchroniser.
+  - `securite` : constats réseau, couverture hôte, R20 en sonde active séparée, réserve
+    poste seul.
+  - Tests : 176 tests UI, 34 tests `v2465` ; Rust inchangé à 217.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 3) : 217 tests Rust, 176 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 4 (`postes`, `poste`, `remediation`) avec checkpoints des
+  8 modules, baseline P1/P2 et EC en 4 étapes.
+- **Dette** : `app.ts` 669 lignes et `network.ts` 487 ; poursuivre le découpage vers la cible
+  300–400 lignes par fichier avant la vague 4.
 
 ## Règles
 
