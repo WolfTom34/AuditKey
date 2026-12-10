@@ -114,9 +114,18 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (vague 6) : 217 tests Rust, 189 tests UI,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Vague 6.1 réalisée le 10 décembre 2026** :
+  - `RescanView` Rust : comparaison du parc courant avec le snapshot de l'audit précédent,
+    changements `nouveau` / `disparu` / `modifie` et exclusions héritées.
+  - Revue `keep` / `lift` enregistrée par `stage6ReviewExclusion` et affichée dans la carte.
+  - L'écran `carte` affiche le rescan uniquement si un audit précédent lisible est lié.
+  - Tests : 190 tests UI, 48 tests `v2465` ; Rust complet en cours de vérification.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 6.1) : 217 tests Rust, 190 tests UI,
+  9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 - **Prochaine étape** : vague 7, validation R6-A/B/C (FR/EN, accessibilité, macOS/Windows,
   build sans artefact démo, 16 écrans + 5e phase + licence).
-- **Dette** : `app.ts` ~800 lignes, `network.ts` 487, `hosts.ts` ~400, `report.ts` ~400,
+- **Dette** : `app.ts` ~800 lignes, `network.ts` ~520, `hosts.ts` ~400, `report.ts` ~400,
   `followup.ts` ~280 ; poursuivre le découpage vers 300–400 lignes par fichier.
 
 ## Règles

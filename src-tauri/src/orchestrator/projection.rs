@@ -88,6 +88,43 @@ pub struct OrderRecapView {
     pub license_days: u16,
 }
 
+/// One rescan change.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RescanChangeView {
+    /// `nouveau`, `disparu`, or `modifie`.
+    pub kind: &'static str,
+    /// Device name.
+    pub name: String,
+    /// Human-readable detail.
+    pub detail: String,
+}
+
+/// One exclusion inherited from the previous audit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RescanExclusionView {
+    /// Previous device identifier.
+    pub device_id: u32,
+    /// Device name.
+    pub name: String,
+    /// Previous exclusion reason.
+    pub reason: String,
+    /// Whether a current device matches the previous one.
+    pub matched: bool,
+    /// `keep`, `lift`, or `None`.
+    pub review: Option<&'static str>,
+}
+
+/// Comparison with the previous audit's parc.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct RescanView {
+    /// Whether a previous audit snapshot was readable.
+    pub available: bool,
+    /// Changes.
+    pub changes: Vec<RescanChangeView>,
+    /// Previous exclusions.
+    pub exclusions: Vec<RescanExclusionView>,
+}
+
 /// Secret-free UI projection.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct UiProjection {
@@ -199,6 +236,8 @@ pub struct UiProjection {
     pub host_sessions: Vec<HostSessionView>,
     /// Rooms and devices.
     pub parc: ParcView,
+    /// Comparison with the previous audit's parc.
+    pub rescan: RescanView,
     /// Nine report sections (shareable preview).
     pub report_sections: Vec<ReportSectionView>,
     /// Whether an attributed H26 declaration is recorded.
@@ -564,6 +603,7 @@ impl MissionOrchestrator {
                     })
                     .collect(),
             },
+            rescan: self.rescan_view(),
             host_sessions: self
                 .host_sessions
                 .sessions()
@@ -710,6 +750,155 @@ impl MissionOrchestrator {
             simulated: self.config.environment == EnvironmentMode::Test,
         }
     }
+
+    /// Compares the current parc with the previous audit's parc, when linked.
+    fn rescan_view(&self) -> RescanView {
+        let Some(root) = self.config.key_a_root.as_ref() else {
+            return RescanView::default();
+        };
+        if !root.join("aak/index.json").exists() {
+            return RescanView::default();
+        }
+        let Ok(registry) = crate::mission_registry::MissionRegistry::open(root.clone()) else {
+            return RescanView::default();
+        };
+        let Ok(entry) = registry.entry(self.config.audit_id.0) else {
+            return RescanView::default();
+        };
+        let Some(previous_id) = entry.previous_audit_id else {
+            return RescanView::default();
+        };
+        let previous_dir = registry.mission_dir(previous_id);
+        if !previous_dir.join("key_a_manifest.bin").exists() {
+            return RescanView::default();
+        }
+        let origin = match self.config.environment {
+            aak_ports::EnvironmentMode::Test => aak_ports::EvidenceOrigin::Simulated {
+                hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
+            },
+            aak_ports::EnvironmentMode::Production => aak_ports::EvidenceOrigin::Real,
+        };
+        let Ok(store) = aak_adapters_sim::MountedVolumeAdapter::new(
+            registry.mission_dir(previous_id),
+            None,
+            self.config.key_a_id,
+            0,
+            origin,
+        ) else {
+            return RescanView::default();
+        };
+        let Ok(Some((_, bytes))) = store.latest_snapshot() else {
+            return RescanView::default();
+        };
+        if bytes.len() < 40 || &bytes[..8] != b"AAKSNAP1" {
+            return RescanView::default();
+        }
+        let Ok(dto) = serde_json::from_slice::<crate::snapshot::SnapshotDto>(&bytes[40..]) else {
+            return RescanView::default();
+        };
+        let Ok(previous) = dto.parc.into_parc() else {
+            return RescanView::default();
+        };
+        let current = self.parc.devices();
+        let previous_devices = previous.devices();
+        let mut changes = Vec::new();
+        let mut matched_previous = std::collections::BTreeSet::new();
+        for device in current {
+            if let Some(previous_device) = previous_devices
+                .iter()
+                .find(|candidate| same_device(device, candidate))
+            {
+                matched_previous.insert(previous_device.id);
+                let mut details = Vec::new();
+                if device.label != previous_device.label {
+                    details.push("libellé");
+                }
+                if device.ipv4 != previous_device.ipv4 {
+                    details.push("IPv4");
+                }
+                if device.mac != previous_device.mac {
+                    details.push("MAC");
+                }
+                if device.room_id != previous_device.room_id {
+                    details.push("pièce");
+                }
+                if !details.is_empty() {
+                    changes.push(RescanChangeView {
+                        kind: "modifie",
+                        name: device.label.clone(),
+                        detail: details.join(", "),
+                    });
+                }
+            } else {
+                changes.push(RescanChangeView {
+                    kind: "nouveau",
+                    name: device.label.clone(),
+                    detail: "Absent de l'audit précédent".to_owned(),
+                });
+            }
+        }
+        for previous_device in previous_devices {
+            if !matched_previous.contains(&previous_device.id) {
+                changes.push(RescanChangeView {
+                    kind: "disparu",
+                    name: previous_device.label.clone(),
+                    detail: "Absent du nouveau parc".to_owned(),
+                });
+            }
+        }
+        changes.sort_by(|left, right| {
+            left.kind
+                .cmp(right.kind)
+                .then_with(|| left.name.cmp(&right.name))
+        });
+        let exclusions = previous_devices
+            .iter()
+            .filter_map(|device| {
+                let reason = device.exclusion_reason.clone()?;
+                let matched = current
+                    .iter()
+                    .any(|candidate| same_device(candidate, device));
+                let review = self
+                    .exclusion_reviews
+                    .get(&device.id)
+                    .map(|review| match review {
+                        ExclusionReview::Keep => "keep",
+                        ExclusionReview::Lift => "lift",
+                    });
+                Some(RescanExclusionView {
+                    device_id: device.id,
+                    name: device.label.clone(),
+                    reason,
+                    matched,
+                    review,
+                })
+            })
+            .collect();
+        RescanView {
+            available: true,
+            changes,
+            exclusions,
+        }
+    }
+}
+
+fn same_device(current: &aak_core::ParcDevice, previous: &aak_core::ParcDevice) -> bool {
+    if let (Some(left), Some(right)) = (current.asset_id, previous.asset_id) {
+        if left == right {
+            return true;
+        }
+    }
+    if let (Some(left), Some(right)) = (current.mac, previous.mac) {
+        if left == right {
+            return true;
+        }
+    }
+    if let (Some(left), Some(right)) = (current.ipv4, previous.ipv4) {
+        if left == right {
+            return true;
+        }
+    }
+    current.label.eq_ignore_ascii_case(&previous.label)
 }
 
 /// Whether the current process runs with the administrator/root token.

@@ -22,6 +22,9 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 >
 > **Vague 6 livrée le 10 décembre 2026** : `suivi` et `nouvelAudit`, date du prochain audit
 > dans le registre v3 et lien `previous_audit_id`. Rescan/exclusions à brancher en 6.1.
+>
+> **Vague 6.1 livrée le 10 décembre 2026** : rescan comparatif et exclusions héritées avec
+> revue `keep`/`lift` dans la carte.
 
 Légende :
 

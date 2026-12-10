@@ -772,4 +772,49 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
       })
     );
   });
+
+  it("affiche le rescan et enregistre la revue d'exclusion", async () => {
+    const projection = baseProjection({
+      phase: "NETWORK",
+      stage5D03Done: true,
+      networkPlanApproved: true,
+      networkPairsDone: 5,
+      networkPairsTotal: 10,
+      rescan: {
+        available: true,
+        changes: [{ kind: "nouveau", name: "PC-1", detail: "Absent de l'audit précédent" }],
+        exclusions: [
+          {
+            deviceId: 7,
+            name: "PC-OLD",
+            reason: "Hors périmètre",
+            matched: true,
+            review: null
+          }
+        ]
+      }
+    });
+    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const app = new V2465App(bridgeFor(projection, [], { dispatch }));
+    await app.start();
+
+    const carte = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Voir la carte"
+    ) as HTMLButtonElement;
+    carte.click();
+    expect(document.body.textContent).toContain("Rescan");
+    expect(document.body.textContent).toContain("PC-OLD");
+
+    const lift = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Lever"
+    ) as HTMLButtonElement;
+    lift.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6ReviewExclusion",
+      deviceId: 7,
+      review: "lift"
+    });
+  });
 });

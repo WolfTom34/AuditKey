@@ -70,6 +70,7 @@ const initial = (): UiProjectionDto => ({
   hostIncluded: 0,
   hostSessions: [],
   parc: { rooms: [], devices: [] },
+  rescan: { available: false, changes: [], exclusions: [] },
   reportSections: [],
   h26DeclarationPresent: false,
   h26DeclarationTestDateUtcS: null,

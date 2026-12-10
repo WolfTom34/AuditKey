@@ -195,6 +195,7 @@ impl MissionOrchestrator {
             host_slot: None,
             host_sessions: aak_core::HostSessionRegistry::new(),
             parc: aak_core::Parc::new(),
+            exclusion_reviews: std::collections::BTreeMap::new(),
             order: order_state,
             order_digest_at_activation: None,
             h26_declarations: Vec::new(),
@@ -695,6 +696,7 @@ impl MissionOrchestrator {
                 .parc
                 .into_parc()
                 .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?,
+            exclusion_reviews: std::collections::BTreeMap::new(),
             order: order_state,
             order_digest_at_activation: dto.order_digest_at_activation,
             h26_declarations,

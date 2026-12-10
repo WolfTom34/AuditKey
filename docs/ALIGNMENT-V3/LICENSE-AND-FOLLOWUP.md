@@ -14,8 +14,11 @@ Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 > l'écran `suivi` et la fenêtre « au plus tard 3 mois ».
 >
 > **Vague 6 (10 décembre 2026)** : `set_next_audit_due` écrit la date dans le registre v3
-> (bornée à trois mois par l'UI) ; `previous_audit_id` est lié à la création. Le rescan
-> comparatif et les exclusions `keep`/`lift` restent à brancher.
+> (bornée à trois mois par l'UI) ; `previous_audit_id` est lié à la création.
+>
+> **Vague 6.1 (10 décembre 2026)** : `RescanView` compare le parc au snapshot précédent et
+> expose les exclusions héritées ; la revue `keep`/`lift` est enregistrée dans la nouvelle
+> mission. L'application au parc reste une action explicite dans la carte.
 
 ---
 

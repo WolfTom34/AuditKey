@@ -60,7 +60,7 @@ pub mod missions;
 pub use presentation::{ReportAudience, ReportPresentationView, ReportSectionView};
 pub use projection::{
     CapabilityEntry, CapabilityManifest, EcQualificationView, HostSessionView, OrderRecapView,
-    ParcDeviceView, ParcRoomView, ParcView, UiProjection,
+    ParcDeviceView, ParcRoomView, ParcView, RescanView, UiProjection,
 };
 
 /// One completed `EC` outcome, kept for the report and the projection.
@@ -339,6 +339,15 @@ impl TryFrom<u8> for SecretPurpose {
     }
 }
 
+/// Review decision for a previous audit exclusion.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExclusionReview {
+    /// Keep the previous exclusion.
+    Keep,
+    /// Lift the previous exclusion.
+    Lift,
+}
+
 /// Typed UI events accepted by the orchestrator.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum UiEvent {
@@ -392,6 +401,13 @@ pub enum UiEvent {
     Stage5D07AuditorEntry {
         /// Opaque handle of the Auditor code staged by `SECRET_UI`.
         auditor_secret: SecretHandle,
+    },
+    /// Review of an exclusion inherited from the previous audit.
+    Stage6ReviewExclusion {
+        /// Previous device identifier.
+        device_id: u32,
+        /// Keep or lift the exclusion.
+        review: ExclusionReview,
     },
     /// Re-authenticate an existing Director session after reopening a mission.
     ResumeDirector {
@@ -756,6 +772,7 @@ pub struct MissionOrchestrator {
     host_slot: Option<u16>,
     host_sessions: HostSessionRegistry,
     parc: Parc,
+    exclusion_reviews: std::collections::BTreeMap<u32, ExclusionReview>,
     order: crate::order::OrderState,
     order_digest_at_activation: Option<[u8; 32]>,
     h26_declarations: Vec<Option<(H26Declaration, ArtifactRef)>>,

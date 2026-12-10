@@ -310,6 +310,71 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
   const newLabel = h("input", { attrs: { type: "text", placeholder: "Nouveau libellé" } });
   const reason = h("input", { attrs: { type: "text", placeholder: "Motif d'exclusion" } });
   const selectedId = (): number => Number(deviceSelect.value);
+  const rescan = projection.rescan;
+  const rescanCard = rescan.available
+    ? card(
+        "Rescan — comparaison avec l'audit précédent",
+        h(
+          "div",
+          { class: "stack" },
+          rescan.changes.length > 0
+            ? table(
+                ["Type", "Poste", "Détail"],
+                rescan.changes.map((change) => [
+                  chip(
+                    change.kind,
+                    change.kind === "nouveau"
+                      ? "info"
+                      : change.kind === "disparu"
+                        ? "warn"
+                        : "muted"
+                  ),
+                  change.name,
+                  change.detail
+                ])
+              )
+            : notice("info", "Aucun changement de parc."),
+          rescan.exclusions.length > 0
+            ? table(
+                ["Poste", "Motif", "Correspondance", "Revue"],
+                rescan.exclusions.map((exclusion) => [
+                  exclusion.name,
+                  exclusion.reason,
+                  exclusion.matched ? "Oui" : "Non",
+                  exclusion.review === "keep"
+                    ? chip("Gardée", "ok")
+                    : exclusion.review === "lift"
+                      ? chip("Levée", "warn")
+                      : h(
+                          "div",
+                          { class: "row" },
+                          button(
+                            "Garder",
+                            () =>
+                              void ctx.dispatch({
+                                type: "stage6ReviewExclusion",
+                                deviceId: exclusion.deviceId,
+                                review: "keep"
+                              }),
+                            { small: true }
+                          ),
+                          button(
+                            "Lever",
+                            () =>
+                              void ctx.dispatch({
+                                type: "stage6ReviewExclusion",
+                                deviceId: exclusion.deviceId,
+                                review: "lift"
+                              }),
+                            { small: true, variant: "ghost" }
+                          )
+                        )
+                ])
+              )
+            : null
+        )
+      )
+    : null;
   return [
     card(
       "Votre parc",
@@ -412,8 +477,9 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
           )
         )
       )
-    )
-  ];
+    ),
+    rescanCard
+  ].filter((value): value is HTMLElement => value !== null);
 }
 
 export function securityContent(ctx: ScreenContext): readonly HTMLElement[] {

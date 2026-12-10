@@ -174,6 +174,26 @@ export interface ParcViewDto {
   devices: ParcDeviceViewDto[];
 }
 
+export interface RescanChangeDto {
+  kind: string;
+  name: string;
+  detail: string;
+}
+
+export interface RescanExclusionDto {
+  deviceId: number;
+  name: string;
+  reason: string;
+  matched: boolean;
+  review: "keep" | "lift" | null;
+}
+
+export interface RescanDto {
+  available: boolean;
+  changes: RescanChangeDto[];
+  exclusions: RescanExclusionDto[];
+}
+
 export interface OrderRecapDto {
   orderId: string;
   company: string;
@@ -269,6 +289,7 @@ export interface UiProjectionDto {
   hostIncluded: number;
   hostSessions: HostSessionViewDto[];
   parc: ParcViewDto;
+  rescan: RescanDto;
   reportSections: ReportSectionViewDto[];
   h26DeclarationPresent: boolean;
   h26DeclarationTestDateUtcS: number | null;
@@ -445,6 +466,7 @@ export type UiEventDto =
   | { type: "stage6RenameParcDevice"; deviceId: number; label: string }
   | { type: "stage6ExcludeParcDevice"; deviceId: number; reason: string }
   | { type: "stage6SyncParc" }
+  | { type: "stage6ReviewExclusion"; deviceId: number; review: "keep" | "lift" }
   | {
       type: "stage7SubmitH26Declaration";
       backupRef: string;

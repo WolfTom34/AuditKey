@@ -236,6 +236,10 @@ impl MissionOrchestrator {
                 Ok(self.projection())
             }
             UiEvent::Stage5D07AuditorEntry { auditor_secret } => self.stage5_d07(auditor_secret),
+            UiEvent::Stage6ReviewExclusion { device_id, review } => {
+                self.exclusion_reviews.insert(device_id, review);
+                Ok(self.projection())
+            }
             UiEvent::ResumeDirector { director_secret } => self.resume_director(director_secret),
             UiEvent::ResumeAuditor { auditor_secret } => self.resume_auditor(auditor_secret),
             UiEvent::UnlockSession { director_secret } => {

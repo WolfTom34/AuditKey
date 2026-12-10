@@ -435,6 +435,13 @@ pub enum UiEventDto {
         /// Reason code recorded with the reserve.
         reason_code: u16,
     },
+    /// Review an exclusion inherited from the previous audit.
+    Stage6ReviewExclusion {
+        /// Previous device identifier.
+        device_id: u32,
+        /// `keep` or `lift`.
+        review: String,
+    },
     /// Submit the attributed H26 restore-test declaration.
     Stage7SubmitH26Declaration {
         /// Declared backup reference.
@@ -603,6 +610,14 @@ impl UiEventDto {
             Self::Stage6CloseNetworkPartial => UiEvent::Stage6CloseNetworkPartial,
             Self::Stage6DeclareHostOnly { reason_code } => {
                 UiEvent::Stage6DeclareHostOnly { reason_code }
+            }
+            Self::Stage6ReviewExclusion { device_id, review } => {
+                let review = match review.as_str() {
+                    "keep" => crate::orchestrator::ExclusionReview::Keep,
+                    "lift" => crate::orchestrator::ExclusionReview::Lift,
+                    other => return Err(format!("unknown exclusion review: {other}")),
+                };
+                UiEvent::Stage6ReviewExclusion { device_id, review }
             }
             Self::Stage7SubmitH26Declaration {
                 backup_ref,
@@ -953,6 +968,46 @@ pub struct ParcViewDto {
     pub devices: Vec<ParcDeviceViewDto>,
 }
 
+/// One rescan change exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RescanChangeDto {
+    /// `nouveau`, `disparu`, or `modifie`.
+    pub kind: String,
+    /// Device name.
+    pub name: String,
+    /// Human-readable detail.
+    pub detail: String,
+}
+
+/// One exclusion inherited from the previous audit.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RescanExclusionDto {
+    /// Previous device id.
+    pub device_id: u32,
+    /// Device name.
+    pub name: String,
+    /// Previous exclusion reason.
+    pub reason: String,
+    /// Whether a current device matches it.
+    pub matched: bool,
+    /// `keep`, `lift`, or `null`.
+    pub review: Option<String>,
+}
+
+/// Rescan comparison exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RescanDto {
+    /// Whether a previous audit snapshot was readable.
+    pub available: bool,
+    /// Changes.
+    pub changes: Vec<RescanChangeDto>,
+    /// Previous exclusions.
+    pub exclusions: Vec<RescanExclusionDto>,
+}
+
 impl From<ParcView> for ParcViewDto {
     fn from(value: ParcView) -> Self {
         Self {
@@ -1193,6 +1248,8 @@ pub struct UiProjectionDto {
     pub host_sessions: Vec<HostSessionViewDto>,
     /// Rooms and devices.
     pub parc: ParcViewDto,
+    /// Rescan comparison with the previous audit.
+    pub rescan: RescanDto,
     /// Nine report sections.
     pub report_sections: Vec<ReportSectionViewDto>,
     /// H26 declaration present.
@@ -1350,6 +1407,31 @@ impl From<UiProjection> for UiProjectionDto {
             host_included: value.host_included,
             host_sessions: value.host_sessions.into_iter().map(Into::into).collect(),
             parc: value.parc.into(),
+            rescan: RescanDto {
+                available: value.rescan.available,
+                changes: value
+                    .rescan
+                    .changes
+                    .into_iter()
+                    .map(|change| RescanChangeDto {
+                        kind: change.kind.to_owned(),
+                        name: change.name,
+                        detail: change.detail,
+                    })
+                    .collect(),
+                exclusions: value
+                    .rescan
+                    .exclusions
+                    .into_iter()
+                    .map(|exclusion| RescanExclusionDto {
+                        device_id: exclusion.device_id,
+                        name: exclusion.name,
+                        reason: exclusion.reason,
+                        matched: exclusion.matched,
+                        review: exclusion.review.map(str::to_owned),
+                    })
+                    .collect(),
+            },
             report_sections: value.report_sections.into_iter().map(Into::into).collect(),
             h26_declaration_present: value.h26_declaration_present,
             h26_declaration_test_date_utc_s: value.h26_declaration_test_date_utc_s,
@@ -2075,6 +2157,7 @@ mod tests {
             host_included: 0,
             host_sessions: Vec::new(),
             parc: crate::orchestrator::ParcView::default(),
+            rescan: crate::orchestrator::RescanView::default(),
             report_sections: Vec::new(),
             h26_declaration_present: false,
             h26_declaration_test_date_utc_s: None,

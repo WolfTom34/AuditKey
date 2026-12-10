@@ -109,8 +109,11 @@ Chaque vague a un flag `ui.v2465.<phase>` et un kill switch vers l'ancien cockpi
 > La date du prochain audit sera écrite dans le registre v3 en vague 6.
 >
 > **Vague 6 livrée le 10 décembre 2026** : `suivi` et `nouvelAudit`, commande
-> `set_next_audit_due` dans le registre v3, lien `previous_audit_id` à la création. Le rescan
-> comparatif et les exclusions `keep`/`lift` restent à brancher (backend non exposé).
+> `set_next_audit_due` dans le registre v3, lien `previous_audit_id` à la création.
+>
+> **Vague 6.1 livrée le 10 décembre 2026** : `RescanView` compare le parc courant au snapshot
+> de l'audit précédent (`nouveau`/`disparu`/`modifie`) et expose les exclusions héritées avec
+> revue `keep`/`lift` dans la carte.
 
 ---
 

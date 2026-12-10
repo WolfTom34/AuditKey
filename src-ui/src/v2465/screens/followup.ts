@@ -132,8 +132,8 @@ export function suiviContent(ctx: ScreenContext): readonly Node[] {
       )
     ),
     notice(
-      "warn",
-      "Le rescan comparatif et les exclusions keep/lift restent à brancher : le backend ne les expose pas encore."
+      "info",
+      "Le rescan comparatif et les exclusions keep/lift sont affichés dans la carte du nouvel audit après le scan."
     )
   ];
 }
@@ -257,8 +257,8 @@ export function nouvelAuditContent(ctx: ScreenContext): readonly HTMLElement[] {
       )
     ),
     notice(
-      "warn",
-      "Le rescan comparatif et les exclusions keep/lift restent à brancher après cette vague."
+      "info",
+      "Le rescan comparatif et les exclusions keep/lift apparaîtront dans la carte du nouvel audit après le scan."
     )
   ].filter((value): value is HTMLElement => value !== null);
 }
