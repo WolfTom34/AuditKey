@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CockpitBridge } from "../bridge";
 import { baseProjection } from "../test-support/fixtures";
-import type { LicenseRecordDto, MissionSummaryDto, UiProjectionDto } from "../types";
+import type {
+  CompanyProfileDto,
+  LicenseRecordDto,
+  MissionSummaryDto,
+  SecretHandleDto,
+  UiEventDto,
+  UiProjectionDto
+} from "../types";
 import { V2465App } from "./app";
 
 const license = (status: LicenseRecordDto["status"]): LicenseRecordDto => ({
@@ -20,14 +27,59 @@ const license = (status: LicenseRecordDto["status"]): LicenseRecordDto => ({
 
 function bridgeFor(
   projection: UiProjectionDto | null,
-  missions: readonly MissionSummaryDto[] = []
+  missions: readonly MissionSummaryDto[] = [],
+  overrides: Partial<CockpitBridge> = {}
 ): CockpitBridge {
   return {
     getProjection: async () => projection,
     onProjectionChanged: async () => () => {},
-    listMissions: async () => [...missions]
+    listMissions: async () => [...missions],
+    ...overrides
   } as unknown as CockpitBridge;
 }
+
+const companyProfile = (): CompanyProfileDto => ({
+  legalName: "Exemple SAS",
+  siret: "73282932000074",
+  sector: "Industrie",
+  directorFirstName: "Camille",
+  directorLastName: "Martin",
+  directorRole: "GERANT",
+  directorRoleOther: null,
+  directorEmail: "camille@example.fr",
+  directorPhone: "+33612345678",
+  employees: 24,
+  sites: [{ name: "Siège", city: "Lyon" }],
+  estimatedWorkstations: 18,
+  management: "MIXTE",
+  activity: "Atelier de fabrication et de pose de menuiseries sur mesure.",
+  perceivedRiskLevel: "MODERE",
+  perceivedRiskNote: "Vigilance sur les accès distants",
+  orderReference: "CMD-2026-001",
+  contractSignedAt: "2026-12-09T15:00:00Z",
+  termsVersion: "2026-12",
+  termsAcceptedAt: "2026-12-09T15:00:00Z",
+  product: "CLE-V1",
+  licenseDays: 365
+});
+
+const missionSummary = (): MissionSummaryDto => ({
+  auditId: "11".repeat(16),
+  assetId: "42".repeat(16),
+  state: "ACTIVE",
+  createdAtUtcS: 1,
+  lastActivityUtcS: 2,
+  closedAtUtcS: null,
+  retentionDeadlineUtcS: 3,
+  retentionBasis: "LAST_ACTIVITY",
+  displayName: "Mission A",
+  auditSequence: 1,
+  previousAuditId: null,
+  licenseId: "LIC-1",
+  nextAuditDueUtcS: null,
+  reportDigest: null,
+  closureProfile: null
+});
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -78,24 +130,7 @@ describe("application V24.6.5 — vague 1", () => {
   });
 
   it("liste les missions depuis le chemin de la Clé A", async () => {
-    const mission: MissionSummaryDto = {
-      auditId: "11".repeat(16),
-      assetId: "42".repeat(16),
-      state: "ACTIVE",
-      createdAtUtcS: 1,
-      lastActivityUtcS: 2,
-      closedAtUtcS: null,
-      retentionDeadlineUtcS: 3,
-      retentionBasis: "LAST_ACTIVITY",
-      displayName: "Mission A",
-      auditSequence: 1,
-      previousAuditId: null,
-      licenseId: "LIC-1",
-      nextAuditDueUtcS: null,
-      reportDigest: null,
-      closureProfile: null
-    };
-    const app = new V2465App(bridgeFor(null, [mission]));
+    const app = new V2465App(bridgeFor(null, [missionSummary()]));
     await app.start();
 
     const input = document.querySelector("input[aria-label='Chemin de la Clé A']") as HTMLInputElement;
@@ -109,5 +144,129 @@ describe("application V24.6.5 — vague 1", () => {
 
     expect(document.body.textContent).toContain("Mission A");
     expect(document.body.textContent).toContain("1");
+  });
+
+  it("affiche le profil entreprise V2 en lecture seule", async () => {
+    const projection = baseProjection({
+      phase: "PRESENTATION",
+      company: companyProfile()
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.querySelector("[data-screen='entreprise']")).not.toBeNull();
+    expect(document.body.textContent).toContain("73282932000074");
+    expect(document.body.textContent).toContain("Camille Martin");
+    expect(document.body.textContent).toContain("lecture seule");
+  });
+
+  it("propose D02 en phase déclarations", async () => {
+    const projection = baseProjection({
+      phase: "DECLARATIONS",
+      company: companyProfile(),
+      stage5D03Done: true
+    });
+    const app = new V2465App(bridgeFor(projection));
+    await app.start();
+
+    expect(document.querySelector("[data-screen='auditeur']")).not.toBeNull();
+    expect(document.body.textContent).toContain("D02");
+    expect(document.body.textContent).toContain("Enregistrer la désignation");
+  });
+
+  it("passe par SECRET_UI pour créer le code dirigeant", async () => {
+    const handle: SecretHandleDto = { slot: 0, generation: 1, kind: 1, roleTag: 1 };
+    const promptSecret = vi.fn(async () => handle);
+    const dispatch = vi.fn(async (_event: UiEventDto) =>
+      baseProjection({
+        phase: "DECLARATIONS",
+        company: companyProfile(),
+        stage5D02Done: true,
+        stage5D03Done: true,
+        stage5D04Done: true
+      })
+    );
+    const projection = baseProjection({
+      phase: "DECLARATIONS",
+      company: companyProfile(),
+      stage5D02Done: true,
+      stage5D03Done: true
+    });
+    const app = new V2465App(bridgeFor(projection, [], { promptSecret, dispatch }));
+    await app.start();
+
+    const create = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Créer le code dirigeant"
+    ) as HTMLButtonElement;
+    create.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(promptSecret).toHaveBeenCalledWith("DIRECTOR_CODE", "Créer le code dirigeant");
+    expect(dispatch).toHaveBeenCalledWith({ type: "stage5D04", directorSecret: handle });
+    expect(document.querySelector("input[type='password']")).toBeNull();
+  });
+
+  it("ouvre une mission depuis la liste", async () => {
+    const openMission = vi.fn(async (_config: import("../types").MissionConfigDto) =>
+      baseProjection({ phase: "ACTIVATION" })
+    );
+    const app = new V2465App(
+      bridgeFor(null, [missionSummary()], { openMission } as Partial<CockpitBridge>)
+    );
+    await app.start();
+
+    const pathInput = document.querySelector(
+      "input[aria-label='Chemin de la Clé A']"
+    ) as HTMLInputElement;
+    pathInput.value = "/tmp/aak-a";
+    pathInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const list = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Lister"
+    ) as HTMLButtonElement;
+    list.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const choose = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Choisir"
+    ) as HTMLButtonElement;
+    choose.click();
+
+    const path = document.querySelector(
+      "input[aria-label='Chemin de la Clé A']"
+    ) as HTMLInputElement;
+    path.value = "/tmp/aak-a";
+    path.dispatchEvent(new Event("input", { bubbles: true }));
+    const keyAId = document.querySelector(
+      "input[placeholder='32 caractères hexadécimaux']"
+    ) as HTMLInputElement;
+    keyAId.value = "a1".repeat(16);
+    keyAId.dispatchEvent(new Event("input", { bubbles: true }));
+    const keyBDir = document.querySelector(
+      "input[placeholder='/Volumes/CLE-B']"
+    ) as HTMLInputElement;
+    keyBDir.value = "/tmp/aak-b";
+    keyBDir.dispatchEvent(new Event("input", { bubbles: true }));
+    const envelope = document.querySelector(
+      "input[placeholder='Envelope ID du contrat']"
+    ) as HTMLInputElement;
+    envelope.value = "ENV-2026-001";
+    envelope.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const open = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Ouvrir"
+    ) as HTMLButtonElement;
+    open.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(openMission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auditId: "11".repeat(16),
+        assetId: "42".repeat(16),
+        keyAId: "a1".repeat(16),
+        keyADir: "/tmp/aak-a",
+        keyBDir: "/tmp/aak-b",
+        envelopeId: "ENV-2026-001"
+      })
+    );
   });
 });

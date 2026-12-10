@@ -183,10 +183,37 @@ export interface OrderRecapDto {
   licenseDays: number;
 }
 
+/** Profil entreprise V2 exposé par la projection. */
+export interface CompanyProfileDto {
+  legalName: string;
+  siret: string;
+  sector: string;
+  directorFirstName: string;
+  directorLastName: string;
+  directorRole: string;
+  directorRoleOther: string | null;
+  directorEmail: string;
+  directorPhone: string | null;
+  employees: number;
+  sites: Array<{ name: string; city: string }>;
+  estimatedWorkstations: number | null;
+  management: string;
+  activity: string;
+  perceivedRiskLevel: string;
+  perceivedRiskNote: string | null;
+  orderReference: string;
+  contractSignedAt: string;
+  termsVersion: string;
+  termsAcceptedAt: string;
+  product: string;
+  licenseDays: number;
+}
+
 export interface UiProjectionDto {
   phase: Phase;
   orderStatus: string;
   orderRecap: OrderRecapDto | null;
+  company: CompanyProfileDto | null;
   license: LicenseRecordDto | null;
   gates: ScreenGateDto[];
   routeStage: number;
@@ -197,6 +224,7 @@ export interface UiProjectionDto {
   stage5Completed: boolean;
   stage5D01Done: boolean;
   stage5D02Done: boolean;
+  auditorMode: string | null;
   stage5D03Done: boolean;
   stage5D04Done: boolean;
   stage5D05Done: boolean;

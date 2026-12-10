@@ -6,6 +6,10 @@ Références : `R1B-PLAN.md`, `DECISIONS-D20-D28.md`.
 > **Vague 1 livrée le 10 décembre 2026** : `commande`, `missions` (lecture seule) et `expired`
 > derrière le flag `?ui=v2465`. Les écrans `activation`, `entreprise`, `auditeur` et `login`
 > restent en vague 2 ; les autres vagues suivent.
+>
+> **Vague 2 livrée le 10 décembre 2026** : `activation`, `entreprise`, `auditeur`, `login`,
+> profil `CompanyProfile` V2 et ouverture d'une mission depuis `missions`. D03 reste dans le
+> cockpit classique jusqu'à la vague 3.
 
 Légende :
 

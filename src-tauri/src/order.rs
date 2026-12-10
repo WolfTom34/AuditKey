@@ -134,6 +134,8 @@ pub struct OrderState {
     pub status: OrderStatus,
     /// Verified recap, when available.
     pub recap: Option<OrderRecap>,
+    /// Full company profile for `AAK-ORDER-V2`, when available.
+    pub company: Option<crate::order_v2::CompanyProfile>,
     /// Non-secret diagnostic.
     pub detail: Option<String>,
     /// SHA-256 of the exact order files (payload+signature or ciphertext+identity),
@@ -163,6 +165,7 @@ impl OrderState {
         Self {
             status,
             recap: None,
+            company: None,
             detail: Some(detail.into()),
             digest: None,
             protection,
@@ -261,6 +264,7 @@ pub fn load_order(
         return OrderState {
             status: OrderStatus::Absent,
             recap: None,
+            company: None,
             detail: Some("Fichiers de commande absents.".to_owned()),
             digest: None,
             protection: OrderProtectionMode::None,
@@ -378,6 +382,7 @@ pub fn load_order(
     OrderState {
         status: OrderStatus::Verified,
         recap: Some(recap),
+        company: None,
         detail: None,
         digest: Some(digest),
         protection: OrderProtectionMode::SignedLegacy,
@@ -486,6 +491,7 @@ pub fn load_encrypted_order(
         return OrderState {
             status: OrderStatus::Verified,
             recap: Some(recap),
+            company: Some(crate::order_v2::CompanyProfile::from_order(&order)),
             detail: None,
             digest: Some(digest),
             protection: OrderProtectionMode::EncryptedAge,
@@ -533,6 +539,7 @@ pub fn load_encrypted_order(
     OrderState {
         status: OrderStatus::Verified,
         recap: Some(recap),
+        company: None,
         detail: None,
         digest: Some(digest),
         protection: OrderProtectionMode::EncryptedAge,
@@ -820,6 +827,7 @@ mod tests {
         let mut state = OrderState {
             status: OrderStatus::Verified,
             recap: None,
+            company: None,
             detail: None,
             digest: Some([0xAA; 32]),
             protection: OrderProtectionMode::SignedLegacy,

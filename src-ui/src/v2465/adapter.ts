@@ -21,32 +21,76 @@ import {
 } from "./contracts";
 import { isScreenId, type ScreenId } from "./shell";
 
-const BASE_UNAVAILABLE: readonly string[] = [
-  "risk",
-  "score",
-  "company.siret",
-  "company.sector",
-  "company.activity",
-  "company.perceivedRisk",
-  "auditor.name"
-];
+const BASE_UNAVAILABLE: readonly string[] = ["risk", "score", "auditor.name"];
 
 /** Traduit la projection réelle en vue d'affichage, sans calcul métier. */
 export function toView(projection: UiProjectionDto, screen: ScreenId): CockpitView {
-  const company = projection.orderRecap
+  const profile = projection.company;
+  const company = profile
     ? {
-        name: projection.orderRecap.company,
-        director: projection.orderRecap.director,
-        contractReference: projection.orderRecap.contractReference,
-        product: projection.orderRecap.product,
-        licenseDays: projection.orderRecap.licenseDays,
-        siret: null,
-        sector: null,
-        activity: null,
-        perceivedRisk: null
+        name: profile.legalName,
+        director: `${profile.directorFirstName} ${profile.directorLastName}`.trim(),
+        contractReference: profile.orderReference,
+        product: profile.product,
+        licenseDays: profile.licenseDays,
+        siret: profile.siret,
+        sector: profile.sector,
+        activity: profile.activity,
+        perceivedRisk: profile.perceivedRiskLevel,
+        perceivedRiskNote: profile.perceivedRiskNote,
+        directorFirstName: profile.directorFirstName,
+        directorLastName: profile.directorLastName,
+        directorRole: profile.directorRole,
+        directorRoleOther: profile.directorRoleOther,
+        directorEmail: profile.directorEmail,
+        directorPhone: profile.directorPhone,
+        employees: profile.employees,
+        sites: profile.sites,
+        estimatedWorkstations: profile.estimatedWorkstations,
+        management: profile.management,
+        orderReference: profile.orderReference,
+        contractSignedAt: profile.contractSignedAt,
+        termsVersion: profile.termsVersion,
+        termsAcceptedAt: profile.termsAcceptedAt
       }
-    : null;
-  const unavailable = company ? [...BASE_UNAVAILABLE] : [...BASE_UNAVAILABLE, "company"];
+    : projection.orderRecap
+      ? {
+          name: projection.orderRecap.company,
+          director: projection.orderRecap.director,
+          contractReference: projection.orderRecap.contractReference,
+          product: projection.orderRecap.product,
+          licenseDays: projection.orderRecap.licenseDays,
+          siret: null,
+          sector: null,
+          activity: null,
+          perceivedRisk: null,
+          perceivedRiskNote: null,
+          directorFirstName: null,
+          directorLastName: null,
+          directorRole: null,
+          directorRoleOther: null,
+          directorEmail: null,
+          directorPhone: null,
+          employees: null,
+          sites: [],
+          estimatedWorkstations: null,
+          management: null,
+          orderReference: projection.orderRecap.contractReference,
+          contractSignedAt: null,
+          termsVersion: null,
+          termsAcceptedAt: null
+        }
+      : null;
+  const unavailable = [...BASE_UNAVAILABLE];
+  if (!company) unavailable.push("company");
+  if (!profile) {
+    unavailable.push(
+      "company.siret",
+      "company.sector",
+      "company.activity",
+      "company.perceivedRisk"
+    );
+  }
   if (!projection.license) unavailable.push("license");
   const gates: Partial<Record<ScreenId, string>> = {};
   for (const gate of projection.gates ?? []) {

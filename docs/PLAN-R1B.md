@@ -52,8 +52,24 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (après C5) : 213 tests Rust, 160 tests UI,
   9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Prochaine étape** : vague 2 (`entreprise`, `activation`, `auditeur`, `login`) avec
-  `SECRET_UI`, ouverture d'une mission depuis `missions`, et parité étape 3/5.
+- **Vague 2 réalisée le 10 décembre 2026** :
+  - `CompanyProfile` V2 exposé en lecture seule dans `UiProjectionDto.company` (identité,
+    dirigeant, organisation, informatique, activité, ressenti, commande).
+  - `activation` : Envelope ID, déverrouillage de commande par `SECRET_UI`, démarrage licence.
+  - `entreprise` : profil complet en lecture seule, sans mutation.
+  - `auditeur` : D02, D04, D05, D06 et D07 dans l'ordre strict ; D04 et D07 passent par
+    `SECRET_UI` ; D03 reste dans le cockpit classique jusqu'à la vague 3.
+  - `login` : entrée auditeur, session 72 h, renouvellement par code dirigeant.
+  - `missions` : ouverture d'une mission avec `auditId`/`assetId` préremplis et configuration
+    explicite (`keyAId`, `keyBDir`, Envelope, environnement, OS, réseau).
+  - Tests : 217 tests Rust, 173 tests UI, 31 tests `v2465`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (vague 2) : 217 tests Rust, 173 tests UI,
+  9 tests helper, 158 capacités, permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **Prochaine étape** : vague 3 (`declaration`, `scan`, `carte`, `securite`) avec D03, le plan
+  réseau, la carte des pièces et les gates réseau.
+- **Dette identifiée** : `src-ui/src/v2465/app.ts` (~900 lignes) doit être découpé en modules
+  d'écran avant la vague 3, pour rester dans la cible 300–400 lignes par fichier.
 
 ## Règles
 

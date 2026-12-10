@@ -31,6 +31,21 @@ export interface CompanyView {
   readonly sector: string | null;
   readonly activity: string | null;
   readonly perceivedRisk: string | null;
+  readonly perceivedRiskNote: string | null;
+  readonly directorFirstName: string | null;
+  readonly directorLastName: string | null;
+  readonly directorRole: string | null;
+  readonly directorRoleOther: string | null;
+  readonly directorEmail: string | null;
+  readonly directorPhone: string | null;
+  readonly employees: number | null;
+  readonly sites: readonly { readonly name: string; readonly city: string }[];
+  readonly estimatedWorkstations: number | null;
+  readonly management: string | null;
+  readonly orderReference: string | null;
+  readonly contractSignedAt: string | null;
+  readonly termsVersion: string | null;
+  readonly termsAcceptedAt: string | null;
 }
 
 export interface AuditorView {

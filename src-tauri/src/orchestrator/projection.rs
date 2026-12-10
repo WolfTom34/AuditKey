@@ -97,6 +97,8 @@ pub struct UiProjection {
     pub order_status: &'static str,
     /// Signed order recap.
     pub order_recap: Option<OrderRecapView>,
+    /// Full company profile for `AAK-ORDER-V2`, when available.
+    pub company: Option<crate::order_v2::CompanyProfile>,
     /// Volume-level license record, if present.
     pub license: Option<crate::license::LicenseRecord>,
     /// Screen gates computed by the license policy.
@@ -117,6 +119,8 @@ pub struct UiProjection {
     pub stage5_d01_done: bool,
     /// `D02` recorded.
     pub stage5_d02_done: bool,
+    /// Auditor designation (`SELF` or `OTHER`), if recorded.
+    pub auditor_mode: Option<&'static str>,
     /// `D03` recorded.
     pub stage5_d03_done: bool,
     /// `D04` Director code created.
@@ -401,6 +405,7 @@ impl MissionOrchestrator {
                 product: recap.product.clone(),
                 license_days: recap.license_days,
             }),
+            company: self.order.company.clone(),
             license: license_view,
             gates,
             route_stage: self.header.route_stage,
@@ -411,6 +416,10 @@ impl MissionOrchestrator {
             stage5_completed: self.stage5.declarations_completed,
             stage5_d01_done: self.stage5.company_version > 0,
             stage5_d02_done: self.stage5.designation_version > 0,
+            auditor_mode: self.stage5.designation_kind.map(|kind| match kind {
+                aak_core::AuditorDesignationKind::SelfDirectorIsAuditor => "SELF",
+                aak_core::AuditorDesignationKind::OtherPerson => "OTHER",
+            }),
             stage5_d03_done: self.stage5.scope_version.0 > 0,
             stage5_d04_done: self.stage5.director_credential == CredentialPresence::PresentVerified,
             stage5_d05_done: self.stage5.info_confirmed_scope == Some(self.stage5.scope_version),

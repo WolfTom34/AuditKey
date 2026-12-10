@@ -8,7 +8,7 @@
 //! champs obligatoires présents, refus en entier. Aucune donnée de paiement, facturation ou
 //! livraison n'est acceptée.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Taille maximale du JSON déchiffré.
 pub const MAX_ORDER_V2_BYTES: usize = 64 * 1024;
@@ -640,6 +640,133 @@ fn is_leap_year(year: u32) -> bool {
     year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
 }
 
+/// Un site dans le profil entreprise.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteProfile {
+    /// Nom du site.
+    pub name: String,
+    /// Ville du site.
+    pub city: String,
+}
+
+/// Profil entreprise exposé à l'interface, sans secret.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanyProfile {
+    /// Raison sociale.
+    pub legal_name: String,
+    /// SIRET du siège.
+    pub siret: String,
+    /// Secteur d'activité.
+    pub sector: String,
+    /// Prénom du dirigeant.
+    pub director_first_name: String,
+    /// Nom du dirigeant.
+    pub director_last_name: String,
+    /// Fonction (`GERANT`, `PRESIDENT`, `DIRECTEUR_GENERAL`, `AUTRE`).
+    pub director_role: String,
+    /// Précision de fonction.
+    pub director_role_other: Option<String>,
+    /// Adresse e-mail du dirigeant.
+    pub director_email: String,
+    /// Téléphone du dirigeant.
+    pub director_phone: Option<String>,
+    /// Nombre de salariés.
+    pub employees: u16,
+    /// Sites déclarés.
+    pub sites: Vec<SiteProfile>,
+    /// Estimation du nombre de postes.
+    pub estimated_workstations: Option<u16>,
+    /// Gestion informatique (`INTERNE`, `PRESTATAIRE`, `MIXTE`, `AUCUNE`).
+    pub management: String,
+    /// Description de l'activité.
+    pub activity: String,
+    /// Ressenti face au risque.
+    pub perceived_risk_level: String,
+    /// Précision du ressenti.
+    pub perceived_risk_note: Option<String>,
+    /// Référence de commande.
+    pub order_reference: String,
+    /// Date de signature du contrat.
+    pub contract_signed_at: String,
+    /// Version des conditions générales.
+    pub terms_version: String,
+    /// Date d'acceptation des conditions générales.
+    pub terms_accepted_at: String,
+    /// Produit commandé.
+    pub product: String,
+    /// Durée de licence en jours.
+    pub license_days: u16,
+}
+
+impl CompanyProfile {
+    /// Construit le profil d'affichage à partir d'une commande V2 validée.
+    #[must_use]
+    pub fn from_order(order: &OrderV2) -> Self {
+        Self {
+            legal_name: order.company.legal_name.clone(),
+            siret: order.company.siret.clone(),
+            sector: order.company.sector.clone(),
+            director_first_name: order.director.first_name.clone(),
+            director_last_name: order.director.last_name.clone(),
+            director_role: role_label(order.director.role).to_owned(),
+            director_role_other: order.director.role_other.clone(),
+            director_email: order.director.email.clone(),
+            director_phone: order.director.phone.clone(),
+            employees: order.organisation.employees,
+            sites: order
+                .organisation
+                .sites
+                .iter()
+                .map(|site| SiteProfile {
+                    name: site.name.clone(),
+                    city: site.city.clone(),
+                })
+                .collect(),
+            estimated_workstations: order.it.estimated_workstations,
+            management: management_label(order.it.management).to_owned(),
+            activity: order.activity.clone(),
+            perceived_risk_level: risk_label(order.perceived_risk.level).to_owned(),
+            perceived_risk_note: order.perceived_risk.note.clone(),
+            order_reference: order.order.reference.clone(),
+            contract_signed_at: order.order.contract_signed_at.clone(),
+            terms_version: order.order.terms_version.clone(),
+            terms_accepted_at: order.order.terms_accepted_at.clone(),
+            product: order.offer.product.clone(),
+            license_days: order.offer.license_days,
+        }
+    }
+}
+
+fn role_label(role: DirectorRole) -> &'static str {
+    match role {
+        DirectorRole::Gerant => "GERANT",
+        DirectorRole::President => "PRESIDENT",
+        DirectorRole::DirecteurGeneral => "DIRECTEUR_GENERAL",
+        DirectorRole::Autre => "AUTRE",
+    }
+}
+
+fn management_label(management: ItManagement) -> &'static str {
+    match management {
+        ItManagement::Interne => "INTERNE",
+        ItManagement::Prestataire => "PRESTATAIRE",
+        ItManagement::Mixte => "MIXTE",
+        ItManagement::Aucune => "AUCUNE",
+    }
+}
+
+fn risk_label(level: PerceivedRiskLevel) -> &'static str {
+    match level {
+        PerceivedRiskLevel::Faible => "FAIBLE",
+        PerceivedRiskLevel::Modere => "MODERE",
+        PerceivedRiskLevel::Eleve => "ELEVE",
+        PerceivedRiskLevel::TresEleve => "TRES_ELEVE",
+        PerceivedRiskLevel::NeSaitPas => "NE_SAIT_PAS",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -698,6 +825,19 @@ mod tests {
         assert_eq!(order.company.siret, "73282932000074");
         assert!(order.envelope_matches(" abc123 "));
         assert!(!order.envelope_matches("other"));
+    }
+
+    #[test]
+    fn order_v2_company_profile_maps_fields() {
+        let order = parse_value(&sample()).expect("valid");
+        let profile = CompanyProfile::from_order(&order);
+        assert_eq!(profile.legal_name, "Exemple SAS");
+        assert_eq!(profile.director_first_name, "Camille");
+        assert_eq!(profile.director_role, "GERANT");
+        assert_eq!(profile.management, "MIXTE");
+        assert_eq!(profile.perceived_risk_level, "MODERE");
+        assert_eq!(profile.sites.len(), 1);
+        assert_eq!(profile.order_reference, "CMD-2026-001");
     }
 
     #[test]

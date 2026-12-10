@@ -11,6 +11,11 @@ Références : `DECISIONS-D20-D28.md` (D24), `ORDER-PROTECTION-CONTRACT.md`,
 `AAK-ORDER-V2` remplace `AAK-ORDER-V1` en PRODUCTION. Il conserve le chiffrement B1
 (`commande.age` + `order-identity.age`) et ajoute un bloc `company` obligatoire.
 
+> **Implémentation wave 2 (10 décembre 2026)** : le bloc `company` est exposé en lecture seule
+> dans `UiProjectionDto.company` (`CompanyProfile`), avec l'identité, le dirigeant,
+> l'organisation, l'informatique, l'activité, le ressenti et les données de commande. Aucun
+> champ n'est modifiable depuis l'UI.
+
 - Aucun fichier entreprise séparé, non signé, n'est importé en PRODUCTION.
 - Le site ne connaît pas `audit_id` ni `key_a_id` : la clé les génère et les lie localement.
 - Le contenu est chiffré vers la clé publique AAK ; le digest est conservé et lié au snapshot.

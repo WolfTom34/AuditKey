@@ -1076,6 +1076,8 @@ pub struct UiProjectionDto {
     pub order_status: String,
     /// Signed order recap.
     pub order_recap: Option<OrderRecapDto>,
+    /// Full company profile for `AAK-ORDER-V2`, when available.
+    pub company: Option<crate::order_v2::CompanyProfile>,
     /// Volume-level license record, if present.
     pub license: Option<crate::license::LicenseRecord>,
     /// Screen gates computed by the license policy.
@@ -1096,6 +1098,8 @@ pub struct UiProjectionDto {
     pub stage5_d01_done: bool,
     /// D02 done.
     pub stage5_d02_done: bool,
+    /// Auditor designation (`SELF` or `OTHER`), if recorded.
+    pub auditor_mode: Option<String>,
     /// D03 done.
     pub stage5_d03_done: bool,
     /// D04 done.
@@ -1266,6 +1270,7 @@ impl From<UiProjection> for UiProjectionDto {
             phase: value.phase.to_string(),
             order_status: value.order_status.to_owned(),
             order_recap: value.order_recap.map(Into::into),
+            company: value.company,
             license: value.license,
             gates: value.gates,
             route_stage: value.route_stage,
@@ -1276,6 +1281,7 @@ impl From<UiProjection> for UiProjectionDto {
             stage5_completed: value.stage5_completed,
             stage5_d01_done: value.stage5_d01_done,
             stage5_d02_done: value.stage5_d02_done,
+            auditor_mode: value.auditor_mode.map(str::to_owned),
             stage5_d03_done: value.stage5_d03_done,
             stage5_d04_done: value.stage5_d04_done,
             stage5_d05_done: value.stage5_d05_done,
@@ -1996,6 +2002,7 @@ mod tests {
             phase: aak_core::MissionPhase::Activation,
             order_status: "ABSENT",
             order_recap: None,
+            company: None,
             license: None,
             gates: Vec::new(),
             route_stage: 3,
@@ -2006,6 +2013,7 @@ mod tests {
             stage5_completed: false,
             stage5_d01_done: false,
             stage5_d02_done: false,
+            auditor_mode: None,
             stage5_d03_done: false,
             stage5_d04_done: false,
             stage5_d05_done: false,
