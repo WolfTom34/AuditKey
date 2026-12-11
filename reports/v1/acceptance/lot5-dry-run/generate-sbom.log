@@ -1,0 +1,5 @@
+== cargo cyclonedx (release graph)
+== cargo cyclonedx (order helper)
+== cargo cyclonedx (order keygen)
+== npm cyclonedx
+generate-sbom=OK (artifacts/sbom)

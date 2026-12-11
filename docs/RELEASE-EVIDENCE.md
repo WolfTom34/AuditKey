@@ -4,6 +4,12 @@ Statut : gate `scripts/check-production.sh --release` fail-closed. Tant que les 
 ci-dessous manquent, la release est refusée. Aucun de ces fichiers ne contient de secret,
 de certificat privé ou de code.
 
+> **État au 11 décembre 2026 (Lot 5)** : SBOM, checksums, `check-release` et vérification
+> statique du packaging sont verts. `build-release.sh` et `package-release.sh` sont
+> refusés par D16 tant que `qualification/macos.json` manque ; les acceptances
+> macOS/Windows, certificats et preuve de signature restent externes. Détail et matrice :
+> `docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md`.
+
 ## 1. SBOM
 
 ```bash

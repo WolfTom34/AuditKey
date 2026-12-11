@@ -1,0 +1,10 @@
+check-production-dry-run=0
+verify-package=0
+generate-sbom=0
+check-release=0
+build-release=1
+package-release=1
+check-production-release=1
+check-history-secrets=0
+ec-pre-state=0
+check-all=0

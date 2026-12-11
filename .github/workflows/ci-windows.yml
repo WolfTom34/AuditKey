@@ -20,7 +20,11 @@ jobs:
         with:
           toolchain: 1.100.0
           components: rustfmt, clippy
-      - uses: taiki-e/install-action@1c009442a2e6d2f0b3839e122123f418ae963a1e
+      - name: Install cargo-audit
+        # The windows-latest image no longer ships `unzip`, so the prebuilt
+        # install-action path fails before check-all. Build the pinned tool.
+        run: cargo install cargo-audit --locked --version 0.23.0
+        shell: bash
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22

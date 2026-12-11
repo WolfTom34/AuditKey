@@ -186,6 +186,15 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   des sockets passifs natifs sans `tcpdump` ; R03 couvre MongoDB/Redis/Elasticsearch en plus
   des trois bases existantes. Détail : `NETWORK-POLICY-DECISIONS.md`.
   Reste d’acceptance : élévation en lecture seule qualifiée, SRVSVC/R01 et PU R02/H11.
+- **Lot 5 — PR8 dry-run (11 décembre 2026)** : `check-production --dry-run` réparé pour le
+  manifeste v7/158 entrées, SBOM CycloneDX du graphe release (364 composants, sans
+  doublures), `check-release=OK`, `check-production --release` fail-closed, pré-état EC
+  macOS en lecture seule (11 `PRE_STATE`, aucun `apply`), scan d’historique OK (224
+  commits), `check-all=OK` (765 Rust, 198 UI, 9 helper), CI Windows corrigée
+  (`cargo-audit` compilé sans dépendre d’`unzip`). Blocages
+  externes consignés : `qualification/macos.json`/`windows.json`, acceptances C1
+  macOS/Windows, certificats et preuve de signature. Aucune preuve d’acceptance fabriquée.
+  Détail : `LOT5-RELEASE-READINESS.md`.
 
 ## Règles
 

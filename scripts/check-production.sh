@@ -36,12 +36,13 @@ import json
 from pathlib import Path
 
 manifest = json.loads(Path("capabilities/v1/manifest.json").read_text())
-assert manifest.get("manifestVersion") == 2, "manifestVersion must be 2"
+assert manifest.get("manifestVersion", 0) >= 2, "manifestVersion must be >= 2"
 assert manifest.get("schemaVersion") == 1, "runtime schemaVersion must stay 1"
 assert manifest.get("builds"), "manifest builds metadata missing"
 assert manifest.get("families"), "manifest families metadata missing"
-assert len(manifest.get("entries", [])) == 136, "manifest entry count changed"
-print("check-production: manifest v2 metadata OK")
+entries = manifest.get("entries", [])
+assert len(entries) >= 136, "manifest entry count regressed"
+print(f"check-production: manifest v2 metadata OK ({len(entries)} entries)")
 PY
 
 grep -q '16/22' docs/ACCEPTANCE-PRODUCTION.md

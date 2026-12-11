@@ -1,0 +1,3 @@
+check-production: manifest v2 metadata OK (158 entries)
+check-production=SKELETON_OK
+note: check-all remains the active gate until PR8

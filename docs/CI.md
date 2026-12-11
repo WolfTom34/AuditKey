@@ -21,6 +21,10 @@ tests UI, audit npm production, paquet, manifeste de capacités, littéraux de r
 secrets, `cargo audit`). Le workflow macOS installe aussi `llvm-tools-preview` et
 `cargo-llvm-cov` pour `./scripts/coverage.sh`.
 
+Sous Windows, `cargo-audit` est compilé avec `cargo install --locked --version 0.23.0` :
+l'image `windows-latest` ne fournit plus `unzip`, ce qui faisait échouer l'action
+précompilée avant même `check-all`.
+
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
 
 ## État actuel (1er décembre 2026)
