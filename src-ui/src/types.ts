@@ -163,6 +163,11 @@ export interface ParcRoomViewDto {
   id: number;
   name: string;
   order: number;
+  x?: number | null;
+  y?: number | null;
+  floor?: number | null;
+  tone?: number | null;
+  alertCount?: number | null;
 }
 
 export interface ParcDeviceViewDto {
@@ -245,6 +250,14 @@ export interface CompanyProfileDto {
   licenseDays: number;
 }
 
+export interface EcOutcomeViewDto {
+  remediation: string;
+  status: string;
+  verified: boolean;
+  rolledBack: boolean;
+  evidenceSha: string;
+}
+
 export interface UiProjectionDto {
   phase: Phase;
   orderStatus: string;
@@ -294,6 +307,7 @@ export interface UiProjectionDto {
   ecQualification: EcQualificationDto;
   ecVerifiedCount: number;
   ecRolledBackCount: number;
+  ecOutcomes: EcOutcomeViewDto[];
   recoveryKeyPending?: boolean;
   targetObservations: Array<{
     ipv4: string;
@@ -469,6 +483,15 @@ export type UiEventDto =
   | { type: "stage6CloseNetworkPartial" }
   | { type: "stage6DeclareHostOnly"; reasonCode: number }
   | { type: "stage6AddRoom"; name: string }
+  | {
+      type: "stage6SetRoomLayout";
+      roomId: number;
+      x?: number | null;
+      y?: number | null;
+      floor?: number | null;
+      tone?: number | null;
+      alertCount?: number | null;
+    }
   | {
       type: "stage6AddDeclaredDevice";
       roomId: number;

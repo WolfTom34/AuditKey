@@ -1351,7 +1351,21 @@ pub fn restore_volume_recovery(
     state: State<'_, AppState>,
     request: RestoreVolumeRequest,
 ) -> Result<(), String> {
-    let root = PathBuf::from(&request.key_a_dir);
+    let root = std::fs::canonicalize(&request.key_a_dir).map_err(|_| "KEY_A_DIR_INVALID")?;
+    if !root.is_dir() {
+        return Err("KEY_A_DIR_INVALID".to_owned());
+    }
+    {
+        let guard = state
+            .orchestrator
+            .lock()
+            .map_err(|_| "orchestrator state is poisoned".to_owned())?;
+        if guard.as_ref().is_some_and(|orchestrator| {
+            orchestrator.projection().phase != crate::orchestrator::MissionPhase::Closed
+        }) {
+            return Err("MISSION_ALREADY_OPEN".to_owned());
+        }
+    }
     let key_a_id = parse_key16(&request.key_a_id)?;
     let recovery_handle: aak_ports::SecretHandle = request.recovery_code.into();
     let passphrase_handle: aak_ports::SecretHandle = request.new_passphrase.into();
@@ -1430,7 +1444,21 @@ pub fn rotate_volume_passphrase(
     state: State<'_, AppState>,
     request: RotateVolumePassphraseRequest,
 ) -> Result<(), String> {
-    let root = PathBuf::from(&request.key_a_dir);
+    let root = std::fs::canonicalize(&request.key_a_dir).map_err(|_| "KEY_A_DIR_INVALID")?;
+    if !root.is_dir() {
+        return Err("KEY_A_DIR_INVALID".to_owned());
+    }
+    {
+        let guard = state
+            .orchestrator
+            .lock()
+            .map_err(|_| "orchestrator state is poisoned".to_owned())?;
+        if guard.as_ref().is_some_and(|orchestrator| {
+            orchestrator.projection().phase != crate::orchestrator::MissionPhase::Closed
+        }) {
+            return Err("MISSION_ALREADY_OPEN".to_owned());
+        }
+    }
     let key_a_id = parse_key16(&request.key_a_id)?;
     let old_handle: aak_ports::SecretHandle = request.old_passphrase.into();
     let new_handle: aak_ports::SecretHandle = request.new_passphrase.into();

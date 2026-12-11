@@ -489,6 +489,21 @@ pub enum UiEvent {
         /// Room display name.
         name: String,
     },
+    /// Set optional room layout metadata for the map.
+    Stage6SetRoomLayout {
+        /// Room identifier.
+        room_id: u16,
+        /// Plan X coordinate.
+        x: Option<u16>,
+        /// Plan Y coordinate.
+        y: Option<u16>,
+        /// Floor number.
+        floor: Option<i8>,
+        /// Display tone (`1 = ok`, `2 = warn`, `3 = risk`).
+        tone: Option<u8>,
+        /// Declared alert count.
+        alert_count: Option<u16>,
+    },
     /// Declare a device in a room.
     Stage6AddDeclaredDevice {
         /// Room identifier.

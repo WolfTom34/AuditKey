@@ -1334,6 +1334,21 @@ pub struct RoomDto {
     pub name: String,
     /// Display order.
     pub order: u16,
+    /// Plan X coordinate.
+    #[serde(default)]
+    pub x: Option<u16>,
+    /// Plan Y coordinate.
+    #[serde(default)]
+    pub y: Option<u16>,
+    /// Floor number.
+    #[serde(default)]
+    pub floor: Option<i8>,
+    /// Display tone (`1 = ok`, `2 = warn`, `3 = risk`).
+    #[serde(default)]
+    pub tone: Option<u8>,
+    /// Declared alert count.
+    #[serde(default)]
+    pub alert_count: Option<u16>,
 }
 
 /// R3 — one parc device DTO.
@@ -1384,6 +1399,11 @@ impl From<&Parc> for ParcDto {
                     id: room.id,
                     name: room.name.clone(),
                     order: room.order,
+                    x: room.x,
+                    y: room.y,
+                    floor: room.floor,
+                    tone: room.tone,
+                    alert_count: room.alert_count,
                 })
                 .collect(),
             devices: value
@@ -1420,6 +1440,11 @@ impl ParcDto {
                 id: room.id,
                 name: room.name,
                 order: room.order,
+                x: room.x,
+                y: room.y,
+                floor: room.floor,
+                tone: room.tone,
+                alert_count: room.alert_count,
             })
             .collect();
         let devices = self
@@ -2201,6 +2226,8 @@ mod tests {
     fn snapshot_v6_parc_dto_roundtrip() {
         let mut parc = Parc::new();
         let room = parc.add_room("Salon").expect("room");
+        parc.set_room_layout(room, Some(10), Some(20), Some(1), Some(2), Some(3))
+            .expect("layout");
         let device = parc
             .add_declared_device(room, "TV", Some([192, 168, 1, 10]), None, None)
             .expect("device");
@@ -2209,6 +2236,17 @@ mod tests {
         assert_eq!(restored.rooms().len(), 1);
         assert_eq!(restored.devices().len(), 1);
         assert_eq!(restored.device(device).expect("device").label, "TV");
+        let restored_room = &restored.rooms()[0];
+        assert_eq!(
+            (
+                restored_room.x,
+                restored_room.y,
+                restored_room.floor,
+                restored_room.tone,
+                restored_room.alert_count
+            ),
+            (Some(10), Some(20), Some(1), Some(2), Some(3))
+        );
     }
 
     #[test]

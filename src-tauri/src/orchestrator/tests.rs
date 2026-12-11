@@ -939,12 +939,19 @@ fn ec_proposal_runs_the_full_laboratory_cycle() {
         .dispatch(UiEvent::Stage7ExecuteEc)
         .expect("execute");
     assert_eq!(orchestrator.projection().ec_verified_count, 1);
+    let history = orchestrator.projection().ec_outcomes;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].remediation, "REM02");
+    assert_eq!(history[0].status, "SUCCESS_VERIFIED");
     let slot = usize::from(orchestrator.host_slot.expect("host slot"));
     assert_ne!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
     orchestrator
         .dispatch(UiEvent::Stage7RollbackEc)
         .expect("rollback");
     assert_eq!(orchestrator.projection().ec_rolled_back_count, 1);
+    let history = orchestrator.projection().ec_outcomes;
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[1].status, "ROLLED_BACK");
     assert!(!orchestrator.projection().ec_proposal_present);
     assert_eq!(orchestrator.host_soa.ec_verified_mask[slot] & 0b10, 0);
 }

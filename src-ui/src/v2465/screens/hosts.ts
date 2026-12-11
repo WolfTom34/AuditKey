@@ -292,10 +292,18 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
     )
   );
   items.push(
-    notice(
-      "info",
-      "Historique détaillé des actions de remédiation : UNAVAILABLE (non exposé par le backend ; les compteurs vérifiés/rollbacks restent affichés)."
-    )
+    projection.ecOutcomes.length > 0
+      ? table(
+          ["Remédiation", "Statut", "Vérifiée", "Rollback", "Preuve"],
+          projection.ecOutcomes.map((outcome) => [
+            outcome.remediation,
+            outcome.status,
+            outcome.verified ? "Oui" : "Non",
+            outcome.rolledBack ? "Oui" : "Non",
+            outcome.evidenceSha.slice(0, 12)
+          ])
+        )
+      : notice("info", "Aucun historique EC pour cette session.")
   );
   if (!projection.ecProposalPresent) {
     const codes = projection.ecQualification.actions;

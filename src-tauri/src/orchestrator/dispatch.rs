@@ -364,6 +364,14 @@ impl MissionOrchestrator {
                 self.submit_h26_declaration(declaration)
             }
             UiEvent::Stage6AddRoom { name } => self.stage6_add_room(&name),
+            UiEvent::Stage6SetRoomLayout {
+                room_id,
+                x,
+                y,
+                floor,
+                tone,
+                alert_count,
+            } => self.stage6_set_room_layout(room_id, x, y, floor, tone, alert_count),
             UiEvent::Stage6AddDeclaredDevice {
                 room_id,
                 label,

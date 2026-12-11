@@ -876,6 +876,8 @@ export const messages: Record<string, string> = {
   "Pièce du poste": "Host room",
   "Priorité": "Priority",
   "Remédiation": "Remediation",
+  "Preuve": "Proof",
+  "Aucun historique EC pour cette session.": "No EC history for this session.",
   "Règle": "Rule",
   "Réel (TEST)": "Real (TEST)",
   "Réversible": "Reversible",
@@ -905,6 +907,12 @@ export const messages: Record<string, string> = {
     "Detailed remediation history: UNAVAILABLE (not exposed by the backend; verified/rollback counters remain displayed).",
   "Coordonnées, étage, ton et nombre d'alertes par pièce : UNAVAILABLE (non exposés par le backend).":
     "Room coordinates, floor, tone and alert count: UNAVAILABLE (not exposed by the backend).",
+  "Disposition de la pièce : coordonnées, étage, ton et alertes sont déclarés par l'opérateur, jamais calculés par l'UI.":
+    "Room layout: coordinates, floor, tone and alerts are declared by the operator, never computed by the UI.",
+  "Enregistrer la disposition": "Save layout",
+  "Ton (1–3)": "Tone (1–3)",
+  "Alertes": "Alerts",
+  "Coordonnées": "Coordinates",
 };
 
 const normalized = new Map<string, string>();

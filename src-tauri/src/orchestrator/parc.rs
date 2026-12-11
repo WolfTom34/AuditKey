@@ -26,6 +26,26 @@ impl MissionOrchestrator {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub(super) fn stage6_set_room_layout(
+        &mut self,
+        room_id: u16,
+        x: Option<u16>,
+        y: Option<u16>,
+        floor: Option<i8>,
+        tone: Option<u8>,
+        alert_count: Option<u16>,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.parc_editable()?;
+        self.parc
+            .set_room_layout(room_id, x, y, floor, tone, alert_count)
+            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        self.notices.push(format!(
+            "Représentation de la pièce #{room_id} mise à jour."
+        ));
+        Ok(self.projection())
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn stage6_add_declared_device(
         &mut self,
         room_id: u16,

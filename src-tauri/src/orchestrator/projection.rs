@@ -32,6 +32,16 @@ pub struct ParcRoomView {
     pub name: String,
     /// Display order.
     pub order: u16,
+    /// Plan X coordinate.
+    pub x: Option<u16>,
+    /// Plan Y coordinate.
+    pub y: Option<u16>,
+    /// Floor number.
+    pub floor: Option<i8>,
+    /// Display tone.
+    pub tone: Option<u8>,
+    /// Declared alert count.
+    pub alert_count: Option<u16>,
 }
 
 /// One device exposed to the cockpit.
@@ -226,6 +236,8 @@ pub struct UiProjection {
     pub ec_verified_count: u16,
     /// Number of `EC` rollbacks executed.
     pub ec_rolled_back_count: u16,
+    /// Persisted `EC` outcome history.
+    pub ec_outcomes: Vec<EcOutcomeView>,
     /// Whether a one-time Recovery key is waiting for `SECRET_UI`.
     pub recovery_key_pending: bool,
     /// Canonical digest of the target list (`None` before import).
@@ -347,6 +359,21 @@ pub struct EcQualificationView {
     pub host_build_matches: bool,
     /// Whether the privileged macOS helper is available (always true off macOS).
     pub helper_available: bool,
+}
+
+/// One `EC` outcome exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct EcOutcomeView {
+    /// Stable remediation label (`REMxx`).
+    pub remediation: String,
+    /// Stable lifecycle status label.
+    pub status: &'static str,
+    /// Whether independent verification succeeded.
+    pub verified: bool,
+    /// Whether a rollback was recorded.
+    pub rolled_back: bool,
+    /// Evidence digest (hex).
+    pub evidence_sha: String,
 }
 
 impl MissionOrchestrator {
@@ -545,6 +572,30 @@ impl MissionOrchestrator {
                     .count(),
             )
             .unwrap_or(u16::MAX),
+            ec_outcomes: self
+                .ec_outcomes
+                .iter()
+                .map(|outcome| EcOutcomeView {
+                    remediation: format!("REM{:02}", u8::from(outcome.remediation)),
+                    status: match u8::from(outcome.status) {
+                        1 => "COMMAND_SUCCEEDED_AWAITING_VERIFICATION",
+                        2 => "SUCCESS_VERIFIED",
+                        3 => "ALREADY_COMPLIANT",
+                        4 => "MANUAL_DECLARED_UNVERIFIED",
+                        5 => "MANUAL_VERIFIED_DISTINCT",
+                        6 => "ROLLED_BACK",
+                        7 => "DEFERRED",
+                        8 => "REFUSED",
+                        9 => "VERIFICATION_DEFERRED_REBOOT_REQUIRED",
+                        10 => "HV1_RECOMMENDATION_ONLY",
+                        11 => "ROLLBACK_FAILED",
+                        _ => "UNKNOWN",
+                    },
+                    verified: outcome.verified,
+                    rolled_back: outcome.rolled_back,
+                    evidence_sha: aak_ports::hex_encode(&outcome.evidence_sha),
+                })
+                .collect(),
             recovery_key_pending: self.recovery_key_handle.is_some(),
             network_pass_state: self.network_pass.label(),
             network_pass_index: self.network_pass_index,
@@ -576,6 +627,11 @@ impl MissionOrchestrator {
                         id: room.id,
                         name: room.name.clone(),
                         order: room.order,
+                        x: room.x,
+                        y: room.y,
+                        floor: room.floor,
+                        tone: room.tone,
+                        alert_count: room.alert_count,
                     })
                     .collect(),
                 devices: self

@@ -73,6 +73,16 @@ pub struct Room {
     pub name: String,
     /// Display order.
     pub order: u16,
+    /// Optional plan X coordinate.
+    pub x: Option<u16>,
+    /// Optional plan Y coordinate.
+    pub y: Option<u16>,
+    /// Optional floor number.
+    pub floor: Option<i8>,
+    /// Optional display tone (`1 = ok`, `2 = warn`, `3 = risk`).
+    pub tone: Option<u8>,
+    /// Optional declared alert count.
+    pub alert_count: Option<u16>,
 }
 
 /// One device in the parc.
@@ -119,6 +129,8 @@ pub enum ParcError {
     UnknownDevice,
     /// A room with the same case-insensitive name already exists.
     DuplicateRoom,
+    /// Room layout metadata is out of bounds.
+    InvalidRoomLayout,
     /// The room still contains devices.
     RoomNotEmpty,
     /// Two devices share the same identifier.
@@ -145,6 +157,7 @@ impl ParcError {
             Self::UnknownRoom => "PARC_ROOM_UNKNOWN",
             Self::UnknownDevice => "PARC_DEVICE_UNKNOWN",
             Self::DuplicateRoom => "PARC_ROOM_DUPLICATE",
+            Self::InvalidRoomLayout => "PARC_ROOM_LAYOUT_INVALID",
             Self::RoomNotEmpty => "PARC_ROOM_NOT_EMPTY",
             Self::DuplicateDevice => "PARC_DEVICE_DUPLICATE",
             Self::InvalidPersistedState => "PARC_PERSISTED_STATE_INVALID",
@@ -202,8 +215,48 @@ impl Parc {
             id,
             name,
             order: id,
+            x: None,
+            y: None,
+            floor: None,
+            tone: None,
+            alert_count: None,
         });
         Ok(id)
+    }
+
+    /// Sets optional layout metadata for a room.
+    ///
+    /// # Errors
+    /// Returns [`ParcError::UnknownRoom`] or [`ParcError::InvalidRoomLayout`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_room_layout(
+        &mut self,
+        room_id: u16,
+        x: Option<u16>,
+        y: Option<u16>,
+        floor: Option<i8>,
+        tone: Option<u8>,
+        alert_count: Option<u16>,
+    ) -> Result<(), ParcError> {
+        if x.is_some_and(|value| value > 10_000)
+            || y.is_some_and(|value| value > 10_000)
+            || floor.is_some_and(|value| !(-10..=100).contains(&value))
+            || tone.is_some_and(|value| !(1..=3).contains(&value))
+            || alert_count.is_some_and(|value| value > 10_000)
+        {
+            return Err(ParcError::InvalidRoomLayout);
+        }
+        let room = self
+            .rooms
+            .iter_mut()
+            .find(|room| room.id == room_id)
+            .ok_or(ParcError::UnknownRoom)?;
+        room.x = x;
+        room.y = y;
+        room.floor = floor;
+        room.tone = tone;
+        room.alert_count = alert_count;
+        Ok(())
     }
 
     /// Renames a room.
@@ -378,6 +431,13 @@ impl Parc {
             if !room_ids.insert(room.id)
                 || !room_names.insert(room.name.to_ascii_lowercase())
                 || normalize_name(&room.name).as_deref() != Some(room.name.as_str())
+                || room.x.is_some_and(|value| value > 10_000)
+                || room.y.is_some_and(|value| value > 10_000)
+                || room
+                    .floor
+                    .is_some_and(|value| !(-10..=100).contains(&value))
+                || room.tone.is_some_and(|value| !(1..=3).contains(&value))
+                || room.alert_count.is_some_and(|value| value > 10_000)
             {
                 return Err(ParcError::InvalidPersistedState);
             }
@@ -586,6 +646,41 @@ impl TransposeOption for Option<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parc_room_layout_is_bounded_and_round_trips() {
+        let mut parc = Parc::new();
+        let room = parc.add_room("Salon").expect("room");
+        parc.set_room_layout(room, Some(120), Some(80), Some(1), Some(2), Some(3))
+            .expect("layout");
+        let stored = parc
+            .rooms()
+            .iter()
+            .find(|candidate| candidate.id == room)
+            .expect("room");
+        assert_eq!(
+            (
+                stored.x,
+                stored.y,
+                stored.floor,
+                stored.tone,
+                stored.alert_count
+            ),
+            (Some(120), Some(80), Some(1), Some(2), Some(3))
+        );
+        assert_eq!(
+            parc.set_room_layout(room, Some(20_000), None, None, None, None),
+            Err(ParcError::InvalidRoomLayout)
+        );
+        assert_eq!(
+            parc.set_room_layout(room, None, None, None, Some(9), None),
+            Err(ParcError::InvalidRoomLayout)
+        );
+        assert_eq!(
+            parc.set_room_layout(999, None, None, None, None, None),
+            Err(ParcError::UnknownRoom)
+        );
+    }
 
     #[test]
     fn parc_adds_rooms_and_devices() {

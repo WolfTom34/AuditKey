@@ -124,12 +124,11 @@ Légende :
 ## 6. Dépendances backend — état
 
 - `entreprise` : **fait** — `CompanyProfile` V2 en lecture seule.
-- `carte` : **partiel assumé** — pièces, postes, actions et rescan ; les coordonnées,
-  l'étage, le ton et le nombre d'alertes par pièce ne sont pas exposés et sont affichés
-  `UNAVAILABLE`, jamais inventés.
+- `carte` : **fait** — pièces, postes, actions, rescan et disposition déclarée
+  (coordonnées, étage, ton, alertes) ; les champs non renseignés restent `UNAVAILABLE`.
 - `poste` : **fait** — checkpoints des 8 modules, baseline et décisions.
-- `remediation` : **partiel assumé** — EC en 4 étapes ; l'historique détaillé des actions est
-  affiché `UNAVAILABLE` tant que le backend ne l'expose pas.
+- `remediation` : **fait** — EC en 4 étapes et historique persistant des résultats
+  (`SUCCESS_VERIFIED`, `ROLLED_BACK`, etc.).
 - `suivi` : **fait** — licence, audits, prochain audit.
 - `nouvelAudit` : **fait** — séquence, rescan et exclusions `keep`/`lift`.
 - `missions` : **fait** — liste, archivage et purge branchés avec confirmation et code

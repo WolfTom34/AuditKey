@@ -472,6 +472,26 @@ pub enum UiEventDto {
         /// `keep` or `lift`.
         review: String,
     },
+    /// Add a room to the parc.
+    Stage6AddRoom {
+        /// Room display name.
+        name: String,
+    },
+    /// Set optional room layout metadata for the map.
+    Stage6SetRoomLayout {
+        /// Room identifier.
+        room_id: u16,
+        /// Plan X coordinate.
+        x: Option<u16>,
+        /// Plan Y coordinate.
+        y: Option<u16>,
+        /// Floor number.
+        floor: Option<i8>,
+        /// Display tone (`1 = ok`, `2 = warn`, `3 = risk`).
+        tone: Option<u8>,
+        /// Declared alert count.
+        alert_count: Option<u16>,
+    },
     /// Submit the attributed H26 restore-test declaration.
     Stage7SubmitH26Declaration {
         /// Declared backup reference.
@@ -654,6 +674,22 @@ impl UiEventDto {
                 };
                 UiEvent::Stage6ReviewExclusion { device_id, review }
             }
+            Self::Stage6AddRoom { name } => UiEvent::Stage6AddRoom { name },
+            Self::Stage6SetRoomLayout {
+                room_id,
+                x,
+                y,
+                floor,
+                tone,
+                alert_count,
+            } => UiEvent::Stage6SetRoomLayout {
+                room_id,
+                x,
+                y,
+                floor,
+                tone,
+                alert_count,
+            },
             Self::Stage7SubmitH26Declaration {
                 backup_ref,
                 test_date_utc_s,
@@ -968,6 +1004,16 @@ pub struct ParcRoomViewDto {
     pub name: String,
     /// Display order.
     pub order: u16,
+    /// Plan X coordinate.
+    pub x: Option<u16>,
+    /// Plan Y coordinate.
+    pub y: Option<u16>,
+    /// Floor number.
+    pub floor: Option<i8>,
+    /// Display tone.
+    pub tone: Option<u8>,
+    /// Declared alert count.
+    pub alert_count: Option<u16>,
 }
 
 /// One parc device exposed to the UI.
@@ -1056,6 +1102,11 @@ impl From<ParcView> for ParcViewDto {
                     id: room.id,
                     name: room.name,
                     order: room.order,
+                    x: room.x,
+                    y: room.y,
+                    floor: room.floor,
+                    tone: room.tone,
+                    alert_count: room.alert_count,
                 })
                 .collect(),
             devices: value
@@ -1174,6 +1225,22 @@ pub struct EcQualificationDto {
     pub helper_available: bool,
 }
 
+/// One `EC` outcome exposed to the UI.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EcOutcomeViewDto {
+    /// `REMxx` label.
+    pub remediation: String,
+    /// Lifecycle status label.
+    pub status: String,
+    /// Independent verification succeeded.
+    pub verified: bool,
+    /// Rollback recorded.
+    pub rolled_back: bool,
+    /// Evidence digest hex.
+    pub evidence_sha: String,
+}
+
 /// Secret-free UI projection DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1276,6 +1343,8 @@ pub struct UiProjectionDto {
     pub ec_verified_count: u16,
     /// Rolled-back `EC` count.
     pub ec_rolled_back_count: u16,
+    /// Persisted `EC` outcome history.
+    pub ec_outcomes: Vec<EcOutcomeViewDto>,
     /// Whether a one-time Recovery key is pending.
     pub recovery_key_pending: bool,
     /// Canonical target list digest, if imported.
@@ -1443,6 +1512,17 @@ impl From<UiProjection> for UiProjectionDto {
             },
             ec_verified_count: value.ec_verified_count,
             ec_rolled_back_count: value.ec_rolled_back_count,
+            ec_outcomes: value
+                .ec_outcomes
+                .into_iter()
+                .map(|outcome| EcOutcomeViewDto {
+                    remediation: outcome.remediation,
+                    status: outcome.status.to_owned(),
+                    verified: outcome.verified,
+                    rolled_back: outcome.rolled_back,
+                    evidence_sha: outcome.evidence_sha,
+                })
+                .collect(),
             recovery_key_pending: value.recovery_key_pending,
             target_list_digest: value.target_list_digest.map(|digest| hex32(&digest)),
             host_included: value.host_included,
@@ -2197,6 +2277,7 @@ mod tests {
             },
             ec_verified_count: 0,
             ec_rolled_back_count: 0,
+            ec_outcomes: Vec::new(),
             recovery_key_pending: false,
             target_list_digest: None,
             host_included: 0,

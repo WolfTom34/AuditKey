@@ -87,6 +87,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     },
     ecVerifiedCount: 0,
     ecRolledBackCount: 0,
+    ecOutcomes: [],
     targetListDigest: null,
     hostIncluded: 0,
     hostSessions: [],

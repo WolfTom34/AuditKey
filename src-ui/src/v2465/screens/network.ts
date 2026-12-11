@@ -309,6 +309,15 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
   );
   const newLabel = h("input", { attrs: { type: "text", placeholder: "Nouveau libellé" } });
   const reason = h("input", { attrs: { type: "text", placeholder: "Motif d'exclusion" } });
+  const roomX = h("input", { attrs: { type: "number", placeholder: "X" } });
+  const roomY = h("input", { attrs: { type: "number", placeholder: "Y" } });
+  const roomFloor = h("input", { attrs: { type: "number", placeholder: "Étage" } });
+  const roomTone = h("input", { attrs: { type: "number", min: "1", max: "3", placeholder: "Ton 1–3" } });
+  const roomAlerts = h("input", { attrs: { type: "number", min: "0", placeholder: "Alertes" } });
+  const optionalNumber = (value: string): number | undefined => {
+    const parsed = Number(value);
+    return value.trim() !== "" && Number.isFinite(parsed) ? parsed : undefined;
+  };
   const selectedId = (): number => Number(deviceSelect.value);
   const rescan = projection.rescan;
   const rescanCard = rescan.available
@@ -383,20 +392,22 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
         { class: "stack" },
         rooms.length > 0
           ? table(
-              ["Pièce", "Postes", "État"],
+              ["Pièce", "Postes", "État", "Coordonnées", "Étage", "Ton", "Alertes"],
               rooms.map((room) => [
                 room.name,
                 String(devices.filter((device) => device.roomId === room.id).length),
                 devices.some((device) => device.roomId === room.id && device.state === "TO_QUALIFY")
                   ? "À qualifier"
-                  : "—"
+                  : "—",
+                room.x != null && room.y != null
+                  ? `${room.x},${room.y}`
+                  : "UNAVAILABLE",
+                room.floor != null ? String(room.floor) : "UNAVAILABLE",
+                room.tone != null ? String(room.tone) : "UNAVAILABLE",
+                room.alertCount != null ? String(room.alertCount) : "UNAVAILABLE"
               ])
             )
           : notice("info", "Aucune pièce déclarée."),
-        notice(
-          "info",
-          "Coordonnées, étage, ton et nombre d'alertes par pièce : UNAVAILABLE (non exposés par le backend)."
-        ),
         devices.length > 0
           ? table(
               ["Poste", "Pièce", "IPv4", "MAC", "Source", "État", "Exclusion"],
@@ -460,6 +471,37 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
                 roomId: Number(roomSelect.value)
               }),
             { disabled: devices.length === 0 || rooms.length === 0 }
+          )
+        ),
+        notice(
+          "info",
+          "Disposition de la pièce : coordonnées, étage, ton et alertes sont déclarés par l'opérateur, jamais calculés par l'UI."
+        ),
+        h(
+          "div",
+          { class: "row" },
+          field("X", roomX),
+          field("Y", roomY),
+          field("Étage", roomFloor),
+          field("Ton (1–3)", roomTone),
+          field("Alertes", roomAlerts)
+        ),
+        h(
+          "div",
+          { class: "row" },
+          button(
+            "Enregistrer la disposition",
+            () =>
+              void ctx.dispatch({
+                type: "stage6SetRoomLayout",
+                roomId: Number(roomSelect.value),
+                x: optionalNumber(roomX.value),
+                y: optionalNumber(roomY.value),
+                floor: optionalNumber(roomFloor.value),
+                tone: optionalNumber(roomTone.value),
+                alertCount: optionalNumber(roomAlerts.value)
+              }),
+            { disabled: rooms.length === 0 }
           )
         ),
         field("Motif d'exclusion", reason),
