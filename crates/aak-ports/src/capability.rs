@@ -501,9 +501,7 @@ fn ec_status(remediation: EcRemediationId, os: TargetOs) -> FunctionFeasibilityS
 fn network_control_status(control: NetControlId, os: TargetOs) -> FunctionFeasibilityStatus {
     match (control.index(), os) {
         (1, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 17 },
-        (2, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 26 },
         (16, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 25 },
-        (22, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 18 },
         (0, TargetOs::Windows) => FunctionFeasibilityStatus::Unavailable { reason_code: 13 },
         _ => FunctionFeasibilityStatus::ImplementedUntested,
     }

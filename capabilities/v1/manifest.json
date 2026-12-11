@@ -334,10 +334,9 @@
       "os": "MACOS",
       "osVersion": "MACOS_27",
       "arch": "AARCH64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 26
+      "limitsCode": 0
     },
     {
       "function": "R04",
@@ -516,10 +515,9 @@
       "os": "MACOS",
       "osVersion": "MACOS_27",
       "arch": "AARCH64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 18
+      "limitsCode": 0
     },
     {
       "function": "R24",
@@ -1057,10 +1055,9 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 26
+      "limitsCode": 0
     },
     {
       "function": "R04",
@@ -1239,10 +1236,9 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 18
+      "limitsCode": 0
     },
     {
       "function": "R24",

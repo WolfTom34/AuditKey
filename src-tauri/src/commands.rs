@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::Deserialize;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
@@ -671,8 +672,10 @@ fn parse_secret_body(body: &InvokeBody) -> Result<(SecretPurpose, Vec<u8>), Stri
             Ok((purpose, rest.to_vec()))
         }
         InvokeBody::Json(value) => {
-            let dto: SecretSubmissionDto =
-                serde_json::from_value(value.clone()).map_err(|_| "SECRET_PAYLOAD_INVALID")?;
+            // Deserialize directly from the borrowed value: a clone would leave another
+            // unzeroized copy of the secret in the request buffer.
+            let dto =
+                SecretSubmissionDto::deserialize(value).map_err(|_| "SECRET_PAYLOAD_INVALID")?;
             Ok((parse_secret_purpose(&dto.purpose)?, dto.bytes))
         }
     }
