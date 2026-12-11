@@ -492,6 +492,17 @@ fn authenticated_snapshots_round_trip_and_refuse_tampering() {
     assert_eq!(body, b"authenticated body");
 
     let path = key_a.join("snapshot_00000001.bin");
+    let mut mac_tampered = fs::read(&path).expect("snapshot");
+    let last = mac_tampered.len() - 1;
+    mac_tampered[last] ^= 0x01;
+    let updated_digest = sha256_digest(&mac_tampered[72..]);
+    mac_tampered[8..40].copy_from_slice(&updated_digest);
+    fs::write(&path, mac_tampered).expect("mac tamper");
+    assert_eq!(
+        store.latest_snapshot().err(),
+        Some(PortError::IntegrityOrStorageFailure)
+    );
+
     let mut bytes = fs::read(&path).expect("snapshot");
     let last = bytes.len() - 1;
     bytes[last] ^= 0x01;

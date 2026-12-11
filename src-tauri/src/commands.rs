@@ -30,8 +30,9 @@ use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_adapters_sim::key_a_protection::{
     ensure_volume_binding, ensure_volume_id, open_recovery_kit, read_or_create_volume_id,
-    read_recovery_kit, read_volume_binding, read_volume_id, write_recovery_kit, KeyProtectionError,
-    KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection, MIN_PASSPHRASE_LENGTH,
+    read_recovery_kit, read_volume_binding, read_volume_id, recovery_kit_binding,
+    write_recovery_kit, KeyProtectionError, KeyProtectionStatus, KeyProtectionStore,
+    UnlockedKeyProtection, MIN_PASSPHRASE_LENGTH,
 };
 use aak_adapters_sim::SecretSlab4;
 use aak_ports::OriginTaggedEvent;
@@ -63,6 +64,8 @@ pub struct AppState {
     pub restore_secrets: Mutex<SecretSlab4>,
     /// Whether the operator confirmed saving the current recovery code.
     pub volume_recovery_confirmed: Mutex<bool>,
+    /// Whether the recovery code was actually read in `SECRET_UI`.
+    pub volume_recovery_code_read: Mutex<bool>,
 }
 
 #[cfg(feature = "test-harness")]
@@ -236,6 +239,10 @@ fn unlock_volume(
 
 /// Creates the recovery kit once and stages the one-time recovery code for `SECRET_UI`.
 ///
+/// A pending marker is written before the kit. If the application stops before the operator
+/// confirms the code, the next open discards the orphan kit and generates a fresh code, so a
+/// kit whose code was never delivered is never silently kept.
+///
 /// A missing kit is created on first production initialization or on the first open of a
 /// pre-D34 volume. An existing but unreadable kit is never overwritten.
 fn ensure_volume_recovery(
@@ -244,17 +251,26 @@ fn ensure_volume_recovery(
     key_a_id: aak_ports::OperationalKeyAId,
     volume: &UnlockedKeyProtection,
 ) -> Result<Option<SecretHandleDto>, String> {
+    let pending_path = recovery_pending_path(root);
+    let pending = pending_path.exists();
     match read_recovery_kit(root) {
         Ok(_) => {
-            *state
-                .volume_recovery_handle
-                .lock()
-                .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = None;
-            return Ok(None);
+            if !pending {
+                *state
+                    .volume_recovery_handle
+                    .lock()
+                    .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = None;
+                return Ok(None);
+            }
+            // The previous code was never confirmed: the kit is unusable. Remove it and
+            // generate a fresh code/kit rather than silently locking the volume.
+            let _ = fs::remove_file(aak_adapters_sim::key_a_protection::recovery_kit_path(root));
+            let _ = fs::remove_file(&pending_path);
         }
         Err(KeyProtectionError::Absent) => {}
         Err(error) => return Err(protection_error(error)),
     }
+    mark_recovery_pending(root)?;
     let volume_id = read_volume_id(root).map_err(protection_error)?;
     let mut code = Zeroizing::new([0u8; 32]);
     getrandom::fill(&mut *code).map_err(|_| "RECOVERY_CODE_GENERATION_FAILED".to_owned())?;
@@ -279,7 +295,32 @@ fn ensure_volume_recovery(
         .volume_recovery_confirmed
         .lock()
         .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = false;
+    *state
+        .volume_recovery_code_read
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = false;
     Ok(Some(handle.into()))
+}
+
+fn recovery_pending_path(root: &std::path::Path) -> PathBuf {
+    root.join("aak").join("volume_recovery.pending")
+}
+
+fn mark_recovery_pending(root: &std::path::Path) -> Result<(), String> {
+    let path = recovery_pending_path(root);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|_| "RECOVERY_PENDING_WRITE_FAILED".to_owned())?;
+    }
+    fs::write(&path, b"AAK-RECOVERY-PENDING-V1\n")
+        .map_err(|_| "RECOVERY_PENDING_WRITE_FAILED".to_owned())
+}
+
+fn clear_recovery_pending(root: &std::path::Path) -> Result<(), String> {
+    match fs::remove_file(recovery_pending_path(root)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("RECOVERY_PENDING_CLEAR_FAILED".to_owned()),
+    }
 }
 
 fn unlock_or_initialize_with(
@@ -966,6 +1007,17 @@ mod tests {
     }
 
     #[test]
+    fn recovery_pending_marker_round_trips() {
+        let dir = temp_dir("recovery_pending");
+        mark_recovery_pending(&dir).expect("mark");
+        assert!(recovery_pending_path(&dir).exists());
+        clear_recovery_pending(&dir).expect("clear");
+        assert!(!recovery_pending_path(&dir).exists());
+        clear_recovery_pending(&dir).expect("clear idempotent");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn restore_volume_from_kit_rewraps_the_same_mk() {
         use aak_adapters_sim::key_a_protection::{KeyProtectionParams, KeyProtectionStore};
 
@@ -1000,6 +1052,8 @@ mod tests {
         let k_mac = *unlocked.k_mac();
         drop(unlocked);
         fs::remove_file(store.path()).expect("remove envelope");
+        fs::remove_file(dir.join("aak/volume_id.bin")).expect("remove volume id");
+        let _ = fs::remove_file(dir.join("aak/volume_binding.bin"));
         restore_volume_from_kit(
             &dir,
             mission.key_a_id,
@@ -1012,6 +1066,16 @@ mod tests {
             .unlock_volume(new_passphrase, volume_id, mission.key_a_id)
             .expect("unlock restored");
         assert_eq!(*restored.k_mac(), k_mac);
+        assert_eq!(
+            aak_adapters_sim::key_a_protection::read_volume_id(&dir).expect("volume id"),
+            volume_id
+        );
+        assert_eq!(
+            aak_adapters_sim::key_a_protection::read_volume_binding(&dir)
+                .expect("binding")
+                .1,
+            mission.key_a_id.0
+        );
         assert!(restore_volume_from_kit(
             &dir,
             mission.key_a_id,
@@ -1266,6 +1330,10 @@ pub fn read_volume_recovery_code(state: State<'_, AppState>) -> Result<Response,
         .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
     slab.zeroize_slot(handle.slot as usize)
         .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    *state
+        .volume_recovery_code_read
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = true;
     Ok(Response::new(std::mem::take(&mut *bytes)))
 }
 
@@ -1299,6 +1367,7 @@ pub fn restore_volume_recovery(
         .map_err(|_| "RECOVERY_PASSPHRASE_INVALID".to_owned())?;
     let _ = slab.zeroize_slot(0);
     let _ = slab.zeroize_slot(1);
+    let _ = slab.zeroize_slot(2);
     drop(slab);
     let code_text = std::str::from_utf8(&code_ascii).map_err(|_| "RECOVERY_CODE_INVALID")?;
     restore_volume_from_kit(
@@ -1317,13 +1386,25 @@ fn restore_volume_from_kit(
     passphrase: &[u8],
     confirm_replace: bool,
 ) -> Result<(), String> {
-    let code =
-        aak_ports::hex_decode(recovery_code_hex).map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    let kit = read_recovery_kit(root).map_err(protection_error)?;
+    let (kit_volume, kit_key) = recovery_kit_binding(&kit).map_err(protection_error)?;
+    if kit_key != key_a_id {
+        return Err("VOLUME_KEY_ID_MISMATCH".to_owned());
+    }
+    let volume_id = match read_volume_id(root) {
+        Ok(volume_id) if volume_id == kit_volume => volume_id,
+        Ok(_) => return Err("VOLUME_KEY_ID_MISMATCH".to_owned()),
+        Err(KeyProtectionError::Absent) => {
+            ensure_volume_id(root, kit_volume).map_err(protection_error)?
+        }
+        Err(error) => return Err(protection_error(error)),
+    };
+    let code = Zeroizing::new(
+        aak_ports::hex_decode(recovery_code_hex).map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?,
+    );
     if code.len() != aak_adapters_sim::key_a_protection::RECOVERY_CODE_LEN {
         return Err("RECOVERY_CODE_INVALID".to_owned());
     }
-    let kit = read_recovery_kit(root).map_err(protection_error)?;
-    let volume_id = read_volume_id(root).map_err(protection_error)?;
     let mk = open_recovery_kit(&kit, &code, volume_id, key_a_id).map_err(protection_error)?;
     KeyProtectionStore::new_volume(root)
         .restore_volume_with_mk(
@@ -1336,6 +1417,7 @@ fn restore_volume_from_kit(
         )
         .map_err(protection_error)?;
     ensure_volume_id(root, volume_id).map_err(protection_error)?;
+    ensure_volume_binding(root, volume_id, key_a_id).map_err(protection_error)?;
     Ok(())
 }
 
@@ -1362,6 +1444,7 @@ pub fn rotate_volume_passphrase(
     let new_passphrase = slab
         .read_secret_for_ui(new_handle)
         .map_err(|_| "VOLUME_NEW_PASSPHRASE_INVALID".to_owned())?;
+    let _ = slab.zeroize_slot(0);
     let _ = slab.zeroize_slot(1);
     let _ = slab.zeroize_slot(2);
     drop(slab);
@@ -1375,6 +1458,7 @@ pub fn rotate_volume_passphrase(
             MIN_PASSPHRASE_LENGTH,
         )
         .map_err(protection_error)?;
+    ensure_volume_binding(&root, volume_id, key_a_id).map_err(protection_error)?;
     Ok(())
 }
 
@@ -1384,6 +1468,17 @@ pub fn rotate_volume_passphrase(
 /// Returns a message if the state is poisoned.
 #[command]
 pub fn confirm_volume_recovery_saved(state: State<'_, AppState>) -> Result<(), String> {
+    let read = *state
+        .volume_recovery_code_read
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())?;
+    if !read {
+        return Err("RECOVERY_CODE_NOT_READ".to_owned());
+    }
+    let root = with_orchestrator(&state, |orchestrator| {
+        Ok(orchestrator.root_dir().to_path_buf())
+    })?;
+    clear_recovery_pending(&root)?;
     *state
         .volume_recovery_confirmed
         .lock()

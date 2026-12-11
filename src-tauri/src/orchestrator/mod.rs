@@ -835,6 +835,12 @@ impl MissionOrchestrator {
         self.config.audit_id
     }
 
+    /// Root directory of the mounted `Clé A` volume.
+    #[must_use]
+    pub fn root_dir(&self) -> &std::path::Path {
+        self.config.root_dir()
+    }
+
     /// Mission-scoped `K_report` used to open internal report packages.
     #[must_use]
     #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.

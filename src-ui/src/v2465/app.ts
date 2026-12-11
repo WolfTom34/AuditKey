@@ -237,7 +237,8 @@ export class V2465App {
   }
 
   private renderWithoutMission(): void {
-    const focus = this.captureFocus("missions");
+    const focus =
+      this.lastRenderedScreen === "missions" ? this.captureFocus("missions") : null;
     const root = shell({
       screen: "missions",
       language: this.language,
@@ -293,12 +294,12 @@ export class V2465App {
   private restoreFocus(snapshot: FocusSnapshot | null, fallbackScreen?: ScreenId): void {
     const screen = fallbackScreen ?? this.screen;
     if (!snapshot || snapshot.screen !== screen) {
-      this.focusTitle(screen);
+      this.focusTitle(screen, true);
       return;
     }
     const target = this.focusableElements()[snapshot.index];
     if (!target) {
-      this.focusTitle(screen);
+      this.focusTitle(screen, true);
       return;
     }
     target.focus();
@@ -322,8 +323,8 @@ export class V2465App {
     ];
   }
 
-  private focusTitle(screen: ScreenId): void {
-    if (this.lastRenderedScreen === screen) return;
+  private focusTitle(screen: ScreenId, force = false): void {
+    if (!force && this.lastRenderedScreen === screen) return;
     this.lastRenderedScreen = screen;
     this.ensureMount().querySelector<HTMLElement>("#screenTitle")?.focus();
   }
@@ -1042,6 +1043,13 @@ export class V2465App {
       this.render();
       return;
     }
+    const volumeRoot = this.keyADir.trim();
+    if (
+      confirmReplace &&
+      !window.confirm(`Remplacer l'enveloppe volume de ${volumeRoot} ?`)
+    ) {
+      return;
+    }
     const recoveryCode = await this.promptSecret(
       "VOLUME_RECOVERY_CODE",
       "Code de récupération — Clé A"
@@ -1054,7 +1062,7 @@ export class V2465App {
     if (!newPassphrase) return;
     try {
       await this.bridge.restoreVolumeRecovery({
-        keyADir: this.keyADir.trim(),
+        keyADir: volumeRoot,
         keyAId: keyAId.trim(),
         recoveryCode,
         newPassphrase,

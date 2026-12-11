@@ -88,6 +88,7 @@ function restoreVolumeContent(ctx: MissionsContext): HTMLElement {
         "warn",
         "La restauration exige le kit volume_recovery.aakr et le code de récupération généré à la première initialisation. Le code et la nouvelle phrase sont saisis dans SECRET_UI."
       ),
+      notice("info", `Volume cible : ${ctx.keyADir || "—"}`),
       field("Key A ID (hex)", keyAId),
       h(
         "label",

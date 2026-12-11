@@ -37,7 +37,8 @@ body
 - Un store sans clé (TEST) continue à lire/écrire `AAKSNAP1`.
 - Un store sans clé refuse `AAKSNAP2` : une MAC ne doit jamais être ignorée.
 - Le commit de snapshot conserve `SHA-256(body)` comme digest d’artefact ; la MAC couvre le
-  digest et le corps.
+  digest et le corps. `snapshot_payload_matches` vérifie aussi la MAC et refuse `AAKSNAP1`
+  lorsqu’une clé est présente, y compris dans le chemin de commit/réconciliation.
 - Le rescan ne re-vérifie plus la magie sur le corps retourné par `latest_snapshot` ; il
   parse directement le corps déjà authentifié.
 
@@ -47,7 +48,7 @@ body
   altération du corps refusée, `AAKSNAP1` refusé par un store avec clé.
 - `open_existing_refuses_a_legacy_test_snapshot_in_production` : un snapshot TEST non
   authentifié ne peut pas être ouvert comme mission PRODUCTION.
-- 236 tests Rust `aak-tauri`, tests adaptateurs et `check-all` OK.
+- 237 tests Rust `aak-tauri`, tests adaptateurs et `check-all` OK.
 
 ## 4. Limite
 

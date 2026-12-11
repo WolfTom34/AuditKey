@@ -64,7 +64,12 @@ fn same_volume(left: &Path, right: &Path) -> bool {
 
 /// Verifies that a snapshot payload exists, has the `AAKSNAP1` envelope, matches the expected
 /// body digest, and has the expected rounded size in KiB.
-fn snapshot_payload_matches(path: &Path, expected_digest: [u8; 32], expected_len_kb: u16) -> bool {
+fn snapshot_payload_matches(
+    path: &Path,
+    expected_digest: [u8; 32],
+    expected_len_kb: u16,
+    snapshot_key: Option<&[u8; 32]>,
+) -> bool {
     if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
         return false;
     }
@@ -74,20 +79,28 @@ fn snapshot_payload_matches(path: &Path, expected_digest: [u8; 32], expected_len
     if payload.len() < 8 {
         return false;
     }
-    let body = match &payload[..8] {
+    let (digest_offset, body, declared_mac) = match &payload[..8] {
         magic if magic == SNAPSHOT_MAGIC_V2 && payload.len() >= SNAPSHOT_HEADER_V2 => {
-            &payload[SNAPSHOT_HEADER_V2..]
+            (8, &payload[SNAPSHOT_HEADER_V2..], Some(&payload[40..72]))
         }
         magic if magic == SNAPSHOT_MAGIC_V1 && payload.len() >= SNAPSHOT_HEADER_V1 => {
-            &payload[SNAPSHOT_HEADER_V1..]
+            (8, &payload[SNAPSHOT_HEADER_V1..], None)
         }
         _ => return false,
     };
-    let stored_digest = &payload[8..40];
+    let stored_digest = &payload[digest_offset..digest_offset + 32];
     let actual_len_kb = u16::try_from(body.len().saturating_add(1023) / 1024).unwrap_or(u16::MAX);
-    stored_digest == expected_digest
-        && sha256_digest(body) == expected_digest
-        && actual_len_kb == expected_len_kb
+    if stored_digest != expected_digest
+        || sha256_digest(body) != expected_digest
+        || actual_len_kb != expected_len_kb
+    {
+        return false;
+    }
+    match (snapshot_key, declared_mac) {
+        (Some(key), Some(mac)) => snapshot_mac(key, &expected_digest, body).as_slice() == mac,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 fn snapshot_mac(key: &[u8; 32], digest: &[u8; 32], body: &[u8]) -> [u8; 32] {
@@ -693,7 +706,7 @@ impl MountedVolumeAdapter {
             audit_id,
             expected_rev,
             ArtifactKind::StateSnapshot,
-            EvidenceOrigin::Real,
+            self.origin,
             digest,
             len_kb,
         );
@@ -760,6 +773,9 @@ impl MountedVolumeAdapter {
                 continue;
             }
             let path = self.key_a_dir.join(format!("snapshot_{rev:08}.bin"));
+            if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+                return Err(PortError::IntegrityOrStorageFailure);
+            }
             let payload = fs::read(&path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
             if payload.len() < 8 {
                 return Err(PortError::IntegrityOrStorageFailure);
@@ -1008,7 +1024,12 @@ impl StoreRecoveryPort for MountedVolumeAdapter {
             let snapshot_path = self
                 .key_a_dir
                 .join(format!("snapshot_{:08}.bin", next_rev.0));
-            if !snapshot_payload_matches(&snapshot_path, payload_sha256, len_kb) {
+            if !snapshot_payload_matches(
+                &snapshot_path,
+                payload_sha256,
+                len_kb,
+                self.snapshot_key.as_deref(),
+            ) {
                 // A StateSnapshot commit without its payload is never a success (1A-01).
                 return CommitOutcome::NoEffect {
                     current_revision: self.current_revision,
@@ -1124,6 +1145,7 @@ impl StoreRecoveryPort for MountedVolumeAdapter {
                     &snapshot_path,
                     artifact_ref.sha256,
                     artifact_ref.len_kb,
+                    self.snapshot_key.as_deref(),
                 ) {
                     return Ok(ReconciliationReport::InconsistentBlocked);
                 }

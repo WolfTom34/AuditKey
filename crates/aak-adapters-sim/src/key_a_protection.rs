@@ -1060,6 +1060,23 @@ pub fn read_or_create_volume_id(volume_root: &Path) -> Result<[u8; 16], KeyProte
     }
 }
 
+/// Reads the `(volume_id, key_a_id)` binding from a recovery kit header without decrypting it.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::InvalidFormat`] for a malformed kit.
+pub fn recovery_kit_binding(
+    kit: &[u8],
+) -> Result<([u8; 16], OperationalKeyAId), KeyProtectionError> {
+    if kit.len() != RECOVERY_KIT_LEN || &kit[..8] != RECOVERY_MAGIC || kit[8] != RECOVERY_VERSION {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut volume_id = [0u8; 16];
+    volume_id.copy_from_slice(&kit[21..37]);
+    let mut key_a_id = [0u8; 16];
+    key_a_id.copy_from_slice(&kit[37..53]);
+    Ok((volume_id, OperationalKeyAId(key_a_id)))
+}
+
 /// Opens a recovery kit with a 32-byte recovery code.
 ///
 /// # Errors

@@ -47,9 +47,13 @@ nonce et `MK_volume` chiffré en XChaCha20-Poly1305 sous un code de récupérati
 - Liaison `volume_binding.bin` (volume_id + key_a_id) : diagnostic explicite
   `VOLUME_KEY_ID_MISMATCH` avant toute tentative de déverrouillage.
 - Garde d’activation PRODUCTION : `VOLUME_RECOVERY_NOT_CONFIRMED` tant que le code généré
-  n’a pas été confirmé.
+  n’a pas été confirmé, et `RECOVERY_CODE_NOT_READ` si la confirmation précède la lecture
+  réelle dans `SECRET_UI`.
+- Marqueur `volume_recovery.pending` : écrit avant le kit. Si l’application s’arrête avant
+  confirmation, l’ouverture suivante supprime le kit orphelin et génère un nouveau code,
+  plutôt que de conserver un kit dont le code est perdu.
 - Tests : aller-retour du kit, mauvais code, mauvais volume, altération, restauration du
-  même MK, rotation, lecture/écriture du fichier, 236 tests Rust, 197 tests UI,
+  même MK, rotation, lecture/écriture du fichier, 237 tests Rust, 198 tests UI,
   `check-all=OK`.
 
 ## 4. Procédure d’exploitation
