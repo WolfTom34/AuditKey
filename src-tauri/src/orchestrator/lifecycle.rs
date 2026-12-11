@@ -41,7 +41,7 @@ impl MissionOrchestrator {
         config: MissionConfig,
         cancel: CancelToken,
     ) -> Result<Self, OrchestratorError> {
-        Self::new_internal(config, cancel, None)
+        Self::new_internal(config, cancel, None, None)
     }
 
     /// Creates a new orchestrator with an already unlocked `Clé A` protection envelope.
@@ -53,13 +53,35 @@ impl MissionOrchestrator {
         cancel: CancelToken,
         unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
     ) -> Result<Self, OrchestratorError> {
-        Self::new_internal(config, cancel, Some(unlocked))
+        Self::new_internal(config, cancel, Some(unlocked), None)
+    }
+
+    /// Creates a new orchestrator with both the mission and volume protection envelopes.
+    ///
+    /// The volume envelope authenticates the licence and seals volume-level keys; the mission
+    /// envelope keeps credentials, report, and export keys scoped to one audit.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or `Clé A` binding fails.
+    pub fn new_with_volume_protection(
+        config: MissionConfig,
+        cancel: CancelToken,
+        mission_unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+        volume_unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+    ) -> Result<Self, OrchestratorError> {
+        Self::new_internal(
+            config,
+            cancel,
+            Some(mission_unlocked),
+            Some(volume_unlocked),
+        )
     }
 
     fn new_internal(
         config: MissionConfig,
         cancel: CancelToken,
         unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+        volume_unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
     ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
@@ -79,6 +101,13 @@ impl MissionOrchestrator {
             origin,
         )?;
         let protection = require_key_protection(&config, unlocked)?;
+        let volume_protection = match (config.environment, volume_unlocked) {
+            (EnvironmentMode::Production, None) => {
+                return Err(OrchestratorError::Workflow("VOLUME_PROTECTION_REQUIRED"));
+            }
+            (_, keys) => keys,
+        };
+        let license_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_mac()));
         let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
@@ -102,7 +131,7 @@ impl MissionOrchestrator {
             ));
         }
         auth.provision_prepared_mission(config.audit_id)?;
-        let time = time_adapter(&config, protection)?;
+        let time = time_adapter(&config, volume_protection, protection)?;
         let setup_now = time
             .observe_qualified_time()
             .ok()
@@ -110,7 +139,7 @@ impl MissionOrchestrator {
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
-            signing_setup(&config, setup_now, protection)?;
+            signing_setup(&config, setup_now, volume_protection, protection)?;
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
@@ -150,6 +179,7 @@ impl MissionOrchestrator {
             store,
             auth,
             report_key,
+            license_key,
             prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]
@@ -241,7 +271,7 @@ impl MissionOrchestrator {
         config: MissionConfig,
         cancel: CancelToken,
     ) -> Result<Self, OrchestratorError> {
-        Self::open_existing_internal(config, cancel, None)
+        Self::open_existing_internal(config, cancel, None, None)
     }
 
     /// Opens an existing mission with an already unlocked `Clé A` protection envelope.
@@ -253,13 +283,32 @@ impl MissionOrchestrator {
         cancel: CancelToken,
         unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
     ) -> Result<Self, OrchestratorError> {
-        Self::open_existing_internal(config, cancel, Some(unlocked))
+        Self::open_existing_internal(config, cancel, Some(unlocked), None)
+    }
+
+    /// Opens an existing mission with both protection envelopes unlocked.
+    ///
+    /// # Errors
+    /// Returns [`OrchestratorError::Port`] if a volume is missing or the snapshot is invalid.
+    pub fn open_existing_with_volume_protection(
+        config: MissionConfig,
+        cancel: CancelToken,
+        mission_unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+        volume_unlocked: &aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+    ) -> Result<Self, OrchestratorError> {
+        Self::open_existing_internal(
+            config,
+            cancel,
+            Some(mission_unlocked),
+            Some(volume_unlocked),
+        )
     }
 
     fn open_existing_internal(
         config: MissionConfig,
         cancel: CancelToken,
         unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+        volume_unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
     ) -> Result<Self, OrchestratorError> {
         validate_network_mode(&config)?;
         if !config.key_a_dir.is_dir() || !config.key_b_dir.is_dir() {
@@ -284,6 +333,13 @@ impl MissionOrchestrator {
         let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
             .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
         let protection = require_key_protection(&config, unlocked)?;
+        let volume_protection = match (config.environment, volume_unlocked) {
+            (EnvironmentMode::Production, None) => {
+                return Err(OrchestratorError::Workflow("VOLUME_PROTECTION_REQUIRED"));
+            }
+            (_, keys) => keys,
+        };
+        let license_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_mac()));
         let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
@@ -297,7 +353,7 @@ impl MissionOrchestrator {
         {
             return Err(OrchestratorError::Workflow("MISSION_CREDENTIALS_MISSING"));
         }
-        let time = time_adapter(&config, protection)?;
+        let time = time_adapter(&config, volume_protection, protection)?;
         let setup_now = time
             .observe_qualified_time()
             .ok()
@@ -305,7 +361,7 @@ impl MissionOrchestrator {
             .map(|value| value.utc_seconds)
             .unwrap_or(1);
         let (signing_authority, trust_store, recipient_identity) =
-            signing_setup(&config, setup_now, protection)?;
+            signing_setup(&config, setup_now, volume_protection, protection)?;
         #[cfg(feature = "test-harness")]
         let network =
             SimNetworkHostRemediationAdapter::new(config.environment, config.target_os, 0);
@@ -637,6 +693,7 @@ impl MissionOrchestrator {
             store,
             auth,
             report_key,
+            license_key,
             prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]
@@ -1089,7 +1146,8 @@ fn validate_network_mode(config: &MissionConfig) -> Result<(), OrchestratorError
 fn signing_setup(
     config: &MissionConfig,
     now_utc_s: u64,
-    unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    primary: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    legacy: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
 ) -> Result<(Box<dyn SigningAuthority>, TrustStore, RecipientIdentity), OrchestratorError> {
     if config.environment == EnvironmentMode::Test {
         let seed = sha256_digest(&[config.audit_id.0.as_slice(), b"export-signing-test"].concat());
@@ -1111,9 +1169,9 @@ fn signing_setup(
         };
         Ok((Box::new(authority), trust_store, recipient))
     } else {
-        let unlocked = unlocked.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
+        let primary = primary.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
         let seed = aak_adapters_sim::OrganizationKeyVault::new(config.root_dir())
-            .load_or_create(unlocked)
+            .load_or_create_with_fallback(primary, legacy)
             .map_err(|_| OrchestratorError::Workflow("ORG_SIGNING_KEY_UNAVAILABLE"))?;
         let authority = SoftwareOrganizationSigningAuthority::new(&seed, now_utc_s.max(1), 1);
         let identity = authority.identity().map_err(map_trust_error)?.clone();
@@ -1147,7 +1205,8 @@ fn require_key_protection<'a>(
 
 fn time_adapter(
     config: &MissionConfig,
-    unlocked: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    primary: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
+    legacy: Option<&aak_adapters_sim::key_a_protection::UnlockedKeyProtection>,
 ) -> Result<RuntimeTimeAdapter, OrchestratorError> {
     if config.environment == EnvironmentMode::Test {
         Ok(RuntimeTimeAdapter::Test(SimTimePolicyAdapter::new(
@@ -1155,11 +1214,12 @@ fn time_adapter(
             1_700_000_000,
         )))
     } else {
-        let unlocked = unlocked.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
+        let primary = primary.ok_or(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))?;
         PlatformTimeAdapter::new_protected(
             config.root_dir().to_path_buf(),
             EnvironmentMode::Production,
-            unlocked,
+            primary,
+            legacy,
         )
         .map(RuntimeTimeAdapter::Platform)
         .map_err(Into::into)

@@ -12,7 +12,7 @@ Base de revue : `ed02c92`. Correctifs : commit de revue à venir.
 | # | Sévérité | Constat | Traitement |
 |---|---|---|---|
 | 1 | HIGH | `create_mission` ne vérifiait pas la licence pour un audit de suivi | **Corrigé** : licence `ACTIVE` exigée pour un audit avec `previous_audit_id` ; le premier audit reste autorisé car la licence démarre à l'activation |
-| 2 | HIGH | `aak/license.json` forgeable, `K_mac` non branché, PRODUCTION non gatée au runtime | **Corrigé** : champ `protection`, `validate_for`/`load_for`/`save_for` ; en PRODUCTION, `UNPROTECTED` est refusé (`LICENSE_UNVERIFIED_PROTECTION`). `K_mac` reste PR6 |
+| 2 | HIGH | `aak/license.json` forgeable, `K_mac` non branché, PRODUCTION non gatée au runtime | **Corrigé (D29, 11 déc. 2026)** : enveloppe volume-level `volume_protection.bin` + `volume_id`, HMAC-SHA256 `K_mac` sur la licence, vérification en PRODUCTION et à chaque projection ; `K_time` et `org_signing.seed` passent sous les clés volume |
 | 3 | MEDIUM | `create_mission` acceptait un `audit_id` existant (tombstone `PURGED`, réécriture de chaîne) | **Corrigé** : `AUDIT_ID_ALREADY_EXISTS`, audit précédent existant/clôturé/non purgé, auto-référence refusée, lien de licence vérifié |
 | 4 | MEDIUM | Rescan sur snapshot non identifié (audit/clé) | **Corrigé** : `dto.audit_id == previous_id` et `dto.key_a_id == key_a_id` exigés ; snapshot > 64 Mio refusé ; `same_device` n'accepte plus un libellé si asset/MAC divergent |
 | 5 | MEDIUM | Écritures `license.json`/`index.json` suivaient un symlink (TOCTOU) | **Corrigé** : `O_NOFOLLOW` sur macOS, fsync du répertoire après rename |
@@ -32,8 +32,9 @@ Base de revue : `ed02c92`. Correctifs : commit de revue à venir.
 
 ## 2. Réserves maintenues
 
-- **`K_mac`** : la protection authentifiée de `aak/license.json` reste PR6. Le runtime refuse
-  désormais `UNPROTECTED` en PRODUCTION, mais l'implémentation cryptographique n'est pas livrée.
+- **`K_mac`** : la protection authentifiée de `aak/license.json` est branchée depuis D29
+  (enveloppe volume-level, HMAC-SHA256, relecture d'audit de suivi testée). La validation
+  reste à rejouer sur la configuration R6 réelle.
 - **Authenticité des snapshots** : l'intégrité est un SHA-256 de corruption, pas une MAC
   adversariale. Le rescan vérifie l'identité de mission/clé, pas l'authenticité cryptographique.
 - **Focus en cours de saisie** : perdu lors d'un changement de langue/thème ; à corriger avant
@@ -55,5 +56,6 @@ Base de revue : `ed02c92`. Correctifs : commit de revue à venir.
 ## 4. Verdict
 
 - **TEST / pilote** : **GO avec réserves**, `check-all` vert ; les preuves C1 restent à produire.
-- **PRODUCTION** : **NO-GO** tant que `K_mac`, les builds macOS/Windows, les certificats, la
-  campagne a11y et les gates R6-A/B/C ne sont pas exécutés.
+- **PRODUCTION** : **NO-GO** tant que les builds macOS/Windows, les certificats, la
+  campagne a11y et les gates R6-A/B/C ne sont pas exécutés. `K_mac` est branché (D29) mais
+  doit être rejoué dans la preuve R6.

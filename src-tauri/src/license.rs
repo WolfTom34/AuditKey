@@ -2,14 +2,18 @@
 //!
 //! Une licence par Clé A, pas par mission. Le temps qualifié (`K_time`) est requis pour
 //! démarrer et pour ouvrir un nouvel audit ; un temps indisponible ou un recul bloque les
-//! nouveaux audits sans inventer de succès. Ce module est pur : aucune I/O, aucun secret.
+//! nouveaux audits sans inventer de succès. Ce module porte la sérialisation et la
+//! vérification `K_mac` ; les I/O de volume sont limitées à l'enregistrement de licence.
 //!
-//! Limitation wave 1 : l'enregistrement est un JSON atomique `aak/license.json`. La protection
-//! `K_mac` au repos reste à brancher (PR6) ; la release PRODUCTION reste gatée par PR6.
+//! Depuis D29 (11 décembre 2026), la clé `K_mac` est dérivée de l'enveloppe volume-level
+//! (`aak/volume_protection.bin`), pas de l'enveloppe d'une mission. En PRODUCTION, une
+//! licence sans MAC valide est refusée avec `LICENSE_UNVERIFIED_PROTECTION`.
 
 use std::path::{Path, PathBuf};
 
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
+use sha2::Sha256;
 
 /// Schéma de l'enregistrement de licence.
 pub const LICENSE_SCHEMA: &str = "AAK-LICENSE-V1";
@@ -27,6 +31,10 @@ pub const MAX_LICENSE_BYTES: u64 = 16 * 1024;
 pub const LICENSE_PROTECTION_K_MAC: &str = "K_MAC";
 /// Protection de l'implémentation TEST actuelle.
 pub const LICENSE_PROTECTION_UNPROTECTED: &str = "UNPROTECTED";
+/// Domaine HMAC de l'enregistrement de licence.
+const LICENSE_MAC_DOMAIN: &[u8] = b"AAK-LICENSE-MAC-V1";
+/// Longueur d'une MAC hexadécimale SHA-256.
+const LICENSE_MAC_HEX_LEN: usize = 64;
 
 /// État de licence affiché et utilisé par les gates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -123,6 +131,9 @@ pub struct LicenseRecord {
     /// Protection au repos : `UNPROTECTED` (TEST) ou `K_MAC` (PRODUCTION).
     #[serde(default = "default_protection")]
     pub protection: String,
+    /// HMAC-SHA256 hexadécimale couvrant tous les autres champs ; absente en `UNPROTECTED`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
 }
 
 impl LicenseRecord {
@@ -159,6 +170,7 @@ impl LicenseRecord {
             first_audit_id,
             last_verified_at_utc_s: now_utc_s,
             protection: LICENSE_PROTECTION_UNPROTECTED.to_owned(),
+            mac: None,
         })
     }
 
@@ -193,20 +205,56 @@ impl LicenseRecord {
         {
             return Err(LicenseError::InvalidRecord);
         }
+        match (self.protection.as_str(), self.mac.as_deref()) {
+            (LICENSE_PROTECTION_UNPROTECTED, None) => {}
+            (LICENSE_PROTECTION_K_MAC, Some(mac))
+                if mac.len() == LICENSE_MAC_HEX_LEN
+                    && mac.bytes().all(|byte| byte.is_ascii_hexdigit()) => {}
+            _ => return Err(LicenseError::InvalidRecord),
+        }
         Ok(())
     }
 
-    /// Valide l'enregistrement pour l'environnement cible.
+    /// Valide l'enregistrement pour l'environnement cible et vérifie la MAC `K_mac`.
     ///
     /// # Errors
     /// Retourne [`LicenseError::UnverifiedProtection`] en PRODUCTION si l'enregistrement n'est
-    /// pas authentifié par `K_mac`, et les erreurs de [`Self::validate`] sinon.
-    pub fn validate_for(&self, production: bool) -> Result<(), LicenseError> {
+    /// pas authentifié par `K_mac`, et [`LicenseError::InvalidRecord`] si la MAC ne couvre pas
+    /// exactement le contenu.
+    pub fn validate_for(
+        &self,
+        production: bool,
+        k_mac: Option<&[u8; 32]>,
+    ) -> Result<(), LicenseError> {
         self.validate()?;
         if production && self.protection != LICENSE_PROTECTION_K_MAC {
             return Err(LicenseError::UnverifiedProtection);
         }
+        if self.protection == LICENSE_PROTECTION_K_MAC {
+            let key = k_mac.ok_or(LicenseError::UnverifiedProtection)?;
+            let decoded = aak_ports::hex_decode(self.mac.as_deref().unwrap_or_default())
+                .map_err(|_| LicenseError::InvalidRecord)?;
+            self.mac_verifier(key)?
+                .verify_slice(&decoded)
+                .map_err(|_| LicenseError::InvalidRecord)?;
+        }
         Ok(())
+    }
+
+    fn mac_verifier(&self, k_mac: &[u8; 32]) -> Result<Hmac<Sha256>, LicenseError> {
+        let mut canonical = self.clone();
+        canonical.mac = None;
+        let bytes = serde_json::to_vec(&canonical).map_err(|_| LicenseError::InvalidRecord)?;
+        let mut verifier =
+            Hmac::<Sha256>::new_from_slice(k_mac).map_err(|_| LicenseError::InvalidRecord)?;
+        verifier.update(LICENSE_MAC_DOMAIN);
+        verifier.update(&bytes);
+        Ok(verifier)
+    }
+
+    fn compute_mac(&self, k_mac: &[u8; 32]) -> Result<[u8; 32], LicenseError> {
+        let verifier = self.mac_verifier(k_mac)?;
+        Ok(verifier.finalize().into_bytes().into())
     }
 
     /// Calcule l'état autoritaire à `now_utc_s`.
@@ -293,10 +341,14 @@ pub fn load(root: &Path) -> Result<Option<LicenseRecord>, LicenseError> {
 /// # Errors
 /// Returns [`LicenseError::UnverifiedProtection`] in PRODUCTION when the record is not
 /// authenticated by `K_mac`, plus the errors of [`load`].
-pub fn load_for(root: &Path, production: bool) -> Result<Option<LicenseRecord>, LicenseError> {
+pub fn load_for(
+    root: &Path,
+    production: bool,
+    k_mac: Option<&[u8; 32]>,
+) -> Result<Option<LicenseRecord>, LicenseError> {
     let record = load(root)?;
     if let Some(record) = &record {
-        record.validate_for(production)?;
+        record.validate_for(production, k_mac)?;
     }
     Ok(record)
 }
@@ -340,14 +392,28 @@ pub fn save(root: &Path, record: &LicenseRecord) -> Result<(), LicenseError> {
     Ok(())
 }
 
-/// Writes the license for the target environment.
+/// Writes the license for the target environment, sealing it with `K_mac` when provided.
 ///
 /// # Errors
 /// Returns [`LicenseError::UnverifiedProtection`] in PRODUCTION when the record is not
 /// authenticated by `K_mac`, plus the errors of [`save`].
-pub fn save_for(root: &Path, record: &LicenseRecord, production: bool) -> Result<(), LicenseError> {
-    record.validate_for(production)?;
-    save(root, record)
+pub fn save_for(
+    root: &Path,
+    record: &LicenseRecord,
+    production: bool,
+    k_mac: Option<&[u8; 32]>,
+) -> Result<(), LicenseError> {
+    let mut stored = record.clone();
+    match k_mac {
+        Some(key) => {
+            stored.protection = LICENSE_PROTECTION_K_MAC.to_owned();
+            stored.mac = Some(aak_ports::hex_encode(&stored.compute_mac(key)?));
+        }
+        None if production => return Err(LicenseError::UnverifiedProtection),
+        None => {}
+    }
+    stored.validate_for(production, k_mac)?;
+    save(root, &stored)
 }
 
 fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, LicenseError> {
@@ -753,29 +819,76 @@ mod tests {
     #[test]
     fn license_production_requires_k_mac() {
         let record = record();
+        let key = [0x42; 32];
         assert_eq!(
-            record.validate_for(true),
+            record.validate_for(true, Some(&key)),
             Err(LicenseError::UnverifiedProtection)
         );
         let mut protected = record.clone();
         protected.protection = LICENSE_PROTECTION_K_MAC.to_owned();
-        protected.validate_for(true).expect("protected");
+        protected.mac = Some(aak_ports::hex_encode(
+            &protected.compute_mac(&key).expect("mac"),
+        ));
+        protected.validate_for(true, Some(&key)).expect("protected");
+        assert_eq!(
+            protected.validate_for(true, Some(&[0x43; 32])),
+            Err(LicenseError::InvalidRecord)
+        );
+        assert_eq!(
+            protected.validate_for(true, None),
+            Err(LicenseError::UnverifiedProtection)
+        );
+    }
+
+    #[test]
+    fn license_k_mac_detects_tampering() {
+        let record = record();
+        let key = [0x42; 32];
+        let mut protected = record;
+        protected.protection = LICENSE_PROTECTION_K_MAC.to_owned();
+        protected.mac = Some(aak_ports::hex_encode(
+            &protected.compute_mac(&key).expect("mac"),
+        ));
+        let mut tampered = protected.clone();
+        tampered.anchor_counter += 1;
+        assert_eq!(
+            tampered.validate_for(false, Some(&key)),
+            Err(LicenseError::InvalidRecord)
+        );
+        let mut tampered = protected;
+        tampered.last_verified_at_utc_s += 1;
+        assert_eq!(
+            tampered.validate_for(false, Some(&key)),
+            Err(LicenseError::InvalidRecord)
+        );
     }
 
     #[test]
     fn license_load_for_rejects_unprotected_in_production() {
         let root = temp_root("production-protection");
+        let key = [0x42; 32];
         let record = record();
         save(&root, &record).expect("save");
         assert_eq!(
-            load_for(&root, true),
+            load_for(&root, true, Some(&key)),
             Err(LicenseError::UnverifiedProtection)
         );
-        assert!(load_for(&root, false).expect("test").is_some());
-        let mut protected = record;
-        protected.protection = LICENSE_PROTECTION_K_MAC.to_owned();
-        save(&root, &protected).expect("save protected");
-        assert!(load_for(&root, true).expect("production").is_some());
+        assert!(load_for(&root, false, None).expect("test").is_some());
+        save_for(&root, &record, true, Some(&key)).expect("protected save");
+        assert!(load_for(&root, true, Some(&key))
+            .expect("production")
+            .is_some());
+        assert_eq!(
+            load_for(&root, true, Some(&[0x43; 32])),
+            Err(LicenseError::InvalidRecord)
+        );
+        assert_eq!(
+            load_for(&root, true, None),
+            Err(LicenseError::UnverifiedProtection)
+        );
+        assert!(load_for(&root, false, Some(&key))
+            .expect("test verifies mac")
+            .is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 }

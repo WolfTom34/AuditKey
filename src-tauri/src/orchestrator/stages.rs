@@ -65,6 +65,7 @@ impl MissionOrchestrator {
             root,
             &record,
             self.config.environment == EnvironmentMode::Production,
+            self.license_key.as_deref(),
         )?;
         Ok(true)
     }

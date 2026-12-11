@@ -414,6 +414,7 @@ impl MissionOrchestrator {
         let license_load = crate::license::load_for(
             self.config.root_dir(),
             self.config.environment == aak_ports::EnvironmentMode::Production,
+            self.license_key.as_deref(),
         );
         if license_load.is_err() {
             notices.push("Licence illisible : nouvel audit bloqué jusqu'à réconciliation.".into());

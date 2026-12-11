@@ -1207,26 +1207,45 @@ fn simulated_collectors_are_refused_in_production() {
     ));
 }
 
-fn production_unlocked(
+fn production_protection(
     mission: &MissionConfig,
-) -> aak_adapters_sim::key_a_protection::UnlockedKeyProtection {
-    let store = aak_adapters_sim::key_a_protection::KeyProtectionStore::new(mission.root_dir());
-    store
+) -> (
+    aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+    aak_adapters_sim::key_a_protection::UnlockedKeyProtection,
+) {
+    use aak_adapters_sim::key_a_protection::{
+        read_or_create_volume_id, KeyProtectionParams, KeyProtectionStore,
+    };
+
+    let passphrase = b"Correct#Horse#Battery#9";
+    let mission_store = KeyProtectionStore::new(mission.root_dir());
+    mission_store
         .initialize_with_params(
-            b"Correct#Horse#Battery#9",
+            passphrase,
             mission.audit_id,
             mission.key_a_id,
             16,
-            aak_adapters_sim::key_a_protection::KeyProtectionParams::TEST,
+            KeyProtectionParams::TEST,
         )
-        .expect("initialize key protection");
-    store
-        .unlock(
-            b"Correct#Horse#Battery#9",
-            mission.audit_id,
+        .expect("initialize mission protection");
+    let mission_keys = mission_store
+        .unlock(passphrase, mission.audit_id, mission.key_a_id)
+        .expect("unlock mission protection");
+    let volume_id = read_or_create_volume_id(mission.root_dir()).expect("volume id");
+    let volume_store = KeyProtectionStore::new_volume(mission.root_dir());
+    volume_store
+        .initialize_volume_with_params(
+            passphrase,
+            volume_id,
             mission.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
         )
-        .expect("unlock key protection")
+        .expect("initialize volume protection");
+    let volume_keys = volume_store
+        .unlock_volume(passphrase, volume_id, mission.key_a_id)
+        .expect("unlock volume protection");
+    (mission_keys, volume_keys)
 }
 
 fn run_to_declarations(orchestrator: &mut MissionOrchestrator) {
@@ -1815,14 +1834,95 @@ fn production_report_package_limits_are_v1() {
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
-    let unlocked = production_unlocked(&mission);
-    let orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
-            .expect("production orchestrator");
+    let (unlocked, volume) = production_protection(&mission);
+    let orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        aak_ports::CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("production orchestrator");
     assert_eq!(
         orchestrator.report_package_limits().expect("limits"),
         aak_export::report_pkg::ReportPackageLimits::V1
     );
+}
+
+#[test]
+fn production_loads_the_volume_licence_with_k_mac() {
+    use aak_adapters_sim::key_a_protection::{
+        read_or_create_volume_id, KeyProtectionParams, KeyProtectionStore,
+    };
+
+    let passphrase = b"Correct#Horse#Battery#9";
+    let mut mission = config();
+    mission.environment = EnvironmentMode::Production;
+    mission.network_mode = NetworkMode::Real;
+    mission.collector_mode = CollectorMode::Auto;
+    let root = mission.key_a_dir.clone();
+    let volume_id = read_or_create_volume_id(&root).expect("volume id");
+    let volume_store = KeyProtectionStore::new_volume(&root);
+    volume_store
+        .initialize_volume_with_params(
+            passphrase,
+            volume_id,
+            mission.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
+        )
+        .expect("volume envelope");
+    let volume = volume_store
+        .unlock_volume(passphrase, volume_id, mission.key_a_id)
+        .expect("volume unlock");
+
+    let time = aak_adapters_sim::PlatformTimeAdapter::new_protected(
+        root.clone(),
+        aak_ports::EnvironmentMode::Production,
+        &volume,
+        None,
+    )
+    .expect("time adapter");
+    time.observe_qualified_time().expect("qualified time");
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    let audit = aak_ports::hex_encode(&mission.audit_id.0);
+    let record =
+        crate::license::LicenseRecord::start("LIC-VOLUME-01", &audit, now).expect("license record");
+    crate::license::save_for(&root, &record, true, Some(volume.k_mac()))
+        .expect("protected license");
+
+    let mission_dir = root
+        .join("aak/missions")
+        .join(aak_ports::hex_encode(&mission.audit_id.0));
+    fs::create_dir_all(&mission_dir).expect("mission dir");
+    let mission_store = KeyProtectionStore::new(&mission_dir);
+    mission_store
+        .initialize_with_params(
+            passphrase,
+            mission.audit_id,
+            mission.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
+        )
+        .expect("mission envelope");
+    let mission_keys = mission_store
+        .unlock(passphrase, mission.audit_id, mission.key_a_id)
+        .expect("mission unlock");
+    mission.key_a_root = Some(root);
+    mission.key_a_dir = mission_dir;
+    let orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        CancelToken::new(),
+        &mission_keys,
+        &volume,
+    )
+    .expect("production orchestrator");
+    let license = orchestrator.projection().license.expect("license loaded");
+    assert_eq!(license.protection, crate::license::LICENSE_PROTECTION_K_MAC);
+    assert_eq!(license.status, crate::license::LicenseState::Active);
 }
 
 #[test]
@@ -3930,12 +4030,13 @@ fn open_existing_rejects_a_snapshot_from_another_environment() {
     production.environment = EnvironmentMode::Production;
     production.network_mode = NetworkMode::Real;
     production.collector_mode = CollectorMode::Auto;
-    let unlocked = production_unlocked(&production);
+    let (unlocked, volume) = production_protection(&production);
     assert_eq!(
-        MissionOrchestrator::open_existing_with_unlocked(
+        MissionOrchestrator::open_existing_with_volume_protection(
             production,
             CancelToken::new(),
             &unlocked,
+            &volume,
         )
         .err(),
         Some(OrchestratorError::Workflow("SNAPSHOT_ENVIRONMENT_MISMATCH"))
@@ -3973,10 +4074,14 @@ fn production_requires_unlocked_key_protection_and_writes_v2_records() {
         MissionOrchestrator::new(mission.clone()).err(),
         Some(OrchestratorError::Workflow("KEY_PROTECTION_REQUIRED"))
     );
-    let unlocked = production_unlocked(&mission);
-    let orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission.clone(), CancelToken::new(), &unlocked)
-            .expect("unlocked production orchestrator");
+    let (unlocked, volume) = production_protection(&mission);
+    let orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission.clone(),
+        CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("unlocked production orchestrator");
     assert!(mission.key_a_dir.join("aak/time_key.sealed").exists());
     assert!(!mission.key_a_dir.join("aak/time.key").exists());
     let record =
@@ -3991,10 +4096,14 @@ fn production_activation_is_blocked_when_time_anchor_is_tampered() {
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let key_a = mission.key_a_dir.clone();
-    let unlocked = production_unlocked(&mission);
-    let mut orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
-            .expect("orchestrator");
+    let (unlocked, volume) = production_protection(&mission);
+    let mut orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("orchestrator");
     fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
     orchestrator.time = RuntimeTimeAdapter::Platform(
         PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
@@ -4036,10 +4145,14 @@ fn purge_plan_requires_usable_time() {
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
     let key_a = mission.key_a_dir.clone();
-    let unlocked = production_unlocked(&mission);
-    let mut orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
-            .expect("orchestrator");
+    let (unlocked, volume) = production_protection(&mission);
+    let mut orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("orchestrator");
     fs::write(key_a.join("aak/time_anchor.bin"), b"tampered").expect("tamper");
     orchestrator.time = RuntimeTimeAdapter::Platform(
         PlatformTimeAdapter::new(key_a, EnvironmentMode::Production).expect("time adapter"),
@@ -4063,10 +4176,14 @@ fn activation_guards_before_commit_refuse_any_write() {
     mission.environment = EnvironmentMode::Production;
     mission.network_mode = NetworkMode::Real;
     mission.collector_mode = CollectorMode::Auto;
-    let unlocked = production_unlocked(&mission);
-    let mut orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission, CancelToken::new(), &unlocked)
-            .expect("orchestrator");
+    let (unlocked, volume) = production_protection(&mission);
+    let mut orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("orchestrator");
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Activate {
             envelope_id: "WRONG-ENVELOPE".into(),

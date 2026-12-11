@@ -4,10 +4,15 @@ Statut : **validé par le porteur produit**, 10 décembre 2026.
 Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 
 > **Implémentation vague 1 (10 décembre 2026)** : `aak/license.json` est écrit de façon
-> atomique avec permissions `0600`. La protection `K_mac` au repos reste à brancher (PR6) ;
-> la release PRODUCTION reste gatée par PR6. Le fichier est relu à chaque projection et
-> l'état affiché est recalculé avec le temps qualifié ; un fichier illisible produit
-> `ABSENT` + notice, jamais `ACTIVE`.
+> atomique avec permissions `0600`. La protection `K_mac` au repos est branchée depuis D29
+> (11 décembre 2026) ; la release PRODUCTION reste gatée par l'exécution R6. Le fichier est
+> relu à chaque projection et l'état affiché est recalculé avec le temps qualifié ; un
+> fichier illisible produit `ABSENT` + notice, jamais `ACTIVE`.
+>
+> **D29 (11 décembre 2026)** : `K_mac` est dérivé de l'enveloppe volume-level
+> `aak/volume_protection.bin`, liée à `volume_id` + `key_a_id`. La licence porte une
+> HMAC-SHA256 hexadécimale ; `K_time` et `org_signing.seed` sont scellés avec les clés
+> volume. Voir `DECISIONS-D29.md`.
 >
 > **Vague 5 (10 décembre 2026)** : l'écran `cloture` affiche les gates et la couverture.
 > L'écriture de `nextAuditDueUtcS` dans le registre v3 reste branchée en vague 6, avec
@@ -27,7 +32,9 @@ Références : `DECISIONS-D20-D28.md` (D22, D23, D25), `ORDER-V2-CONTRACT.md`.
 Une licence par **Clé A**, pas par mission.
 
 ```text
-aak/license.json      # enregistrement autoritaire, protégé K_time/K_mac
+aak/volume_protection.bin  # MK_volume enveloppé par la phrase secrète (D29)
+aak/volume_id.bin          # identifiant de volume stable
+aak/license.json           # enregistrement autoritaire, protégé K_mac
 ```
 
 ```json
@@ -42,13 +49,19 @@ aak/license.json      # enregistrement autoritaire, protégé K_time/K_mac
   "status": "ACTIVE",
   "firstAuditId": "…",
   "lastVerifiedAtUtcS": 1765000000,
-  "protection": "UNPROTECTED"
+  "protection": "K_MAC",
+  "mac": "…64 hex…"
 }
 ```
 
-> **Protection au repos** : l'implémentation TEST écrit `protection: UNPROTECTED` (JSON `0600`).
-> En PRODUCTION, `K_MAC` est requis ; une licence non authentifiée est refusée avec
-> `LICENSE_UNVERIFIED_PROTECTION` et la release reste gatée par PR6.
+> **Protection au repos** : en PRODUCTION, l'enregistrement porte `protection: "K_MAC"` et
+> une HMAC-SHA256 hexadécimale calculée avec le `K_mac` volume-level sur tous les autres
+> champs (domaine `AAK-LICENSE-MAC-V1`). Une licence `UNPROTECTED`, sans MAC, avec une MAC
+> invalide ou calculée par une autre clé est refusée avec
+> `LICENSE_UNVERIFIED_PROTECTION` ou `LICENSE_INVALID_RECORD`. En TEST, `UNPROTECTED` reste
+> accepté ; si une MAC est présente, elle est vérifiée. Une licence `UNPROTECTED` d'un volume
+> TEST n'est jamais promue en PRODUCTION : elle doit être supprimée et l'activation recrée
+> une licence `K_MAC`.
 
 ### 1.1 Démarrage
 
@@ -74,6 +87,9 @@ aak/license.json      # enregistrement autoritaire, protégé K_time/K_mac
   dirigeant.
 - `TIME_UNAVAILABLE` : aucun nouvel audit ; lecture seule ; réconciliation du temps requise.
 - Anti-rollback : compteur d'ancrage + MAC ; un recul de temps bloque les nouveaux audits.
+- Un volume qui a déjà autorisé un audit ne peut pas repartir sur une nouvelle licence si
+  `license.json` disparaît : `LICENSE_RECORD_MISSING` exige une réconciliation. En
+  PRODUCTION, le gate de création utilise le temps qualifié `K_time`, jamais l'horloge brute.
 - Le registre de missions ne conserve qu'un lien `licenseId` et un statut d'affichage non
   autoritaire.
 

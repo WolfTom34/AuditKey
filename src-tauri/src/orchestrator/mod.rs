@@ -725,6 +725,8 @@ pub struct MissionOrchestrator {
     /// Mission-scoped `K_report` for internal report packages.
     #[allow(dead_code)] // Consumed by the U11 report pipeline in P1/P2.
     report_key: Zeroizing<[u8; 32]>,
+    /// Volume-level `K_mac` used to authenticate `aak/license.json`.
+    license_key: Option<Zeroizing<[u8; 32]>>,
     /// Prepared deliverable bytes awaiting Auditor confirmation (session-local).
     prepared_publication: Option<export::PublicationPlan>,
     time: RuntimeTimeAdapter,

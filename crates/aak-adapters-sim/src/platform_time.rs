@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
-use crate::key_a_protection::UnlockedKeyProtection;
+use crate::key_a_protection::{KeyProtectionError, UnlockedKeyProtection};
 use crate::sim_ports_and_alfred::SimTimePolicyAdapter;
 
 const KEY_FILE: &str = "time.key";
@@ -117,10 +117,12 @@ impl PlatformTimeAdapter {
         Self::from_key(key_a_dir, environment, key, key_created)
     }
 
-    /// Creates the adapter with `K_time` sealed under `K_enc` (PR6).
+    /// Creates the adapter with `K_time` sealed under the volume `K_enc`.
     ///
     /// A legacy plaintext `time.key` is migrated once and removed after the sealed file is
-    /// verified. The raw key never remains on `Clé A` after a successful migration.
+    /// verified. A sealed key written by the previous mission-level envelope is re-sealed
+    /// with the volume key when `legacy` is supplied. The raw key never remains on `Clé A`
+    /// after a successful migration.
     ///
     /// # Errors
     /// Returns [`PortError::IntegrityOrStorageFailure`] if the sealed key cannot be opened or
@@ -129,6 +131,7 @@ impl PlatformTimeAdapter {
         key_a_dir: PathBuf,
         environment: EnvironmentMode,
         unlocked: &UnlockedKeyProtection,
+        legacy: Option<&UnlockedKeyProtection>,
     ) -> Result<Self, PortError> {
         if !key_a_dir.is_dir() {
             return Err(PortError::KeyAAbsentOrInvalid);
@@ -137,13 +140,26 @@ impl PlatformTimeAdapter {
         fs::create_dir_all(&aak_dir).map_err(|_| PortError::IntegrityOrStorageFailure)?;
         let sealed_path = aak_dir.join(SEALED_KEY_FILE);
         let legacy_path = aak_dir.join(KEY_FILE);
-        let (key, key_created) = if sealed_path.exists() {
+        let (key, first_use) = if sealed_path.exists() {
             let sealed =
                 fs::read(&sealed_path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-            let key = unlocked
-                .open_time_key(&sealed)
-                .map_err(|_| PortError::IntegrityOrStorageFailure)?;
-            (key, false)
+            match unlocked.open_time_key(&sealed) {
+                Ok(key) => (key, false),
+                Err(KeyProtectionError::WrongPassphraseOrCorrupt) => {
+                    let Some(legacy) = legacy else {
+                        return Err(PortError::IntegrityOrStorageFailure);
+                    };
+                    let key = legacy
+                        .open_time_key(&sealed)
+                        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+                    let resealed = unlocked
+                        .seal_time_key(&key)
+                        .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+                    write_private_file(&sealed_path, &resealed)?;
+                    (key, false)
+                }
+                Err(_) => return Err(PortError::IntegrityOrStorageFailure),
+            }
         } else if legacy_path.exists() {
             let legacy =
                 fs::read(&legacy_path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
@@ -165,16 +181,17 @@ impl PlatformTimeAdapter {
                 .seal_time_key(&key)
                 .map_err(|_| PortError::IntegrityOrStorageFailure)?;
             write_private_file(&sealed_path, &sealed)?;
-            (key, true)
+            let volume_evidence = aak_dir.join("license.json").exists();
+            (key, !volume_evidence)
         };
-        Self::from_key(key_a_dir, environment, key, key_created)
+        Self::from_key(key_a_dir, environment, key, first_use)
     }
 
     fn from_key(
         key_a_dir: PathBuf,
         environment: EnvironmentMode,
         key: Zeroizing<[u8; KEY_LEN]>,
-        key_created: bool,
+        first_use: bool,
     ) -> Result<Self, PortError> {
         let mut boot_id = [0u8; 16];
         getrandom::fill(&mut boot_id).map_err(|_| PortError::IntegrityOrStorageFailure)?;
@@ -182,7 +199,7 @@ impl PlatformTimeAdapter {
             key_a_dir,
             key,
             boot_id,
-            anchor_required: !key_created,
+            anchor_required: !first_use,
             state: Mutex::new(None),
             policy: SimTimePolicyAdapter::new(environment, 1_700_000_000),
             start: Instant::now(),
@@ -466,9 +483,13 @@ mod tests {
     fn protected_time_key_is_sealed_and_reloads() {
         let dir = temp_dir("protected_time");
         let unlocked = unlocked(&dir);
-        let adapter =
-            PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
-                .expect("protected adapter");
+        let adapter = PlatformTimeAdapter::new_protected(
+            dir.clone(),
+            EnvironmentMode::Production,
+            &unlocked,
+            None,
+        )
+        .expect("protected adapter");
         assert_eq!(
             adapter.observe_qualified_time().expect("time").confidence,
             TimeConfidence::LocalAnchored
@@ -476,7 +497,7 @@ mod tests {
         assert!(dir.join("aak/time_key.sealed").exists());
         assert!(!dir.join("aak/time.key").exists());
         let reloaded =
-            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked)
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked, None)
                 .expect("reload");
         assert_eq!(
             reloaded.observe_qualified_time().expect("time").confidence,
@@ -493,9 +514,13 @@ mod tests {
         assert!(dir.join("aak/time.key").exists());
 
         let unlocked = unlocked(&dir);
-        let protected =
-            PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
-                .expect("migrate");
+        let protected = PlatformTimeAdapter::new_protected(
+            dir.clone(),
+            EnvironmentMode::Production,
+            &unlocked,
+            None,
+        )
+        .expect("migrate");
         assert!(dir.join("aak/time_key.sealed").exists());
         assert!(!dir.join("aak/time.key").exists());
         assert_eq!(
@@ -508,16 +533,88 @@ mod tests {
     fn a_tampered_sealed_time_key_is_refused() {
         let dir = temp_dir("sealed_tamper");
         let unlocked = unlocked(&dir);
-        PlatformTimeAdapter::new_protected(dir.clone(), EnvironmentMode::Production, &unlocked)
-            .expect("adapter");
+        PlatformTimeAdapter::new_protected(
+            dir.clone(),
+            EnvironmentMode::Production,
+            &unlocked,
+            None,
+        )
+        .expect("adapter");
         let path = dir.join("aak/time_key.sealed");
         let mut bytes = fs::read(&path).expect("sealed");
         let last = bytes.len() - 1;
         bytes[last] ^= 0x01;
         fs::write(&path, bytes).expect("tamper");
         assert_eq!(
-            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked).err(),
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked, None)
+                .err(),
             Some(PortError::IntegrityOrStorageFailure)
+        );
+    }
+
+    #[test]
+    fn a_missing_time_key_on_a_known_volume_requires_the_anchor() {
+        let dir = temp_dir("time_reset");
+        fs::create_dir_all(dir.join("aak")).expect("aak");
+        fs::write(dir.join("aak/license.json"), b"{}").expect("license");
+        let unlocked = unlocked(&dir);
+        let adapter =
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &unlocked, None)
+                .expect("adapter");
+        assert_eq!(
+            adapter.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::Unavailable
+        );
+    }
+
+    #[test]
+    fn a_mission_sealed_time_key_is_resealed_with_the_volume_key() {
+        let dir = temp_dir("time_reseal");
+        let mission = unlocked(&dir);
+        let mission_adapter = PlatformTimeAdapter::new_protected(
+            dir.clone(),
+            EnvironmentMode::Production,
+            &mission,
+            None,
+        )
+        .expect("mission adapter");
+        mission_adapter
+            .observe_qualified_time()
+            .expect("mission time");
+        let volume_store = crate::key_a_protection::KeyProtectionStore::new_volume(&dir);
+        volume_store
+            .initialize_volume_with_params(
+                b"Correct#Horse#Battery#9",
+                [0x77; 16],
+                aak_ports::OperationalKeyAId([0x32; 16]),
+                16,
+                crate::key_a_protection::KeyProtectionParams::TEST,
+            )
+            .expect("volume envelope");
+        let volume = volume_store
+            .unlock_volume(
+                b"Correct#Horse#Battery#9",
+                [0x77; 16],
+                aak_ports::OperationalKeyAId([0x32; 16]),
+            )
+            .expect("volume unlock");
+        let migrated = PlatformTimeAdapter::new_protected(
+            dir.clone(),
+            EnvironmentMode::Production,
+            &volume,
+            Some(&mission),
+        )
+        .expect("migrate");
+        assert_eq!(
+            migrated.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::LocalAnchored
+        );
+        let reopened =
+            PlatformTimeAdapter::new_protected(dir, EnvironmentMode::Production, &volume, None)
+                .expect("volume only");
+        assert_eq!(
+            reopened.observe_qualified_time().expect("time").confidence,
+            TimeConfidence::LocalAnchored
         );
     }
 

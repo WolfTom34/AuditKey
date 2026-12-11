@@ -48,7 +48,8 @@ Références : `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`, `ORDER-V2-CONTRACT.md`
    `K_time`/`K_mac`, compteur d'ancrage et refus du rollback. L'implémentation TEST actuelle
    est un JSON `0600` avec `protection: UNPROTECTED` ; en PRODUCTION, une licence non
    authentifiée est refusée (`LICENSE_UNVERIFIED_PROTECTION`) et la release reste gatée par
-   PR6.
+   PR6. **Mise à jour D29 (11 décembre 2026)** : `K_mac` est dérivé de l'enveloppe
+   volume-level et la licence est authentifiée en PRODUCTION.
 8. Le registre de missions ne conserve qu'un lien et un statut non autoritaire pour
    l'affichage.
 

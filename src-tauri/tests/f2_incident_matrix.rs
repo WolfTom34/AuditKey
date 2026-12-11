@@ -84,9 +84,30 @@ fn laboratory_incidents_are_refused_in_production() {
             mission.key_a_id,
         )
         .expect("unlock key protection");
-    let mut orchestrator =
-        MissionOrchestrator::new_with_unlocked(mission, aak_ports::CancelToken::new(), &unlocked)
-            .expect("orchestrator");
+    let volume_root = mission.root_dir().to_path_buf();
+    let volume_id = aak_adapters_sim::key_a_protection::read_or_create_volume_id(&volume_root)
+        .expect("volume id");
+    let volume_store =
+        aak_adapters_sim::key_a_protection::KeyProtectionStore::new_volume(&volume_root);
+    volume_store
+        .initialize_volume_with_params(
+            b"Correct#Horse#Battery#9",
+            volume_id,
+            mission.key_a_id,
+            16,
+            aak_adapters_sim::key_a_protection::KeyProtectionParams::TEST,
+        )
+        .expect("initialize volume protection");
+    let volume = volume_store
+        .unlock_volume(b"Correct#Horse#Battery#9", volume_id, mission.key_a_id)
+        .expect("unlock volume protection");
+    let mut orchestrator = MissionOrchestrator::new_with_volume_protection(
+        mission,
+        aak_ports::CancelToken::new(),
+        &unlocked,
+        &volume,
+    )
+    .expect("orchestrator");
     assert_eq!(
         orchestrator.inject_lab_incident(LabIncidentKind::KeyRemoved),
         Err(aak_tauri::OrchestratorError::Workflow(

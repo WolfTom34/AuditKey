@@ -151,6 +151,17 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (revue finale) : 222 tests Rust, 195 tests UI,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **D29 — `K_mac` volume-level (11 décembre 2026)** : enveloppe
+  `aak/volume_protection.bin` liée à `volume_id` + `key_a_id`, dérivation HKDF séparée des
+  clés de mission, licence HMAC-SHA256 (`protection: K_MAC`), `K_time` et
+  `org_signing.seed` scellés sous les clés volume, migration des sceaux mission. Un audit
+  de suivi peut rouvrir licence et temps avec la seule phrase secrète de `Clé A`.
+  Tests : 226 Rust (dont séparation de domaine sur le même MK, migration, altération de
+  licence, reset de temps refusé, projection PRODUCTION), 195 UI. Détail :
+  `DECISIONS-D29.md`.
+- **`./scripts/check-all.sh` → `check-all=OK`** (D29) : 226 tests Rust, 195 tests UI,
+  9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
+  (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
 
 ## Règles
 

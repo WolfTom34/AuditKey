@@ -18,7 +18,7 @@ use hkdf::Hkdf;
 use sha2::Sha256;
 use std::fmt;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -26,12 +26,29 @@ use zeroize::Zeroizing;
 const MAGIC: &[u8; 8] = b"AAKKP001";
 /// Current envelope version.
 const VERSION: u8 = 1;
+/// Volume-level protection filename.
+pub const VOLUME_PROTECTION_FILE: &str = "volume_protection.bin";
+/// Stable volume identifier filename.
+pub const VOLUME_ID_FILE: &str = "volume_id.bin";
+/// Domain separator mixed into the volume HKDF salt.
+const VOLUME_SALT_DOMAIN: &[u8; 16] = b"AAK-VOLUME-V1\0\0\0";
+/// Volume-level subkey info strings. They never overlap the mission-level strings.
+const VOLUME_INFO_K_MAC: &[u8] = b"AAK-VKMAC-V1";
+const VOLUME_INFO_K_ENC: &[u8] = b"AAK-VKENC-V1";
+const VOLUME_INFO_K_SIGN: &[u8] = b"AAK-VKSIGN-V1";
+const VOLUME_INFO_K_EXPORT: &[u8] = b"AAK-VKEXPORT-V1";
+const VOLUME_INFO_K_REPORT: &[u8] = b"AAK-VKREPORT-V1";
 /// Header length before the AEAD ciphertext.
 const HEADER_LEN: usize = 8 + 1 + 12 + 16 + 16 + 16 + 24;
 /// Wrapped `MK` length (32 bytes + 16-byte tag).
 const WRAPPED_MK_LEN: usize = 48;
 /// Exact envelope length.
 const ENVELOPE_LEN: usize = HEADER_LEN + WRAPPED_MK_LEN;
+/// Accepted Argon2 cost bounds on unlock (the file is attacker-controlled storage).
+const MIN_M_COST_KIB: u32 = 8;
+const MAX_M_COST_KIB: u32 = 1_048_576;
+const MAX_T_COST: u32 = 10;
+const MAX_P_COST: u32 = 8;
 /// Domain-separated sealed payload magic.
 const SEAL_MAGIC: &[u8; 8] = b"AAKSEAL1";
 /// Maximum sealed domain length.
@@ -160,28 +177,64 @@ impl fmt::Debug for UnlockedKeyProtection {
 }
 
 impl UnlockedKeyProtection {
-    fn derive(mk: [u8; 32], audit_id: AuditId, key_a_id: OperationalKeyAId) -> Self {
+    fn derive(mk: Zeroizing<[u8; 32]>, audit_id: AuditId, key_a_id: OperationalKeyAId) -> Self {
         let mut salt = [0u8; 32];
         salt[..16].copy_from_slice(&audit_id.0);
         salt[16..].copy_from_slice(&key_a_id.0);
-        let hkdf = Hkdf::<Sha256>::new(Some(&salt), &mk);
+        Self::derive_from_salt(
+            mk,
+            &salt,
+            [
+                b"AAK-KMAC-V1",
+                b"AAK-KENC-V1",
+                b"AAK-KSIGN-V1",
+                b"AAK-KEXPORT-V1",
+                b"AAK-KREPORT-V1",
+            ],
+        )
+    }
+
+    fn derive_volume(
+        mk: Zeroizing<[u8; 32]>,
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+    ) -> Self {
+        let mut salt = [0u8; 48];
+        salt[..16].copy_from_slice(&volume_id);
+        salt[16..32].copy_from_slice(&key_a_id.0);
+        salt[32..].copy_from_slice(VOLUME_SALT_DOMAIN);
+        Self::derive_from_salt(
+            mk,
+            &salt,
+            [
+                VOLUME_INFO_K_MAC,
+                VOLUME_INFO_K_ENC,
+                VOLUME_INFO_K_SIGN,
+                VOLUME_INFO_K_EXPORT,
+                VOLUME_INFO_K_REPORT,
+            ],
+        )
+    }
+
+    fn derive_from_salt(mk: Zeroizing<[u8; 32]>, salt: &[u8], infos: [&[u8]; 5]) -> Self {
+        let hkdf = Hkdf::<Sha256>::new(Some(salt), &mk[..]);
         let mut k_mac = Zeroizing::new([0u8; 32]);
         let mut k_enc = Zeroizing::new([0u8; 32]);
         let mut k_sign = Zeroizing::new([0u8; 32]);
         let mut k_export = Zeroizing::new([0u8; 32]);
         let mut k_report = Zeroizing::new([0u8; 32]);
-        hkdf.expand(b"AAK-KMAC-V1", &mut *k_mac)
+        hkdf.expand(infos[0], &mut *k_mac)
             .expect("fixed HKDF output length");
-        hkdf.expand(b"AAK-KENC-V1", &mut *k_enc)
+        hkdf.expand(infos[1], &mut *k_enc)
             .expect("fixed HKDF output length");
-        hkdf.expand(b"AAK-KSIGN-V1", &mut *k_sign)
+        hkdf.expand(infos[2], &mut *k_sign)
             .expect("fixed HKDF output length");
-        hkdf.expand(b"AAK-KEXPORT-V1", &mut *k_export)
+        hkdf.expand(infos[3], &mut *k_export)
             .expect("fixed HKDF output length");
-        hkdf.expand(b"AAK-KREPORT-V1", &mut *k_report)
+        hkdf.expand(infos[4], &mut *k_report)
             .expect("fixed HKDF output length");
         Self {
-            mk: Zeroizing::new(mk),
+            mk,
             k_mac,
             k_enc,
             k_sign,
@@ -416,6 +469,14 @@ impl KeyProtectionStore {
         }
     }
 
+    /// Creates a volume-level store at `volume_root/aak/volume_protection.bin`.
+    #[must_use]
+    pub fn new_volume(volume_root: &Path) -> Self {
+        Self {
+            path: volume_root.join("aak").join(VOLUME_PROTECTION_FILE),
+        }
+    }
+
     /// Envelope path.
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -425,11 +486,18 @@ impl KeyProtectionStore {
     /// Reads the persisted status without deriving any key.
     #[must_use]
     pub fn status(&self) -> KeyProtectionStatus {
-        let bytes = match fs::read(&self.path) {
-            Ok(bytes) => bytes,
+        let metadata = match fs::symlink_metadata(&self.path) {
+            Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return KeyProtectionStatus::AbsentVerified
             }
+            Err(_) => return KeyProtectionStatus::Unknown,
+        };
+        if !metadata.file_type().is_file() || metadata.len() != ENVELOPE_LEN as u64 {
+            return KeyProtectionStatus::Unknown;
+        }
+        let bytes = match fs::read(&self.path) {
+            Ok(bytes) => bytes,
             Err(_) => return KeyProtectionStatus::Unknown,
         };
         if bytes.len() == ENVELOPE_LEN && &bytes[..8] == MAGIC && bytes[8] == VERSION {
@@ -500,6 +568,48 @@ impl KeyProtectionStore {
         Ok(assessment)
     }
 
+    /// Initializes a volume-level envelope bound to `volume_id` and `key_a_id`.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError::AlreadyInitialized`], [`KeyProtectionError::WeakPassphrase`],
+    /// or storage errors.
+    pub fn initialize_volume(
+        &self,
+        passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        minimum_length: usize,
+    ) -> Result<PassphraseAssessment, KeyProtectionError> {
+        self.initialize_volume_with_params(
+            passphrase,
+            volume_id,
+            key_a_id,
+            minimum_length,
+            KeyProtectionParams::PRODUCTION,
+        )
+    }
+
+    /// Initializes a volume-level envelope with explicit Argon2 parameters.
+    ///
+    /// # Errors
+    /// See [`Self::initialize_volume`].
+    pub fn initialize_volume_with_params(
+        &self,
+        passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        minimum_length: usize,
+        params: KeyProtectionParams,
+    ) -> Result<PassphraseAssessment, KeyProtectionError> {
+        self.initialize_with_params(
+            passphrase,
+            AuditId(volume_id),
+            key_a_id,
+            minimum_length,
+            params,
+        )
+    }
+
     /// Unlocks the envelope and derives the four subkeys.
     ///
     /// # Errors
@@ -511,10 +621,34 @@ impl KeyProtectionStore {
         audit_id: AuditId,
         key_a_id: OperationalKeyAId,
     ) -> Result<UnlockedKeyProtection, KeyProtectionError> {
-        let bytes = fs::read(&self.path).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => KeyProtectionError::Absent,
-            _ => KeyProtectionError::Storage,
-        })?;
+        let mk = self.unlock_mk(passphrase, audit_id, key_a_id)?;
+        Ok(UnlockedKeyProtection::derive(mk, audit_id, key_a_id))
+    }
+
+    /// Unlocks a volume-level envelope and derives the volume subkeys.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError::Absent`], [`KeyProtectionError::InvalidFormat`], or
+    /// [`KeyProtectionError::WrongPassphraseOrCorrupt`].
+    pub fn unlock_volume(
+        &self,
+        passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+    ) -> Result<UnlockedKeyProtection, KeyProtectionError> {
+        let mk = self.unlock_mk(passphrase, AuditId(volume_id), key_a_id)?;
+        Ok(UnlockedKeyProtection::derive_volume(
+            mk, volume_id, key_a_id,
+        ))
+    }
+
+    fn unlock_mk(
+        &self,
+        passphrase: &[u8],
+        audit_id: AuditId,
+        key_a_id: OperationalKeyAId,
+    ) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+        let bytes = read_exact_private(&self.path, ENVELOPE_LEN)?;
         if bytes.len() != ENVELOPE_LEN || &bytes[..8] != MAGIC || bytes[8] != VERSION {
             return Err(KeyProtectionError::InvalidFormat);
         }
@@ -535,6 +669,14 @@ impl KeyProtectionStore {
                     .map_err(|_| KeyProtectionError::InvalidFormat)?,
             ),
         };
+        if !(MIN_M_COST_KIB..=MAX_M_COST_KIB).contains(&params.m_cost_kib)
+            || params.t_cost == 0
+            || params.t_cost > MAX_T_COST
+            || params.p_cost == 0
+            || params.p_cost > MAX_P_COST
+        {
+            return Err(KeyProtectionError::InvalidFormat);
+        }
         if bytes[21..37] != audit_id.0 || bytes[37..53] != key_a_id.0 {
             return Err(KeyProtectionError::InvalidFormat);
         }
@@ -545,21 +687,23 @@ impl KeyProtectionStore {
         let kek = derive_kek(passphrase, &salt, params)?;
         let cipher = XChaCha20Poly1305::new_from_slice(&*kek)
             .map_err(|_| KeyProtectionError::InvalidFormat)?;
-        let mk_bytes = cipher
-            .decrypt(
-                (&nonce).into(),
-                Payload {
-                    msg: &bytes[HEADER_LEN..],
-                    aad: &bytes[..HEADER_LEN],
-                },
-            )
-            .map_err(|_| KeyProtectionError::WrongPassphraseOrCorrupt)?;
+        let mk_bytes = Zeroizing::new(
+            cipher
+                .decrypt(
+                    (&nonce).into(),
+                    Payload {
+                        msg: &bytes[HEADER_LEN..],
+                        aad: &bytes[..HEADER_LEN],
+                    },
+                )
+                .map_err(|_| KeyProtectionError::WrongPassphraseOrCorrupt)?,
+        );
         if mk_bytes.len() != 32 {
             return Err(KeyProtectionError::InvalidFormat);
         }
-        let mut mk = [0u8; 32];
+        let mut mk = Zeroizing::new([0u8; 32]);
         mk.copy_from_slice(&mk_bytes);
-        Ok(UnlockedKeyProtection::derive(mk, audit_id, key_a_id))
+        Ok(mk)
     }
 
     /// Re-wraps `MK` under a new passphrase and fresh salt/nonce.
@@ -620,7 +764,95 @@ impl KeyProtectionStore {
         if readback != bytes {
             return Err(KeyProtectionError::Storage);
         }
+        #[cfg(unix)]
+        if let Some(parent) = self.path.parent() {
+            if let Ok(directory) = fs::File::open(parent) {
+                let _ = directory.sync_all();
+            }
+        }
         Ok(())
+    }
+}
+
+fn read_exact_private(path: &Path, expected_len: usize) -> Result<Vec<u8>, KeyProtectionError> {
+    let metadata = fs::symlink_metadata(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => KeyProtectionError::Absent,
+        _ => KeyProtectionError::Storage,
+    })?;
+    if !metadata.file_type().is_file() || metadata.len() != expected_len as u64 {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|_| KeyProtectionError::Storage)?;
+    let mut bytes = Vec::with_capacity(expected_len);
+    file.read_to_end(&mut bytes)
+        .map_err(|_| KeyProtectionError::Storage)?;
+    if bytes.len() != expected_len {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    Ok(bytes)
+}
+
+/// Reads the stable 16-byte volume identifier.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::Absent`] if the file is missing, or
+/// [`KeyProtectionError`] if it is a symlink, malformed, or unreadable.
+pub fn read_volume_id(volume_root: &Path) -> Result<[u8; 16], KeyProtectionError> {
+    let path = volume_root.join("aak").join(VOLUME_ID_FILE);
+    let bytes = read_exact_private(&path, 16)?;
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&bytes);
+    Ok(id)
+}
+
+/// Reads or creates the stable 16-byte volume identifier.
+///
+/// # Errors
+/// Returns [`KeyProtectionError`] if the file is a symlink, malformed, or cannot be written.
+pub fn read_or_create_volume_id(volume_root: &Path) -> Result<[u8; 16], KeyProtectionError> {
+    match read_volume_id(volume_root) {
+        Ok(id) => Ok(id),
+        Err(KeyProtectionError::Absent) => {
+            let path = volume_root.join("aak").join(VOLUME_ID_FILE);
+            let mut id = [0u8; 16];
+            getrandom::fill(&mut id).map_err(|_| KeyProtectionError::Storage)?;
+            let aak_dir = path.parent().ok_or(KeyProtectionError::Storage)?;
+            fs::create_dir_all(aak_dir).map_err(|_| KeyProtectionError::Storage)?;
+            let tmp = path.with_extension("tmp");
+            let _ = fs::remove_file(&tmp);
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options
+                .open(&tmp)
+                .map_err(|_| KeyProtectionError::Storage)?;
+            file.write_all(&id)
+                .and_then(|()| file.sync_all())
+                .map_err(|_| KeyProtectionError::Storage)?;
+            drop(file);
+            fs::rename(&tmp, &path).map_err(|_| KeyProtectionError::Storage)?;
+            #[cfg(unix)]
+            if let Some(parent) = path.parent() {
+                if let Ok(directory) = fs::File::open(parent) {
+                    let _ = directory.sync_all();
+                }
+            }
+            Ok(id)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -907,6 +1139,137 @@ mod tests {
             & 0o777;
         assert_eq!(mode, 0o600);
     }
+
+    #[test]
+    fn volume_id_is_stable_and_private() {
+        let dir = temp_dir("volume_id");
+        let first = read_or_create_volume_id(&dir).expect("create");
+        let second = read_or_create_volume_id(&dir).expect("read");
+        assert_eq!(first, second);
+        assert!(dir.join("aak/volume_id.bin").is_file());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join("aak/volume_id.bin"))
+                .expect("metadata")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn volume_envelope_is_bound_to_volume_and_key() {
+        let dir = temp_dir("volume_envelope");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let volume = [0x55; 16];
+        let store = KeyProtectionStore::new_volume(&dir);
+        store
+            .initialize_volume_with_params(strong(), volume, key, 16, KeyProtectionParams::TEST)
+            .expect("initialize");
+        let unlocked = store.unlock_volume(strong(), volume, key).expect("unlock");
+        assert_ne!(unlocked.k_mac(), &[0u8; 32]);
+        let reopened = store.unlock_volume(strong(), volume, key).expect("reopen");
+        assert_eq!(unlocked.k_mac(), reopened.k_mac());
+        assert!(store.unlock_volume(strong(), [0x56; 16], key).is_err());
+        assert!(store
+            .unlock_volume(strong(), volume, OperationalKeyAId([0xA2; 16]))
+            .is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mission_and_volume_envelopes_coexist_in_one_root() {
+        let dir = temp_dir("volume_domain");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let binding = [0x55; 16];
+        let mission = KeyProtectionStore::new(&dir);
+        mission
+            .initialize_with_params(
+                strong(),
+                AuditId(binding),
+                key,
+                16,
+                KeyProtectionParams::TEST,
+            )
+            .expect("mission");
+        let volume = KeyProtectionStore::new_volume(&dir);
+        volume
+            .initialize_volume_with_params(strong(), binding, key, 16, KeyProtectionParams::TEST)
+            .expect("volume");
+        let mission_keys = mission
+            .unlock(strong(), AuditId(binding), key)
+            .expect("mission unlock");
+        let volume_keys = volume
+            .unlock_volume(strong(), binding, key)
+            .expect("volume unlock");
+        assert_ne!(mission_keys.k_mac(), volume_keys.k_mac());
+        assert_ne!(mission_keys.k_enc(), volume_keys.k_enc());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn volume_and_mission_keys_are_domain_separated_for_the_same_mk() {
+        let mk = [0x5A; 32];
+        let binding = AuditId([0x55; 16]);
+        let key = OperationalKeyAId([0xA1; 16]);
+        let mission = UnlockedKeyProtection::derive(Zeroizing::new(mk), binding, key);
+        let volume = UnlockedKeyProtection::derive_volume(Zeroizing::new(mk), binding.0, key);
+        assert_ne!(mission.k_mac(), volume.k_mac());
+        assert_ne!(mission.k_enc(), volume.k_enc());
+        assert_ne!(mission.k_sign(), volume.k_sign());
+        assert_ne!(mission.k_export(), volume.k_export());
+        assert_ne!(mission.k_report(), volume.k_report());
+    }
+
+    #[test]
+    fn organization_vault_migrates_a_legacy_mission_seal() {
+        let dir = temp_dir("vault_migration");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let audit = AuditId([0x31; 16]);
+        let volume_id = [0x55; 16];
+        let mission = KeyProtectionStore::new(&dir);
+        mission
+            .initialize_with_params(strong(), audit, key, 16, KeyProtectionParams::TEST)
+            .expect("mission");
+        let mission_keys = mission
+            .unlock(strong(), audit, key)
+            .expect("mission unlock");
+        let vault = OrganizationKeyVault::new(&dir);
+        let seed = vault.load_or_create(&mission_keys).expect("seed");
+        let volume = KeyProtectionStore::new_volume(&dir);
+        volume
+            .initialize_volume_with_params(strong(), volume_id, key, 16, KeyProtectionParams::TEST)
+            .expect("volume");
+        let volume_keys = volume
+            .unlock_volume(strong(), volume_id, key)
+            .expect("volume unlock");
+        assert_eq!(
+            vault.load_or_create_with_fallback(&volume_keys, None).err(),
+            Some(KeyProtectionError::WrongPassphraseOrCorrupt)
+        );
+        let migrated = vault
+            .load_or_create_with_fallback(&volume_keys, Some(&mission_keys))
+            .expect("migrate");
+        assert_eq!(*seed, *migrated);
+        let reread = vault
+            .load_or_create_with_fallback(&volume_keys, None)
+            .expect("reload with volume key");
+        assert_eq!(*seed, *reread);
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+fn seed_from_bytes(bytes: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+    let bytes = Zeroizing::new(bytes);
+    if bytes.len() != 32 {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut seed = Zeroizing::new([0u8; 32]);
+    seed.copy_from_slice(&bytes);
+    Ok(seed)
 }
 
 /// Organisation signing seed sealed under `K_enc` (`aak/org_signing.seed`).
@@ -935,18 +1298,43 @@ impl OrganizationKeyVault {
         if self.path.exists() {
             let sealed = fs::read(&self.path).map_err(|_| KeyProtectionError::Storage)?;
             let bytes = unlocked.open_bytes(b"org-signing-seed", &sealed)?;
-            if bytes.len() != 32 {
-                return Err(KeyProtectionError::InvalidFormat);
-            }
-            let mut seed = Zeroizing::new([0u8; 32]);
-            seed.copy_from_slice(&bytes);
-            return Ok(seed);
+            return seed_from_bytes(bytes);
         }
         let mut seed = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *seed).map_err(|_| KeyProtectionError::Storage)?;
         let sealed = unlocked.seal_bytes(b"org-signing-seed", &*seed)?;
         self.write(&sealed)?;
         Ok(seed)
+    }
+
+    /// Loads the seed with a primary key, migrating a legacy mission-key seal once.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError`] if the sealed file cannot be opened with either key or
+    /// the re-sealed file cannot be written.
+    pub fn load_or_create_with_fallback(
+        &self,
+        primary: &UnlockedKeyProtection,
+        legacy: Option<&UnlockedKeyProtection>,
+    ) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+        if self.path.exists() {
+            let sealed = fs::read(&self.path).map_err(|_| KeyProtectionError::Storage)?;
+            match primary.open_bytes(b"org-signing-seed", &sealed) {
+                Ok(bytes) => return seed_from_bytes(bytes),
+                Err(KeyProtectionError::WrongPassphraseOrCorrupt) => {
+                    let Some(legacy) = legacy else {
+                        return Err(KeyProtectionError::WrongPassphraseOrCorrupt);
+                    };
+                    let bytes = legacy.open_bytes(b"org-signing-seed", &sealed)?;
+                    let seed = seed_from_bytes(bytes)?;
+                    let resealed = primary.seal_bytes(b"org-signing-seed", &*seed)?;
+                    self.write(&resealed)?;
+                    return Ok(seed);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        self.load_or_create(primary)
     }
 
     /// Replaces the organisation seed with a fresh value.
@@ -987,6 +1375,12 @@ impl OrganizationKeyVault {
         let readback = fs::read(&self.path).map_err(|_| KeyProtectionError::Storage)?;
         if readback != bytes {
             return Err(KeyProtectionError::Storage);
+        }
+        #[cfg(unix)]
+        if let Some(parent) = self.path.parent() {
+            if let Ok(directory) = fs::File::open(parent) {
+                let _ = directory.sync_all();
+            }
         }
         Ok(())
     }

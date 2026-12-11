@@ -27,11 +27,12 @@ use crate::mission_registry::MissionRegistry;
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_adapters_sim::key_a_protection::{
-    KeyProtectionError, KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection,
-    MIN_PASSPHRASE_LENGTH,
+    read_or_create_volume_id, read_volume_id, KeyProtectionError, KeyProtectionStatus,
+    KeyProtectionStore, UnlockedKeyProtection, MIN_PASSPHRASE_LENGTH,
 };
 use aak_adapters_sim::SecretSlab4;
 use aak_ports::OriginTaggedEvent;
+use aak_ports::TimePort;
 
 fn registry_now() -> u64 {
     SystemTime::now()
@@ -120,17 +121,59 @@ fn protection_error(error: KeyProtectionError) -> String {
     error.to_string()
 }
 
-/// Initializes a missing envelope or unlocks an existing one for a mission.
-fn unlock_or_initialize(
-    state: &State<'_, AppState>,
-    mission: &crate::orchestrator::MissionConfig,
-    create: bool,
-) -> Result<Option<UnlockedKeyProtection>, String> {
-    if mission.environment == aak_ports::EnvironmentMode::Test {
-        return Ok(None);
+/// Refuses a missing licence when the registry already authorized an audit.
+///
+/// A MAC proves integrity, not freshness: deleting `license.json` must never restart a
+/// 365-day term. The registry keeps `license_id` on every authorized mission.
+fn require_license_continuity(
+    registry: &MissionRegistry,
+    license: Option<&crate::license::LicenseRecord>,
+) -> Result<(), String> {
+    let prior_license = registry
+        .list()
+        .map_err(|error| error.code().to_owned())?
+        .iter()
+        .any(|entry| entry.license_id.is_some());
+    if license.is_none() && prior_license {
+        return Err("LICENSE_RECORD_MISSING".to_owned());
     }
-    let passphrase = take_key_passphrase(state)?.ok_or("KEY_PASSPHRASE_REQUIRED")?;
-    unlock_or_initialize_with(&passphrase, mission, create)
+    Ok(())
+}
+
+/// Initializes a missing envelope or unlocks an existing volume-level one.
+fn unlock_volume(
+    root: &std::path::Path,
+    key_a_id: aak_ports::OperationalKeyAId,
+    passphrase: &[u8],
+    create: bool,
+) -> Result<UnlockedKeyProtection, String> {
+    let store = KeyProtectionStore::new_volume(root);
+    match store.status() {
+        KeyProtectionStatus::AbsentVerified if create => {
+            match read_volume_id(root) {
+                // A volume id without its envelope is not a first use: never replace the
+                // volume key silently, it would orphan the licence, K_time and org seed.
+                Ok(_) => return Err("KEY_PROTECTION_ENVELOPE_MISSING".to_owned()),
+                Err(KeyProtectionError::Absent) => {}
+                Err(error) => return Err(protection_error(error)),
+            }
+            let volume_id = read_or_create_volume_id(root).map_err(protection_error)?;
+            store
+                .initialize_volume(passphrase, volume_id, key_a_id, MIN_PASSPHRASE_LENGTH)
+                .map_err(protection_error)?;
+            store
+                .unlock_volume(passphrase, volume_id, key_a_id)
+                .map_err(protection_error)
+        }
+        KeyProtectionStatus::AbsentVerified => Err("KEY_PROTECTION_ENVELOPE_MISSING".to_owned()),
+        KeyProtectionStatus::Locked => {
+            let volume_id = read_volume_id(root).map_err(protection_error)?;
+            store
+                .unlock_volume(passphrase, volume_id, key_a_id)
+                .map_err(protection_error)
+        }
+        KeyProtectionStatus::Unknown => Err("KEY_PROTECTION_UNKNOWN".to_owned()),
+    }
 }
 
 fn unlock_or_initialize_with(
@@ -205,6 +248,7 @@ pub fn create_mission(
     let previous_audit_id = config.previous_audit_id.clone();
     let mut mission = config.into_config()?;
     let root = mission.key_a_dir.clone();
+    let production = mission.environment == aak_ports::EnvironmentMode::Production;
     let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
     match registry.entry(mission.audit_id.0) {
         Ok(_) => return Err("AUDIT_ID_ALREADY_EXISTS".to_owned()),
@@ -216,17 +260,48 @@ pub fn create_mission(
         .map(parse_hex16)
         .transpose()?
         .map(|id| id.0);
+    let passphrase = if production {
+        Some(take_key_passphrase(&state)?.ok_or("KEY_PASSPHRASE_REQUIRED")?)
+    } else {
+        None
+    };
+    let volume_unlocked = match passphrase.as_deref() {
+        Some(passphrase) => Some(unlock_volume(&root, mission.key_a_id, passphrase, true)?),
+        None => None,
+    };
     let license = crate::license::load_for(
         &root,
-        mission.environment == aak_ports::EnvironmentMode::Production,
+        production,
+        volume_unlocked.as_ref().map(UnlockedKeyProtection::k_mac),
     )
     .map_err(|error| error.code().to_owned())?;
-    let now = registry_now();
+    require_license_continuity(&registry, license.as_ref())?;
+    let (now, time_available) = if production {
+        let volume = volume_unlocked
+            .as_ref()
+            .ok_or("KEY_PROTECTION_REQUIRED".to_owned())?;
+        let time = aak_adapters_sim::PlatformTimeAdapter::new_protected(
+            root.clone(),
+            aak_ports::EnvironmentMode::Production,
+            volume,
+            None,
+        )
+        .map_err(|_| "LICENSE_TIME_UNAVAILABLE".to_owned())?;
+        let observation = time
+            .observe_qualified_time()
+            .map_err(|_| "LICENSE_TIME_UNAVAILABLE".to_owned())?;
+        (observation.utc_seconds, observation.is_usable())
+    } else {
+        (registry_now(), true)
+    };
     let license_state = license
         .as_ref()
         .map_or(crate::license::LicenseState::Absent, |record| {
-            record.state_at(now, true)
+            record.state_at(now, time_available)
         });
+    if license.is_some() && !time_available {
+        return Err("LICENSE_TIME_UNAVAILABLE".to_owned());
+    }
     if license.is_some() && license_state != crate::license::LicenseState::Active {
         return Err("LICENSE_NOT_ACTIVE".to_owned());
     }
@@ -268,7 +343,10 @@ pub fn create_mission(
     }
     mission.key_a_root = Some(root);
     mission.key_a_dir = mission_dir;
-    let unlocked = unlock_or_initialize(&state, &mission, true)?;
+    let mission_unlocked = match passphrase.as_deref() {
+        Some(passphrase) => unlock_or_initialize_with(passphrase, &mission, true)?,
+        None => None,
+    };
     let mut guard = state
         .orchestrator
         .lock()
@@ -279,11 +357,14 @@ pub fn create_mission(
         }
     }
     state.cancel.reset();
-    let orchestrator = match unlocked.as_ref() {
-        Some(unlocked) => {
-            MissionOrchestrator::new_with_unlocked(mission, state.cancel.clone(), unlocked)
-        }
-        None => MissionOrchestrator::new_with_cancel(mission, state.cancel.clone()),
+    let orchestrator = match (mission_unlocked.as_ref(), volume_unlocked.as_ref()) {
+        (Some(mission_keys), Some(volume_keys)) => MissionOrchestrator::new_with_volume_protection(
+            mission,
+            state.cancel.clone(),
+            mission_keys,
+            volume_keys,
+        ),
+        _ => MissionOrchestrator::new_with_cancel(mission, state.cancel.clone()),
     }
     .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
@@ -315,7 +396,25 @@ pub fn open_mission(
         .map_err(|error| error.code().to_owned())?;
     mission.key_a_root = Some(root);
     mission.key_a_dir = mission_dir;
-    let unlocked = unlock_or_initialize(&state, &mission, false)?;
+    let production = mission.environment == aak_ports::EnvironmentMode::Production;
+    let passphrase = if production {
+        Some(take_key_passphrase(&state)?.ok_or("KEY_PASSPHRASE_REQUIRED")?)
+    } else {
+        None
+    };
+    let volume_unlocked = match passphrase.as_deref() {
+        Some(passphrase) => Some(unlock_volume(
+            mission.root_dir(),
+            mission.key_a_id,
+            passphrase,
+            false,
+        )?),
+        None => None,
+    };
+    let mission_unlocked = match passphrase.as_deref() {
+        Some(passphrase) => unlock_or_initialize_with(passphrase, &mission, false)?,
+        None => None,
+    };
     let mut guard = state
         .orchestrator
         .lock()
@@ -324,13 +423,16 @@ pub fn open_mission(
         return Err("MISSION_ALREADY_OPEN".to_owned());
     }
     state.cancel.reset();
-    let orchestrator = match unlocked.as_ref() {
-        Some(unlocked) => MissionOrchestrator::open_existing_with_unlocked(
-            mission,
-            state.cancel.clone(),
-            unlocked,
-        ),
-        None => MissionOrchestrator::open_existing_with_cancel(mission, state.cancel.clone()),
+    let orchestrator = match (mission_unlocked.as_ref(), volume_unlocked.as_ref()) {
+        (Some(mission_keys), Some(volume_keys)) => {
+            MissionOrchestrator::open_existing_with_volume_protection(
+                mission,
+                state.cancel.clone(),
+                mission_keys,
+                volume_keys,
+            )
+        }
+        _ => MissionOrchestrator::open_existing_with_cancel(mission, state.cancel.clone()),
     }
     .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
@@ -663,6 +765,64 @@ mod tests {
             .contains("WEAK_PASSPHRASE"));
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&weak);
+    }
+
+    #[test]
+    fn volume_protection_initializes_once_and_reopens_across_audits() {
+        let dir = temp_dir("volume_flow");
+        let mission = production_mission(&dir);
+        let passphrase = b"Correct#Horse#Battery#9";
+        let first = unlock_volume(&dir, mission.key_a_id, passphrase, true).expect("create");
+        assert!(dir.join("aak/volume_protection.bin").exists());
+        assert!(dir.join("aak/volume_id.bin").exists());
+        let k_mac = *first.k_mac();
+        drop(first);
+
+        let reopened = unlock_volume(&dir, mission.key_a_id, passphrase, false).expect("open");
+        assert_eq!(*reopened.k_mac(), k_mac);
+        assert!(
+            unlock_volume(&dir, mission.key_a_id, b"Wrong#Horse#Battery#9", false)
+                .unwrap_err()
+                .contains("WRONG_PASSPHRASE")
+        );
+
+        fs::remove_file(dir.join("aak/volume_protection.bin")).expect("remove envelope");
+        assert_eq!(
+            unlock_volume(&dir, mission.key_a_id, passphrase, true).err(),
+            Some("KEY_PROTECTION_ENVELOPE_MISSING".to_owned())
+        );
+        assert!(!dir.join("aak/volume_protection.bin").exists());
+
+        let other = temp_dir("volume_other");
+        let other_mission = production_mission(&other);
+        assert_eq!(
+            unlock_volume(&other, other_mission.key_a_id, passphrase, false).err(),
+            Some("KEY_PROTECTION_ENVELOPE_MISSING".to_owned())
+        );
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn a_missing_licence_cannot_restart_a_known_volume() {
+        let dir = temp_dir("license_continuity");
+        let audit = [0x11; 16];
+        let registry = MissionRegistry::open(dir.clone()).expect("registry");
+        registry
+            .ensure_mission(audit, [0x42; 16], 1, None)
+            .expect("mission");
+        registry
+            .set_license_id(audit, "LIC-001")
+            .expect("license id");
+        assert_eq!(
+            require_license_continuity(&registry, None),
+            Err("LICENSE_RECORD_MISSING".to_owned())
+        );
+        let record =
+            crate::license::LicenseRecord::start("LIC-001", aak_ports::hex_encode(&audit), 1)
+                .expect("record");
+        assert_eq!(require_license_continuity(&registry, Some(&record)), Ok(()));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
