@@ -102,13 +102,13 @@ pub(crate) fn legacy_plan(
             Some(EcCommandPlan {
                 remediation,
                 read_command: format!(
-                    "Get-NetFirewallRule -DisplayName '{rule_name}' | Select-Object Enabled | ConvertTo-Json -Compress"
+                    "Get-NetFirewallRule -Name '{rule_name}' | Select-Object Enabled | ConvertTo-Json -Compress"
                 ),
-                write_command: format!("Disable-NetFirewallRule -DisplayName '{rule_name}'"),
+                write_command: format!("Disable-NetFirewallRule -Name '{rule_name}'"),
                 verify_command: format!(
-                    "Get-NetFirewallRule -DisplayName '{rule_name}' | Select-Object Enabled | ConvertTo-Json -Compress"
+                    "Get-NetFirewallRule -Name '{rule_name}' | Select-Object Enabled | ConvertTo-Json -Compress"
                 ),
-                rollback_command: format!("Enable-NetFirewallRule -DisplayName '{rule_name}'"),
+                rollback_command: format!("Enable-NetFirewallRule -Name '{rule_name}'"),
             })
         }
         _ => None,

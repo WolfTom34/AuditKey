@@ -85,32 +85,38 @@ attribuée sans verdict, collecte/UI livrées.
 |---|---|---|---|
 | R01 | B | TQ | B |
 | R02 | PU | PU | PU |
-| R03 | B (PostgreSQL `INCERTAIN`) | TQ | B |
+| R03 | B (6 protocoles) | TQ | B |
 | R04 | B | TQ | B |
 | R05 | B | TQ | B |
 | R06 | B | TQ | B |
 | R07 | B | TQ | B |
 | R08 | B | TQ | B |
 | R09 | B | TQ | B |
-| R10 | PU | PU | PU |
-| R11 | B | TQ | B |
-| R12 | PU | PU | PU |
-| R13 | PU | PU | PU |
+| R10 | B | TQ | B |
+| R11 | B | `UNAVAILABLE:28` | B |
+| R12 | B (`PARTIAL`) | TQ | B |
+| R13 | B | `UNAVAILABLE:28` | B |
 | R14 | B | TQ | B |
-| R15 | PU | PU | PU |
+| R15 | B | TQ | B |
 | R16 | B | TQ | B |
 | R17 | hors (produit) | hors (produit) | hors |
 | R18 | B | TQ | B |
 | R19 | B | TQ | B |
 | R20 | S | TQ | B |
-| R21 | PU | PU | PU |
-| R22 | PU | PU | PU |
+| R21 | B | TQ | B |
+| R22 | B | TQ | B |
 | R23 | B (`NEGOTIATE`) | TQ | B |
 | R24 | B | TQ | B |
 
-`R03` : PostgreSQL/MySQL/MSSQL ; Oracle `UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch
-`UNAVAILABLE(PROTOCOL_UNSUPPORTED)`. `R23` est limité à `NEGOTIATE`, sans authentification ni
-montage. `R20` est actif et séparé. `R17` est hors produit.
+`R03` : PostgreSQL/MySQL/MSSQL/MongoDB (`listDatabases`)/Redis (`PING`)/Elasticsearch-OpenSearch
+(`GET /`) ; Oracle `UNAVAILABLE(DEFERRED)`. `R08` est **SNMP UDP/161** (le service `ssh`
+n’active que `R12`). `R06` envoie `USER anonymous`/`PASS anonymous@` ; `R07` négocie RFB ;
+`R12` est limité au banner SSHv2 et retourne `PARTIAL` faute de preuve de configuration.
+`R11`/`R13` sont `UNAVAILABLE:28` sous Windows (outil natif absent). `R24` lit le chiffrement
+Wi-Fi (`system_profiler SPAirPortDataType` / `netsh wlan show interfaces`), pas seulement le
+SSID. `R23` est limité à
+`NEGOTIATE`, sans authentification ni montage. `R20` est actif et séparé. `R17` est hors
+produit.
 
 ## 4. EC — état qualifié et livraison D14
 

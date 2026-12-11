@@ -261,10 +261,8 @@ fn declared_services_select_the_matching_controls() {
         service_controls(ServiceKind::Smb, &[]),
         vec![(1, 445), (23, 445)]
     );
-    assert_eq!(
-        service_controls(ServiceKind::Ssh, &[]),
-        vec![(8, 22), (12, 22)]
-    );
+    assert_eq!(service_controls(ServiceKind::Ssh, &[]), vec![(12, 22)]);
+    assert_eq!(service_controls(ServiceKind::Snmp, &[]), vec![(8, 161)]);
     assert_eq!(
         service_controls(ServiceKind::Https, &[]),
         vec![(13, 443), (15, 443), (16, 443)]
@@ -311,7 +309,7 @@ fn r03_without_protocol_is_unavailable_not_http() {
 }
 
 #[test]
-fn net07_is_explicitly_unavailable_on_windows() {
+fn net07_uses_native_passive_sockets_on_windows() {
     let mut adapter = RealNetworkAdapter::for_os(TargetOs::Windows);
     let scope = NetworkScope {
         interface: "Ethernet".into(),
@@ -329,7 +327,7 @@ fn net07_is_explicitly_unavailable_on_windows() {
         .expect("unavailable");
     assert!(matches!(
         output.support,
-        CapabilitySupport::Unavailable { reason_code: 15 }
+        CapabilitySupport::ImplementedUntested | CapabilitySupport::Unavailable { reason_code: 29 }
     ));
 }
 

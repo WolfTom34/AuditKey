@@ -400,7 +400,7 @@ pub(crate) fn probe_h13(
                     "-NoProfile",
                     "-NonInteractive",
                     "-Command",
-                    "$ErrorActionPreference='Stop'; try { Get-LocalUser -Name Guest | Select-Object -ExpandProperty Enabled } catch { 'ERROR' }",
+                    "$ErrorActionPreference='Stop'; try { $u=Get-CimInstance Win32_UserAccount -Filter \"LocalAccount=True\" | Where-Object { $_.SID -like '*-501' } | Select-Object -First 1; if ($null -eq $u) { 'ERROR' } elseif ($u.Disabled) { 'False' } else { 'True' } } catch { 'ERROR' }",
                 ],
                 budget,
                 cancel,

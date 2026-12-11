@@ -210,7 +210,11 @@ impl MissionOrchestrator {
                     asset_id,
                     ipv4: entry.ipv4,
                     port: Some(port),
-                    protocol: aak_ports::ServiceProtocol::Tcp,
+                    protocol: if control_index == 8 {
+                        aak_ports::ServiceProtocol::Udp
+                    } else {
+                        aak_ports::ServiceProtocol::Tcp
+                    },
                     database_protocol: entry.database_protocol,
                     hostname: None,
                 };

@@ -188,10 +188,14 @@ impl RealNetworkAdapter {
         }
         match control.index() {
             0 => return Self::smb2_output(target, raw, false),
+            5 => return Self::protocol_output(target, raw, protocols::ftp_anonymous),
+            6 => return Self::protocol_output(target, raw, protocols::vnc_security),
+            7 => return Self::protocol_output(target, raw, protocols::snmp_public),
             8 => return Self::rtsp_output(target, raw),
             9 => return Self::printer_output(target, raw),
-            10 => return Self::nfs_output(target, raw),
-            12 => return Self::tls_output(target, raw),
+            10 => return self.nfs_output(target, raw),
+            11 => return Self::protocol_output(target, raw, protocols::ssh_config),
+            12 => return self.tls_output(target, raw),
             13 => return self.passive_ssdp(target, budget, cancel, raw),
             17 => return Ok(Self::classify_device_output(target)),
             18 => return Ok(Self::inventory_relation_output()),

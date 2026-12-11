@@ -170,7 +170,7 @@ const REAL_NETWORK_CONTROLS: [(u8, u16); 10] = [
     (5, 23),    // R05 Telnet
     (6, 21),    // R06 FTP
     (7, 5900),  // R07 VNC
-    (8, 22),    // R08 SSH
+    (8, 161),   // R08 SNMP
     (9, 554),   // R09 RTSP
     (10, 9100), // R10 printing
     (11, 2049), // R11 NFS

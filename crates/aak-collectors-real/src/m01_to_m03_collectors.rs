@@ -96,6 +96,47 @@ pub fn parse_filevault_status(text: &str) -> Option<bool> {
     }
 }
 
+/// Parses Windows `Get-NetFirewallProfile | ConvertTo-Json` output.
+///
+/// Uses typed JSON rather than localized `netsh` labels.
+#[must_use]
+pub fn parse_windows_firewall_json(text: &str) -> Option<bool> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let profiles = value.as_array()?;
+    let mut states = Vec::new();
+    for profile in profiles {
+        states.push(profile.get("Enabled")?.as_bool()?);
+    }
+    if states.len() == 3 {
+        Some(states.iter().all(|enabled| *enabled))
+    } else {
+        None
+    }
+}
+
+/// Parses Windows `Get-BitLockerVolume` JSON with the numeric `p` protection alias.
+#[must_use]
+pub fn parse_bitlocker_json(text: &str) -> Option<bool> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    match value.get("p")?.as_i64()? {
+        1 => Some(true),
+        0 => Some(false),
+        _ => None,
+    }
+}
+
+/// Parses `RealTimeProtectionEnabled|AntivirusSignatureAge` (days).
+///
+/// Returns `Some(true)` only when real-time protection is enabled and signatures are at most
+/// seven days old.
+#[must_use]
+pub fn parse_realtime_signature_age(text: &str) -> Option<bool> {
+    let (enabled, age) = text.trim().split_once('|')?;
+    let enabled = enabled.trim().eq_ignore_ascii_case("true");
+    let age = age.trim().parse::<u64>().ok()?;
+    Some(enabled && age <= 7)
+}
+
 /// Parses Windows `manage-bde -status C:` (`Protection On` / `Protection Off`).
 #[must_use]
 pub fn parse_bde_protection(text: &str) -> Option<bool> {
@@ -300,8 +341,13 @@ fn probe_h05(
         }
         TargetOs::Windows => {
             let Some(output) = run_probe(
-                "netsh",
-                &["advfirewall", "show", "allprofiles", "state"],
+                "powershell",
+                &[
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$ErrorActionPreference='Stop'; Get-NetFirewallProfile | Select-Object Name,Enabled | ConvertTo-Json -Compress",
+                ],
                 budget,
                 cancel,
             )?
@@ -312,7 +358,7 @@ fn probe_h05(
                 output,
                 CapabilitySupport::AvailableVerified,
                 DataQuality::Valid,
-                parse_netsh_firewall,
+                parse_windows_firewall_json,
             ))
         }
         TargetOs::Other => Ok(Probe::unavailable(reason_codes::UNSUPPORTED_OS)),
@@ -370,31 +416,29 @@ fn probe_h07(
 ) -> Result<Probe, PortError> {
     match os {
         TargetOs::MacOs => {
-            let Some(output) = run_probe(
-                "defaults",
-                &[
-                    "read",
-                    "/Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Info.plist",
-                    "CFBundleShortVersionString",
-                ],
-                budget,
-                cancel,
-            )?
-            else {
-                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
-            };
-            Ok(interpret(
-                output,
-                CapabilitySupport::AvailableVerified,
-                DataQuality::Partial,
-                |text| {
-                    if text.trim().is_empty() {
-                        None
-                    } else {
-                        Some(true)
-                    }
+            let path = "/Library/Apple/System/Library/CoreServices/XProtect.bundle";
+            let present = std::path::Path::new(path).exists();
+            let age_days = std::fs::metadata(path)
+                .ok()
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|modified| {
+                    std::time::SystemTime::now()
+                        .duration_since(modified)
+                        .ok()
+                        .map(|duration| duration.as_secs() / 86_400)
+                });
+            let raw =
+                format!("xprotect_bundle_present={present};age_days={age_days:?}").into_bytes();
+            Ok(Probe {
+                support: CapabilitySupport::AvailableVerified,
+                quality: DataQuality::Partial,
+                observation_code: match age_days {
+                    Some(age) if age <= 7 => 1,
+                    Some(_) => 2,
+                    None => 0,
                 },
-            ))
+                raw,
+            })
         }
         TargetOs::Windows => {
             let Some(output) = run_probe(
@@ -403,7 +447,7 @@ fn probe_h07(
                     "-NoProfile",
                     "-NonInteractive",
                     "-Command",
-                    "$ErrorActionPreference='Stop'; try { if ((Get-MpComputerStatus).RealTimeProtectionEnabled) { 'True' } else { 'False' } } catch { 'ERROR' }",
+                    "$ErrorActionPreference='Stop'; try { $s=Get-MpComputerStatus; '{0}|{1}' -f $s.RealTimeProtectionEnabled,$s.AntivirusSignatureAge } catch { 'ERROR' }",
                 ],
                 budget,
                 cancel,
@@ -415,7 +459,7 @@ fn probe_h07(
                 output,
                 CapabilitySupport::AvailableVerified,
                 DataQuality::Valid,
-                parse_true_false,
+                parse_realtime_signature_age,
             ))
         }
         TargetOs::Other => Ok(Probe::unavailable(reason_codes::UNSUPPORTED_OS)),
@@ -440,14 +484,25 @@ fn probe_h08(
             ))
         }
         TargetOs::Windows => {
-            let Some(output) = run_probe("manage-bde", &["-status", "C:"], budget, cancel)? else {
+            let Some(output) = run_probe(
+                "powershell",
+                &[
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$ErrorActionPreference='Stop'; try { Get-BitLockerVolume -MountPoint 'C:' | Select-Object @{n='p';e={[int]$_.ProtectionStatus}} | ConvertTo-Json -Compress } catch { 'ERROR' }",
+                ],
+                budget,
+                cancel,
+            )?
+            else {
                 return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
             };
             Ok(interpret(
                 output,
                 CapabilitySupport::AvailableVerified,
                 DataQuality::Valid,
-                parse_bde_protection,
+                parse_bitlocker_json,
             ))
         }
         TargetOs::Other => Ok(Probe::unavailable(reason_codes::UNSUPPORTED_OS)),

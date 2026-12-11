@@ -66,6 +66,8 @@ pub enum ServiceKind {
     Https = 11,
     /// Declared database service (`R03`, `OD-27`).
     Database = 12,
+    /// SNMP (`R08`), UDP/161.
+    Snmp = 13,
 }
 
 impl ServiceKind {
@@ -85,6 +87,7 @@ impl ServiceKind {
             "http" => Some(Self::Http),
             "https" => Some(Self::Https),
             "database" => Some(Self::Database),
+            "snmp" => Some(Self::Snmp),
             _ => None,
         }
     }
@@ -105,6 +108,7 @@ impl ServiceKind {
             10 => Some(Self::Http),
             11 => Some(Self::Https),
             12 => Some(Self::Database),
+            13 => Some(Self::Snmp),
             _ => None,
         }
     }

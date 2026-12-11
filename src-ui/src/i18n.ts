@@ -919,6 +919,8 @@ export const messages: Record<string, string> = {
   "Vérifier la confirmation": "Check confirmation",
   "Le code n'est pas encore confirmé dans la fenêtre SECRET_UI.":
     "The code has not been confirmed in the SECRET_UI window.",
+  "Collecte non élevée : les contrôles qui exigent les droits administrateur resteront UNAVAILABLE/PARTIAL. Relancez l'application avec les droits adaptés pour une couverture complète.":
+    "Non-elevated collection: controls requiring administrator rights remain UNAVAILABLE/PARTIAL. Relaunch the application with the appropriate rights for full coverage.",
 };
 
 const normalized = new Map<string, string>();

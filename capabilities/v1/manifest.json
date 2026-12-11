@@ -1127,9 +1127,10 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "IMPLEMENTED_UNTESTED",
+      "status": "UNAVAILABLE",
       "evidence": null,
-      "limitsCode": 0
+      "limitsCode": 0,
+      "reasonCode": 28
     },
     {
       "function": "R12",
@@ -1145,9 +1146,10 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "IMPLEMENTED_UNTESTED",
+      "status": "UNAVAILABLE",
       "evidence": null,
-      "limitsCode": 0
+      "limitsCode": 0,
+      "reasonCode": 28
     },
     {
       "function": "R14",
@@ -1309,10 +1311,9 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 15
+      "limitsCode": 0
     },
     {
       "function": "NET08",

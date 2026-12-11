@@ -19,6 +19,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
 pub mod db_handshake;
+pub mod protocols;
 pub mod smb2;
 
 /// Budget for NET02/NET06 probes.
@@ -264,6 +265,20 @@ impl RealNetworkAdapter {
         Ok(Self::raw_output(code, &payload))
     }
 
+    fn protocol_output(
+        target: &NetworkTarget,
+        raw: &mut Vec<u8>,
+        probe: fn(&NetworkTarget, Duration) -> Result<protocols::ProtocolObservation, PortError>,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        let observation = probe(target, Duration::from_millis(1_500))?;
+        raw.extend_from_slice(&observation.raw);
+        Ok(Self::observed(
+            u32::from(observation.code),
+            observation.quality,
+            &observation.raw,
+        ))
+    }
+
     fn raw_output(code: u8, raw: &[u8]) -> BoundedCollectorOutput {
         BoundedCollectorOutput {
             evidence_ref: EvidenceRef {
@@ -343,26 +358,47 @@ impl RealNetworkAdapter {
         budget: ExecutionBudget,
         cancel: &CancelToken,
     ) -> Result<BoundedCollectorOutput, PortError> {
-        if self.target_os != TargetOs::MacOs {
-            return Ok(Self::unavailable(15));
-        }
         if scope.interface.is_empty() {
             return Err(Self::scope_error());
         }
-        let interface = scope.interface.as_str();
-        let Some(output) = run_probe(
-            "tcpdump",
-            &["-i", interface, "-c", "1", "-w", "-"],
-            budget,
-            cancel,
-        )?
-        else {
-            return Ok(Self::unavailable(15));
-        };
-        if output.status_code != Some(0) || output.stdout.is_empty() {
-            return Ok(Self::unavailable(15));
+        let deadline =
+            Instant::now() + Duration::from_millis(u64::from(budget.timeout_ms.min(3_000)));
+        let mut raw = Vec::new();
+        let mut bound = false;
+        for (port, group) in [
+            (5353u16, [224u8, 0, 0, 251]),
+            (1900u16, [239u8, 255, 255, 250]),
+            (137u16, [0u8, 0, 0, 0]),
+        ] {
+            if cancel.is_cancelled() {
+                return Err(PortError::CancelledBySupervisor);
+            }
+            let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)) else {
+                continue;
+            };
+            bound = true;
+            if group != [0u8; 4] {
+                let _ = socket.join_multicast_v4(&Ipv4Addr::from(group), &Ipv4Addr::UNSPECIFIED);
+            }
+            let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
+            let mut payload = [0u8; 2_048];
+            while Instant::now() < deadline {
+                if cancel.is_cancelled() {
+                    return Err(PortError::CancelledBySupervisor);
+                }
+                if let Ok((read, _)) = socket.recv_from(&mut payload) {
+                    if read > 0 {
+                        raw.extend_from_slice(&payload[..read]);
+                        return Ok(Self::observed(1, DataQuality::Valid, &raw));
+                    }
+                }
+            }
         }
-        Ok(Self::raw_output(1, &output.stdout))
+        if !bound {
+            return Ok(Self::unavailable(29));
+        }
+        // No passive announcement observed is UNKNOWN, never "not exposed".
+        Ok(Self::observed(2, DataQuality::Unknown, &raw))
     }
 
     fn probe_r24(
@@ -376,10 +412,7 @@ impl RealNetworkAdapter {
             return Err(Self::scope_error());
         }
         let (program, args) = match self.target_os {
-            TargetOs::MacOs => (
-                "networksetup",
-                vec!["-getairportnetwork", scope.interface.as_str()],
-            ),
+            TargetOs::MacOs => ("system_profiler", vec!["SPAirPortDataType"]),
             TargetOs::Windows => ("netsh", vec!["wlan", "show", "interfaces"]),
             TargetOs::Other => return Ok(Self::unavailable(1)),
         };
@@ -389,7 +422,17 @@ impl RealNetworkAdapter {
         if output.status_code != Some(0) || output.stdout.is_empty() {
             return Ok(Self::unavailable(3));
         }
-        Ok(Self::raw_output(1, &output.stdout))
+        let text = String::from_utf8_lossy(&output.stdout);
+        let code = if text.contains("WPA3") || text.contains("WPA2") {
+            1
+        } else if text.contains("WEP") || text.contains("WPA") {
+            2
+        } else if text.contains("None") || text.contains("Open") || text.contains("Ouvert") {
+            3
+        } else {
+            2
+        };
+        Ok(Self::observed(code, DataQuality::Partial, &output.stdout))
     }
 
     fn smb2_output(
@@ -481,9 +524,13 @@ impl RealNetworkAdapter {
     }
 
     fn nfs_output(
+        &self,
         target: &NetworkTarget,
         raw: &mut Vec<u8>,
     ) -> Result<BoundedCollectorOutput, PortError> {
+        if self.target_os == TargetOs::Windows {
+            return Ok(Self::unavailable(28));
+        }
         if target.port != Some(2049) {
             return Ok(Self::unavailable(13));
         }
@@ -509,9 +556,13 @@ impl RealNetworkAdapter {
     }
 
     fn tls_output(
+        &self,
         target: &NetworkTarget,
         raw: &mut Vec<u8>,
     ) -> Result<BoundedCollectorOutput, PortError> {
+        if self.target_os == TargetOs::Windows {
+            return Ok(Self::unavailable(28));
+        }
         let Some(port) = target.port else {
             return Ok(Self::unavailable(13));
         };
@@ -826,7 +877,7 @@ impl RealNetworkAdapter {
             4 => Some(23),   // R05 Telnet
             5 => Some(21),   // R06 FTP
             6 => Some(5900), // R07 VNC
-            7 => Some(22),   // R08 SSH
+            7 => Some(161),  // R08 SNMP
             11 => Some(22),  // R12 SSH configuration
             15 => Some(0),   // R16 service version: port supplied by target
             _ => None,

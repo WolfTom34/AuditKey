@@ -178,6 +178,14 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   closes, audit G-08/`QUALIFICATION-STATUS` (`G08-CLEANUP-AUDIT.md`), arithmétique Windows
   vérifiée contre le manifeste (26 contrôles, H23 hors produit, 25 au dénominateur,
   23 candidats, cible 18/25) et cohérence manifeste/code via `check-capabilities`.
+- **Lot 4 — réseau et collecte (11 décembre 2026)** : R08 devient SNMP UDP/161 et le service
+  `snmp` est ajouté ; R06 fait `USER anonymous`/`PASS`, R07 négocie RFB, R12 est borné au
+  banner SSH et marqué `PARTIAL` ; R11/R13 Windows sont `UNAVAILABLE:28` ; R24 lit le
+  chiffrement Wi-Fi ; H07 lit l’âge des signatures ; les parsers H05/H08/H13 utilisent des
+  sorties PowerShell typées indépendantes de la langue ; REM06 cible `-Name` ; NET07 utilise
+  des sockets passifs natifs sans `tcpdump` ; R03 couvre MongoDB/Redis/Elasticsearch en plus
+  des trois bases existantes. Détail : `NETWORK-POLICY-DECISIONS.md`.
+  Reste d’acceptance : élévation en lecture seule qualifiée, SRVSVC/R01 et PU R02/H11.
 
 ## Règles
 

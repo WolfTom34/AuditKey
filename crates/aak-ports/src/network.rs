@@ -168,6 +168,12 @@ pub enum DatabaseProtocol {
     MySql = 2,
     /// Microsoft SQL Server.
     MsSql = 3,
+    /// MongoDB.
+    MongoDb = 4,
+    /// Redis.
+    Redis = 5,
+    /// Elasticsearch / OpenSearch.
+    Elasticsearch = 6,
 }
 
 impl DatabaseProtocol {
@@ -178,6 +184,9 @@ impl DatabaseProtocol {
             "postgres" | "postgresql" => Some(Self::Postgres),
             "mysql" | "mariadb" => Some(Self::MySql),
             "mssql" | "sqlserver" => Some(Self::MsSql),
+            "mongodb" | "mongo" => Some(Self::MongoDb),
+            "redis" => Some(Self::Redis),
+            "elasticsearch" | "opensearch" => Some(Self::Elasticsearch),
             _ => None,
         }
     }
@@ -189,6 +198,9 @@ impl DatabaseProtocol {
             1 => Some(Self::Postgres),
             2 => Some(Self::MySql),
             3 => Some(Self::MsSql),
+            4 => Some(Self::MongoDb),
+            5 => Some(Self::Redis),
+            6 => Some(Self::Elasticsearch),
             _ => None,
         }
     }
@@ -200,6 +212,9 @@ impl DatabaseProtocol {
             Self::Postgres => 5432,
             Self::MySql => 3306,
             Self::MsSql => 1433,
+            Self::MongoDb => 27017,
+            Self::Redis => 6379,
+            Self::Elasticsearch => 9200,
         }
     }
 
@@ -210,6 +225,9 @@ impl DatabaseProtocol {
             Self::Postgres => "postgres",
             Self::MySql => "mysql",
             Self::MsSql => "mssql",
+            Self::MongoDb => "mongodb",
+            Self::Redis => "redis",
+            Self::Elasticsearch => "elasticsearch",
         }
     }
 }

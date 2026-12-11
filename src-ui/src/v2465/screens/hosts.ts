@@ -61,6 +61,14 @@ export function postesContent(ctx: ScreenContext): readonly Node[] {
   const hostname = h("input", { attrs: { type: "text", placeholder: "pc-01" } });
   const hardwareId = h("input", { attrs: { type: "text", placeholder: "Identifiant matériel" } });
   return [
+    ...(projection.elevated
+      ? []
+      : [
+          notice(
+            "warn",
+            "Collecte non élevée : les contrôles qui exigent les droits administrateur resteront UNAVAILABLE/PARTIAL. Relancez l'application avec les droits adaptés pour une couverture complète."
+          )
+        ]),
     card(
       "Postes inclus",
       projection.hostSessions.length > 0

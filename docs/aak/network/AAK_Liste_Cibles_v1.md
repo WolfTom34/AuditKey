@@ -80,8 +80,8 @@ déclaré sont exécutés.
 
 | Service | Contrôles | Port |
 |---|---|---|
-| `smb` | `R01` | 445 |
-| `ssh` | `R08`, `R12` | 22 |
+| `smb` | `R01`, `R23` | 445 |
+| `ssh` | `R12` | 22 |
 | `rdp` | `R04` | 3389 |
 | `telnet` | `R05` | 23 |
 | `ftp` | `R06` | 21 |
@@ -89,13 +89,18 @@ déclaré sont exécutés.
 | `rtsp` | `R09` | 554 |
 | `nfs` | `R11` | 2049 |
 | `printing` | `R10` | 9100 |
+| `snmp` | `R08` | 161/UDP |
 | `http` | `R15`, `R16` | 80 ou premier port déclaré |
 | `https` | `R13`, `R15`, `R16` | 443 ou premier port déclaré |
+| `database` | `R03` | 3306/1433/5432/27017/6379/9200 selon `protocol` |
 
 Sans `services`, les contrôles à port catalogue sont exécutés par défaut.
 
-`R03` est **hors passe** : le corpus attend un handshake de base de données, pas du HTTP. Il est
-déclaré `UNAVAILABLE` (`R03_DB_PROTOCOL_ABSENT`).
+`R03` est **dans la passe** depuis OD-28 v2 : PostgreSQL, MySQL/MariaDB, MSSQL, MongoDB
+(`listDatabases`), Redis (`PING`) et Elasticsearch/OpenSearch (`GET /`). Oracle reste
+`UNAVAILABLE(DEFERRED)` ; MongoDB/Redis/Elasticsearch non déclarés restent
+`UNAVAILABLE(PROTOCOL_UNSUPPORTED)`. Aucun HTTP générique n’est substitué à un protocole
+de base de données.
 
 ## 5. Passe réseau de 10 minutes (OD-26)
 

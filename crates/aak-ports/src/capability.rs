@@ -503,17 +503,15 @@ fn network_control_status(control: NetControlId, os: TargetOs) -> FunctionFeasib
         (1, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 17 },
         (16, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 25 },
         (0, TargetOs::Windows) => FunctionFeasibilityStatus::Unavailable { reason_code: 13 },
+        (10, TargetOs::Windows) | (12, TargetOs::Windows) => {
+            FunctionFeasibilityStatus::Unavailable { reason_code: 28 }
+        }
         _ => FunctionFeasibilityStatus::ImplementedUntested,
     }
 }
 
-fn discovery_status(op: NetDiscoveryOp, os: TargetOs) -> FunctionFeasibilityStatus {
-    match (op, os) {
-        (NetDiscoveryOp::Net07PassiveBroadcastListen, TargetOs::Windows) => {
-            FunctionFeasibilityStatus::Unavailable { reason_code: 15 }
-        }
-        _ => FunctionFeasibilityStatus::ImplementedUntested,
-    }
+fn discovery_status(_op: NetDiscoveryOp, _os: TargetOs) -> FunctionFeasibilityStatus {
+    FunctionFeasibilityStatus::ImplementedUntested
 }
 
 fn cross_function_status(function: CapabilityFunction) -> FunctionFeasibilityStatus {

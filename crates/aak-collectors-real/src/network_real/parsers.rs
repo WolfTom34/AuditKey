@@ -169,7 +169,7 @@ pub fn service_controls(service: ServiceKind, declared_ports: &[u16]) -> Vec<(u8
     let web_port = |default: u16| declared_ports.first().copied().unwrap_or(default);
     match service {
         ServiceKind::Smb => vec![(1, 445), (23, 445)],
-        ServiceKind::Ssh => vec![(8, 22), (12, 22)],
+        ServiceKind::Ssh => vec![(12, 22)],
         ServiceKind::Rdp => vec![(4, 3389)],
         ServiceKind::Telnet => vec![(5, 23)],
         ServiceKind::Ftp => vec![(6, 21)],
@@ -177,6 +177,7 @@ pub fn service_controls(service: ServiceKind, declared_ports: &[u16]) -> Vec<(u8
         ServiceKind::Rtsp => vec![(9, 554)],
         ServiceKind::Nfs => vec![(11, 2049)],
         ServiceKind::Printing => vec![(10, 9100)],
+        ServiceKind::Snmp => vec![(8, 161)],
         ServiceKind::Http => {
             let port = web_port(80);
             vec![(15, port), (16, port)]
