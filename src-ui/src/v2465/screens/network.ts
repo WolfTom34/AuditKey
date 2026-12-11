@@ -393,6 +393,10 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
               ])
             )
           : notice("info", "Aucune pièce déclarée."),
+        notice(
+          "info",
+          "Coordonnées, étage, ton et nombre d'alertes par pièce : UNAVAILABLE (non exposés par le backend)."
+        ),
         devices.length > 0
           ? table(
               ["Poste", "Pièce", "IPv4", "MAC", "Source", "État", "Exclusion"],

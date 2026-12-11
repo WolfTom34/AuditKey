@@ -849,4 +849,30 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
     expect(document.activeElement?.id).toBe("screenTitle");
     expect(document.querySelector("a.skip-link")?.getAttribute("href")).toBe("#screenTitle");
   });
+
+  it("conserve le focus et la saisie lors d'un changement de langue", async () => {
+    const app = new V2465App(bridgeFor(null));
+    await app.start();
+    const input = document.querySelector<HTMLInputElement>(
+      'input[placeholder="/Volumes/CLE-A"]'
+    );
+    expect(input).not.toBeNull();
+    input!.value = "abc";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    input!.focus();
+    input!.setSelectionRange(1, 2);
+
+    const english = [...document.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent?.trim() === "EN"
+    );
+    expect(english).toBeDefined();
+    english!.click();
+
+    const rerendered = document.querySelector<HTMLInputElement>(
+      'input[placeholder="/Volumes/CLE-A"]'
+    );
+    expect(document.activeElement).toBe(rerendered);
+    expect(rerendered?.value).toBe("abc");
+    expect(rerendered?.selectionStart).toBe(1);
+  });
 });

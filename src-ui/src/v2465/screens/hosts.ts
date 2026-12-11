@@ -291,6 +291,12 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
       ])
     )
   );
+  items.push(
+    notice(
+      "info",
+      "Historique détaillé des actions de remédiation : UNAVAILABLE (non exposé par le backend ; les compteurs vérifiés/rollbacks restent affichés)."
+    )
+  );
   if (!projection.ecProposalPresent) {
     const codes = projection.ecQualification.actions;
     if (codes.length === 0) {

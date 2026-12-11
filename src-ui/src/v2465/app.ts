@@ -47,6 +47,13 @@ import "./theme.css";
 
 type Level = "PAS_A_PAS" | "COMPRENDRE" | "DETAILS";
 
+interface FocusSnapshot {
+  readonly screen: ScreenId;
+  readonly index: number;
+  readonly start: number | null;
+  readonly end: number | null;
+}
+
 const IMPLEMENTED: readonly ScreenId[] = [
   "commande",
   "activation",
@@ -178,6 +185,7 @@ export class V2465App {
       this.renderWithoutMission();
       return;
     }
+    const focus = this.captureFocus();
     const view = toView(this.projection, this.screen);
     const gates: ScreenGate[] = Object.entries(view.gates).map(([screen, reason]) => ({
       screen: screen as ScreenId,
@@ -225,10 +233,11 @@ export class V2465App {
     this.ensureMount().replaceChildren(root);
     setLanguage(this.language);
     translateDocument(this.ensureMount());
-    this.focusTitle(this.screen);
+    this.restoreFocus(focus);
   }
 
   private renderWithoutMission(): void {
+    const focus = this.captureFocus("missions");
     const root = shell({
       screen: "missions",
       language: this.language,
@@ -261,7 +270,56 @@ export class V2465App {
     this.ensureMount().replaceChildren(root);
     setLanguage(this.language);
     translateDocument(this.ensureMount());
-    this.focusTitle("missions");
+    this.restoreFocus(focus, "missions");
+  }
+
+  private captureFocus(screen: ScreenId = this.screen): FocusSnapshot | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body) return null;
+    const focusables = this.focusableElements();
+    const index = focusables.indexOf(active);
+    if (index < 0) return null;
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      return {
+        screen,
+        index,
+        start: active.selectionStart,
+        end: active.selectionEnd
+      };
+    }
+    return { screen, index, start: null, end: null };
+  }
+
+  private restoreFocus(snapshot: FocusSnapshot | null, fallbackScreen?: ScreenId): void {
+    const screen = fallbackScreen ?? this.screen;
+    if (!snapshot || snapshot.screen !== screen) {
+      this.focusTitle(screen);
+      return;
+    }
+    const target = this.focusableElements()[snapshot.index];
+    if (!target) {
+      this.focusTitle(screen);
+      return;
+    }
+    target.focus();
+    if (
+      snapshot.start !== null &&
+      (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
+    ) {
+      try {
+        target.setSelectionRange(snapshot.start, snapshot.end ?? snapshot.start);
+      } catch {
+        // Some input types reject selection ranges; focus is still preserved.
+      }
+    }
+  }
+
+  private focusableElements(): HTMLElement[] {
+    return [
+      ...this.ensureMount().querySelectorAll<HTMLElement>(
+        'input,select,textarea,button,a[href],[tabindex]:not([tabindex="-1"])'
+      )
+    ];
   }
 
   private focusTitle(screen: ScreenId): void {
@@ -392,6 +450,8 @@ export class V2465App {
       restoreVolumeRecovery: (keyAId, confirmReplace) =>
         this.restoreVolumeRecovery(keyAId, confirmReplace),
       rotateVolumePassphrase: (keyAId) => this.rotateVolumePassphrase(keyAId),
+      archiveMission: (auditId) => this.archiveMission(auditId),
+      purgeMission: (auditId) => this.purgeMission(auditId),
       render: () => this.render()
     };
   }
@@ -1033,6 +1093,31 @@ export class V2465App {
       });
       this.error = null;
       this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async archiveMission(auditId: string): Promise<void> {
+    try {
+      await this.bridge.archiveMission(this.keyADir, auditId);
+      await this.loadMissions();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async purgeMission(auditId: string): Promise<void> {
+    if (!window.confirm("Purger définitivement cette mission ? Un tombstone conservera la séquence.")) {
+      return;
+    }
+    const director = await this.promptSecret("DIRECTOR_CODE", "Code dirigeant — purge");
+    if (!director) return;
+    try {
+      await this.bridge.purgeMission(this.keyADir, auditId, director, true);
+      await this.loadMissions();
     } catch (error) {
       this.error = String(error);
       this.render();

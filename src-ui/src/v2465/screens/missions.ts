@@ -25,13 +25,29 @@ export function missionsContent(ctx: MissionsContext): readonly Node[] {
             mission.nextAuditDueUtcS
               ? new Date(mission.nextAuditDueUtcS * 1000).toLocaleDateString()
               : "—",
-            button(
-              "Choisir",
-              () => {
-                ctx.selectMission(mission);
-                ctx.render();
-              },
-              { small: true }
+            h(
+              "div",
+              { class: "row" },
+              button(
+                "Choisir",
+                () => {
+                  ctx.selectMission(mission);
+                  ctx.render();
+                },
+                { small: true }
+              ),
+              button(
+                "Archiver",
+                () => void ctx.archiveMission(mission.auditId),
+                { small: true }
+              ),
+              mission.state === "PURGED"
+                ? null
+                : button(
+                    "Purger",
+                    () => void ctx.purgeMission(mission.auditId),
+                    { small: true, variant: "ghost" }
+                  )
             )
           ])
         )

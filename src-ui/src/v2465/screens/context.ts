@@ -47,6 +47,8 @@ export interface MissionsContext {
   createNewAudit(config: MissionConfigDto): Promise<void>;
   restoreVolumeRecovery(keyAId: string, confirmReplace: boolean): Promise<void>;
   rotateVolumePassphrase(keyAId: string): Promise<void>;
+  archiveMission(auditId: string): Promise<void>;
+  purgeMission(auditId: string): Promise<void>;
   render(): void;
 }
 
