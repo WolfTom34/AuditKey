@@ -3,6 +3,28 @@
 use super::*;
 
 impl MissionOrchestrator {
+    /// Refuses EC mutations once the report candidate is submitted or validated.
+    ///
+    /// In the Report phase, EC remains possible while the report is still being drafted or
+    /// after a Director revision request. The moment the candidate is frozen for Director
+    /// validation, host changes would invalidate the validated digest and are refused.
+    fn ensure_ec_report_not_frozen(&self) -> Result<(), OrchestratorError> {
+        if self.phase == MissionPhase::Hosts {
+            return Ok(());
+        }
+        if self.phase != MissionPhase::Report {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        match self.stage8.view().report_state {
+            ReportState::NotPrepared | ReportState::ReviewRequired | ReportState::DraftReady => {
+                Ok(())
+            }
+            ReportState::AwaitingDirectorValidation | ReportState::Validated => {
+                Err(OrchestratorError::Workflow("EC_REPORT_FROZEN"))
+            }
+        }
+    }
+
     fn current_host_slot(&self) -> Option<u16> {
         self.host_sessions.active().or(self.host_slot)
     }
@@ -16,9 +38,7 @@ impl MissionOrchestrator {
         typed_target: Option<&crate::snapshot::EcTargetDto>,
     ) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
-        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
-            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
-        }
+        self.ensure_ec_report_not_frozen()?;
         if self
             .ec_proposal
             .as_ref()
@@ -211,9 +231,7 @@ impl MissionOrchestrator {
     }
     pub(super) fn approve_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
-        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
-            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
-        }
+        self.ensure_ec_report_not_frozen()?;
         let next_id = self.next_action_id;
         let Some(proposal) = self.ec_proposal.as_mut() else {
             return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
@@ -233,9 +251,7 @@ impl MissionOrchestrator {
     }
     pub(super) fn execute_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
-        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
-            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
-        }
+        self.ensure_ec_report_not_frozen()?;
         if self.recovery_key_handle.is_some() {
             return Err(OrchestratorError::Workflow("RECOVERY_KEY_PENDING"));
         }
@@ -406,9 +422,7 @@ impl MissionOrchestrator {
     }
     pub(super) fn rollback_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
-        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
-            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
-        }
+        self.ensure_ec_report_not_frozen()?;
         let Some(proposal) = self.ec_proposal.as_ref() else {
             return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
         };

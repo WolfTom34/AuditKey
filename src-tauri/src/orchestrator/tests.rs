@@ -2918,6 +2918,48 @@ fn inactivity_lock_survives_reopen_and_requires_the_director_code() {
 }
 
 #[test]
+fn ec_is_frozen_once_the_report_candidate_is_submitted() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let _auditor = run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("network plan approval");
+    orchestrator
+        .dispatch(UiEvent::Stage6RunNetwork)
+        .expect("network");
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("host baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage8PrepareReport)
+        .expect("report prepared");
+    orchestrator
+        .dispatch(UiEvent::Stage8SubmitCandidate)
+        .expect("candidate submitted");
+    assert_eq!(
+        orchestrator.stage8_view().report_state,
+        ReportState::AwaitingDirectorValidation
+    );
+
+    for event in [
+        UiEvent::Stage7ProposeEc {
+            remediation: 1,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        },
+        UiEvent::Stage7ApproveEc,
+        UiEvent::Stage7ExecuteEc,
+        UiEvent::Stage7RollbackEc,
+    ] {
+        assert_eq!(
+            orchestrator.dispatch(event),
+            Err(OrchestratorError::Workflow("EC_REPORT_FROZEN"))
+        );
+    }
+}
+
+#[test]
 fn supervisor_detects_key_removal_and_auditor_expiry() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     orchestrator
