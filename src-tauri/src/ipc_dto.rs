@@ -479,6 +479,11 @@ pub enum UiEventDto {
     },
     /// Approve the pending `EC` proposal.
     Stage7ApproveEc,
+    /// Attest that no company policy conflicts with the pending `EC` target.
+    Stage7AttestNoPolicyConflict {
+        /// Source consulted for the attestation.
+        source_ref: String,
+    },
     /// Execute the approved `EC` remediation.
     Stage7ExecuteEc,
     /// Roll back the last `EC` remediation.
@@ -655,6 +660,9 @@ impl UiEventDto {
                 target,
             },
             Self::Stage7ApproveEc => UiEvent::Stage7ApproveEc,
+            Self::Stage7AttestNoPolicyConflict { source_ref } => {
+                UiEvent::Stage7AttestNoPolicyConflict { source_ref }
+            }
             Self::Stage7ExecuteEc => UiEvent::Stage7ExecuteEc,
             Self::Stage7RollbackEc => UiEvent::Stage7RollbackEc,
             Self::Stage8PrepareReport => UiEvent::Stage8PrepareReport,

@@ -222,6 +222,11 @@ export function toUiEvent(command: CockpitCommand): AdapterResult {
       };
     case "approveEc":
       return { ok: true, event: { type: "stage7ApproveEc" } };
+    case "attestPolicyConflict":
+      return {
+        ok: true,
+        event: { type: "stage7AttestNoPolicyConflict", sourceRef: command.sourceRef }
+      };
     case "executeEc":
       return { ok: true, event: { type: "stage7ExecuteEc" } };
     case "rollbackEc":

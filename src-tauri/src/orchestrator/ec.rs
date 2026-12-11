@@ -224,14 +224,52 @@ impl MissionOrchestrator {
             consumed: false,
             applied: false,
             restored_from_snapshot: false,
+            policy_conflict_attested: false,
+            policy_conflict_source: None,
+            policy_conflict_digest: None,
         });
         self.notices
             .push("Proposition EC enregistrée ; approbation explicite requise.".into());
         Ok(self.projection())
     }
+
+    /// Records an explicit no-conflict attestation for the pending EC target.
+    ///
+    /// The attestation is only a bounded procedural control for offline production: the V1
+    /// has no central MDM/GPO feed. It is bound to the exact target digest and must be
+    /// captured before approval. Browser policy checks remain automated in their adapter.
+    pub(super) fn attest_no_policy_conflict(
+        &mut self,
+        source_ref: &str,
+    ) -> Result<UiProjection, OrchestratorError> {
+        self.auditor()?;
+        self.ensure_ec_report_not_frozen()?;
+        let source = source_ref.trim();
+        if source.is_empty() || source.len() > 200 || source.chars().any(char::is_control) {
+            return Err(OrchestratorError::Workflow("EC_POLICY_SOURCE_INVALID"));
+        }
+        let Some(proposal) = self.ec_proposal.as_mut() else {
+            return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
+        };
+        if proposal.approved {
+            return Err(OrchestratorError::Workflow("EC_ALREADY_APPROVED"));
+        }
+        if proposal.consumed {
+            return Err(OrchestratorError::Workflow("EC_APPROVAL_CONSUMED"));
+        }
+        proposal.policy_conflict_attested = true;
+        proposal.policy_conflict_source = Some(source.to_owned());
+        proposal.policy_conflict_digest = Some(proposal.target.digest());
+        self.notices.push(format!(
+            "Attestation d'absence de conflit enregistrée (source : {source})."
+        ));
+        Ok(self.projection())
+    }
+
     pub(super) fn approve_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         self.ensure_ec_report_not_frozen()?;
+        let production = self.config.environment == EnvironmentMode::Production;
         let next_id = self.next_action_id;
         let Some(proposal) = self.ec_proposal.as_mut() else {
             return Err(OrchestratorError::Workflow("EC_NO_PROPOSAL"));
@@ -239,19 +277,33 @@ impl MissionOrchestrator {
         if proposal.approved {
             return Err(OrchestratorError::Workflow("EC_ALREADY_APPROVED"));
         }
+        if production
+            && proposal.remediation != aak_ports::EcRemediationId::Rem20BrowserExtension
+            && !proposal.policy_conflict_attested
+        {
+            return Err(OrchestratorError::Workflow("EC_POLICY_CONFLICT_UNVERIFIED"));
+        }
+        let source = proposal.policy_conflict_source.clone();
         proposal.approval_id = u64::from(next_id);
         proposal.approved = true;
         if !proposal.applied {
             proposal.consumed = false;
         }
         self.next_action_id = next_id.saturating_add(1);
-        self.notices
-            .push("Approbation EC à usage unique enregistrée.".into());
+        if let Some(source) = source {
+            self.notices.push(format!(
+                "Approbation EC à usage unique enregistrée (non-conflit : {source})."
+            ));
+        } else {
+            self.notices
+                .push("Approbation EC à usage unique enregistrée.".into());
+        }
         Ok(self.projection())
     }
     pub(super) fn execute_ec(&mut self) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
         self.ensure_ec_report_not_frozen()?;
+        let production = self.config.environment == EnvironmentMode::Production;
         if self.recovery_key_handle.is_some() {
             return Err(OrchestratorError::Workflow("RECOVERY_KEY_PENDING"));
         }
@@ -274,6 +326,17 @@ impl MissionOrchestrator {
         let target = proposal.target.clone();
         let before_digest = proposal.before_digest;
         let approval_id = proposal.approval_id;
+        let target_digest = target.digest();
+        let policy_conflict_ok = policy_conflict_ok(
+            production,
+            remediation,
+            proposal.policy_conflict_attested,
+            proposal.policy_conflict_digest,
+            target_digest,
+        );
+        if !policy_conflict_ok {
+            return Err(OrchestratorError::Workflow("EC_POLICY_CONFLICT_UNVERIFIED"));
+        }
         let budget = ec_budget(remediation);
         let (fresh_digest, _) = self
             .ec_backend
@@ -310,8 +373,9 @@ impl MissionOrchestrator {
             ),
             // V1 executes only on the local host; no remote resource is manipulated.
             local_resource_owned: true,
-            // V1 has no central MDM/GPO feed; the no-conflict precondition is a lab protocol.
-            no_central_policy_conflict: true,
+            // V1 has no central MDM/GPO feed; production requires an explicit bounded
+            // attestation (or an automated browser policy check) before execution.
+            no_central_policy_conflict: policy_conflict_ok,
             approval_exact_match: approval_id > 0,
             // `proposal.consumed` was checked before building this context.
             approval_unconsumed: true,
@@ -471,6 +535,27 @@ impl MissionOrchestrator {
     }
 }
 
+/// Whether the policy-conflict precondition is satisfied.
+///
+/// TEST uses the laboratory profile. PRODUCTION accepts browser extensions because their
+/// adapter performs the automated policy check, and otherwise requires an attestation bound
+/// to the exact target digest.
+fn policy_conflict_ok(
+    production: bool,
+    remediation: aak_ports::EcRemediationId,
+    attested: bool,
+    attested_digest: Option<[u8; 32]>,
+    target_digest: [u8; 32],
+) -> bool {
+    if !production {
+        return true;
+    }
+    if remediation == aak_ports::EcRemediationId::Rem20BrowserExtension {
+        return true;
+    }
+    attested && attested_digest == Some(target_digest)
+}
+
 /// Whether a helper refusal is definitive and occurred before any side effect.
 ///
 /// `140` (helper refused), `142` (timeout) and `145` (approval replay) are deliberately
@@ -511,5 +596,47 @@ mod tests {
         assert!(!is_pre_effect_refusal(140));
         assert!(!is_pre_effect_refusal(142));
         assert!(!is_pre_effect_refusal(145));
+    }
+
+    #[test]
+    fn policy_conflict_is_fail_closed_in_production() {
+        use aak_ports::EcRemediationId::{Rem01EnableFirewall, Rem20BrowserExtension};
+
+        let target = [0x11; 32];
+        assert!(policy_conflict_ok(
+            false,
+            Rem01EnableFirewall,
+            false,
+            None,
+            target
+        ));
+        assert!(!policy_conflict_ok(
+            true,
+            Rem01EnableFirewall,
+            false,
+            None,
+            target
+        ));
+        assert!(!policy_conflict_ok(
+            true,
+            Rem01EnableFirewall,
+            true,
+            Some([0x22; 32]),
+            target
+        ));
+        assert!(policy_conflict_ok(
+            true,
+            Rem01EnableFirewall,
+            true,
+            Some(target),
+            target
+        ));
+        assert!(policy_conflict_ok(
+            true,
+            Rem20BrowserExtension,
+            false,
+            None,
+            target
+        ));
     }
 }

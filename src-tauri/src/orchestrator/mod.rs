@@ -84,6 +84,12 @@ struct EcProposal {
     consumed: bool,
     applied: bool,
     restored_from_snapshot: bool,
+    /// Explicit no-conflict attestation captured before approval in production.
+    policy_conflict_attested: bool,
+    /// Source consulted for the attestation (GPO, MDM, EDR, internal procedure).
+    policy_conflict_source: Option<String>,
+    /// Target digest the attestation is bound to.
+    policy_conflict_digest: Option<[u8; 32]>,
 }
 
 /// Exact `Backup B` write awaiting reconciliation after an `UNKNOWN` outcome.
@@ -574,6 +580,11 @@ pub enum UiEvent {
     },
     /// Approve the pending `EC` proposal.
     Stage7ApproveEc,
+    /// Attest that no company policy conflicts with the pending `EC` target.
+    Stage7AttestNoPolicyConflict {
+        /// Source consulted for the attestation.
+        source_ref: String,
+    },
     /// Execute the approved `EC` remediation.
     Stage7ExecuteEc,
     /// Roll back the last `EC` remediation.

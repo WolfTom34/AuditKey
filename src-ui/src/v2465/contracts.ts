@@ -177,6 +177,7 @@ export type CockpitCommand =
       readonly ruleName?: string | null;
     }
   | { readonly type: "approveEc" }
+  | { readonly type: "attestPolicyConflict"; readonly sourceRef: string }
   | { readonly type: "executeEc" }
   | { readonly type: "rollbackEc" }
   | { readonly type: "prepareReport" }

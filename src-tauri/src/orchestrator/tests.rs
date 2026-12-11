@@ -950,6 +950,43 @@ fn ec_proposal_runs_the_full_laboratory_cycle() {
 }
 
 #[test]
+fn ec_policy_attestation_is_bound_and_required_before_approval() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_hosts(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage7RunBaseline)
+        .expect("baseline");
+    orchestrator
+        .dispatch(UiEvent::Stage7ProposeEc {
+            remediation: 2,
+            profile: None,
+            sid: None,
+            rule_name: None,
+        })
+        .expect("propose REM02");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage7AttestNoPolicyConflict {
+            source_ref: "   ".into()
+        }),
+        Err(OrchestratorError::Workflow("EC_POLICY_SOURCE_INVALID"))
+    );
+    orchestrator
+        .dispatch(UiEvent::Stage7AttestNoPolicyConflict {
+            source_ref: "GPO-MDM".into(),
+        })
+        .expect("attest");
+    orchestrator
+        .dispatch(UiEvent::Stage7ApproveEc)
+        .expect("approve");
+    assert_eq!(
+        orchestrator.dispatch(UiEvent::Stage7AttestNoPolicyConflict {
+            source_ref: "late".into()
+        }),
+        Err(OrchestratorError::Workflow("EC_ALREADY_APPROVED"))
+    );
+}
+
+#[test]
 fn failed_rollback_keeps_the_proposal_and_clears_the_verified_bit() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_hosts(&mut orchestrator);

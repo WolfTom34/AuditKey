@@ -423,6 +423,9 @@ impl MissionOrchestrator {
                 target,
             } => self.propose_ec(remediation, None, None, None, Some(target.as_ref())),
             UiEvent::Stage7ApproveEc => self.approve_ec(),
+            UiEvent::Stage7AttestNoPolicyConflict { source_ref } => {
+                self.attest_no_policy_conflict(&source_ref)
+            }
             UiEvent::Stage7ExecuteEc => self.execute_ec(),
             UiEvent::Stage7RollbackEc => self.rollback_ec(),
             UiEvent::Stage8PrepareReport => self.stage8_prepare(),

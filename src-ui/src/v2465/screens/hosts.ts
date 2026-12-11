@@ -375,16 +375,32 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
       )
     );
     if (!projection.ecProposalApproved) {
+      const conflictSource = h("input", {
+        attrs: { type: "text", placeholder: "Source consultée (GPO, MDM, EDR…)" }
+      });
       items.push(
         card(
           "2 · Approuver",
           h(
             "div",
             { class: "stack" },
-            notice("warn", "L'approbation est à usage unique et liée à la proposition affichée."),
+            notice(
+              "warn",
+              "L'approbation est à usage unique et liée à la proposition affichée. En production, une EC hors navigateur exige une attestation d'absence de conflit avec les règles de l'entreprise."
+            ),
+            field("Absence de conflit de politique", conflictSource),
             h(
               "div",
               { class: "row" },
+              button(
+                "Attester l'absence de conflit",
+                () =>
+                  void ctx.dispatch({
+                    type: "stage7AttestNoPolicyConflict",
+                    sourceRef: conflictSource.value.trim()
+                  }),
+                { variant: "ghost" }
+              ),
               button("Approuver l'EC", () => void ctx.dispatch({ type: "stage7ApproveEc" }), {
                 variant: "primary"
               })

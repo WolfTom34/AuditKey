@@ -1546,5 +1546,8 @@ fn restore_ec_proposal(dto: crate::snapshot::EcProposalDto) -> Option<EcProposal
         consumed: dto.applied,
         applied: dto.applied,
         restored_from_snapshot: true,
+        policy_conflict_attested: false,
+        policy_conflict_source: None,
+        policy_conflict_digest: None,
     })
 }

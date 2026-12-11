@@ -167,6 +167,9 @@ describe("adaptateur V24.6.5", () => {
       })
     ).toBe("stage7IncludeHost");
     expect(eventFor({ type: "reviewModule", slot: 1, module: 2 })).toBe("stage7ReviewModule");
+    expect(eventFor({ type: "attestPolicyConflict", sourceRef: "GPO" })).toBe(
+      "stage7AttestNoPolicyConflict"
+    );
     expect(
       eventFor({ type: "recordDecision", slot: 1, ruleId: 5, decision: "FIX_NOW" })
     ).toBe("stage7RecordDecision");

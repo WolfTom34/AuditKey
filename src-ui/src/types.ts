@@ -505,6 +505,7 @@ export type UiEventDto =
       target: EcTargetDto;
     }
   | { type: "stage7ApproveEc" }
+  | { type: "stage7AttestNoPolicyConflict"; sourceRef: string }
   | { type: "stage7ExecuteEc" }
   | { type: "stage7RollbackEc" }
   | { type: "stage8PrepareReport" }
