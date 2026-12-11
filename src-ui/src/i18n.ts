@@ -889,6 +889,22 @@ export const messages: Record<string, string> = {
   "Un nouvel audit exige l'audit précédent clôturé, une licence ACTIVE et la séquence suivante. Le rescan comparatif apparaîtra dans la carte après le scan.": "A new audit requires the previous audit closed, an ACTIVE licence and the next sequence. Comparative rescan will appear in the map after the scan.",
   "V24.6.5 · 16 écrans et licence": "V24.6.5 · 16 screens and licence",
   "La date du prochain audit se planifie dans l'écran Suivi.": "The next audit date is scheduled in the Follow-up screen.",
+  "Restaurer un volume": "Restore a volume",
+  "Changer la phrase du volume": "Change the volume passphrase",
+  "Restaurer le volume": "Restore volume",
+  "Changer la phrase": "Change passphrase",
+  "Code de récupération": "Recovery code",
+  "Nouvelle phrase": "New passphrase",
+  "La restauration exige le kit volume_recovery.aakr et le code de récupération généré à la première initialisation. Le code et la nouvelle phrase sont saisis dans SECRET_UI.":
+    "Restoration requires the volume_recovery.aakr kit and the recovery code generated at first initialization. The code and new passphrase are entered in SECRET_UI.",
+  "La rotation conserve la même clé maître : la licence, K_time et la graine d'organisation restent valides. L'ancienne et la nouvelle phrase sont saisies dans SECRET_UI.":
+    "Rotation preserves the same master key: the licence, K_time and organisation seed remain valid. The old and new passphrases are entered in SECRET_UI.",
+  "Remplacer une enveloppe volume existante": "Replace an existing volume envelope",
+  "La date du prochain audit": "Next audit date",
+  "Historique détaillé des actions de remédiation : UNAVAILABLE (non exposé par le backend ; les compteurs vérifiés/rollbacks restent affichés).":
+    "Detailed remediation history: UNAVAILABLE (not exposed by the backend; verified/rollback counters remain displayed).",
+  "Coordonnées, étage, ton et nombre d'alertes par pièce : UNAVAILABLE (non exposés par le backend).":
+    "Room coordinates, floor, tone and alert count: UNAVAILABLE (not exposed by the backend).",
 };
 
 const normalized = new Map<string, string>();
