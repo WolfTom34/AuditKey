@@ -79,6 +79,8 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::read_handover_code,
             commands::read_export_secret,
             commands::read_recovery_key,
+            commands::read_volume_recovery_code,
+            commands::confirm_volume_recovery_saved,
             commands::read_internal_report,
             commands::open_report_reader,
             commands::ask_alfred,

@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-read-volume-recovery-code"
+description = "Enables the read_volume_recovery_code command without any pre-configured scope."
+commands.allow = ["read_volume_recovery_code"]
+
+[[permission]]
+identifier = "deny-read-volume-recovery-code"
+description = "Denies the read_volume_recovery_code command without any pre-configured scope."
+commands.deny = ["read_volume_recovery_code"]

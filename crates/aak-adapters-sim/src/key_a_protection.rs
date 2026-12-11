@@ -30,6 +30,18 @@ const VERSION: u8 = 1;
 pub const VOLUME_PROTECTION_FILE: &str = "volume_protection.bin";
 /// Stable volume identifier filename.
 pub const VOLUME_ID_FILE: &str = "volume_id.bin";
+/// Volume recovery kit filename.
+pub const VOLUME_RECOVERY_FILE: &str = "volume_recovery.aakr";
+/// Recovery code length in bytes.
+pub const RECOVERY_CODE_LEN: usize = 32;
+/// Recovery kit magic.
+const RECOVERY_MAGIC: &[u8; 8] = b"AAKRCV01";
+/// Recovery kit version.
+const RECOVERY_VERSION: u8 = 1;
+/// Recovery kit header length.
+const RECOVERY_HEADER_LEN: usize = 8 + 1 + 4 + 4 + 4 + 16 + 16 + 16 + 24;
+/// Recovery kit exact length.
+const RECOVERY_KIT_LEN: usize = RECOVERY_HEADER_LEN + WRAPPED_MK_LEN;
 /// Domain separator mixed into the volume HKDF salt.
 const VOLUME_SALT_DOMAIN: &[u8; 16] = b"AAK-VOLUME-V1\0\0\0";
 /// Volume-level subkey info strings. They never overlap the mission-level strings.
@@ -285,6 +297,74 @@ impl UnlockedKeyProtection {
     #[must_use]
     pub fn k_snapshot(&self) -> &[u8; 32] {
         &self.k_snapshot
+    }
+
+    /// Wraps `MK_volume` into a recovery kit under a 32-byte recovery code.
+    ///
+    /// The recovery code is never stored in the kit. The kit binds `volume_id` and
+    /// `key_a_id` and uses the same Argon2id production costs as the volume envelope.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError::InvalidFormat`] for a wrong code length or a storage
+    /// failure while generating the salt/nonce.
+    pub fn create_recovery_kit(
+        &self,
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        recovery_code: &[u8],
+    ) -> Result<Vec<u8>, KeyProtectionError> {
+        self.create_recovery_kit_with_params(
+            volume_id,
+            key_a_id,
+            recovery_code,
+            KeyProtectionParams::PRODUCTION,
+        )
+    }
+
+    /// Creates a recovery kit with explicit Argon2 parameters (tests only).
+    ///
+    /// # Errors
+    /// See [`Self::create_recovery_kit`].
+    pub fn create_recovery_kit_with_params(
+        &self,
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        recovery_code: &[u8],
+        params: KeyProtectionParams,
+    ) -> Result<Vec<u8>, KeyProtectionError> {
+        if recovery_code.len() != RECOVERY_CODE_LEN {
+            return Err(KeyProtectionError::InvalidFormat);
+        }
+        let mut salt = [0u8; 16];
+        let mut nonce = [0u8; 24];
+        getrandom::fill(&mut salt).map_err(|_| KeyProtectionError::Storage)?;
+        getrandom::fill(&mut nonce).map_err(|_| KeyProtectionError::Storage)?;
+        let kek = derive_kek(recovery_code, &salt, params)?;
+        let mut header = [0u8; RECOVERY_HEADER_LEN];
+        header[..8].copy_from_slice(RECOVERY_MAGIC);
+        header[8] = RECOVERY_VERSION;
+        header[9..13].copy_from_slice(&params.m_cost_kib.to_le_bytes());
+        header[13..17].copy_from_slice(&params.t_cost.to_le_bytes());
+        header[17..21].copy_from_slice(&params.p_cost.to_le_bytes());
+        header[21..37].copy_from_slice(&volume_id);
+        header[37..53].copy_from_slice(&key_a_id.0);
+        header[53..69].copy_from_slice(&salt);
+        header[69..93].copy_from_slice(&nonce);
+        let cipher = XChaCha20Poly1305::new_from_slice(&*kek)
+            .map_err(|_| KeyProtectionError::InvalidFormat)?;
+        let ciphertext = cipher
+            .encrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: &*self.mk,
+                    aad: &header,
+                },
+            )
+            .map_err(|_| KeyProtectionError::Storage)?;
+        let mut kit = Vec::with_capacity(RECOVERY_KIT_LEN);
+        kit.extend_from_slice(&header);
+        kit.extend_from_slice(&ciphertext);
+        Ok(kit)
     }
 
     /// Seals a bounded payload under `K_enc` with a fresh nonce.
@@ -624,6 +704,73 @@ impl KeyProtectionStore {
         )
     }
 
+    /// Restores a volume envelope around an already recovered `MK_volume`.
+    ///
+    /// The recovery path keeps the same master key, so the licence MAC, `K_time` and the
+    /// organisation seed remain valid. The caller must pass `replace = true` deliberately.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError::AlreadyInitialized`] when an envelope exists and
+    /// `replace` is false, [`KeyProtectionError::WeakPassphrase`], or storage errors.
+    pub fn restore_volume_with_mk(
+        &self,
+        passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        mk: &[u8; 32],
+        minimum_length: usize,
+        replace: bool,
+    ) -> Result<PassphraseAssessment, KeyProtectionError> {
+        self.restore_volume_with_mk_with_params(
+            passphrase,
+            volume_id,
+            key_a_id,
+            mk,
+            minimum_length,
+            replace,
+            KeyProtectionParams::PRODUCTION,
+        )
+    }
+
+    /// Restores a volume envelope with explicit Argon2 parameters (tests only).
+    ///
+    /// # Errors
+    /// See [`Self::restore_volume_with_mk`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn restore_volume_with_mk_with_params(
+        &self,
+        passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        mk: &[u8; 32],
+        minimum_length: usize,
+        replace: bool,
+        params: KeyProtectionParams,
+    ) -> Result<PassphraseAssessment, KeyProtectionError> {
+        if self.path.exists() && !replace {
+            return Err(KeyProtectionError::AlreadyInitialized);
+        }
+        let assessment = Self::assess_passphrase(passphrase, minimum_length);
+        if !assessment.accepted() {
+            return Err(KeyProtectionError::WeakPassphrase(assessment));
+        }
+        let mut salt = [0u8; 16];
+        let mut nonce = [0u8; 24];
+        getrandom::fill(&mut salt).map_err(|_| KeyProtectionError::Storage)?;
+        getrandom::fill(&mut nonce).map_err(|_| KeyProtectionError::Storage)?;
+        let envelope = wrap_mk(
+            mk,
+            passphrase,
+            AuditId(volume_id),
+            key_a_id,
+            params,
+            salt,
+            nonce,
+        )?;
+        self.write_envelope(&envelope)?;
+        Ok(assessment)
+    }
+
     /// Unlocks the envelope and derives the four subkeys.
     ///
     /// # Errors
@@ -865,6 +1012,168 @@ pub fn read_or_create_volume_id(volume_root: &Path) -> Result<[u8; 16], KeyProte
                 }
             }
             Ok(id)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Opens a recovery kit with a 32-byte recovery code.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::InvalidFormat`] for a malformed kit or a binding mismatch,
+/// and [`KeyProtectionError::WrongPassphraseOrCorrupt`] for a wrong code or tampered kit.
+pub fn open_recovery_kit(
+    kit: &[u8],
+    recovery_code: &[u8],
+    volume_id: [u8; 16],
+    key_a_id: OperationalKeyAId,
+) -> Result<Zeroizing<[u8; 32]>, KeyProtectionError> {
+    if recovery_code.len() != RECOVERY_CODE_LEN
+        || kit.len() != RECOVERY_KIT_LEN
+        || &kit[..8] != RECOVERY_MAGIC
+        || kit[8] != RECOVERY_VERSION
+    {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let params = KeyProtectionParams {
+        m_cost_kib: u32::from_le_bytes(
+            kit[9..13]
+                .try_into()
+                .map_err(|_| KeyProtectionError::InvalidFormat)?,
+        ),
+        t_cost: u32::from_le_bytes(
+            kit[13..17]
+                .try_into()
+                .map_err(|_| KeyProtectionError::InvalidFormat)?,
+        ),
+        p_cost: u32::from_le_bytes(
+            kit[17..21]
+                .try_into()
+                .map_err(|_| KeyProtectionError::InvalidFormat)?,
+        ),
+    };
+    if !(MIN_M_COST_KIB..=MAX_M_COST_KIB).contains(&params.m_cost_kib)
+        || params.t_cost == 0
+        || params.t_cost > MAX_T_COST
+        || params.p_cost == 0
+        || params.p_cost > MAX_P_COST
+        || kit[21..37] != volume_id
+        || kit[37..53] != key_a_id.0
+    {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut salt = [0u8; 16];
+    salt.copy_from_slice(&kit[53..69]);
+    let mut nonce = [0u8; 24];
+    nonce.copy_from_slice(&kit[69..93]);
+    let kek = derive_kek(recovery_code, &salt, params)?;
+    let cipher =
+        XChaCha20Poly1305::new_from_slice(&*kek).map_err(|_| KeyProtectionError::InvalidFormat)?;
+    let mk = Zeroizing::new(
+        cipher
+            .decrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: &kit[RECOVERY_HEADER_LEN..],
+                    aad: &kit[..RECOVERY_HEADER_LEN],
+                },
+            )
+            .map_err(|_| KeyProtectionError::WrongPassphraseOrCorrupt)?,
+    );
+    if mk.len() != 32 {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut key = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(&mk);
+    Ok(key)
+}
+
+/// Absolute path of the recovery kit under a volume root.
+#[must_use]
+pub fn recovery_kit_path(volume_root: &Path) -> PathBuf {
+    volume_root.join("aak").join(VOLUME_RECOVERY_FILE)
+}
+
+/// Writes a recovery kit atomically with owner-only permissions.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::InvalidFormat`] for a wrong length or storage errors.
+pub fn write_recovery_kit(volume_root: &Path, kit: &[u8]) -> Result<(), KeyProtectionError> {
+    if kit.len() != RECOVERY_KIT_LEN {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let path = recovery_kit_path(volume_root);
+    let parent = path.parent().ok_or(KeyProtectionError::Storage)?;
+    fs::create_dir_all(parent).map_err(|_| KeyProtectionError::Storage)?;
+    let tmp = path.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&tmp)
+        .map_err(|_| KeyProtectionError::Storage)?;
+    file.write_all(kit)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| KeyProtectionError::Storage)?;
+    drop(file);
+    fs::rename(&tmp, &path).map_err(|_| KeyProtectionError::Storage)?;
+    #[cfg(unix)]
+    if let Ok(directory) = fs::File::open(parent) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
+}
+
+/// Reads the recovery kit, if present.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::Absent`] when missing and a storage/format error otherwise.
+pub fn read_recovery_kit(volume_root: &Path) -> Result<Vec<u8>, KeyProtectionError> {
+    read_exact_private(&recovery_kit_path(volume_root), RECOVERY_KIT_LEN)
+}
+
+/// Writes the volume identifier if it is absent, or verifies that it matches.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::InvalidFormat`] when an existing identifier differs.
+pub fn ensure_volume_id(
+    volume_root: &Path,
+    expected: [u8; 16],
+) -> Result<[u8; 16], KeyProtectionError> {
+    match read_volume_id(volume_root) {
+        Ok(existing) if existing == expected => Ok(existing),
+        Ok(_) => Err(KeyProtectionError::InvalidFormat),
+        Err(KeyProtectionError::Absent) => {
+            let path = volume_root.join("aak").join(VOLUME_ID_FILE);
+            let parent = path.parent().ok_or(KeyProtectionError::Storage)?;
+            fs::create_dir_all(parent).map_err(|_| KeyProtectionError::Storage)?;
+            let tmp = path.with_extension("tmp");
+            let _ = fs::remove_file(&tmp);
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options
+                .open(&tmp)
+                .map_err(|_| KeyProtectionError::Storage)?;
+            file.write_all(&expected)
+                .and_then(|()| file.sync_all())
+                .map_err(|_| KeyProtectionError::Storage)?;
+            drop(file);
+            fs::rename(&tmp, &path).map_err(|_| KeyProtectionError::Storage)?;
+            #[cfg(unix)]
+            if let Ok(directory) = fs::File::open(parent) {
+                let _ = directory.sync_all();
+            }
+            Ok(expected)
         }
         Err(error) => Err(error),
     }
@@ -1273,6 +1582,73 @@ mod tests {
             .load_or_create_with_fallback(&volume_keys, None)
             .expect("reload with volume key");
         assert_eq!(*seed, *reread);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn recovery_kit_round_trips_and_is_bound_to_the_volume() {
+        let dir = temp_dir("recovery_kit");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let volume = [0x55; 16];
+        let code = [0x42; RECOVERY_CODE_LEN];
+        let store = KeyProtectionStore::new_volume(&dir);
+        store
+            .initialize_volume_with_params(strong(), volume, key, 16, KeyProtectionParams::TEST)
+            .expect("volume");
+        let unlocked = store.unlock_volume(strong(), volume, key).expect("unlock");
+        let kit = unlocked
+            .create_recovery_kit_with_params(volume, key, &code, KeyProtectionParams::TEST)
+            .expect("kit");
+        let mk = open_recovery_kit(&kit, &code, volume, key).expect("open kit");
+        let recovered = UnlockedKeyProtection::derive_volume(mk, volume, key);
+        assert_eq!(unlocked.k_mac(), recovered.k_mac());
+        assert_eq!(unlocked.k_snapshot(), recovered.k_snapshot());
+
+        assert!(open_recovery_kit(&kit, &[0x43; RECOVERY_CODE_LEN], volume, key).is_err());
+        assert!(open_recovery_kit(&kit, &code, [0x56; 16], key).is_err());
+        let mut tampered = kit;
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0x01;
+        assert!(open_recovery_kit(&tampered, &code, volume, key).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn restore_volume_with_the_recovered_mk_keeps_licence_keys() {
+        let dir = temp_dir("recovery_restore");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let volume = [0x55; 16];
+        let code = [0x42; RECOVERY_CODE_LEN];
+        let new_passphrase = b"Another#Correct#Horse#7";
+        let store = KeyProtectionStore::new_volume(&dir);
+        store
+            .initialize_volume_with_params(strong(), volume, key, 16, KeyProtectionParams::TEST)
+            .expect("volume");
+        let unlocked = store.unlock_volume(strong(), volume, key).expect("unlock");
+        let kit = unlocked
+            .create_recovery_kit_with_params(volume, key, &code, KeyProtectionParams::TEST)
+            .expect("kit");
+        write_recovery_kit(&dir, &kit).expect("write kit");
+        assert_eq!(read_recovery_kit(&dir).expect("read kit"), kit);
+        let mk = open_recovery_kit(&kit, &code, volume, key).expect("open kit");
+        drop(unlocked);
+        fs::remove_file(store.path()).expect("remove envelope");
+        store
+            .restore_volume_with_mk_with_params(
+                new_passphrase,
+                volume,
+                key,
+                &mk,
+                16,
+                false,
+                KeyProtectionParams::TEST,
+            )
+            .expect("restore");
+        let restored = store
+            .unlock_volume(new_passphrase, volume, key)
+            .expect("unlock restored");
+        let recovered = UnlockedKeyProtection::derive_volume(mk, volume, key);
+        assert_eq!(restored.k_mac(), recovered.k_mac());
         let _ = fs::remove_dir_all(dir);
     }
 }

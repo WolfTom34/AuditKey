@@ -144,6 +144,10 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
     dispatch: vi.fn(async () => baseProjection()),
     submitSecret: vi.fn(async () => ({ slot: 0, generation: 1, kind: 1, roleTag: 1 })),
     readHandoverCode: vi.fn(async () => new TextEncoder().encode("12345678")),
+    readVolumeRecoveryCode: vi.fn(async () =>
+      new TextEncoder().encode("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH")
+    ),
+    confirmVolumeRecoverySaved: vi.fn(async () => undefined),
     readExportSecret: vi.fn(async () => new TextEncoder().encode("EXPORT-SECRET-DEMO")),
     readRecoveryKey: vi.fn(async () => new TextEncoder().encode("123456-789012-345678-901234-567890-123456-789012-345678")),
     openReportReader: vi.fn(async () => undefined),

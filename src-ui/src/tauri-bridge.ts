@@ -146,6 +146,14 @@ export class TauriBridge implements CockpitBridge {
     return invoke<ArrayBuffer>("read_handover_code").then(toBytes);
   }
 
+  readVolumeRecoveryCode(): Promise<Uint8Array> {
+    return invoke<ArrayBuffer>("read_volume_recovery_code").then(toBytes);
+  }
+
+  confirmVolumeRecoverySaved(): Promise<void> {
+    return invoke("confirm_volume_recovery_saved");
+  }
+
   readExportSecret(): Promise<Uint8Array> {
     return invoke<ArrayBuffer>("read_export_secret").then(toBytes);
   }
@@ -159,7 +167,7 @@ export class TauriBridge implements CockpitBridge {
   }
 
   async openSecretWindow(
-    kind: "handover" | "export",
+    kind: "handover" | "export" | "recovery",
     remainingMs?: number | null
   ): Promise<void> {
     await invoke("open_secret_window", {

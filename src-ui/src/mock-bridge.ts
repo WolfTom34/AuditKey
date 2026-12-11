@@ -401,6 +401,16 @@ export class MockBridge implements CockpitBridge {
     return new TextEncoder().encode("12345678");
   }
 
+  async readVolumeRecoveryCode(): Promise<Uint8Array> {
+    return new TextEncoder().encode(
+      "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-IIII-JJJJ-KKKK-LLLL"
+    );
+  }
+
+  async confirmVolumeRecoverySaved(): Promise<void> {
+    return Promise.resolve();
+  }
+
   async readExportSecret(): Promise<Uint8Array> {
     if (
       this.exportSecretRead ||

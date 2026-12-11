@@ -28,8 +28,9 @@ use crate::mission_registry::MissionRegistry;
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_adapters_sim::key_a_protection::{
-    read_or_create_volume_id, read_volume_id, KeyProtectionError, KeyProtectionStatus,
-    KeyProtectionStore, UnlockedKeyProtection, MIN_PASSPHRASE_LENGTH,
+    read_or_create_volume_id, read_recovery_kit, read_volume_id, write_recovery_kit,
+    KeyProtectionError, KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection,
+    MIN_PASSPHRASE_LENGTH,
 };
 use aak_adapters_sim::SecretSlab4;
 use aak_ports::OriginTaggedEvent;
@@ -53,6 +54,12 @@ pub struct AppState {
     pub key_passphrase: Mutex<SecretSlab4>,
     /// Active pre-mission passphrase handle, if one was staged.
     pub key_passphrase_handle: Mutex<Option<aak_ports::SecretHandle>>,
+    /// One-time volume recovery code staged for `SECRET_UI`.
+    pub volume_recovery_code: Mutex<SecretSlab4>,
+    /// Staged handle for the one-time recovery code.
+    pub volume_recovery_handle: Mutex<Option<aak_ports::SecretHandle>>,
+    /// Whether the operator confirmed saving the current recovery code.
+    pub volume_recovery_confirmed: Mutex<bool>,
 }
 
 #[cfg(feature = "test-harness")]
@@ -147,9 +154,11 @@ fn unlock_volume(
     key_a_id: aak_ports::OperationalKeyAId,
     passphrase: &[u8],
     create: bool,
-) -> Result<UnlockedKeyProtection, String> {
+) -> Result<(UnlockedKeyProtection, bool), String> {
     let store = KeyProtectionStore::new_volume(root);
-    match store.status() {
+    let status = store.status();
+    let created = matches!(status, KeyProtectionStatus::AbsentVerified) && create;
+    let keys = match status {
         KeyProtectionStatus::AbsentVerified if create => {
             match read_volume_id(root) {
                 // A volume id without its envelope is not a first use: never replace the
@@ -164,17 +173,68 @@ fn unlock_volume(
                 .map_err(protection_error)?;
             store
                 .unlock_volume(passphrase, volume_id, key_a_id)
-                .map_err(protection_error)
+                .map_err(protection_error)?
         }
-        KeyProtectionStatus::AbsentVerified => Err("KEY_PROTECTION_ENVELOPE_MISSING".to_owned()),
+        KeyProtectionStatus::AbsentVerified => {
+            return Err("KEY_PROTECTION_ENVELOPE_MISSING".to_owned())
+        }
         KeyProtectionStatus::Locked => {
             let volume_id = read_volume_id(root).map_err(protection_error)?;
             store
                 .unlock_volume(passphrase, volume_id, key_a_id)
-                .map_err(protection_error)
+                .map_err(protection_error)?
         }
-        KeyProtectionStatus::Unknown => Err("KEY_PROTECTION_UNKNOWN".to_owned()),
+        KeyProtectionStatus::Unknown => return Err("KEY_PROTECTION_UNKNOWN".to_owned()),
+    };
+    Ok((keys, created))
+}
+
+/// Creates the recovery kit once and stages the one-time recovery code for `SECRET_UI`.
+///
+/// A missing kit is created on first production initialization or on the first open of a
+/// pre-D34 volume. An existing but unreadable kit is never overwritten.
+fn ensure_volume_recovery(
+    state: &State<'_, AppState>,
+    root: &std::path::Path,
+    key_a_id: aak_ports::OperationalKeyAId,
+    volume: &UnlockedKeyProtection,
+) -> Result<Option<SecretHandleDto>, String> {
+    match read_recovery_kit(root) {
+        Ok(_) => {
+            *state
+                .volume_recovery_handle
+                .lock()
+                .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = None;
+            return Ok(None);
+        }
+        Err(KeyProtectionError::Absent) => {}
+        Err(error) => return Err(protection_error(error)),
     }
+    let volume_id = read_volume_id(root).map_err(protection_error)?;
+    let mut code = Zeroizing::new([0u8; 32]);
+    getrandom::fill(&mut *code).map_err(|_| "RECOVERY_CODE_GENERATION_FAILED".to_owned())?;
+    let kit = volume
+        .create_recovery_kit(volume_id, key_a_id, &*code)
+        .map_err(protection_error)?;
+    write_recovery_kit(root, &kit).map_err(protection_error)?;
+    let mut slab = state
+        .volume_recovery_code
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())?;
+    let _ = slab.zeroize_slot(0);
+    let display_code = Zeroizing::new(aak_ports::hex_encode(&*code));
+    let handle = slab
+        .stage_secret(0, 7, 3, display_code.as_bytes())
+        .map_err(|_| "RECOVERY_CODE_STAGING_FAILED".to_owned())?;
+    *state
+        .volume_recovery_handle
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = Some(handle);
+    *state
+        .volume_recovery_confirmed
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = false;
+    Ok(Some(handle.into()))
 }
 
 fn unlock_or_initialize_with(
@@ -267,8 +327,23 @@ pub fn create_mission(
         None
     };
     let volume_unlocked = match passphrase.as_deref() {
-        Some(passphrase) => Some(unlock_volume(&root, mission.key_a_id, passphrase, true)?),
+        Some(passphrase) => Some(unlock_volume(&root, mission.key_a_id, passphrase, true)?.0),
         None => None,
+    };
+    let recovery_handle = if production {
+        match volume_unlocked.as_ref() {
+            Some(volume) => {
+                let handle = ensure_volume_recovery(&state, &root, mission.key_a_id, volume)?;
+                *state
+                    .volume_recovery_confirmed
+                    .lock()
+                    .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = handle.is_none();
+                handle
+            }
+            None => None,
+        }
+    } else {
+        None
     };
     let license = crate::license::load_for(
         &root,
@@ -370,7 +445,9 @@ pub fn create_mission(
     .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
-    Ok(projection.into())
+    let mut dto = UiProjectionDto::from(projection);
+    dto.volume_recovery_handle = recovery_handle;
+    Ok(dto)
 }
 
 /// Opens an existing mission from its latest verified snapshot.
@@ -404,13 +481,26 @@ pub fn open_mission(
         None
     };
     let volume_unlocked = match passphrase.as_deref() {
-        Some(passphrase) => Some(unlock_volume(
-            mission.root_dir(),
-            mission.key_a_id,
-            passphrase,
-            false,
-        )?),
+        Some(passphrase) => {
+            Some(unlock_volume(mission.root_dir(), mission.key_a_id, passphrase, false)?.0)
+        }
         None => None,
+    };
+    let recovery_handle = if production {
+        match volume_unlocked.as_ref() {
+            Some(volume) => {
+                let handle =
+                    ensure_volume_recovery(&state, mission.root_dir(), mission.key_a_id, volume)?;
+                *state
+                    .volume_recovery_confirmed
+                    .lock()
+                    .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = handle.is_none();
+                handle
+            }
+            None => None,
+        }
+    } else {
+        None
     };
     let mission_unlocked = match passphrase.as_deref() {
         Some(passphrase) => unlock_or_initialize_with(passphrase, &mission, false)?,
@@ -438,7 +528,9 @@ pub fn open_mission(
     .map_err(|error| error_text(&error))?;
     let projection = orchestrator.projection();
     *guard = Some(orchestrator);
-    Ok(projection.into())
+    let mut dto = UiProjectionDto::from(projection);
+    dto.volume_recovery_handle = recovery_handle;
+    Ok(dto)
 }
 
 /// Lists missions stored on mounted `Clé A`.
@@ -601,7 +693,17 @@ pub fn dispatch_ui_event(
     event: UiEventDto,
 ) -> Result<UiProjectionDto, String> {
     let event = event.into_event()?;
+    let recovery_confirmed = *state
+        .volume_recovery_confirmed
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())?;
     with_orchestrator(&state, |orchestrator| {
+        if matches!(&event, crate::orchestrator::UiEvent::Activate { .. })
+            && orchestrator.environment() == aak_ports::EnvironmentMode::Production
+            && !recovery_confirmed
+        {
+            return Err("VOLUME_RECOVERY_NOT_CONFIRMED".to_owned());
+        }
         orchestrator
             .dispatch_tagged(OriginTaggedEvent::real(event))
             .map(UiProjectionDto::from)
@@ -775,13 +877,17 @@ mod tests {
         let dir = temp_dir("volume_flow");
         let mission = production_mission(&dir);
         let passphrase = b"Correct#Horse#Battery#9";
-        let first = unlock_volume(&dir, mission.key_a_id, passphrase, true).expect("create");
+        let (first, created) =
+            unlock_volume(&dir, mission.key_a_id, passphrase, true).expect("create");
+        assert!(created);
         assert!(dir.join("aak/volume_protection.bin").exists());
         assert!(dir.join("aak/volume_id.bin").exists());
         let k_mac = *first.k_mac();
         drop(first);
 
-        let reopened = unlock_volume(&dir, mission.key_a_id, passphrase, false).expect("open");
+        let (reopened, created) =
+            unlock_volume(&dir, mission.key_a_id, passphrase, false).expect("open");
+        assert!(!created);
         assert_eq!(*reopened.k_mac(), k_mac);
         assert!(
             unlock_volume(&dir, mission.key_a_id, b"Wrong#Horse#Battery#9", false)
@@ -949,9 +1055,11 @@ pub fn open_secret_window(
         let (label, title) = match kind.as_str() {
             "handover" => ("secret-handover", "Code auditeur — remise séparée"),
             "export" => ("secret-export", "Secret d’export — 60 s"),
+            "recovery" => ("secret-recovery", "Code de récupération — Clé A"),
             _ => return Err("UNKNOWN_SECRET_WINDOW".to_owned()),
         };
-        let remaining = remaining_ms.unwrap_or(60_000).min(60_000);
+        let max_remaining = if kind == "recovery" { 600_000 } else { 60_000 };
+        let remaining = remaining_ms.unwrap_or(max_remaining).min(max_remaining);
         (
             label,
             title,
@@ -1015,6 +1123,45 @@ pub fn read_handover_code(state: State<'_, AppState>) -> Result<Response, String
             .map(|mut bytes| Response::new(std::mem::take(&mut *bytes)))
             .map_err(|error| error_text(&error))
     })
+}
+
+/// Reads the one-time volume recovery code for `SECRET_UI`.
+///
+/// The handle is consumed and its slab slot is zeroized immediately after the read.
+///
+/// # Errors
+/// Returns a message for an invalid or already consumed handle.
+#[command]
+pub fn read_volume_recovery_code(state: State<'_, AppState>) -> Result<Response, String> {
+    let handle = state
+        .volume_recovery_handle
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())?
+        .take()
+        .ok_or_else(|| "RECOVERY_CODE_ABSENT".to_owned())?;
+    let mut slab = state
+        .volume_recovery_code
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())?;
+    let mut bytes = slab
+        .read_secret_for_ui(handle)
+        .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    slab.zeroize_slot(handle.slot as usize)
+        .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    Ok(Response::new(std::mem::take(&mut *bytes)))
+}
+
+/// Records that the operator saved the one-time volume recovery code.
+///
+/// # Errors
+/// Returns a message if the state is poisoned.
+#[command]
+pub fn confirm_volume_recovery_saved(state: State<'_, AppState>) -> Result<(), String> {
+    *state
+        .volume_recovery_confirmed
+        .lock()
+        .map_err(|_| "RECOVERY_CODE_STATE_POISONED".to_owned())? = true;
+    Ok(())
 }
 
 /// Reads the ephemeral export secret once for `SECRET_UI`.

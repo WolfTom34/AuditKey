@@ -307,6 +307,7 @@ export interface UiProjectionDto {
   secretSessionActive: boolean;
   secretSessionRemainingMs: number | null;
   sessionLocked: boolean;
+  volumeRecoveryHandle?: SecretHandleDto | null;
   notices: string[];
   simulated: boolean;
   realEvidence: boolean;

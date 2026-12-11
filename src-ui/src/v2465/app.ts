@@ -84,6 +84,8 @@ export class V2465App {
   private exportAxes: ReaderAxesDto | null = null;
   private exportDelivery: ExportDeliveryDto | null = null;
   private error: string | null = null;
+  private volumeRecoveryPending = false;
+  private volumeRecoveryConfirmed = false;
   private unsubscribe: (() => void) | null = null;
   private mount: HTMLElement | null = null;
   private lastRenderedScreen: ScreenId | null = null;
@@ -111,8 +113,10 @@ export class V2465App {
       this.projection = null;
     }
     if (this.projection) this.screen = this.defaultScreen(this.projection);
+    if (this.projection) void this.captureVolumeRecovery(this.projection);
     this.unsubscribe = await this.bridge.onProjectionChanged((projection) => {
       this.projection = projection;
+      void this.captureVolumeRecovery(projection);
       this.render();
     });
     this.render();
@@ -204,7 +208,7 @@ export class V2465App {
       journal,
       actions: this.actions(),
       hint: "V24.6.5 · 16 écrans et licence",
-      children: this.withError(this.content(view)),
+      children: this.withError([...this.volumeRecoveryBanner(), ...this.content(view)]),
       onLanguageChange: (language) => {
         this.language = language;
         this.render();
@@ -264,6 +268,59 @@ export class V2465App {
     if (this.lastRenderedScreen === screen) return;
     this.lastRenderedScreen = screen;
     this.ensureMount().querySelector<HTMLElement>("#screenTitle")?.focus();
+  }
+
+  private async captureVolumeRecovery(projection: UiProjectionDto): Promise<void> {
+    if (projection.volumeRecoveryHandle && !this.volumeRecoveryConfirmed) {
+      this.volumeRecoveryPending = true;
+      this.render();
+    }
+  }
+
+  private volumeRecoveryBanner(): readonly Node[] {
+    if (this.volumeRecoveryConfirmed || !this.volumeRecoveryPending) return [];
+    return [
+      notice(
+        "warn",
+        "Un code de récupération du volume vient d'être créé. Affichez-le dans la fenêtre SECRET_UI, conservez-le hors ligne et séparément du kit volume_recovery.aakr. Sans lui, une phrase volume perdue est irrécupérable."
+      ),
+      button(
+        "Afficher le code dans SECRET_UI",
+        () => {
+          void this.openVolumeRecoveryWindow();
+        },
+        { variant: "primary" }
+      ),
+      button("J'ai sauvegardé le code", () => {
+        void this.confirmVolumeRecovery();
+      })
+    ];
+  }
+
+  private async openVolumeRecoveryWindow(): Promise<void> {
+    if (!this.bridge.openSecretWindow) {
+      this.error = "Fenêtre SECRET_UI indisponible.";
+      this.render();
+      return;
+    }
+    try {
+      await this.bridge.openSecretWindow("recovery", 600_000);
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async confirmVolumeRecovery(): Promise<void> {
+    try {
+      await this.bridge.confirmVolumeRecoverySaved();
+      this.volumeRecoveryConfirmed = true;
+      this.volumeRecoveryPending = false;
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
   }
 
   private withError(content: readonly Node[]): readonly Node[] {
@@ -902,6 +959,7 @@ export class V2465App {
     try {
       this.projection = await this.bridge.createMission(config);
       this.screen = this.defaultScreen(this.projection);
+      void this.captureVolumeRecovery(this.projection);
       this.render();
     } catch (error) {
       this.error = String(error);
@@ -950,6 +1008,7 @@ export class V2465App {
     try {
       this.projection = await this.bridge.openMission(config);
       this.screen = this.defaultScreen(this.projection);
+      void this.captureVolumeRecovery(this.projection);
       this.render();
     } catch (error) {
       this.error = String(error);

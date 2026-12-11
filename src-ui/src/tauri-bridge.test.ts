@@ -26,6 +26,8 @@ const BRIDGE_COMMANDS = [
   "submit_key_passphrase",
   "open_secret_window",
   "read_handover_code",
+  "read_volume_recovery_code",
+  "confirm_volume_recovery_saved",
   "read_export_secret",
   "read_recovery_key",
   "open_report_reader",
@@ -212,6 +214,18 @@ describe("TauriBridge — command names and payloads", () => {
     expect(Array.from(bytes)).toEqual([49, 50, 51]);
   });
 
+  it("reads the one-time volume recovery code", async () => {
+    invokeMock.mockResolvedValue(new Uint8Array([65, 66]).buffer);
+    const bytes = await bridge.readVolumeRecoveryCode();
+    expect(lastCall()).toEqual(["read_volume_recovery_code"]);
+    expect(new TextDecoder().decode(bytes)).toBe("AB");
+  });
+
+  it("confirms that the recovery code was saved", async () => {
+    await bridge.confirmVolumeRecoverySaved();
+    expect(lastCall()).toEqual(["confirm_volume_recovery_saved"]);
+  });
+
   it("reads the export secret as an ArrayBuffer", async () => {
     invokeMock.mockResolvedValue(new Uint8Array([69, 88, 80]).buffer);
 
@@ -288,6 +302,8 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.submitKeyPassphrase(new Uint8Array([2, 3]));
   await target.openSecretWindow("handover", 60_000);
   await target.readHandoverCode();
+  await target.readVolumeRecoveryCode();
+  await target.confirmVolumeRecoverySaved();
   await target.readExportSecret();
   await target.readRecoveryKey();
   await target.openReportReader();

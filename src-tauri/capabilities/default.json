@@ -20,6 +20,7 @@
     "allow-verify-export-axes",
     "allow-deliver-export-package",
     "allow-read-recovery-key",
+    "allow-confirm-volume-recovery-saved",
     "allow-open-report-reader"
   ]
 }

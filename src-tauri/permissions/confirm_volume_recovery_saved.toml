@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-confirm-volume-recovery-saved"
+description = "Enables the confirm_volume_recovery_saved command without any pre-configured scope."
+commands.allow = ["confirm_volume_recovery_saved"]
+
+[[permission]]
+identifier = "deny-confirm-volume-recovery-saved"
+description = "Denies the confirm_volume_recovery_saved command without any pre-configured scope."
+commands.deny = ["confirm_volume_recovery_saved"]

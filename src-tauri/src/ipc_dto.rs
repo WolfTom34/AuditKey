@@ -1292,6 +1292,9 @@ pub struct UiProjectionDto {
     pub secret_session_remaining_ms: Option<u64>,
     /// Session locked.
     pub session_locked: bool,
+    /// One-time volume recovery code handle, present only when a kit was just created.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_recovery_handle: Option<SecretHandleDto>,
     /// Notices.
     pub notices: Vec<String>,
     /// Test mode.
@@ -1457,6 +1460,7 @@ impl From<UiProjection> for UiProjectionDto {
             secret_session_active: value.secret_session_active,
             secret_session_remaining_ms: value.secret_session_remaining_ms,
             session_locked: value.session_locked,
+            volume_recovery_handle: None,
             notices: value.notices,
             simulated: value.simulated,
             real_evidence: value.real_evidence,

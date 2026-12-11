@@ -6,10 +6,11 @@ const params = new URLSearchParams(window.location.search);
 const mode = params.get("mode");
 const kind = params.get("kind");
 const requestedRemaining = Number(params.get("remaining"));
+const maxRemainingMs = kind === "recovery" ? 600_000 : 60_000;
 const remainingMs =
   Number.isFinite(requestedRemaining) && requestedRemaining > 0
-    ? Math.min(requestedRemaining, 60_000)
-    : 60_000;
+    ? Math.min(requestedRemaining, maxRemainingMs)
+    : maxRemainingMs;
 const title = document.getElementById("title") as HTMLHeadingElement;
 const value = document.getElementById("value") as HTMLDivElement;
 const status = document.getElementById("status") as HTMLDivElement;
@@ -40,20 +41,38 @@ function closeWindow(): void {
 }
 
 async function readSecret(): Promise<void> {
-  if (kind !== "handover" && kind !== "export") {
+  if (kind !== "handover" && kind !== "export" && kind !== "recovery") {
     status.textContent = "Type de secret inconnu.";
     return;
   }
   title.textContent =
-    kind === "export" ? "Secret d’export — 60 s" : "Code auditeur — remise séparée";
-  close.addEventListener("click", closeWindow);
+    kind === "export"
+      ? "Secret d’export — 60 s"
+      : kind === "recovery"
+        ? "Code de récupération — Clé A"
+        : "Code auditeur — remise séparée";
+  close.onclick = closeWindow;
   try {
     const buffer = await invoke<ArrayBuffer>(
-      kind === "export" ? "read_export_secret" : "read_handover_code"
+      kind === "export"
+        ? "read_export_secret"
+        : kind === "recovery"
+          ? "read_volume_recovery_code"
+          : "read_handover_code"
     );
     const bytes = new Uint8Array(buffer);
     value.textContent = new TextDecoder().decode(bytes);
     bytes.fill(0);
+    if (kind === "recovery") {
+      close.textContent = "J’ai sauvegardé le code";
+      close.onclick = async () => {
+        try {
+          await invoke("confirm_volume_recovery_saved");
+        } finally {
+          closeWindow();
+        }
+      };
+    }
     window.setTimeout(() => {
       value.textContent = "";
       status.textContent = "Fenêtre expirée ; le secret a été masqué.";
