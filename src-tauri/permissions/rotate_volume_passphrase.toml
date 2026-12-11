@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-rotate-volume-passphrase"
+description = "Enables the rotate_volume_passphrase command without any pre-configured scope."
+commands.allow = ["rotate_volume_passphrase"]
+
+[[permission]]
+identifier = "deny-rotate-volume-passphrase"
+description = "Denies the rotate_volume_passphrase command without any pre-configured scope."
+commands.deny = ["rotate_volume_passphrase"]

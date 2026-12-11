@@ -389,6 +389,9 @@ export class V2465App {
       openSelectedMission: () => this.openSelectedMission(),
       setNextAuditDue: (auditId, dueUtcS) => this.setNextAuditDue(auditId, dueUtcS),
       createNewAudit: (config) => this.createNewAudit(config),
+      restoreVolumeRecovery: (keyAId, confirmReplace) =>
+        this.restoreVolumeRecovery(keyAId, confirmReplace),
+      rotateVolumePassphrase: (keyAId) => this.rotateVolumePassphrase(keyAId),
       render: () => this.render()
     };
   }
@@ -791,7 +794,10 @@ export class V2465App {
       | "DIRECTOR_CODE"
       | "AUDITOR_CODE"
       | "ORDER_PASSPHRASE"
-      | "BACKUP_PASSPHRASE",
+      | "BACKUP_PASSPHRASE"
+      | "VOLUME_RECOVERY_CODE"
+      | "VOLUME_NEW_PASSPHRASE"
+      | "VOLUME_OLD_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (!this.bridge.promptSecret) {
@@ -960,6 +966,72 @@ export class V2465App {
       this.projection = await this.bridge.createMission(config);
       this.screen = this.defaultScreen(this.projection);
       void this.captureVolumeRecovery(this.projection);
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async restoreVolumeRecovery(
+    keyAId: string,
+    confirmReplace: boolean
+  ): Promise<void> {
+    if (!this.keyADir.trim() || !keyAId.trim()) {
+      this.error = "Complétez le chemin de la Clé A et le Key A ID.";
+      this.render();
+      return;
+    }
+    const recoveryCode = await this.promptSecret(
+      "VOLUME_RECOVERY_CODE",
+      "Code de récupération — Clé A"
+    );
+    if (!recoveryCode) return;
+    const newPassphrase = await this.promptSecret(
+      "VOLUME_NEW_PASSPHRASE",
+      "Nouvelle phrase — Clé A"
+    );
+    if (!newPassphrase) return;
+    try {
+      await this.bridge.restoreVolumeRecovery({
+        keyADir: this.keyADir.trim(),
+        keyAId: keyAId.trim(),
+        recoveryCode,
+        newPassphrase,
+        confirmReplace
+      });
+      this.error = null;
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
+  }
+
+  private async rotateVolumePassphrase(keyAId: string): Promise<void> {
+    if (!this.keyADir.trim() || !keyAId.trim()) {
+      this.error = "Complétez le chemin de la Clé A et le Key A ID.";
+      this.render();
+      return;
+    }
+    const oldPassphrase = await this.promptSecret(
+      "VOLUME_OLD_PASSPHRASE",
+      "Phrase actuelle — Clé A"
+    );
+    if (!oldPassphrase) return;
+    const newPassphrase = await this.promptSecret(
+      "VOLUME_NEW_PASSPHRASE",
+      "Nouvelle phrase — Clé A"
+    );
+    if (!newPassphrase) return;
+    try {
+      await this.bridge.rotateVolumePassphrase({
+        keyADir: this.keyADir.trim(),
+        keyAId: keyAId.trim(),
+        oldPassphrase,
+        newPassphrase
+      });
+      this.error = null;
       this.render();
     } catch (error) {
       this.error = String(error);

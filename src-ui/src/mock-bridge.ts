@@ -411,6 +411,16 @@ export class MockBridge implements CockpitBridge {
     return Promise.resolve();
   }
 
+  async restoreVolumeRecovery(_request: import("./types").RestoreVolumeRequest): Promise<void> {
+    return Promise.resolve();
+  }
+
+  async rotateVolumePassphrase(
+    _request: import("./types").RotateVolumePassphraseRequest
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
   async readExportSecret(): Promise<Uint8Array> {
     if (
       this.exportSecretRead ||

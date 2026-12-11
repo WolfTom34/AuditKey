@@ -40,19 +40,24 @@ nonce et `MK_volume` chiffré en XChaCha20-Poly1305 sous un code de récupérati
   hexadécimal dans le slab `SECRET_UI`, handle renvoyé une seule fois.
 - Fenêtre `secret-recovery` et commandes `read_volume_recovery_code`,
   `confirm_volume_recovery_saved`.
+- Commande `restore_volume_recovery` + écran `missions` : code de récupération et nouvelle
+  phrase saisis dans `SECRET_UI`, remplacement explicite, rewrap du même `MK_volume`.
+- Commande `rotate_volume_passphrase` + écran `missions` : ancienne et nouvelle phrase via
+  `SECRET_UI`, même `MK_volume`.
+- Liaison `volume_binding.bin` (volume_id + key_a_id) : diagnostic explicite
+  `VOLUME_KEY_ID_MISMATCH` avant toute tentative de déverrouillage.
 - Garde d’activation PRODUCTION : `VOLUME_RECOVERY_NOT_CONFIRMED` tant que le code généré
   n’a pas été confirmé.
 - Tests : aller-retour du kit, mauvais code, mauvais volume, altération, restauration du
-  même MK, lecture/écriture du fichier, 235 tests Rust, 197 tests UI, `check-all=OK`.
+  même MK, rotation, lecture/écriture du fichier, 236 tests Rust, 197 tests UI,
+  `check-all=OK`.
 
-## 4. Reste à brancher
+## 4. Procédure d’exploitation
 
-- Commande/écran de **restauration** : sélection du kit, saisie du code et de la nouvelle
-  phrase volume via `SECRET_UI`, confirmation de remplacement, puis appel de
-  `restore_volume_with_mk`. Le backend est prêt et testé ; l’UI de récupération reste à
-  ajouter.
-- Procédure d’exploitation : conservation séparée du code et du kit, test de restauration
-  sur une Clé A de démonstration avant R6.
+- Conserver le code de récupération et le kit `volume_recovery.aakr` **séparément**, hors
+  ligne.
+- Tester la restauration sur une Clé A de démonstration avant R6.
+- En cas de perte du code et du kit : irrécupérable, refus documenté.
 
 ## 5. Limite
 

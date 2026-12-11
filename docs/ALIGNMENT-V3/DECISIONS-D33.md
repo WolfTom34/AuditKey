@@ -47,7 +47,7 @@ body
   altération du corps refusée, `AAKSNAP1` refusé par un store avec clé.
 - `open_existing_refuses_a_legacy_test_snapshot_in_production` : un snapshot TEST non
   authentifié ne peut pas être ouvert comme mission PRODUCTION.
-- 235 tests Rust `aak-tauri`, tests adaptateurs et `check-all` OK.
+- 236 tests Rust `aak-tauri`, tests adaptateurs et `check-all` OK.
 
 ## 4. Limite
 

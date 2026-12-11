@@ -21,6 +21,8 @@
     "allow-deliver-export-package",
     "allow-read-recovery-key",
     "allow-confirm-volume-recovery-saved",
+    "allow-restore-volume-recovery",
+    "allow-rotate-volume-passphrase",
     "allow-open-report-reader"
   ]
 }

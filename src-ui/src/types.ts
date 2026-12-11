@@ -50,6 +50,21 @@ export interface SecretHandleDto {
   roleTag: number;
 }
 
+export interface RestoreVolumeRequest {
+  keyADir: string;
+  keyAId: string;
+  recoveryCode: SecretHandleDto;
+  newPassphrase: SecretHandleDto;
+  confirmReplace: boolean;
+}
+
+export interface RotateVolumePassphraseRequest {
+  keyADir: string;
+  keyAId: string;
+  oldPassphrase: SecretHandleDto;
+  newPassphrase: SecretHandleDto;
+}
+
 export interface MissionConfigDto {
   auditId: string;
   keyAId: string;

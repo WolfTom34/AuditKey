@@ -45,6 +45,8 @@ export interface MissionsContext {
   openSelectedMission(): Promise<void>;
   setNextAuditDue(auditId: string, dueUtcS: number): Promise<void>;
   createNewAudit(config: MissionConfigDto): Promise<void>;
+  restoreVolumeRecovery(keyAId: string, confirmReplace: boolean): Promise<void>;
+  rotateVolumePassphrase(keyAId: string): Promise<void>;
   render(): void;
 }
 
@@ -67,7 +69,14 @@ export interface ScreenContext extends MissionsContext {
   navigate(screen: ScreenId): void;
   dispatch(event: UiEventDto): Promise<void>;
   promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE" | "BACKUP_PASSPHRASE",
+    purpose:
+      | "DIRECTOR_CODE"
+      | "AUDITOR_CODE"
+      | "ORDER_PASSPHRASE"
+      | "BACKUP_PASSPHRASE"
+      | "VOLUME_RECOVERY_CODE"
+      | "VOLUME_NEW_PASSPHRASE"
+      | "VOLUME_OLD_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null>;
   activate(): Promise<void>;

@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-restore-volume-recovery"
+description = "Enables the restore_volume_recovery command without any pre-configured scope."
+commands.allow = ["restore_volume_recovery"]
+
+[[permission]]
+identifier = "deny-restore-volume-recovery"
+description = "Denies the restore_volume_recovery command without any pre-configured scope."
+commands.deny = ["restore_volume_recovery"]

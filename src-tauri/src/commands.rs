@@ -16,11 +16,12 @@ use zeroize::{Zeroize, Zeroizing};
 #[cfg(feature = "test-harness")]
 use crate::f1_replay::ReplayMode;
 use crate::ipc_dto::{
-    error_text, hex32, parse_hex16, parse_mode, parse_secret_purpose, AlfredBlockDto,
+    error_text, hex32, parse_hex16, parse_key16, parse_mode, parse_secret_purpose, AlfredBlockDto,
     ArchiveMissionRequest, AskAlfredRequest, CapabilityManifestDto, ExportDeliveryDto,
     InternalReportDto, MissionConfigDto, MissionListRequest, MissionSummaryDto,
-    NextAuditDueRequest, PurgeMissionDto, PurgeMissionRequest, ReaderAxesDto, SecretHandleDto,
-    SecretSubmissionDto, UiEventDto, UiProjectionDto,
+    NextAuditDueRequest, PurgeMissionDto, PurgeMissionRequest, ReaderAxesDto, RestoreVolumeRequest,
+    RotateVolumePassphraseRequest, SecretHandleDto, SecretSubmissionDto, UiEventDto,
+    UiProjectionDto,
 };
 #[cfg(feature = "test-harness")]
 use crate::ipc_dto::{parse_incident, F1ReplayDto, F1ReplayRequest};
@@ -28,9 +29,9 @@ use crate::mission_registry::MissionRegistry;
 use crate::orchestrator::MissionOrchestrator;
 use crate::orchestrator::SecretPurpose;
 use aak_adapters_sim::key_a_protection::{
-    read_or_create_volume_id, read_recovery_kit, read_volume_id, write_recovery_kit,
-    KeyProtectionError, KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection,
-    MIN_PASSPHRASE_LENGTH,
+    ensure_volume_binding, ensure_volume_id, open_recovery_kit, read_or_create_volume_id,
+    read_recovery_kit, read_volume_binding, read_volume_id, write_recovery_kit, KeyProtectionError,
+    KeyProtectionStatus, KeyProtectionStore, UnlockedKeyProtection, MIN_PASSPHRASE_LENGTH,
 };
 use aak_adapters_sim::SecretSlab4;
 use aak_ports::OriginTaggedEvent;
@@ -58,6 +59,8 @@ pub struct AppState {
     pub volume_recovery_code: Mutex<SecretSlab4>,
     /// Staged handle for the one-time recovery code.
     pub volume_recovery_handle: Mutex<Option<aak_ports::SecretHandle>>,
+    /// Pre-mission restoration secrets (recovery code and new passphrase).
+    pub restore_secrets: Mutex<SecretSlab4>,
     /// Whether the operator confirmed saving the current recovery code.
     pub volume_recovery_confirmed: Mutex<bool>,
 }
@@ -103,6 +106,39 @@ pub fn submit_key_passphrase(
         .lock()
         .map_err(|_| "key passphrase handle state is poisoned".to_owned())?;
     *active = Some(handle);
+    Ok(handle.into())
+}
+
+/// Stages a pre-mission restoration secret for `SECRET_UI`.
+///
+/// Only the recovery code and the new volume passphrase are accepted; they never enter the
+/// mission slab or a projection.
+///
+/// # Errors
+/// Returns a message for a wrong purpose or oversized/empty secret.
+#[command]
+pub fn submit_pre_mission_secret(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<SecretHandleDto, String> {
+    let (purpose, mut secret) = parse_secret_body(request.body())?;
+    let (slot, kind, role) = match purpose {
+        SecretPurpose::VolumeRecoveryCode => (0, 8, 3),
+        SecretPurpose::VolumeNewPassphrase => (1, 9, 3),
+        SecretPurpose::VolumeOldPassphrase => (2, 10, 3),
+        _ => {
+            secret.zeroize();
+            return Err("PRE_MISSION_SECRET_PURPOSE_REQUIRED".to_owned());
+        }
+    };
+    let mut slab = state
+        .restore_secrets
+        .lock()
+        .map_err(|_| "RESTORE_SECRET_STATE_POISONED".to_owned())?;
+    let handle = slab
+        .stage_secret(slot, kind, role, &secret)
+        .map_err(|_| "RESTORE_SECRET_INVALID".to_owned())?;
+    secret.zeroize();
     Ok(handle.into())
 }
 
@@ -156,6 +192,13 @@ fn unlock_volume(
     create: bool,
 ) -> Result<(UnlockedKeyProtection, bool), String> {
     let store = KeyProtectionStore::new_volume(root);
+    match read_volume_binding(root) {
+        Ok((_, bound_key)) if bound_key != key_a_id.0 => {
+            return Err("VOLUME_KEY_ID_MISMATCH".to_owned());
+        }
+        Ok(_) | Err(KeyProtectionError::Absent) => {}
+        Err(error) => return Err(protection_error(error)),
+    }
     let status = store.status();
     let created = matches!(status, KeyProtectionStatus::AbsentVerified) && create;
     let keys = match status {
@@ -186,6 +229,8 @@ fn unlock_volume(
         }
         KeyProtectionStatus::Unknown => return Err("KEY_PROTECTION_UNKNOWN".to_owned()),
     };
+    let volume_id = read_volume_id(root).map_err(protection_error)?;
+    ensure_volume_binding(root, volume_id, key_a_id).map_err(protection_error)?;
     Ok((keys, created))
 }
 
@@ -882,6 +927,14 @@ mod tests {
         assert!(created);
         assert!(dir.join("aak/volume_protection.bin").exists());
         assert!(dir.join("aak/volume_id.bin").exists());
+        let (bound_volume, bound_key) =
+            aak_adapters_sim::key_a_protection::read_volume_binding(&dir).expect("binding");
+        assert_eq!(bound_volume, read_volume_id(&dir).expect("volume id"));
+        assert_eq!(bound_key, mission.key_a_id.0);
+        assert_eq!(
+            unlock_volume(&dir, OperationalKeyAId([0xA2; 16]), passphrase, false).err(),
+            Some("VOLUME_KEY_ID_MISMATCH".to_owned())
+        );
         let k_mac = *first.k_mac();
         drop(first);
 
@@ -910,6 +963,65 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn restore_volume_from_kit_rewraps_the_same_mk() {
+        use aak_adapters_sim::key_a_protection::{KeyProtectionParams, KeyProtectionStore};
+
+        let dir = temp_dir("restore_kit");
+        let mission = production_mission(&dir);
+        let passphrase = b"Correct#Horse#Battery#9";
+        let new_passphrase = b"Another#Correct#Horse#7";
+        let code = [0x42; aak_adapters_sim::key_a_protection::RECOVERY_CODE_LEN];
+        let volume_id = read_or_create_volume_id(&dir).expect("volume id");
+        let store = KeyProtectionStore::new_volume(&dir);
+        store
+            .initialize_volume_with_params(
+                passphrase,
+                volume_id,
+                mission.key_a_id,
+                16,
+                KeyProtectionParams::TEST,
+            )
+            .expect("volume");
+        let unlocked = store
+            .unlock_volume(passphrase, volume_id, mission.key_a_id)
+            .expect("unlock");
+        let kit = unlocked
+            .create_recovery_kit_with_params(
+                volume_id,
+                mission.key_a_id,
+                &code,
+                KeyProtectionParams::TEST,
+            )
+            .expect("kit");
+        write_recovery_kit(&dir, &kit).expect("write kit");
+        let k_mac = *unlocked.k_mac();
+        drop(unlocked);
+        fs::remove_file(store.path()).expect("remove envelope");
+        restore_volume_from_kit(
+            &dir,
+            mission.key_a_id,
+            &aak_ports::hex_encode(&code),
+            new_passphrase,
+            false,
+        )
+        .expect("restore");
+        let restored = store
+            .unlock_volume(new_passphrase, volume_id, mission.key_a_id)
+            .expect("unlock restored");
+        assert_eq!(*restored.k_mac(), k_mac);
+        assert!(restore_volume_from_kit(
+            &dir,
+            mission.key_a_id,
+            &aak_ports::hex_encode(&[0x43; 32]),
+            new_passphrase,
+            true,
+        )
+        .unwrap_err()
+        .contains("WRONG_PASSPHRASE"));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -983,7 +1095,7 @@ mod tests {
             Err("SECRET_PAYLOAD_EMPTY".to_owned())
         );
         assert_eq!(
-            parse_secret_body(&InvokeBody::Raw(vec![9, b'x'])),
+            parse_secret_body(&InvokeBody::Raw(vec![11, b'x'])),
             Err("UNKNOWN_SECRET_PURPOSE".to_owned())
         );
     }
@@ -1028,6 +1140,9 @@ pub fn open_secret_window(
                 | "KEY_PASSPHRASE"
                 | "BACKUP_PASSPHRASE"
                 | "ORDER_PASSPHRASE"
+                | "VOLUME_RECOVERY_CODE"
+                | "VOLUME_NEW_PASSPHRASE"
+                | "VOLUME_OLD_PASSPHRASE"
         ) {
             return Err("UNKNOWN_SECRET_PURPOSE".to_owned());
         }
@@ -1044,6 +1159,9 @@ pub fn open_secret_window(
             "KEY_PASSPHRASE" => "Phrase de passe — Clé A",
             "BACKUP_PASSPHRASE" => "Phrase de passe — Backup B",
             "ORDER_PASSPHRASE" => "Mot de passe — commande",
+            "VOLUME_RECOVERY_CODE" => "Code de récupération — Clé A",
+            "VOLUME_NEW_PASSPHRASE" => "Nouvelle phrase — Clé A",
+            "VOLUME_OLD_PASSPHRASE" => "Phrase actuelle — Clé A",
             _ => "Saisie du code",
         };
         (
@@ -1149,6 +1267,115 @@ pub fn read_volume_recovery_code(state: State<'_, AppState>) -> Result<Response,
     slab.zeroize_slot(handle.slot as usize)
         .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
     Ok(Response::new(std::mem::take(&mut *bytes)))
+}
+
+/// Restores a volume protection envelope from its recovery kit.
+///
+/// The recovery code and the new passphrase are read from the pre-mission slab and zeroized.
+/// The recovered master key is unchanged, so the licence, `K_time` and organisation seed
+/// remain valid.
+///
+/// # Errors
+/// Returns a message for an invalid code, a missing/tampered kit, a mismatched binding, or a
+/// refused replacement.
+#[command]
+pub fn restore_volume_recovery(
+    state: State<'_, AppState>,
+    request: RestoreVolumeRequest,
+) -> Result<(), String> {
+    let root = PathBuf::from(&request.key_a_dir);
+    let key_a_id = parse_key16(&request.key_a_id)?;
+    let recovery_handle: aak_ports::SecretHandle = request.recovery_code.into();
+    let passphrase_handle: aak_ports::SecretHandle = request.new_passphrase.into();
+    let mut slab = state
+        .restore_secrets
+        .lock()
+        .map_err(|_| "RESTORE_SECRET_STATE_POISONED".to_owned())?;
+    let code_ascii = slab
+        .read_secret_for_ui(recovery_handle)
+        .map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    let passphrase = slab
+        .read_secret_for_ui(passphrase_handle)
+        .map_err(|_| "RECOVERY_PASSPHRASE_INVALID".to_owned())?;
+    let _ = slab.zeroize_slot(0);
+    let _ = slab.zeroize_slot(1);
+    drop(slab);
+    let code_text = std::str::from_utf8(&code_ascii).map_err(|_| "RECOVERY_CODE_INVALID")?;
+    restore_volume_from_kit(
+        &root,
+        key_a_id,
+        code_text,
+        &passphrase,
+        request.confirm_replace,
+    )
+}
+
+fn restore_volume_from_kit(
+    root: &std::path::Path,
+    key_a_id: aak_ports::OperationalKeyAId,
+    recovery_code_hex: &str,
+    passphrase: &[u8],
+    confirm_replace: bool,
+) -> Result<(), String> {
+    let code =
+        aak_ports::hex_decode(recovery_code_hex).map_err(|_| "RECOVERY_CODE_INVALID".to_owned())?;
+    if code.len() != aak_adapters_sim::key_a_protection::RECOVERY_CODE_LEN {
+        return Err("RECOVERY_CODE_INVALID".to_owned());
+    }
+    let kit = read_recovery_kit(root).map_err(protection_error)?;
+    let volume_id = read_volume_id(root).map_err(protection_error)?;
+    let mk = open_recovery_kit(&kit, &code, volume_id, key_a_id).map_err(protection_error)?;
+    KeyProtectionStore::new_volume(root)
+        .restore_volume_with_mk(
+            passphrase,
+            volume_id,
+            key_a_id,
+            &mk,
+            MIN_PASSPHRASE_LENGTH,
+            confirm_replace,
+        )
+        .map_err(protection_error)?;
+    ensure_volume_id(root, volume_id).map_err(protection_error)?;
+    Ok(())
+}
+
+/// Rotates the volume passphrase while preserving the master key.
+///
+/// # Errors
+/// Returns a message for a wrong old passphrase, a weak new passphrase, or a storage failure.
+#[command]
+pub fn rotate_volume_passphrase(
+    state: State<'_, AppState>,
+    request: RotateVolumePassphraseRequest,
+) -> Result<(), String> {
+    let root = PathBuf::from(&request.key_a_dir);
+    let key_a_id = parse_key16(&request.key_a_id)?;
+    let old_handle: aak_ports::SecretHandle = request.old_passphrase.into();
+    let new_handle: aak_ports::SecretHandle = request.new_passphrase.into();
+    let mut slab = state
+        .restore_secrets
+        .lock()
+        .map_err(|_| "RESTORE_SECRET_STATE_POISONED".to_owned())?;
+    let old_passphrase = slab
+        .read_secret_for_ui(old_handle)
+        .map_err(|_| "VOLUME_OLD_PASSPHRASE_INVALID".to_owned())?;
+    let new_passphrase = slab
+        .read_secret_for_ui(new_handle)
+        .map_err(|_| "VOLUME_NEW_PASSPHRASE_INVALID".to_owned())?;
+    let _ = slab.zeroize_slot(1);
+    let _ = slab.zeroize_slot(2);
+    drop(slab);
+    let volume_id = read_volume_id(&root).map_err(protection_error)?;
+    KeyProtectionStore::new_volume(&root)
+        .change_volume_passphrase(
+            &old_passphrase,
+            &new_passphrase,
+            volume_id,
+            key_a_id,
+            MIN_PASSPHRASE_LENGTH,
+        )
+        .map_err(protection_error)?;
+    Ok(())
 }
 
 /// Records that the operator saved the one-time volume recovery code.

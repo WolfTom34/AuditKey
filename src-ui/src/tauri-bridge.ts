@@ -82,7 +82,14 @@ export class TauriBridge implements CockpitBridge {
   }
 
   async promptSecret(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE" | "ORDER_PASSPHRASE",
+    purpose:
+      | "DIRECTOR_CODE"
+      | "AUDITOR_CODE"
+      | "BACKUP_PASSPHRASE"
+      | "ORDER_PASSPHRASE"
+      | "VOLUME_RECOVERY_CODE"
+      | "VOLUME_NEW_PASSPHRASE"
+      | "VOLUME_OLD_PASSPHRASE",
     _title: string
   ): Promise<SecretHandleDto | null> {
     const request =
@@ -152,6 +159,16 @@ export class TauriBridge implements CockpitBridge {
 
   confirmVolumeRecoverySaved(): Promise<void> {
     return invoke("confirm_volume_recovery_saved");
+  }
+
+  restoreVolumeRecovery(request: import("./types").RestoreVolumeRequest): Promise<void> {
+    return invoke("restore_volume_recovery", { request });
+  }
+
+  rotateVolumePassphrase(
+    request: import("./types").RotateVolumePassphraseRequest
+  ): Promise<void> {
+    return invoke("rotate_volume_passphrase", { request });
   }
 
   readExportSecret(): Promise<Uint8Array> {

@@ -32,6 +32,12 @@ pub const VOLUME_PROTECTION_FILE: &str = "volume_protection.bin";
 pub const VOLUME_ID_FILE: &str = "volume_id.bin";
 /// Volume recovery kit filename.
 pub const VOLUME_RECOVERY_FILE: &str = "volume_recovery.aakr";
+/// Volume binding filename (diagnostic, authoritative envelope remains the source of truth).
+pub const VOLUME_BINDING_FILE: &str = "volume_binding.bin";
+/// Binding magic.
+const BINDING_MAGIC: &[u8; 8] = b"AAKVB001";
+/// Binding length.
+const BINDING_LEN: usize = 8 + 1 + 16 + 16;
 /// Recovery code length in bytes.
 pub const RECOVERY_CODE_LEN: usize = 32;
 /// Recovery kit magic.
@@ -1212,6 +1218,86 @@ pub fn ensure_volume_id(
             }
             Ok(expected)
         }
+        Err(error) => Err(error),
+    }
+}
+
+/// Reads the persisted `(volume_id, key_a_id)` binding, if present.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::Absent`] when missing and an invalid format error otherwise.
+pub fn read_volume_binding(volume_root: &Path) -> Result<([u8; 16], [u8; 16]), KeyProtectionError> {
+    let path = volume_root.join("aak").join(VOLUME_BINDING_FILE);
+    let bytes = read_exact_private(&path, BINDING_LEN)?;
+    if &bytes[..8] != BINDING_MAGIC || bytes[8] != 1 {
+        return Err(KeyProtectionError::InvalidFormat);
+    }
+    let mut volume_id = [0u8; 16];
+    volume_id.copy_from_slice(&bytes[9..25]);
+    let mut key_a_id = [0u8; 16];
+    key_a_id.copy_from_slice(&bytes[25..41]);
+    Ok((volume_id, key_a_id))
+}
+
+/// Writes the volume binding atomically with owner-only permissions.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::Storage`] when the file cannot be written.
+pub fn write_volume_binding(
+    volume_root: &Path,
+    volume_id: [u8; 16],
+    key_a_id: OperationalKeyAId,
+) -> Result<(), KeyProtectionError> {
+    let path = volume_root.join("aak").join(VOLUME_BINDING_FILE);
+    let parent = path.parent().ok_or(KeyProtectionError::Storage)?;
+    fs::create_dir_all(parent).map_err(|_| KeyProtectionError::Storage)?;
+    let mut bytes = [0u8; BINDING_LEN];
+    bytes[..8].copy_from_slice(BINDING_MAGIC);
+    bytes[8] = 1;
+    bytes[9..25].copy_from_slice(&volume_id);
+    bytes[25..41].copy_from_slice(&key_a_id.0);
+    let tmp = path.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&tmp)
+        .map_err(|_| KeyProtectionError::Storage)?;
+    file.write_all(&bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| KeyProtectionError::Storage)?;
+    drop(file);
+    fs::rename(&tmp, &path).map_err(|_| KeyProtectionError::Storage)?;
+    #[cfg(unix)]
+    if let Ok(directory) = fs::File::open(parent) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
+}
+
+/// Ensures the binding exists and matches the requested identifiers.
+///
+/// # Errors
+/// Returns [`KeyProtectionError::InvalidFormat`] when an existing binding differs.
+pub fn ensure_volume_binding(
+    volume_root: &Path,
+    volume_id: [u8; 16],
+    key_a_id: OperationalKeyAId,
+) -> Result<(), KeyProtectionError> {
+    match read_volume_binding(volume_root) {
+        Ok((existing_volume, existing_key)) => {
+            if existing_volume == volume_id && existing_key == key_a_id.0 {
+                Ok(())
+            } else {
+                Err(KeyProtectionError::InvalidFormat)
+            }
+        }
+        Err(KeyProtectionError::Absent) => write_volume_binding(volume_root, volume_id, key_a_id),
         Err(error) => Err(error),
     }
 }

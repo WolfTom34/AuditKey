@@ -28,6 +28,21 @@ const PURPOSES = {
     code: 7,
     title: "Mot de passe de commande",
     label: "Mot de passe"
+  },
+  VOLUME_RECOVERY_CODE: {
+    code: 8,
+    title: "Code de récupération — Clé A",
+    label: "Code de récupération"
+  },
+  VOLUME_NEW_PASSPHRASE: {
+    code: 9,
+    title: "Nouvelle phrase — Clé A",
+    label: "Nouvelle phrase"
+  },
+  VOLUME_OLD_PASSPHRASE: {
+    code: 10,
+    title: "Phrase actuelle — Clé A",
+    label: "Phrase actuelle"
   }
 } as const;
 type InputPurpose = keyof typeof PURPOSES;
@@ -125,7 +140,14 @@ async function inputSecret(): Promise<void> {
         generation: number;
         kind: number;
         roleTag: number;
-      }>("submit_secret_ui", body);
+      }>(
+        purpose === "VOLUME_RECOVERY_CODE" ||
+        purpose === "VOLUME_NEW_PASSPHRASE" ||
+        purpose === "VOLUME_OLD_PASSPHRASE"
+          ? "submit_pre_mission_secret"
+          : "submit_secret_ui",
+        body
+      );
       body.fill(0);
       await emitTo("main", `secret-handle-${request}`, handle);
       closeWindow();

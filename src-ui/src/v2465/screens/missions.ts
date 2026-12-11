@@ -51,8 +51,77 @@ export function missionsContent(ctx: MissionsContext): readonly Node[] {
         list
       )
     ),
-    openMissionContent(ctx)
+    openMissionContent(ctx),
+    restoreVolumeContent(ctx),
+    rotateVolumeContent(ctx)
   ];
+}
+
+function restoreVolumeContent(ctx: MissionsContext): HTMLElement {
+  const keyAId = h("input", {
+    value: ctx.openForm.keyAId,
+    attrs: { type: "text", placeholder: "32 caractères hexadécimaux" }
+  });
+  const confirmReplace = h("input", { attrs: { type: "checkbox" } });
+  return card(
+    "Restaurer un volume",
+    h(
+      "div",
+      { class: "stack" },
+      notice(
+        "warn",
+        "La restauration exige le kit volume_recovery.aakr et le code de récupération généré à la première initialisation. Le code et la nouvelle phrase sont saisis dans SECRET_UI."
+      ),
+      field("Key A ID (hex)", keyAId),
+      h(
+        "label",
+        { class: "row" },
+        confirmReplace,
+        h("span", {}, "Remplacer une enveloppe volume existante")
+      ),
+      h(
+        "div",
+        { class: "row" },
+        button(
+          "Restaurer le volume",
+          () =>
+            void ctx.restoreVolumeRecovery(
+              keyAId.value.trim(),
+              confirmReplace.checked
+            ),
+          { variant: "ghost" }
+        )
+      )
+    )
+  );
+}
+
+function rotateVolumeContent(ctx: MissionsContext): HTMLElement {
+  const keyAId = h("input", {
+    value: ctx.openForm.keyAId,
+    attrs: { type: "text", placeholder: "32 caractères hexadécimaux" }
+  });
+  return card(
+    "Changer la phrase du volume",
+    h(
+      "div",
+      { class: "stack" },
+      notice(
+        "info",
+        "La rotation conserve la même clé maître : la licence, K_time et la graine d'organisation restent valides. L'ancienne et la nouvelle phrase sont saisies dans SECRET_UI."
+      ),
+      field("Key A ID (hex)", keyAId),
+      h(
+        "div",
+        { class: "row" },
+        button(
+          "Changer la phrase",
+          () => void ctx.rotateVolumePassphrase(keyAId.value.trim()),
+          { variant: "ghost" }
+        )
+      )
+    )
+  );
 }
 
 function openMissionContent(ctx: MissionsContext): HTMLElement {

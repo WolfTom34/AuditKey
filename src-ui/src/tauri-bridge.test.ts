@@ -28,6 +28,8 @@ const BRIDGE_COMMANDS = [
   "read_handover_code",
   "read_volume_recovery_code",
   "confirm_volume_recovery_saved",
+  "restore_volume_recovery",
+  "rotate_volume_passphrase",
   "read_export_secret",
   "read_recovery_key",
   "open_report_reader",
@@ -38,7 +40,7 @@ const BRIDGE_COMMANDS = [
 ] as const;
 
 /** Test-harness commands; `run_f1_replay` is absent from the production bridge. */
-const READER_ONLY_COMMANDS = ["read_internal_report"] as const;
+const READER_ONLY_COMMANDS = ["read_internal_report", "submit_pre_mission_secret"] as const;
 const TEST_HARNESS_COMMANDS = ["inject_lab_incident", "run_f1_replay"] as const;
 const DEBUG_ONLY_COMMANDS = new Set(["run_f1_replay"]);
 const ALL_COMMANDS = [...BRIDGE_COMMANDS, ...READER_ONLY_COMMANDS, ...TEST_HARNESS_COMMANDS];
@@ -304,6 +306,19 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.readHandoverCode();
   await target.readVolumeRecoveryCode();
   await target.confirmVolumeRecoverySaved();
+  await target.restoreVolumeRecovery({
+    keyADir: "/Volumes/AAK-A",
+    keyAId: "11".repeat(16),
+    recoveryCode: { slot: 0, generation: 1, kind: 8, roleTag: 3 },
+    newPassphrase: { slot: 1, generation: 1, kind: 9, roleTag: 3 },
+    confirmReplace: true
+  });
+  await target.rotateVolumePassphrase({
+    keyADir: "/Volumes/AAK-A",
+    keyAId: "11".repeat(16),
+    oldPassphrase: { slot: 2, generation: 1, kind: 10, roleTag: 3 },
+    newPassphrase: { slot: 1, generation: 1, kind: 9, roleTag: 3 }
+  });
   await target.readExportSecret();
   await target.readRecoveryKey();
   await target.openReportReader();

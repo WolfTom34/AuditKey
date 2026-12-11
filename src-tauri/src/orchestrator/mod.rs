@@ -286,6 +286,12 @@ pub enum SecretPurpose {
     RecoveryKey = 6,
     /// Command password for `order/commande.age`.
     OrderPassphrase = 7,
+    /// Volume recovery code entered during restoration.
+    VolumeRecoveryCode = 8,
+    /// New volume passphrase entered during restoration.
+    VolumeNewPassphrase = 9,
+    /// Current volume passphrase entered during rotation.
+    VolumeOldPassphrase = 10,
 }
 
 impl SecretPurpose {
@@ -299,9 +305,9 @@ impl SecretPurpose {
     #[must_use]
     pub const fn slot(self) -> usize {
         match self {
-            Self::DirectorCode => 0,
-            Self::AuditorCode => 1,
-            Self::RecoveryKey => 2,
+            Self::DirectorCode | Self::VolumeRecoveryCode => 0,
+            Self::AuditorCode | Self::VolumeNewPassphrase => 1,
+            Self::RecoveryKey | Self::VolumeOldPassphrase => 2,
             Self::ExportSecret
             | Self::KeyPassphrase
             | Self::BackupPassphrase
@@ -324,6 +330,7 @@ impl SecretPurpose {
             | Self::BackupPassphrase
             | Self::OrderPassphrase => 1,
             Self::AuditorCode | Self::ExportSecret | Self::RecoveryKey => 2,
+            Self::VolumeRecoveryCode | Self::VolumeNewPassphrase | Self::VolumeOldPassphrase => 3,
         }
     }
 }
@@ -340,6 +347,9 @@ impl TryFrom<u8> for SecretPurpose {
             5 => Ok(Self::BackupPassphrase),
             6 => Ok(Self::RecoveryKey),
             7 => Ok(Self::OrderPassphrase),
+            8 => Ok(Self::VolumeRecoveryCode),
+            9 => Ok(Self::VolumeNewPassphrase),
+            10 => Ok(Self::VolumeOldPassphrase),
             _ => Err(()),
         }
     }

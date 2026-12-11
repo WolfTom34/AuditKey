@@ -58,6 +58,36 @@ impl From<SecretHandleDto> for SecretHandle {
     }
 }
 
+/// Request to rotate the volume passphrase without changing the master key.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateVolumePassphraseRequest {
+    /// Mounted `Clé A` root.
+    pub key_a_dir: String,
+    /// Operational key `A` identifier, hex.
+    pub key_a_id: String,
+    /// Current passphrase handle staged through `SECRET_UI`.
+    pub old_passphrase: SecretHandleDto,
+    /// New passphrase handle staged through `SECRET_UI`.
+    pub new_passphrase: SecretHandleDto,
+}
+
+/// Request to restore a volume protection envelope from its recovery kit.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreVolumeRequest {
+    /// Mounted `Clé A` root.
+    pub key_a_dir: String,
+    /// Operational key `A` identifier, hex.
+    pub key_a_id: String,
+    /// Recovery code handle staged through `SECRET_UI`.
+    pub recovery_code: SecretHandleDto,
+    /// New volume passphrase handle staged through `SECRET_UI`.
+    pub new_passphrase: SecretHandleDto,
+    /// Explicitly replace an existing volume envelope.
+    pub confirm_replace: bool,
+}
+
 /// Mission creation DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1743,6 +1773,9 @@ pub(crate) fn parse_secret_purpose(value: &str) -> Result<SecretPurpose, String>
         "KEY_PASSPHRASE" => Ok(SecretPurpose::KeyPassphrase),
         "BACKUP_PASSPHRASE" => Ok(SecretPurpose::BackupPassphrase),
         "ORDER_PASSPHRASE" => Ok(SecretPurpose::OrderPassphrase),
+        "VOLUME_RECOVERY_CODE" => Ok(SecretPurpose::VolumeRecoveryCode),
+        "VOLUME_NEW_PASSPHRASE" => Ok(SecretPurpose::VolumeNewPassphrase),
+        "VOLUME_OLD_PASSPHRASE" => Ok(SecretPurpose::VolumeOldPassphrase),
         other => Err(format!("unknown secret purpose: {other}")),
     }
 }
