@@ -149,6 +149,7 @@ export function makeBridge(overrides: Partial<CockpitBridge> = {}): CockpitBridg
       new TextEncoder().encode("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH")
     ),
     confirmVolumeRecoverySaved: vi.fn(async () => undefined),
+    volumeRecoveryStatus: vi.fn(async () => true),
     restoreVolumeRecovery: vi.fn(async () => undefined),
     rotateVolumePassphrase: vi.fn(async () => undefined),
     readExportSecret: vi.fn(async () => new TextEncoder().encode("EXPORT-SECRET-DEMO")),

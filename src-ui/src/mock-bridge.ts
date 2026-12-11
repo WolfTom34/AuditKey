@@ -412,6 +412,10 @@ export class MockBridge implements CockpitBridge {
     return Promise.resolve();
   }
 
+  async volumeRecoveryStatus(): Promise<boolean> {
+    return true;
+  }
+
   async restoreVolumeRecovery(_request: import("./types").RestoreVolumeRequest): Promise<void> {
     return Promise.resolve();
   }

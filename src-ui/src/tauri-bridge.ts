@@ -161,6 +161,10 @@ export class TauriBridge implements CockpitBridge {
     return invoke("confirm_volume_recovery_saved");
   }
 
+  volumeRecoveryStatus(): Promise<boolean> {
+    return invoke<boolean>("volume_recovery_status");
+  }
+
   restoreVolumeRecovery(request: import("./types").RestoreVolumeRequest): Promise<void> {
     return invoke("restore_volume_recovery", { request });
   }

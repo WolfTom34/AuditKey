@@ -913,6 +913,12 @@ export const messages: Record<string, string> = {
   "Ton (1–3)": "Tone (1–3)",
   "Alertes": "Alerts",
   "Coordonnées": "Coordinates",
+  "Étage": "Floor",
+  "Ton": "Tone",
+  "Vérifiée": "Verified",
+  "Vérifier la confirmation": "Check confirmation",
+  "Le code n'est pas encore confirmé dans la fenêtre SECRET_UI.":
+    "The code has not been confirmed in the SECRET_UI window.",
 };
 
 const normalized = new Map<string, string>();
@@ -925,6 +931,10 @@ function normalize(value: string): string {
 }
 
 const patterns: Array<{ regex: RegExp; replace: (match: RegExpMatchArray) => string }> = [
+  {
+    regex: /^Volume cible : (.+)$/,
+    replace: (match) => `Target volume: ${match[1]}`
+  },
   {
     regex: /^Couverture (\d+)\/(\d+) · seuil (atteint|non atteint)$/,
     replace: (match) =>

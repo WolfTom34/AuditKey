@@ -62,6 +62,8 @@ pub struct AppState {
     pub volume_recovery_handle: Mutex<Option<aak_ports::SecretHandle>>,
     /// Pre-mission restoration secrets (recovery code and new passphrase).
     pub restore_secrets: Mutex<SecretSlab4>,
+    /// Last mounted volume root used by create/open, for pre-mission commands.
+    pub volume_root: Mutex<Option<PathBuf>>,
     /// Whether the operator confirmed saving the current recovery code.
     pub volume_recovery_confirmed: Mutex<bool>,
     /// Whether the recovery code was actually read in `SECRET_UI`.
@@ -395,6 +397,10 @@ pub fn create_mission(
     let previous_audit_id = config.previous_audit_id.clone();
     let mut mission = config.into_config()?;
     let root = mission.key_a_dir.clone();
+    *state
+        .volume_root
+        .lock()
+        .map_err(|_| "VOLUME_STATE_POISONED".to_owned())? = Some(root.clone());
     let production = mission.environment == aak_ports::EnvironmentMode::Production;
     let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
     match registry.entry(mission.audit_id.0) {
@@ -547,6 +553,10 @@ pub fn open_mission(
 ) -> Result<UiProjectionDto, String> {
     let mut mission = config.into_config()?;
     let root = mission.key_a_dir.clone();
+    *state
+        .volume_root
+        .lock()
+        .map_err(|_| "VOLUME_STATE_POISONED".to_owned())? = Some(root.clone());
     let registry = MissionRegistry::open(root.clone()).map_err(|error| error.code().to_owned())?;
     let entry = registry
         .entry(mission.audit_id.0)
@@ -1408,9 +1418,9 @@ fn restore_volume_from_kit(
     let volume_id = match read_volume_id(root) {
         Ok(volume_id) if volume_id == kit_volume => volume_id,
         Ok(_) => return Err("VOLUME_KEY_ID_MISMATCH".to_owned()),
-        Err(KeyProtectionError::Absent) => {
-            ensure_volume_id(root, kit_volume).map_err(protection_error)?
-        }
+        // Do not write the volume id before the kit is authenticated: a wrong kit must not
+        // leave an unauthenticated volume_id that blocks the next legitimate restore.
+        Err(KeyProtectionError::Absent) => kit_volume,
         Err(error) => return Err(protection_error(error)),
     };
     let code = Zeroizing::new(
@@ -1420,6 +1430,7 @@ fn restore_volume_from_kit(
         return Err("RECOVERY_CODE_INVALID".to_owned());
     }
     let mk = open_recovery_kit(&kit, &code, volume_id, key_a_id).map_err(protection_error)?;
+    ensure_volume_id(root, volume_id).map_err(protection_error)?;
     KeyProtectionStore::new_volume(root)
         .restore_volume_with_mk(
             passphrase,
@@ -1490,6 +1501,21 @@ pub fn rotate_volume_passphrase(
     Ok(())
 }
 
+/// Returns whether the volume recovery code has been confirmed in `SECRET_UI`.
+///
+/// # Errors
+/// Returns a message when no volume root is known or the state is poisoned.
+#[command]
+pub fn volume_recovery_status(state: State<'_, AppState>) -> Result<bool, String> {
+    let root = state
+        .volume_root
+        .lock()
+        .map_err(|_| "VOLUME_STATE_POISONED".to_owned())?
+        .clone()
+        .ok_or_else(|| "VOLUME_ROOT_UNAVAILABLE".to_owned())?;
+    Ok(!recovery_pending_path(&root).exists())
+}
+
 /// Records that the operator saved the one-time volume recovery code.
 ///
 /// # Errors
@@ -1503,9 +1529,18 @@ pub fn confirm_volume_recovery_saved(state: State<'_, AppState>) -> Result<(), S
     if !read {
         return Err("RECOVERY_CODE_NOT_READ".to_owned());
     }
-    let root = with_orchestrator(&state, |orchestrator| {
-        Ok(orchestrator.root_dir().to_path_buf())
-    })?;
+    let root = state
+        .volume_root
+        .lock()
+        .map_err(|_| "VOLUME_STATE_POISONED".to_owned())?
+        .clone()
+        .or_else(|| {
+            with_orchestrator(&state, |orchestrator| {
+                Ok(orchestrator.root_dir().to_path_buf())
+            })
+            .ok()
+        })
+        .ok_or_else(|| "VOLUME_ROOT_UNAVAILABLE".to_owned())?;
     clear_recovery_pending(&root)?;
     *state
         .volume_recovery_confirmed

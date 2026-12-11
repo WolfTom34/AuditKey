@@ -28,6 +28,7 @@ const BRIDGE_COMMANDS = [
   "read_handover_code",
   "read_volume_recovery_code",
   "confirm_volume_recovery_saved",
+  "volume_recovery_status",
   "restore_volume_recovery",
   "rotate_volume_passphrase",
   "read_export_secret",
@@ -306,6 +307,7 @@ async function exerciseBridge(target: TauriBridge): Promise<void> {
   await target.readHandoverCode();
   await target.readVolumeRecoveryCode();
   await target.confirmVolumeRecoverySaved();
+  await target.volumeRecoveryStatus();
   await target.restoreVolumeRecovery({
     keyADir: "/Volumes/AAK-A",
     keyAId: "11".repeat(16),

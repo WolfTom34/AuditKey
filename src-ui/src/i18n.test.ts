@@ -55,6 +55,10 @@ describe("i18n FR/EN", () => {
     expect(translate("Postes inclus")).toBe("Included hosts");
     expect(translate("Défavorable")).toBe("Unfavorable");
     expect(translate("Accès restreints")).toBe("Restricted access");
+    expect(translate("Étage")).toBe("Floor");
+    expect(translate("Ton")).toBe("Tone");
+    expect(translate("Vérifiée")).toBe("Verified");
+    expect(translate("Volume cible : /Volumes/A")).toBe("Target volume: /Volumes/A");
   });
 
   it("translates and restores DOM text and attributes", () => {

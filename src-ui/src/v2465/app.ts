@@ -350,10 +350,27 @@ export class V2465App {
         },
         { variant: "primary" }
       ),
-      button("J'ai sauvegardé le code", () => {
-        void this.confirmVolumeRecovery();
+      button("Vérifier la confirmation", () => {
+        void this.checkVolumeRecoveryStatus();
       })
     ];
+  }
+
+  private async checkVolumeRecoveryStatus(): Promise<void> {
+    try {
+      const confirmed = await this.bridge.volumeRecoveryStatus();
+      if (confirmed) {
+        this.volumeRecoveryConfirmed = true;
+        this.volumeRecoveryPending = false;
+      } else {
+        this.error =
+          "Le code n'est pas encore confirmé dans la fenêtre SECRET_UI.";
+      }
+      this.render();
+    } catch (error) {
+      this.error = String(error);
+      this.render();
+    }
   }
 
   private async openVolumeRecoveryWindow(): Promise<void> {
@@ -364,18 +381,6 @@ export class V2465App {
     }
     try {
       await this.bridge.openSecretWindow("recovery", 600_000);
-    } catch (error) {
-      this.error = String(error);
-      this.render();
-    }
-  }
-
-  private async confirmVolumeRecovery(): Promise<void> {
-    try {
-      await this.bridge.confirmVolumeRecoverySaved();
-      this.volumeRecoveryConfirmed = true;
-      this.volumeRecoveryPending = false;
-      this.render();
     } catch (error) {
       this.error = String(error);
       this.render();
@@ -1108,6 +1113,9 @@ export class V2465App {
   }
 
   private async archiveMission(auditId: string): Promise<void> {
+    if (!window.confirm("Archiver cette mission ? Elle quittera la liste de travail.")) {
+      return;
+    }
     try {
       await this.bridge.archiveMission(this.keyADir, auditId);
       await this.loadMissions();

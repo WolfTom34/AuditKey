@@ -82,6 +82,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::read_recovery_key,
             commands::read_volume_recovery_code,
             commands::confirm_volume_recovery_saved,
+            commands::volume_recovery_status,
             commands::restore_volume_recovery,
             commands::rotate_volume_passphrase,
             commands::read_internal_report,

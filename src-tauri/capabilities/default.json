@@ -20,9 +20,9 @@
     "allow-verify-export-axes",
     "allow-deliver-export-package",
     "allow-read-recovery-key",
-    "allow-confirm-volume-recovery-saved",
     "allow-restore-volume-recovery",
     "allow-rotate-volume-passphrase",
+    "allow-volume-recovery-status",
     "allow-open-report-reader"
   ]
 }

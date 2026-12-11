@@ -34,6 +34,7 @@ export interface CockpitBridge {
   readHandoverCode(): Promise<Uint8Array>;
   readVolumeRecoveryCode(): Promise<Uint8Array>;
   confirmVolumeRecoverySaved(): Promise<void>;
+  volumeRecoveryStatus(): Promise<boolean>;
   restoreVolumeRecovery(request: RestoreVolumeRequest): Promise<void>;
   rotateVolumePassphrase(request: RotateVolumePassphraseRequest): Promise<void>;
   readExportSecret(): Promise<Uint8Array>;
