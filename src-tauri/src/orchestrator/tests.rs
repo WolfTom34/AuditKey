@@ -2863,6 +2863,61 @@ fn inactivity_lock_blocks_mutations_until_the_director_unlocks() {
 }
 
 #[test]
+fn inactivity_lock_survives_reopen_and_requires_the_director_code() {
+    let mission = config();
+    let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
+    let auditor_code = run_to_auditor_entry(&mut orchestrator);
+    let locked_at = orchestrator.last_activity_mono_ms.saturating_add(600_000);
+    assert_eq!(
+        orchestrator.supervisor_tick(locked_at, 1_700_000_000),
+        SupervisorSignal::InactivityLocked
+    );
+    assert!(
+        orchestrator
+            .config
+            .key_a_dir
+            .join("session_lock.json")
+            .exists(),
+        "the supervisor must persist the lock before returning"
+    );
+    drop(orchestrator);
+
+    let mut reopened = MissionOrchestrator::open_existing(mission).expect("reopen");
+    assert_ne!(reopened.header().inactivity_locked, 0);
+    assert_eq!(
+        reopened.dispatch(UiEvent::Stage6ApproveNetworkPlan),
+        Err(OrchestratorError::Workflow("SESSION_LOCKED_INACTIVITY"))
+    );
+
+    // The Auditor code is not a session-unlock code.
+    let forged = reopened
+        .submit_secret_ui(SecretPurpose::DirectorCode, auditor_code.as_slice())
+        .expect("stage auditor code");
+    assert_eq!(
+        reopened.dispatch(UiEvent::UnlockSession {
+            director_secret: forged
+        }),
+        Err(OrchestratorError::Unauthorized)
+    );
+    assert_ne!(reopened.header().inactivity_locked, 0);
+
+    let director = reopened
+        .submit_secret_ui(SecretPurpose::DirectorCode, b"Dir#2026-Strong")
+        .expect("stage director code");
+    let projection = reopened
+        .dispatch(UiEvent::UnlockSession {
+            director_secret: director,
+        })
+        .expect("director unlock");
+    assert_eq!(projection.actor, "AUDITOR");
+    assert_eq!(reopened.header().inactivity_locked, 0);
+    assert!(
+        !reopened.config.key_a_dir.join("session_lock.json").exists(),
+        "a successful director unlock clears the persistent lock"
+    );
+}
+
+#[test]
 fn supervisor_detects_key_removal_and_auditor_expiry() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     orchestrator

@@ -685,6 +685,30 @@ impl MissionOrchestrator {
         if proposal_restore_failed {
             restoration_notices.push("Proposition EC non restaurable : à reformuler.".to_owned());
         }
+        let mut restored_interrupted_actor = None;
+        if !bootstrap_resume {
+            match super::session_lock::read(
+                &config.key_a_dir,
+                config.audit_id,
+                license_key.as_deref(),
+                config.environment == EnvironmentMode::Production,
+            ) {
+                super::session_lock::SessionLockState::Absent => {}
+                super::session_lock::SessionLockState::Locked(record) => {
+                    header.inactivity_locked = 1;
+                    stage5.inactivity_locked = true;
+                    restored_interrupted_actor = record.interrupted_authority();
+                }
+                super::session_lock::SessionLockState::Unverified => {
+                    header.inactivity_locked = 1;
+                    stage5.inactivity_locked = true;
+                    restoration_notices.push(
+                        "SESSION_LOCK_UNVERIFIED : verrou persistant illisible, déverrouillage dirigeant requis."
+                            .into(),
+                    );
+                }
+            }
+        }
         let restored = Self {
             config,
             phase,
@@ -781,7 +805,7 @@ impl MissionOrchestrator {
             network_plan_digest: dto.network_plan_digest,
             key_removed_notified: false,
             snapshot_pending_unknown: recovery_required,
-            interrupted_actor: None,
+            interrupted_actor: restored_interrupted_actor,
             secret_deadline_mono_ms,
             notices: restoration_notices,
         };

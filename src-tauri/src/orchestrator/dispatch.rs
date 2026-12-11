@@ -270,6 +270,12 @@ impl MissionOrchestrator {
                         self.auth_revision = new_revision;
                         self.stage5.unlock_inactivity(authority)?;
                         self.header.inactivity_locked = 0;
+                        if super::session_lock::clear(&self.config.key_a_dir).is_err() {
+                            self.notices.push(
+                                "SESSION_LOCK_CLEAR_FAILED : le verrou persistant n'a pas pu être supprimé."
+                                    .into(),
+                            );
+                        }
                         self.director_handle = Some(director_secret);
                         self.director_actor = Some(authority);
                         let now = self.now_utc()?;

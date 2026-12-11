@@ -108,6 +108,21 @@ impl MissionOrchestrator {
             self.header.inactivity_locked = 1;
             self.stage5.inactivity_locked = true;
             self.interrupted_actor = self.actor;
+            let locked_at = if now_utc_s == u64::MAX { 0 } else { now_utc_s };
+            if super::session_lock::write(
+                &self.config.key_a_dir,
+                self.config.audit_id,
+                self.stage5.credential_epoch,
+                locked_at,
+                self.interrupted_actor,
+                self.license_key.as_deref(),
+                self.config.environment == EnvironmentMode::Production,
+            )
+            .is_err()
+            {
+                self.notices
+                    .push("SESSION_LOCK_PERSIST_FAILED : verrou non enregistré.".into());
+            }
             self.mask_secrets_and_forget_handles(aak_core::SecretEndReason::SessionLocked);
             self.notices
                 .push("Verrou d'inactivité 10 min : session verrouillée.".into());
