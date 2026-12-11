@@ -4154,7 +4154,7 @@ fn a_closed_mission_reopens_read_only_and_refuses_mutations() {
 }
 
 #[test]
-fn open_existing_rejects_a_snapshot_from_another_environment() {
+fn open_existing_refuses_a_legacy_test_snapshot_in_production() {
     let mission = config();
     let mut orchestrator = MissionOrchestrator::new(mission.clone()).expect("orchestrator");
     run_to_declarations(&mut orchestrator);
@@ -4173,7 +4173,9 @@ fn open_existing_rejects_a_snapshot_from_another_environment() {
             &volume,
         )
         .err(),
-        Some(OrchestratorError::Workflow("SNAPSHOT_ENVIRONMENT_MISMATCH"))
+        Some(OrchestratorError::Port(
+            PortError::IntegrityOrStorageFailure
+        ))
     );
 }
 

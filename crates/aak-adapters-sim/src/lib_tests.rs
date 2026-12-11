@@ -472,6 +472,66 @@ fn corrupt_slot_is_ignored_and_the_commit_file_remains_authoritative() {
 }
 
 #[test]
+fn authenticated_snapshots_round_trip_and_refuse_tampering() {
+    let key_a = temp_vol_dir("auth_snapshot_key_a");
+    let audit = AuditId([0x11; 16]);
+    let store = MountedVolumeAdapter::new(
+        key_a.clone(),
+        None,
+        OperationalKeyAId([0xA1; 16]),
+        10_000_000,
+        EvidenceOrigin::Real,
+    )
+    .expect("store");
+    let mut store = store.with_snapshot_key([0x55; 32]);
+    assert!(matches!(
+        store.write_snapshot(audit, Revision(0), b"authenticated body"),
+        CommitOutcome::Confirmed { .. }
+    ));
+    let (_, body) = store.latest_snapshot().expect("read").expect("snapshot");
+    assert_eq!(body, b"authenticated body");
+
+    let path = key_a.join("snapshot_00000001.bin");
+    let mut bytes = fs::read(&path).expect("snapshot");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0x01;
+    fs::write(&path, bytes).expect("tamper");
+    assert_eq!(
+        store.latest_snapshot().err(),
+        Some(PortError::IntegrityOrStorageFailure)
+    );
+
+    let legacy_dir = temp_vol_dir("legacy_snapshot_key_a");
+    let legacy_store = MountedVolumeAdapter::new(
+        legacy_dir.clone(),
+        None,
+        OperationalKeyAId([0xA1; 16]),
+        10_000_000,
+        EvidenceOrigin::Real,
+    )
+    .expect("legacy store");
+    let mut legacy_store = legacy_store;
+    assert!(matches!(
+        legacy_store.write_snapshot(audit, Revision(0), b"legacy body"),
+        CommitOutcome::Confirmed { .. }
+    ));
+    drop(legacy_store);
+    let authenticated = MountedVolumeAdapter::new(
+        legacy_dir,
+        None,
+        OperationalKeyAId([0xA1; 16]),
+        10_000_000,
+        EvidenceOrigin::Real,
+    )
+    .expect("authenticated store")
+    .with_snapshot_key([0x55; 32]);
+    assert_eq!(
+        authenticated.latest_snapshot().err(),
+        Some(PortError::IntegrityOrStorageFailure)
+    );
+}
+
+#[test]
 fn latest_snapshot_ignores_an_uncommitted_orphan() {
     let key_a = temp_vol_dir("orphan_snapshot_key_a");
     let key_b = temp_vol_dir("orphan_snapshot_key_b");

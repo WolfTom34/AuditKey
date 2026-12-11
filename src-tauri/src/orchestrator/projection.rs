@@ -820,7 +820,7 @@ impl MissionOrchestrator {
             },
             aak_ports::EnvironmentMode::Production => aak_ports::EvidenceOrigin::Real,
         };
-        let Ok(store) = aak_adapters_sim::MountedVolumeAdapter::new(
+        let Ok(mut store) = aak_adapters_sim::MountedVolumeAdapter::new(
             registry.mission_dir(previous_id),
             None,
             self.config.key_a_id,
@@ -829,13 +829,13 @@ impl MissionOrchestrator {
         ) else {
             return RescanView::default();
         };
+        if let Some(key) = &self.snapshot_key {
+            store = store.with_snapshot_key(**key);
+        }
         let Ok(Some((_, bytes))) = store.latest_snapshot() else {
             return RescanView::default();
         };
-        if bytes.len() < 40 || &bytes[..8] != b"AAKSNAP1" {
-            return RescanView::default();
-        }
-        let Ok(dto) = serde_json::from_slice::<crate::snapshot::SnapshotDto>(&bytes[40..]) else {
+        let Ok(dto) = serde_json::from_slice::<crate::snapshot::SnapshotDto>(&bytes) else {
             return RescanView::default();
         };
         if dto.audit_id != previous_id || dto.key_a_id != self.config.key_a_id.0 {

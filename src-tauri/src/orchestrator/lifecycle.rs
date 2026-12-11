@@ -93,7 +93,7 @@ impl MissionOrchestrator {
                 hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
             },
         };
-        let store = MountedVolumeAdapter::new(
+        let mut store = MountedVolumeAdapter::new(
             config.key_a_dir.clone(),
             Some(config.key_b_dir.clone()),
             config.key_a_id,
@@ -107,7 +107,11 @@ impl MissionOrchestrator {
             }
             (_, keys) => keys,
         };
+        if let Some(keys) = volume_protection {
+            store = store.with_snapshot_key(*keys.k_snapshot());
+        }
         let license_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_mac()));
+        let snapshot_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_snapshot()));
         let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
@@ -180,6 +184,7 @@ impl MissionOrchestrator {
             auth,
             report_key,
             license_key,
+            snapshot_key,
             prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]
@@ -320,18 +325,6 @@ impl MissionOrchestrator {
                 hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
             },
         };
-        let store = MountedVolumeAdapter::new(
-            config.key_a_dir.clone(),
-            Some(config.key_b_dir.clone()),
-            config.key_a_id,
-            config.free_bytes_available,
-            origin,
-        )?;
-        let Some((snapshot_revision, body)) = store.latest_snapshot()? else {
-            return Err(OrchestratorError::Workflow("NO_MISSION_SNAPSHOT"));
-        };
-        let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
-            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
         let protection = require_key_protection(&config, unlocked)?;
         let volume_protection = match (config.environment, volume_unlocked) {
             (EnvironmentMode::Production, None) => {
@@ -339,7 +332,23 @@ impl MissionOrchestrator {
             }
             (_, keys) => keys,
         };
+        let mut store = MountedVolumeAdapter::new(
+            config.key_a_dir.clone(),
+            Some(config.key_b_dir.clone()),
+            config.key_a_id,
+            config.free_bytes_available,
+            origin,
+        )?;
+        if let Some(keys) = volume_protection {
+            store = store.with_snapshot_key(*keys.k_snapshot());
+        }
+        let Some((snapshot_revision, body)) = store.latest_snapshot()? else {
+            return Err(OrchestratorError::Workflow("NO_MISSION_SNAPSHOT"));
+        };
+        let dto = SnapshotDto::from_json(&body, config.audit_id, config.key_a_id, config.asset_id)
+            .map_err(|_| OrchestratorError::Workflow("INVALID_MISSION_SNAPSHOT"))?;
         let license_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_mac()));
+        let snapshot_key = volume_protection.map(|keys| Zeroizing::new(*keys.k_snapshot()));
         let report_key = report_key_for(config.audit_id, config.key_a_id, protection);
         let auth = match protection {
             Some(unlocked) => {
@@ -718,6 +727,7 @@ impl MissionOrchestrator {
             auth,
             report_key,
             license_key,
+            snapshot_key,
             prepared_publication: None,
             time,
             #[cfg(feature = "test-harness")]

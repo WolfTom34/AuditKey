@@ -9,9 +9,23 @@ use aak_ports::{
     UnknownCommitReason,
 };
 use fs2::FileExt;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
+
+/// Snapshot v1 magic (integrity only, legacy).
+const SNAPSHOT_MAGIC_V1: &[u8; 8] = b"AAKSNAP1";
+/// Snapshot v2 magic (integrity + HMAC).
+const SNAPSHOT_MAGIC_V2: &[u8; 8] = b"AAKSNAP2";
+/// Domain separator for the snapshot MAC.
+const SNAPSHOT_MAC_DOMAIN: &[u8] = b"AAK-SNAPSHOT-MAC-V1";
+/// Legacy header: magic + body SHA-256.
+const SNAPSHOT_HEADER_V1: usize = 40;
+/// Authenticated header: magic + body SHA-256 + MAC.
+const SNAPSHOT_HEADER_V2: usize = 72;
 
 /// Result of a read-only `Backup B` reconciliation on `Clé B`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -57,15 +71,31 @@ fn snapshot_payload_matches(path: &Path, expected_digest: [u8; 32], expected_len
     let Ok(payload) = fs::read(path) else {
         return false;
     };
-    if payload.len() < 40 || &payload[0..8] != b"AAKSNAP1" {
+    if payload.len() < 8 {
         return false;
     }
+    let body = match &payload[..8] {
+        magic if magic == SNAPSHOT_MAGIC_V2 && payload.len() >= SNAPSHOT_HEADER_V2 => {
+            &payload[SNAPSHOT_HEADER_V2..]
+        }
+        magic if magic == SNAPSHOT_MAGIC_V1 && payload.len() >= SNAPSHOT_HEADER_V1 => {
+            &payload[SNAPSHOT_HEADER_V1..]
+        }
+        _ => return false,
+    };
     let stored_digest = &payload[8..40];
-    let body = &payload[40..];
     let actual_len_kb = u16::try_from(body.len().saturating_add(1023) / 1024).unwrap_or(u16::MAX);
     stored_digest == expected_digest
         && sha256_digest(body) == expected_digest
         && actual_len_kb == expected_len_kb
+}
+
+fn snapshot_mac(key: &[u8; 32], digest: &[u8; 32], body: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("fixed HMAC key length");
+    mac.update(SNAPSHOT_MAC_DOMAIN);
+    mac.update(digest);
+    mac.update(body);
+    mac.finalize().into_bytes().into()
 }
 
 /// Short stable prefix used in evidence, declaration, and closure file names.
@@ -265,6 +295,8 @@ pub struct MountedVolumeAdapter {
     origin: EvidenceOrigin,
     /// Exclusive advisory lock held for the lifetime of this adapter.
     _lock_file: File,
+    /// Optional `K_snapshot` authenticating new snapshots.
+    snapshot_key: Option<Zeroizing<[u8; 32]>>,
     /// Laboratory fault injection controls.
     pub incidents: IncidentControl,
 }
@@ -380,8 +412,16 @@ impl MountedVolumeAdapter {
             capacity_simulated: matches!(origin, EvidenceOrigin::Simulated { .. }),
             origin,
             _lock_file: lock_file,
+            snapshot_key: None,
             incidents: IncidentControl::default(),
         })
+    }
+
+    /// Enables authenticated snapshots with the volume-level `K_snapshot`.
+    #[must_use]
+    pub fn with_snapshot_key(mut self, key: [u8; 32]) -> Self {
+        self.snapshot_key = Some(Zeroizing::new(key));
+        self
     }
 
     /// Returns the current authoritative revision tracked on `Clé A`.
@@ -629,9 +669,15 @@ impl MountedVolumeAdapter {
             };
         };
         let digest = sha256_digest(body);
-        let mut payload = Vec::with_capacity(8 + 32 + body.len());
-        payload.extend_from_slice(b"AAKSNAP1");
-        payload.extend_from_slice(&digest);
+        let mut payload = Vec::with_capacity(SNAPSHOT_HEADER_V2 + body.len());
+        if let Some(key) = &self.snapshot_key {
+            payload.extend_from_slice(SNAPSHOT_MAGIC_V2);
+            payload.extend_from_slice(&digest);
+            payload.extend_from_slice(&snapshot_mac(key, &digest, body));
+        } else {
+            payload.extend_from_slice(SNAPSHOT_MAGIC_V1);
+            payload.extend_from_slice(&digest);
+        }
         payload.extend_from_slice(body);
         let path = self
             .key_a_dir
@@ -715,13 +761,51 @@ impl MountedVolumeAdapter {
             }
             let path = self.key_a_dir.join(format!("snapshot_{rev:08}.bin"));
             let payload = fs::read(&path).map_err(|_| PortError::IntegrityOrStorageFailure)?;
-            if payload.len() < 40 || &payload[0..8] != b"AAKSNAP1" {
+            if payload.len() < 8 {
                 return Err(PortError::IntegrityOrStorageFailure);
             }
-            let digest = &payload[8..40];
-            let body = &payload[40..];
-            if sha256_digest(body).as_slice() != digest || record_artifact.sha256 != *digest {
+            let (digest_bytes, body, declared_mac) = match &payload[..8] {
+                magic if magic == SNAPSHOT_MAGIC_V2 => {
+                    if payload.len() < SNAPSHOT_HEADER_V2 {
+                        return Err(PortError::IntegrityOrStorageFailure);
+                    }
+                    (
+                        &payload[8..40],
+                        &payload[SNAPSHOT_HEADER_V2..],
+                        Some(&payload[40..72]),
+                    )
+                }
+                magic if magic == SNAPSHOT_MAGIC_V1 => {
+                    if payload.len() < SNAPSHOT_HEADER_V1 {
+                        return Err(PortError::IntegrityOrStorageFailure);
+                    }
+                    (&payload[8..40], &payload[SNAPSHOT_HEADER_V1..], None)
+                }
+                _ => return Err(PortError::IntegrityOrStorageFailure),
+            };
+            let digest: [u8; 32] = digest_bytes
+                .try_into()
+                .map_err(|_| PortError::IntegrityOrStorageFailure)?;
+            if sha256_digest(body) != digest || record_artifact.sha256 != digest {
                 return Err(PortError::IntegrityOrStorageFailure);
+            }
+            match (&self.snapshot_key, declared_mac) {
+                (Some(key), Some(mac)) => {
+                    let expected = snapshot_mac(key, &digest, body);
+                    if expected.as_slice() != mac {
+                        return Err(PortError::IntegrityOrStorageFailure);
+                    }
+                }
+                (Some(_), None) => {
+                    // A production-key store never downgrades to a legacy integrity-only
+                    // snapshot; the same rule prevents stripping the v2 header.
+                    return Err(PortError::IntegrityOrStorageFailure);
+                }
+                (None, Some(_)) => {
+                    // An authenticated snapshot cannot be verified without the key.
+                    return Err(PortError::IntegrityOrStorageFailure);
+                }
+                (None, None) => {}
             }
             return Ok(Some((Revision(rev), body.to_vec())));
         }

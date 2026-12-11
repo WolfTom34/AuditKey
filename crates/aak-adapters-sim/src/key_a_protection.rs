@@ -38,6 +38,7 @@ const VOLUME_INFO_K_ENC: &[u8] = b"AAK-VKENC-V1";
 const VOLUME_INFO_K_SIGN: &[u8] = b"AAK-VKSIGN-V1";
 const VOLUME_INFO_K_EXPORT: &[u8] = b"AAK-VKEXPORT-V1";
 const VOLUME_INFO_K_REPORT: &[u8] = b"AAK-VKREPORT-V1";
+const VOLUME_INFO_K_SNAPSHOT: &[u8] = b"AAK-VKSNAPSHOT-V1";
 /// Header length before the AEAD ciphertext.
 const HEADER_LEN: usize = 8 + 1 + 12 + 16 + 16 + 16 + 24;
 /// Wrapped `MK` length (32 bytes + 16-byte tag).
@@ -168,6 +169,7 @@ pub struct UnlockedKeyProtection {
     k_sign: Zeroizing<[u8; 32]>,
     k_export: Zeroizing<[u8; 32]>,
     k_report: Zeroizing<[u8; 32]>,
+    k_snapshot: Zeroizing<[u8; 32]>,
 }
 
 impl fmt::Debug for UnlockedKeyProtection {
@@ -190,6 +192,7 @@ impl UnlockedKeyProtection {
                 b"AAK-KSIGN-V1",
                 b"AAK-KEXPORT-V1",
                 b"AAK-KREPORT-V1",
+                b"AAK-KSNAPSHOT-V1",
             ],
         )
     }
@@ -212,17 +215,19 @@ impl UnlockedKeyProtection {
                 VOLUME_INFO_K_SIGN,
                 VOLUME_INFO_K_EXPORT,
                 VOLUME_INFO_K_REPORT,
+                VOLUME_INFO_K_SNAPSHOT,
             ],
         )
     }
 
-    fn derive_from_salt(mk: Zeroizing<[u8; 32]>, salt: &[u8], infos: [&[u8]; 5]) -> Self {
+    fn derive_from_salt(mk: Zeroizing<[u8; 32]>, salt: &[u8], infos: [&[u8]; 6]) -> Self {
         let hkdf = Hkdf::<Sha256>::new(Some(salt), &mk[..]);
         let mut k_mac = Zeroizing::new([0u8; 32]);
         let mut k_enc = Zeroizing::new([0u8; 32]);
         let mut k_sign = Zeroizing::new([0u8; 32]);
         let mut k_export = Zeroizing::new([0u8; 32]);
         let mut k_report = Zeroizing::new([0u8; 32]);
+        let mut k_snapshot = Zeroizing::new([0u8; 32]);
         hkdf.expand(infos[0], &mut *k_mac)
             .expect("fixed HKDF output length");
         hkdf.expand(infos[1], &mut *k_enc)
@@ -233,6 +238,8 @@ impl UnlockedKeyProtection {
             .expect("fixed HKDF output length");
         hkdf.expand(infos[4], &mut *k_report)
             .expect("fixed HKDF output length");
+        hkdf.expand(infos[5], &mut *k_snapshot)
+            .expect("fixed HKDF output length");
         Self {
             mk,
             k_mac,
@@ -240,6 +247,7 @@ impl UnlockedKeyProtection {
             k_sign,
             k_export,
             k_report,
+            k_snapshot,
         }
     }
 
@@ -271,6 +279,12 @@ impl UnlockedKeyProtection {
     #[must_use]
     pub fn k_report(&self) -> &[u8; 32] {
         &self.k_report
+    }
+
+    /// `K_snapshot` for mission snapshot MACs.
+    #[must_use]
+    pub fn k_snapshot(&self) -> &[u8; 32] {
+        &self.k_snapshot
     }
 
     /// Seals a bounded payload under `K_enc` with a fresh nonce.
@@ -1222,6 +1236,7 @@ mod tests {
         assert_ne!(mission.k_sign(), volume.k_sign());
         assert_ne!(mission.k_export(), volume.k_export());
         assert_ne!(mission.k_report(), volume.k_report());
+        assert_ne!(mission.k_snapshot(), volume.k_snapshot());
     }
 
     #[test]
