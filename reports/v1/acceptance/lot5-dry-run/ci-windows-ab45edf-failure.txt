@@ -1,0 +1,22 @@
+run: https://github.com/WolfTom34/AuditKey/actions/runs/48896843957
+commit: ab45edfe28f9ed3e53130aa37c1bf9399cf6181c
+workflow: ci-windows
+conclusion: failure
+
+The cargo-audit install fix worked; check-all then exposed a latent Windows compile
+failure that the previous unzip failure had hidden:
+
+- `crates/aak-collectors-real/src/remediation_macos.rs` referenced
+  `crate::macos_helper`, which is gated to macOS.
+- `crates/aak-order-keygen/src/lib.rs::set_public_permissions` had an unused `path`
+  parameter on non-Unix targets.
+
+Fix:
+- add a non-macOS refusal stub at `crates/aak-collectors-real/src/macos_helper_stub.rs`;
+- make `base64` and `getrandom` macOS-only dependencies;
+- consume `path` explicitly on non-Unix.
+
+Local cross-check after the fix:
+`cargo check` and `cargo clippy --workspace --all-targets --features test-harness
+--target x86_64-pc-windows-msvc -- -D warnings` pass with `llvm-rc` on PATH.
+A fresh CI run is required on the fix commit.

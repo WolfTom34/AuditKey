@@ -1,0 +1,1281 @@
+
+== format
+
+== clippy
+    Checking aak-collectors-real v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-collectors-real)
+    Checking aak-order-keygen v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-order-keygen)
+    Checking aak-order-helper v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-order-helper)
+    Checking aak-tauri v0.1.0 (/Users/tomwolf/Alfred/AuditKey/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.44s
+
+== rust tests
+   Compiling aak-collectors-real v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-collectors-real)
+   Compiling aak-order-keygen v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-order-keygen)
+   Compiling aak-order-helper v0.1.0 (/Users/tomwolf/Alfred/AuditKey/crates/aak-order-helper)
+   Compiling aak-tauri v0.1.0 (/Users/tomwolf/Alfred/AuditKey/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.29s
+     Running unittests src/lib.rs (target/debug/build/aak-adapters-sim/1d29d62caea02855/out/aak_adapters_sim-1d29d62caea02855)
+
+running 51 tests
+test key_a_protection::tests::volume_and_mission_keys_are_domain_separated_for_the_same_mk ... ok
+test key_a_protection::tests::envelope_file_is_private ... ok
+test key_a_protection::tests::a_header_bound_to_another_mission_is_refused ... ok
+test key_a_protection::tests::initialization_never_overwrites_an_existing_envelope ... ok
+test key_a_protection::tests::sealed_time_key_and_export_seed_round_trip ... ok
+test key_a_protection::tests::weak_or_short_passphrases_are_refused_without_writing ... ok
+test key_a_protection::tests::volume_id_is_stable_and_private ... ok
+test key_a_protection::tests::initialize_unlock_and_subkeys_are_domain_separated ... ok
+test platform_time::tests::a_future_anchor_is_refused_as_rollback ... ok
+test key_a_protection::tests::volume_envelope_is_bound_to_volume_and_key ... ok
+test key_a_protection::tests::organization_seed_is_sealed_loaded_and_rotated ... ok
+test platform_time::tests::a_tampered_anchor_is_unavailable ... ok
+test platform_time::tests::key_file_is_private ... ok
+test platform_time::tests::observe_is_local_anchored_and_persists_key_and_anchor ... ok
+test key_a_protection::tests::mission_and_volume_envelopes_coexist_in_one_root ... ok
+test key_a_protection::tests::organization_vault_migrates_a_legacy_mission_seal ... ok
+test sim_ports_and_alfred::tests::simulated_pre_state_is_deterministic_and_rollback_clears_the_mask ... ok
+test tests::active_secret_scan_checks_raw_and_hex_encodings_without_exposing_bytes ... ok
+test key_a_protection::tests::wrong_passphrase_and_tampering_are_refused ... ok
+test platform_time::tests::a_legacy_plaintext_time_key_is_migrated_and_removed ... ok
+test key_a_protection::tests::recovery_kit_round_trips_and_is_bound_to_the_volume ... ok
+test platform_time::tests::a_missing_time_key_on_a_known_volume_requires_the_anchor ... ok
+test tests::a_v1_record_is_migrated_once_and_then_requires_the_key ... ok
+test platform_time::tests::a_tampered_sealed_time_key_is_refused ... ok
+test key_a_protection::tests::restore_volume_with_the_recovered_mk_keeps_licence_keys ... ok
+test tests::credential_record_integrity_limitation_is_explicit_and_tamper_evident ... ok
+test tests::keyed_credential_records_are_v2_and_reject_tampering ... ok
+test tests::key_b_symlink_alias_to_key_a_is_refused ... ok
+test tests::production_resolves_the_director_code_minimum_but_not_open_parameters ... ok
+test platform_time::tests::a_mission_sealed_time_key_is_resealed_with_the_volume_key ... ok
+test platform_time::tests::protected_time_key_is_sealed_and_reloads ... ok
+test tests::secret_length_and_uniformity_checks_reject_stale_handles ... ok
+test tests::evidence_persistence_returns_a_real_revision_and_readback_file ... ok
+test tests::sha256_matches_nist_fips_180_4_vectors ... ok
+test tests::corrupt_slot_is_ignored_and_the_commit_file_remains_authoritative ... ok
+test tests::record_writes_refuse_symlinks_and_use_private_permissions ... ok
+test tests::simulated_collector_never_claims_available_verified ... ok
+test tests::authenticated_snapshots_round_trip_and_refuse_tampering ... ok
+test tests::simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_readback ... ok
+test tests::latest_snapshot_ignores_an_uncommitted_orphan ... ok
+test tests::declaration_persistence_uses_the_declaration_kind ... ok
+test tests::real_backup_package_is_written_to_b_and_committed ... ok
+test tests::should_handle_lab_incidents_cancellation_budgets_and_60s_export_secret_session ... ok
+test tests::slot_journal_recovers_a_commit_without_the_legacy_commit_file ... ok
+test tests::should_block_all_writes_while_pending_unknown_intent_and_recover_state_on_reopen ... ok
+test tests::volume_store_commits_two_phase_journal_and_reconciles_unknown_without_replay ... ok
+test tests::should_reject_non_distinct_or_failed_key_b_and_refuse_low_space_writes_without_data_loss ... ok
+test tests::auditor_issuance_propagates_an_unknown_director_verification ... ok
+test key_a_protection::tests::change_passphrase_invalidates_the_old_one ... ok
+test key_a_protection::tests::volume_passphrase_rotation_keeps_keys ... ok
+test tests::auth_secret_slab_enforces_persistent_three_strikes_72h_epoch_and_60s_secret ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.04s
+
+     Running tests/alfred_boundaries.rs (target/debug/build/aak-adapters-sim/93a8699b8e04ff11/out/alfred_boundaries-93a8699b8e04ff11)
+
+running 4 tests
+test unknown_content_and_out_of_range_findings_are_refused ... ok
+test critical_help_is_bilingual_and_never_authorizes_execution ... ok
+test all_content_ids_are_bilingual_and_keep_limits_visible ... ok
+test alfred_source_has_no_shell_network_or_secret_access ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/g03_concurrency.rs (target/debug/build/aak-adapters-sim/30f88469dfb46b80/out/g03_concurrency-30f88469dfb46b80)
+
+running 1 test
+test second_adapter_is_refused_until_the_first_is_dropped ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/g03_crash_points.rs (target/debug/build/aak-adapters-sim/28a05f94dff17694/out/g03_crash_points-28a05f94dff17694)
+
+running 3 tests
+test intent_without_commit_resolves_no_effect_without_replay ... ok
+test commit_without_slot_is_recovered_from_the_commit_file ... ok
+test orphan_snapshot_is_never_opened_as_committed_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/g04_verifier_integrity.rs (target/debug/build/aak-adapters-sim/f342d940d757849f/out/g04_verifier_integrity-f342d940d757849f)
+
+running 2 tests
+test software_profile_is_explicit_and_hardware_is_not_claimed ... ok
+test director_verifier_is_stored_without_the_raw_code_and_detects_tampering ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+
+     Running tests/latest_snapshot_requires_payload.rs (target/debug/build/aak-adapters-sim/fcb24a1e69f4e267/out/latest_snapshot_requires_payload-fcb24a1e69f4e267)
+
+running 1 test
+test latest_snapshot_and_reconciliation_refuse_a_missing_payload ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/partial_not_valide.rs (target/debug/build/aak-adapters-sim/ed587a91b323289f/out/partial_not_valide-ed587a91b323289f)
+
+running 1 test
+test partial_host_evidence_is_not_covered_and_has_no_priority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/snapshot_unknown_payload_preserved.rs (target/debug/build/aak-adapters-sim/d8da18ac04d76826/out/snapshot_unknown_payload_preserved-d8da18ac04d76826)
+
+running 1 test
+test unknown_snapshot_keeps_its_payload_until_reconciliation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/aak-collectors-real/805f303757911de1/out/aak_collectors_real-805f303757911de1)
+
+running 152 tests
+test m04_identity_collectors::tests::local_user_parser_keeps_regular_accounts_only ... ok
+test local_identity::tests::quoted_value_is_line_bounded_and_link_local_is_ignored ... ok
+test ec_exec::tests::powershell_encoding_matches_the_utf16le_contract ... ok
+test ec_exec::tests::elevation_launcher_is_bounded_and_never_persistent ... ok
+test local_identity::tests::network_programs_resolve_to_absolute_paths ... ok
+test ec_exec::tests::projected_states_are_read_or_refused_never_guessed ... ok
+test m04_identity_collectors::tests::admin_group_parsers_require_native_format ... ok
+test local_identity::tests::windows_adapter_pair_correlates_mac_and_ipv4_and_programs_are_absolute ... ok
+test ec_exec::tests::readback_scripts_project_a_single_boolean ... ok
+test local_identity::tests::getmac_csv_and_ifconfig_fixtures_are_parsed_strictly ... ok
+test ec_exec::tests::rollback_compares_the_readback_to_the_captured_value ... ok
+test m04_identity_collectors::tests::password_expiration_parsers_do_not_infer_from_unknown_text ... ok
+test m04_identity_collectors::tests::screen_lock_parsers_apply_the_15_minute_threshold_only_to_known_units ... ok
+test m05_exposure_collectors::tests::merged_raw_evidence_keeps_explicit_separators ... ok
+test m06_peripherals_collectors::tests::recent_items_summary_requires_the_minimized_total_line ... ok
+test m07_software_collectors::tests::application_inventory_filters_nested_bundles_and_deduplicates ... ok
+test m07_software_collectors::tests::extension_ids_are_strictly_32_lowercase_letters ... ok
+test m07_software_collectors::tests::chromium_and_firefox_parsers_extract_only_metadata ... ok
+test m07_software_collectors::tests::windows_uninstall_json_accepts_array_and_single_object ... ok
+test m08_backup_collectors::tests::macos_backup_configuration_distinguishes_absent_from_unparsed ... ok
+test m08_backup_collectors::tests::windows_backup_configuration_requires_an_explicit_task_or_key ... ok
+test macos_helper::tests::helper_refusals_are_mapped_without_collapsing ... ok
+test network_real::db_handshake::tests::database_protocol_vocabulary_is_closed ... ok
+test network_real::db_handshake::tests::missing_protocol_is_refused_before_any_connection ... ok
+test network_real::db_handshake::tests::mongo_probe_is_a_bounded_op_msg_list_databases ... ok
+test network_real::db_handshake::tests::mssql_prelogin_is_bounded_and_typed ... ok
+test network_real::protocols::tests::snmp_request_is_a_valid_ber_sequence_with_public_community ... ok
+test network_real::protocols::tests::snmp_requires_udp_before_any_socket ... ok
+test network_real::smb2::null_session_tests::anonymous_ntlm_tokens_have_no_credentials ... ok
+test network_real::smb2::null_session_tests::session_setup_request_offsets_are_typed_and_bounded ... ok
+test network_real::smb2::null_session_tests::status_and_security_buffer_parsers_are_strict ... ok
+test network_real::smb2::null_session_tests::tree_connect_path_is_utf16le_and_exact ... ok
+test network_real::smb2::tests::negotiate_request_has_smb2_magic_and_dialects ... ok
+test network_real::smb2::tests::negotiate_response_exposes_signing_bits ... ok
+test network_real::protocols::tests::vnc_none_security_is_exposed_and_vnc_auth_is_not ... ok
+test network_real::smb2::tests::probe_refuses_a_target_that_is_not_tcp_445_before_connecting ... ok
+test network_real::smb2::tests::sb1_magic_is_explicitly_detected ... ok
+test network_real::protocols::tests::ftp_anonymous_accepts_user_and_password_exchange ... ok
+test network_real::tests::active_identity_probes_require_a_matching_approval ... ok
+test network_real::db_handshake::tests::redis_ping_and_elasticsearch_root_are_probed_without_credentials ... ok
+test network_real::tests::declared_services_select_the_matching_controls ... ok
+test local_identity::tests::every_literal_probe_program_is_resolvable ... ok
+test network_real::tests::evidence_variant_keeps_the_structured_output_and_never_fabricates_raw ... ok
+test network_real::tests::gateway_fixtures_parse ... ok
+test network_real::tests::hostname_interpolation_is_restricted ... ok
+test network_real::tests::macos_arp_fixture_parses ... ok
+test network_real::tests::net05_without_hostname_is_not_a_positive_observation ... ok
+test network_real::tests::neighbour_parsers_return_explicit_addresses_never_guesses ... ok
+test network_real::tests::r03_without_protocol_is_unavailable_not_http ... ok
+test network_real::tests::scope_rejects_a_target_outside_the_authorized_cidr ... ok
+test network_real::tests::smb_rtsp_nfs_fixtures_parse ... ok
+test network_real::tests::tls_brief_fixture_is_detected ... ok
+test network_real::tests::unsupported_discovery_is_explicit ... ok
+test network_real::tests::wave_four_probes_have_deterministic_fixtures ... ok
+test network_real::tests::windows_neighbor_fixture_parses ... ok
+test probe::tests::bounded_line_appender_never_silently_truncates ... ok
+test probe::tests::bool_and_reg_parsers_are_strict_and_case_insensitive ... ok
+test remediation_macos::tests::applescript_embedding_escapes_quotes_and_backslashes ... ok
+test remediation_macos::tests::macos_guard_refuses_a_windows_target_shape ... ok
+test remediation_macos::tests::macos_plans_cover_only_the_three_supported_remediations ... ok
+test remediation_macos::tests::macos_scripts_are_fixed_and_emit_json ... ok
+test remediation_macos::tests::macos_support_is_honest_and_refused_by_default ... ok
+test remediation_macos::tests::qualified_macos_adapter_requires_the_helper ... ok
+test remediation_macos_backup::tests::non_volume_targets_are_refused ... ok
+test remediation_macos_backup::tests::time_machine_destination_plan_is_bounded ... ok
+test remediation_macos_browser::tests::chrome_extension_is_disabled_by_rename ... ok
+test remediation_macos_browser::tests::firefox_extension_is_disabled_by_rename ... ok
+test remediation_macos_browser::tests::invalid_ids_are_refused ... ok
+test remediation_macos_identity::tests::normal_account_plan_is_bounded ... ok
+test remediation_macos_identity::tests::root_and_unsafe_names_are_refused ... ok
+test remediation_macos_maintenance::tests::av_process_verification_is_supported ... ok
+test remediation_macos_maintenance::tests::non_pkg_and_windows_probes_are_refused ... ok
+test remediation_macos_maintenance::tests::pkg_update_uses_installer_and_receipt ... ok
+test remediation_macos_network::tests::smb_signing_plan_is_bounded_to_default_section ... ok
+test remediation_macos_network::tests::windows_only_protocols_are_refused ... ok
+test remediation_macos_services::tests::native_absent_services_are_refused ... ok
+test remediation_macos_services::tests::rollback_restores_launchd_override_and_loaded_state ... ok
+test remediation_macos_services::tests::snmp_and_printing_use_their_launchd_jobs ... ok
+test remediation_macos_session::tests::out_of_range_and_unsafe_targets_are_refused ... ok
+test remediation_macos_session::tests::plan_applies_to_the_named_local_account ... ok
+test remediation_macos_shares::tests::absent_share_rollback_is_a_noop ... ok
+test remediation_macos_shares::tests::malicious_state_is_refused ... ok
+test remediation_macos_shares::tests::removal_plan_captures_all_flags ... ok
+test remediation_macos_shares::tests::rollback_restores_flags ... ok
+test remediation_macos_shares::tests::system_shares_are_refused ... ok
+test remediation_real::tests::lab_profile_refuses_production_and_mismatched_approvals ... ok
+test remediation_real::tests::named_backend_gap_is_refused_before_any_execution ... ok
+test remediation_real::tests::profiles_declare_honest_support_and_the_default_is_refused ... ok
+test remediation_real::tests::rem01_plan_uses_the_exact_profile ... ok
+test remediation_real::tests::rem02_and_rem04_plans_are_exact ... ok
+test remediation_real::tests::rem03_and_rem05_declare_post_conditions ... ok
+test remediation_real::tests::rollback_refuses_refused_profile_production_and_foreign_host ... ok
+test remediation_real::tests::unsafe_tokens_and_named_backend_gaps_are_refused ... ok
+test remediation_windows_browser::tests::firefox_extension_is_disabled_by_rename ... ok
+test remediation_windows_browser::tests::chrome_extension_is_disabled_by_rename ... ok
+test remediation_windows_browser::tests::invalid_ids_are_refused ... ok
+test remediation_windows_encryption::tests::bitlocker_plan_is_bounded_to_the_system_volume ... ok
+test remediation_windows_encryption::tests::other_volumes_are_refused ... ok
+test remediation_windows_identity::tests::builtin_accounts_are_refused ... ok
+test remediation_windows_encryption::tests::recovery_key_parser_requires_48_digits ... ok
+test remediation_windows_identity::tests::normal_account_plan_is_bounded ... ok
+test remediation_windows_identity::tests::unsafe_names_are_refused ... ok
+test remediation_windows_maintenance::tests::msi_av_uses_service_verification ... ok
+test remediation_windows_maintenance::tests::msu_update_uses_wusa_and_kb_verification ... ok
+test remediation_windows_maintenance::tests::unsupported_extensions_and_kinds_are_refused ... ok
+test remediation_windows_network::tests::llmnr_and_mdns_plans_are_exact_and_static ... ok
+test remediation_windows_network::tests::smb_signing_requires_the_signature_value ... ok
+test remediation_windows_network::tests::nbt_rollback_restores_each_interface ... ok
+test remediation_windows_network::tests::upnp_rollback_restores_each_service ... ok
+test remediation_windows_network::tests::upnp_targets_only_the_two_host_services ... ok
+test remediation_windows_network::tests::wrong_targets_are_refused ... ok
+test remediation_windows_services::tests::service_plans_are_exact_and_static ... ok
+test remediation_windows_services::tests::service_rollback_restores_start_type_and_status ... ok
+test remediation_windows_services::tests::smbv1_and_telnet_use_optional_features ... ok
+test remediation_windows_services::tests::vnc_is_refused_until_catalogued ... ok
+test remediation_windows_services::tests::wrong_target_is_refused ... ok
+test remediation_windows_session::tests::malicious_rule_names_are_refused ... ok
+test remediation_windows_session::tests::rdp_plan_disables_registry_and_firewall_group ... ok
+test remediation_windows_session::tests::rdp_rollback_restores_registry_and_rules ... ok
+test remediation_windows_session::tests::session_lock_plan_is_bounded ... ok
+test remediation_windows_session::tests::session_lock_rejects_out_of_range_timeouts ... ok
+test remediation_windows_shares::tests::mismatched_or_malicious_state_is_refused ... ok
+test remediation_windows_shares::tests::removal_plan_is_exact ... ok
+test remediation_windows_usb::tests::allowlist_is_not_executable ... ok
+test remediation_windows_shares::tests::single_access_object_is_accepted ... ok
+test remediation_windows_shares::tests::system_share_names_are_refused ... ok
+test remediation_windows_usb::tests::block_plan_targets_usbstor_only ... ok
+test remediation_windows_shares::tests::rollback_rebuilds_the_acl ... ok
+test remediation_windows_usb::tests::read_only_plan_targets_write_protect_only ... ok
+test rules_bridge::tests::projection_excludes_not_applicable_and_keeps_observations_distinct ... ok
+test rules_bridge::tests::projection_preserves_identity_quality_and_simulated_origin ... ok
+test support_check::tests::macos_version_parser_accepts_exact_output ... ok
+test support_check::tests::unknown_version_is_never_supported ... ok
+test support_check::tests::windows_build_parser_maps_reference_families ... ok
+test tests::capability_matrix_is_explicit_per_os_and_never_invents_h02_or_macos_h03 ... ok
+test tests::collectors_enforce_cancel_budget_and_unavailable_programs_without_shell ... ok
+test tests::parsers_extract_mac_ipv4_uuid_and_physical_interface_strictly ... ok
+test tests::windows_fixtures_are_parsed_or_refused_never_guessed ... ok
+test tests::renderers_are_deterministic_sorted_and_escape_text ... ok
+test update_check::tests::macos_list_parses_updates_and_restart ... ok
+test update_check::tests::macos_no_update_is_explicit_not_unknown ... ok
+test update_check::tests::windows_empty_list_is_no_updates ... ok
+test update_check::tests::windows_json_parses_count_and_items ... ok
+test tests::deliverable_refuses_unverified_key_a_missing_directory_and_simulated_records_in_production ... ok
+test remediation_real::tests::pre_state_read_is_never_fabricated_when_the_host_cannot_read_it ... ok
+test network_real::tests::read_neighbors_returns_explicit_entries_or_an_empty_list ... ok
+test network_real::tests::arp_probe_is_executable_on_macos ... ok
+test tests::verified_deliverable_writes_per_host_json_and_markdown_with_readback_sha256 ... ok
+test tests::h02_and_macos_h03_are_unknown_or_unavailable_never_compliant ... ok
+test remediation_macos::tests::macos_read_only_prestate_probes_are_available_in_lab ... ok
+test tests::macos_real_collectors_read_identity_and_h01_without_mutation ... ok
+test network_real::tests::net07_uses_native_passive_sockets_on_windows ... ok
+
+test result: ok. 152 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.91s
+
+     Running tests/acceptance_production.rs (target/debug/build/aak-collectors-real/64e6cb4154a6888f/out/acceptance_production-64e6cb4154a6888f)
+
+running 5 tests
+test g08_is_retired_and_replaced_by_acceptance ... ok
+test production_documents_exist ... ok
+test coverage_arithmetic_is_explicit_for_both_os ... ok
+test acceptance_covers_all_host_and_network_controls ... ok
+test windows_host_coverage_arithmetic_matches_manifest ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/g02_host_m04_m08.rs (target/debug/build/aak-collectors-real/292e5b456b34d2e8/out/g02_host_m04_m08-292e5b456b34d2e8)
+
+running 4 tests
+test m04_m08_stop_on_zero_budget_and_cancellation ... ok
+test blocked_controls_never_execute_a_probe ... ok
+test m04_m08_capability_matrix_is_explicit_on_both_os ... ok
+test macos_real_m04_m08_collectors_produce_real_evidence_or_explicit_status ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/g02_os_matrix.rs (target/debug/build/aak-collectors-real/ec57bd69fe628211/out/g02_os_matrix-ec57bd69fe628211)
+
+running 3 tests
+test host_adapters_declare_a_status_for_all_26_controls_on_both_os ... ok
+test remediation_adapters_declare_simulated_or_specified_never_verified ... ok
+test collectors_stop_on_zero_budget_and_cancellation ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/g02_parser_fixtures.rs (target/debug/build/aak-collectors-real/51942525703ce040/out/g02_parser_fixtures-51942525703ce040)
+
+running 2 tests
+test macos_firewall_and_filevault_fixtures_are_parsed ... ok
+test windows_firewall_and_bitlocker_fixtures_are_parsed ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-core/4d3329a84391c8e3/out/aak_core-4d3329a84391c8e3)
+
+running 140 tests
+test budget::tests::oversized_output_fails_instead_of_truncating ... ok
+test budget::tests::reservations_are_atomic_and_release_is_idempotent ... ok
+test budget::tests::volume_thresholds_are_inclusive_and_zero_capacity_is_refused ... ok
+test budget::tests::workspace_and_reserve_boundaries_are_exact ... ok
+test calendar::tests::zero_months_is_identity ... ok
+test calendar::tests::calendar_months_clamp_to_the_last_day_and_preserve_time ... ok
+test closure::tests::truncated_gate_sets_are_refused ... ok
+test action::tests::ec_is_refused_without_a_qualified_adapter ... ok
+test action::tests::hv1_is_not_executable_or_confirmable ... ok
+test action::tests::refusal_and_defer_require_a_justification ... ok
+test closure::tests::duplicate_gates_are_refused ... ok
+test closure::tests::demo_accepts_deferred_gates_and_complete_refuses_them ... ok
+test code_strength::tests::strong_code_is_accepted_with_a_consultative_score ... ok
+test code_strength::tests::a_single_character_class_is_rejected ... ok
+test action::tests::confirmed_action_validates_with_history ... ok
+test action::tests::restored_actions_reject_forged_confirmation_unsorted_findings_and_format_chars ... ok
+test code_strength::tests::weak_codes_are_rejected_by_the_versioned_rules ... ok
+test action::tests::confirmation_and_risk_acceptance_are_guarded ... ok
+test commit::tests::blocked_gate_refuses_mutation_with_the_pending_intent ... ok
+test commit::tests::proven_reconciliation_reopens_the_gate_except_when_inconsistent ... ok
+test commit::tests::reconciliation_with_an_empty_artifact_stays_blocked ... ok
+test deletion::tests::empty_or_uncontrolled_plans_are_refused ... ok
+test deletion::tests::plan_covers_all_locations_and_rejects_acceptance_exception_for_experimentation ... ok
+test leak_scan::tests::markers_are_rejected_without_echoing_the_value ... ok
+test parc::tests::parc_adds_rooms_and_devices ... ok
+test parc::tests::parc_confirm_and_exclude_are_explicit ... ok
+test leak_scan::tests::ordinary_report_text_is_not_flagged ... ok
+test leak_scan::tests::long_hex_digests_are_allowed_but_high_entropy_tokens_are_not ... ok
+test backup::tests::manifest_is_versioned_and_bound_to_test_od12_fields ... ok
+test backup::tests::package_rejects_hash_mismatch_and_traversal ... ok
+test deletion::tests::confirmed_requires_an_exact_verified_location_set ... ok
+test deletion::tests::simulated_record_never_claims_success_and_unknown_is_explicit ... ok
+test parc::tests::parc_reconciles_observations_without_including_them ... ok
+test parc::tests::parc_refuses_to_remove_a_non_empty_room ... ok
+test parc::tests::parc_rejects_duplicate_and_invalid_names ... ok
+test parc::tests::parc_room_layout_is_bounded_and_round_trips ... ok
+test backup::tests::package_roundtrip_is_deterministic_and_rejects_secret_entries ... ok
+test report::tests::digest_binds_the_host_attribution ... ok
+test parc::tests::parc_bounds_rooms_and_devices ... ok
+test report::tests::digest_changes_with_coverage_and_findings ... ok
+test report::tests::digest_changes_with_the_action_plan ... ok
+test rules_engine::tests::rules_ambiguous_network_violation_yields_declared_bloquant_phase_block ... ok
+test report::tests::digest_is_stable_under_host_order_permutation ... ok
+test report::tests::digest_binds_opaque_context ... ok
+test rules_engine::tests::rules_blocked_phase_reports_only_genuinely_missing_criteria ... ok
+test rules_engine::tests::rules_confidence_ordering_matches_minimum_threshold_semantics ... ok
+test report::tests::report_digest_is_a_frozen_known_vector ... ok
+test report::tests::digest_is_stable_and_ruleset_bound ... ok
+test rules_engine::tests::rules_conforme_and_non_conforme_outcomes_track_confidence_and_license ... ok
+test rules_engine::tests::rules_contradictory_facts_are_never_silently_arbitrated ... ok
+test rules_engine::tests::rules_foreign_mission_or_session_facts_are_never_exploited ... ok
+test rules_engine::tests::rules_human_review_requires_actor_reason_real_transition_and_director_for_risk_acceptance ... ok
+test rules_engine::tests::rules_incompatible_asset_and_unreliable_identity_are_not_findings ... ok
+test rules_engine::tests::rules_missing_fact_reserves_and_lowers_coverage ... ok
+test rules_engine::tests::rules_obsolete_facts_require_explicit_rule_permission ... ok
+test rules_engine::tests::rules_out_of_scope_and_non_exploitable_facts_never_feed_findings_or_actions ... ok
+test rules_engine::tests::rules_priority_remains_unresolved_until_g01 ... ok
+test rules_engine::tests::rules_simulated_origin_and_hypothesis_survive_the_engine ... ok
+test stage6_network::tests::stage6_auto_linking_and_nom_pc_v1_preserve_invariants ... ok
+test stage6_network::tests::stage6_conservative_rule_edges_and_artifact_order_guards ... ok
+test stage6_network::tests::stage6_conservative_rules_closure_artifact_chain_and_host_only_path ... ok
+test stage6_network::tests::stage6_all_8192_launch_guard_combinations_match_boolean_oracle ... ok
+test stage6_network::tests::stage6_nom_pc_v1_bounds_control_chars_and_soa_capacity_limit ... ok
+test stage6_network::tests::stage6_unauthorized_actors_and_pending_unknown_block_all_transitions ... ok
+test stage7_hosts::tests::declared_h26_is_covered_without_an_unfavorable_flag ... ok
+test stage7_hosts::tests::remediation_status_codes_are_a_total_bijection ... ok
+test stage7_hosts::tests::stage7_capacity_limit_initial_masks_and_simulated_origin_detection ... ok
+test stage7_hosts::tests::stage7_p1_baseline_close_p2_immutability_and_p3_verification_axes ... ok
+test stage7_hosts::tests::stage7_reboot_deferred_verification_and_incomplete_host_summary_a_terminer ... ok
+test stage7_sessions::tests::stage7_sessions_close_baseline_freezes_state ... ok
+test stage7_sessions::tests::stage7_sessions_close_baseline_guard_failure_keeps_host_active ... ok
+test stage7_sessions::tests::stage7_sessions_finish_host_persists_complet_status ... ok
+test rules_registry::tests::manifest_parses_and_matches_version ... ok
+test stage7_sessions::tests::stage7_sessions_finish_host_unknown_effects_keep_host_open ... ok
+test stage7_sessions::tests::stage7_sessions_identity_pair_is_unique ... ok
+test stage7_sessions::tests::stage7_sessions_include_hosts_assigns_unique_slots ... ok
+test stage7_sessions::tests::stage7_sessions_include_rejects_inconsistent_registry_without_mutation ... ok
+test stage7_sessions::tests::stage7_sessions_mutations_reject_unknown_slots ... ok
+test stage7_sessions::tests::stage7_sessions_include_trims_name_and_accepts_120_characters ... ok
+test stage7_sessions::tests::stage7_sessions_note_requires_active_open_and_contiguous_span ... ok
+test stage7_sessions::tests::stage7_sessions_capacity_rejects_the_65th_host ... ok
+test stage7_sessions::tests::stage7_sessions_only_one_baseline_is_active ... ok
+test stage7_sessions::tests::stage7_sessions_queries_return_none_for_unknown_slots ... ok
+test stage7_sessions::tests::stage7_sessions_record_span_is_bounded ... ok
+test stage7_sessions::tests::stage7_sessions_record_span_rejects_start_above_u16 ... ok
+test stage7_sessions::tests::stage7_sessions_record_span_tracks_each_host_start ... ok
+test stage7_sessions::tests::stage7_sessions_reject_duplicate_and_invalid_names ... ok
+test stage7_sessions::tests::stage7_sessions_reject_out_of_order_transitions ... ok
+test stage7_sessions::tests::stage7_sessions_restore_closed_session_and_span ... ok
+test stage7_sessions::tests::stage7_sessions_reject_duplicate_asset_after_several_hosts ... ok
+test stage7_sessions::tests::stage7_sessions_restore_open_baseline_requires_active ... ok
+test stage7_sessions::tests::stage7_sessions_restore_rejects_incoherent_snapshot ... ok
+test stage7_sessions::tests::stage7_sessions_state_tracks_the_host_lifecycle ... ok
+test stage7_sessions::tests::stage7_sessions_unresolved_profile_returns_undetermined ... ok
+test stage7_sessions::tests::stage7_sessions_validate_lockstep_detects_asset_drift ... ok
+test stage8_report_and_closure::tests::stage8_backup_b_refuses_export_secret_and_distinguishes_failure_from_unknown ... ok
+test stage8_report_and_closure::tests::stage8_closure_refuses_a_pending_unconsumed_approval_and_honors_no_effect_proof ... ok
+test stage8_report_and_closure::tests::stage8_closure_refuses_partial_publication_and_blocking_incident ... ok
+test stage8_report_and_closure::tests::stage8_coverage_must_still_match_the_candidate_frozen_at_submission ... ok
+test stage8_report_and_closure::tests::stage8_director_validation_binds_digest_freezes_coverage_and_starts_retention ... ok
+test stage8_report_and_closure::tests::stage8_each_report_eligibility_prerequisite_is_mandatory ... ok
+test stage8_report_and_closure::tests::stage8_ephemeral_secret_60s_is_bounded_not_extendable_and_never_in_backup_b ... ok
+test stage8_report_and_closure::tests::stage8_every_mutating_finalization_step_requires_its_authority ... ok
+test stage8_report_and_closure::tests::stage8_incoherent_scope_counters_fail_closed ... ok
+test stage8_report_and_closure::tests::stage8_interrupted_publication_is_marked_and_reconciled_without_replay ... ok
+test stage8_report_and_closure::tests::stage8_progress_only_view_never_advances_the_workflow ... ok
+test stage8_report_and_closure::tests::stage8_reconciliation_can_prove_a_non_publication_commit_had_no_effect ... ok
+test stage8_report_and_closure::tests::stage8_recovered_publication_requires_exact_destination_match ... ok
+test stage8_report_and_closure::tests::stage8_report_preparation_requires_auditor_and_never_overwrites_a_pending_candidate ... ok
+test stage8_report_and_closure::tests::stage8_retention_window_is_supplied_by_policy_and_never_defaulted ... ok
+test stage8_report_and_closure::tests::stage8_secret_session_restart_destroys_the_buffer_and_keeps_an_explicit_reason ... ok
+test stage8_report_and_closure::tests::stage8_simulated_backup_is_labeled_and_only_demo_closure_accepts_it ... ok
+test stage8_report_and_closure::tests::stage8_single_use_approval_is_traced_consumed_before_write_and_partial_copy_fails ... ok
+test stage8_report_and_closure::tests::stage8_supervisor_mask_deadline_manual_secret_close_and_director_defer_revision_paths ... ok
+test stage8_report_and_closure::tests::stage8_threshold_is_seventy_percent_and_zero_denominator_is_never_full_coverage ... ok
+test stage7_hosts::tests::stage7_host_coverage_soa_layout_and_49152_ec_admissibility_oracle ... ok
+test stage8_report_and_closure::tests::stage8_unfavorable_proven_findings_count_as_covered_without_network_compensation ... ok
+test support::tests::lifecycle_finding_requires_ended_support ... ok
+test support::tests::macos_has_no_invented_eol_date ... ok
+test support::tests::windows_26h2_is_supported_before_eol_and_ended_after ... ok
+test tests::stage3_already_confirmed_race_and_bootstrap_resume_guardrails ... ok
+test tests::stage3_envelope_id_normalization_obeys_q015_rules ... ok
+test tests::stage3_initial_activation_and_resume_branches_enforce_q017_and_q018 ... ok
+test tests::stage3_mission_header_hot_is_one_64_byte_cache_line_and_roundtrips_commit_gate ... ok
+test tests::stage3_mission_selection_enforces_single_verified_mission_bound_to_key_a ... ok
+test tests::stage3_postwrite_guard_and_reconciliation_variants ... ok
+test tests::stage4_checkpoint_unknown_pedagogical_and_invalid_mode_draft_guards ... ok
+test tests::stage4_navigation_mode_draft_and_anchored_review_preserve_invariants ... ok
+test tests::stage5_byod_policy_negative_d05_and_unresolved_72h_policy_guards ... ok
+test tests::stage5_d02_designation_change_cascade_and_pending_write_unknown_lockout ... ok
+test tests::stage5_declarations_enforce_order_roles_inactivity_lock_and_invalidations ... ok
+test transition::tests::nominal_route_is_the_only_forward_path ... ok
+test transition::tests::skipped_or_backward_transitions_are_refused ... ok
+test transition::tests::stage_numbers_roundtrip_and_labels_are_stable ... ok
+test rules_registry::tests::g01_registry_parses_and_validates ... ok
+test rules_runtime::tests::h26_declared_support_is_covered_but_never_unfavorable ... ok
+test rules_runtime::tests::h15_is_not_applicable_on_macos_and_h26_is_declarative ... ok
+test rules_runtime::tests::g01_rules_drive_unfavorable_findings_and_priority ... ok
+test rules_runtime::tests::h02_support_codes_are_not_all_conformity ... ok
+test rules_runtime::tests::unresolved_and_informative_controls_are_not_invented ... ok
+
+test result: ok. 140 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/ambiguous_candidate_human.rs (target/debug/build/aak-core/40375f431bd86119/out/ambiguous_candidate_human-40375f431bd86119)
+
+running 1 test
+test multiple_or_contradictory_candidates_are_never_auto_linked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/auto_attach_requires_hostname_hwid.rs (target/debug/build/aak-core/b0cf8089fe019981/out/auto_attach_requires_hostname_hwid-b0cf8089fe019981)
+
+running 1 test
+test both_identifiers_and_one_candidate_are_required ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/candidate_ruleset_digest.rs (target/debug/build/aak-core/292387dbcbe5df6c/out/candidate_ruleset_digest-292387dbcbe5df6c)
+
+running 2 tests
+test r19_summary_is_bound_to_the_report_digest ... ok
+test ruleset_version_and_digest_change_the_report_digest ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/coverage_recomputed.rs (target/debug/build/aak-core/45065f3d8fe66bdf/out/coverage_recomputed-45065f3d8fe66bdf)
+
+running 1 test
+test changed_coverage_after_candidate_freeze_is_refused ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/discovery_plan_approval.rs (target/debug/build/aak-core/611495da239dcd6c/out/discovery_plan_approval-611495da239dcd6c)
+
+running 1 test
+test discovery_plan_requires_non_empty_approval ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/display_name_unique.rs (target/debug/build/aak-core/b97f8ed01c93e7d0/out/display_name_unique-b97f8ed01c93e7d0)
+
+running 1 test
+test display_name_is_case_insensitive_unique_and_asset_id_is_immutable ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/g01_every_control_has_rule_or_na.rs (target/debug/build/aak-core/01c22eb094440dc0/out/g01_every_control_has_rule_or_na-01c22eb094440dc0)
+
+running 2 tests
+test h15_is_the_explicit_macos_not_applicable_case ... ok
+test all_50_controls_have_an_explicit_registry_entry ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/g01_priority_derivation.rs (target/debug/build/aak-core/378d81e30b901ed6/out/g01_priority_derivation-378d81e30b901ed6)
+
+running 3 tests
+test unresolved_controls_keep_their_motivated_blockers ... ok
+test arbitrated_thresholds_are_explicit_for_the_seven_controls ... ok
+test every_control_has_a_traceable_default_priority ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/g05_size_accounting.rs (target/debug/build/aak-core/ed6ae6e188a67985/out/g05_size_accounting-ed6ae6e188a67985)
+
+running 5 tests
+test destination_requirement_includes_ciphertext_descriptor_signature_64_mib_and_reserve ... ok
+test reservation_is_atomic_and_release_is_idempotent ... ok
+test volume_gate_warns_at_70_and_blocks_at_90 ... ok
+test workspace_is_two_s_plus_256_mib_and_keeps_the_two_gib_reserve ... ok
+test exceeding_a_bound_fails_instead_of_truncating ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/g07_requirement_links.rs (target/debug/build/aak-core/7e4117b1cac7ece7/out/g07_requirement_links-7e4117b1cac7ece7)
+
+running 4 tests
+test statuses_have_the_required_evidence ... ok
+test g01_controls_are_linked_to_the_registry_and_tests ... ok
+test every_required_family_is_present_and_unique ... ok
+test every_link_target_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/mission_transitions.rs (target/debug/build/aak-core/c3c4ad39f6c81af1/out/mission_transitions-c3c4ad39f6c81af1)
+
+running 3 tests
+test nominal_route_walks_stages_three_to_nine ... ok
+test skipped_backward_and_cross_stage_events_are_refused ... ok
+test every_phase_has_a_stable_numeric_code_and_label ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/net07_zero_packets.rs (target/debug/build/aak-core/3e60d07e91d1c24f/out/net07_zero_packets-3e60d07e91d1c24f)
+
+running 1 test
+test net07_plan_is_zero_packet_and_other_ops_are_active ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/no_invented_priority_formula.rs (target/debug/build/aak-core/fbf00dae88011599/out/no_invented_priority_formula-fbf00dae88011599)
+
+running 1 test
+test high_severity_and_exposure_do_not_produce_a_priority_without_g01 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/r20_separate_approval.rs (target/debug/build/aak-core/74245a24b6925bc6/out/r20_separate_approval-74245a24b6925bc6)
+
+running 2 tests
+test r20_requires_separate_approval ... ok
+test every_r01_r24_control_is_registered_in_g01 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/recette_exception.rs (target/debug/build/aak-core/87dab38e873ebdd0/out/recette_exception-87dab38e873ebdd0)
+
+running 3 tests
+test exception_does_not_apply_to_non_product_or_validated_dossiers ... ok
+test experimentation_data_after_campaign_end_is_never_retained ... ok
+test unvalidated_product_with_acceptance_evidence_is_retained_for_review ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/report_blocked_below_70.rs (target/debug/build/aak-core/9aeb97af39f369cc/out/report_blocked_below_70-9aeb97af39f369cc)
+
+running 1 test
+test below_seventy_percent_is_progress_only_and_cannot_be_submitted ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/retention_12_months_last_activity.rs (target/debug/build/aak-core/64378424ea57120e/out/retention_12_months_last_activity-64378424ea57120e)
+
+running 3 tests
+test purge_is_only_simulated ... ok
+test unvalidated_last_activity_uses_calendar_months_and_clamps_leap_day ... ok
+test validated_dossier_uses_validation_date_not_last_activity ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rules_hash.rs (target/debug/build/aak-core/1aa7e89ba01f4cc6/out/rules_hash-1aa7e89ba01f4cc6)
+
+running 3 tests
+test tampered_ruleset_is_rejected_before_parsing ... ok
+test embedded_catalog_is_valid ... ok
+test verified_registry_loads_and_exposes_its_version ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/rules_registry.rs (target/debug/build/aak-core/4fa9a420f23e69a5/out/rules_registry-4fa9a420f23e69a5)
+
+running 4 tests
+test schema_version_is_one ... ok
+test manifest_digest_matches_g01_and_manifest_sha_file ... ok
+test registry_rejects_a_missing_control ... ok
+test registry_rejects_an_invented_priority_formula ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/scope_guard_rejects_public_or_ambiguous.rs (target/debug/build/aak-core/455dd67d3dbd04fb/out/scope_guard_rejects_public_or_ambiguous-455dd67d3dbd04fb)
+
+running 2 tests
+test nominal_private_scope_is_authorized ... ok
+test public_ambiguous_unauthorized_or_stale_scope_is_refused ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/stage5_declared_scope.rs (target/debug/build/aak-core/c82c707a9294cace/out/stage5_declared_scope-c82c707a9294cace)
+
+running 1 test
+test declared_scope_cidrs_are_bounded_and_never_derived ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/target_list_contract.rs (target/debug/build/aak-core/08beba0b428432a4/out/target_list_contract-08beba0b428432a4)
+
+running 9 tests
+test from_entries_refuses_a_database_protocol_without_the_database_service ... ok
+test exclusion_overrides_every_other_status_and_is_never_silent ... ok
+test r19_compares_declared_and_observed_without_overclaiming ... ok
+test services_are_validated_and_change_the_digest ... ok
+test valid_list_is_parsed_sorted_and_declared ... ok
+test database_service_requires_a_closed_protocol ... ok
+test digest_is_independent_of_declaration_order ... ok
+test invalid_entries_are_refused_with_their_index ... ok
+test no_declared_scope_and_too_many_entries_are_refused ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-export/3dd4fb1efd4b4931/out/aak_export-3dd4fb1efd4b4931)
+
+running 28 tests
+test age_profile::tests::deterministic_identity_roundtrips_and_scrypt_passphrase_is_43_chars ... ok
+test report_pkg::tests::entry_hash_mismatch_is_refused ... ok
+test report_pkg::tests::internal_package_round_trips_with_mission_key ... ok
+test report_pkg::tests::invalid_entries_and_limits_are_refused ... ok
+test report_pkg::tests::malformed_headers_and_package_limits_are_refused ... ok
+test report_pkg::tests::wrong_key_secret_and_audience_are_refused ... ok
+test report_pkg::tests::wrong_signature_and_tampering_are_refused ... ok
+test trust::tests::historical_assessment_separates_revocation_expiry_and_trust ... ok
+test trust::tests::key_expiry_is_twelve_calendar_months_and_reissue_does_not_extend_it ... ok
+test trust::tests::production_authority_is_unavailable_without_software_fallback ... ok
+test trust::tests::recipient_binding_requires_an_independent_verified_channel ... ok
+test trust::tests::revocations_and_unknown_authorities_block_new_signatures ... ok
+test trust::tests::sequence_rollback_and_same_sequence_conflict_are_refused ... ok
+test trust::tests::signing_is_refused_after_expiry_or_trust_outdated ... ok
+test trust::tests::test_authority_signs_and_never_exposes_private_bytes ... ok
+test trust::tests::trust_horizon_is_at_most_168_hours ... ok
+test trust::tests::two_operational_keys_have_distinct_fingerprints ... ok
+test backup_v2::tests::encrypted_backup_round_trips_and_verifies_signature_and_trust ... ok
+test backup_v2::tests::wrong_passphrase_and_tampering_are_refused ... ok
+test backup_v2::tests::secret_entries_and_unknown_anchors_are_refused ... ok
+test backup_v2::tests::archival_mode_allows_outdated_and_expired_but_not_revoked ... ok
+test report_pkg::tests::header_audience_tampering_is_refused ... ok
+test age_profile::tests::x25519_and_scrypt_packages_roundtrip_with_the_reader ... ok
+test report_pkg::tests::shareable_package_round_trips_with_secret ... ok
+test age_profile::tests::production_scrypt_t3_is_unbound_and_requires_the_secret has been running for over 60 seconds
+test publication::tests::round_trip_verifies_both_indices_and_extracts_shareable has been running for over 60 seconds
+test publication::tests::shareable_only_directory_is_accepted_for_delivery has been running for over 60 seconds
+test publication::tests::tampering_and_wrong_secret_are_refused has been running for over 60 seconds
+test publication::tests::shareable_only_directory_is_accepted_for_delivery ... ok
+test age_profile::tests::production_scrypt_t3_is_unbound_and_requires_the_secret ... ok
+test publication::tests::round_trip_verifies_both_indices_and_extracts_shareable ... ok
+test publication::tests::tampering_and_wrong_secret_are_refused ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 84.28s
+
+     Running unittests src/bin/aak-verify.rs (target/debug/build/aak-export/63b444f41b6034df/out/aak_verify-63b444f41b6034df)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/export_pipeline.rs (target/debug/build/aak-export/4a024ef70e401161/out/export_pipeline-4a024ef70e401161)
+
+running 13 tests
+test preview_equals_published_and_reread_are_exact ... ok
+test static_pdf_guard_rejects_active_content ... ok
+test redaction_refuses_secret_markers_and_invalid_paths ... ok
+test t1_t7_manifest_covers_all_required_categories ... ok
+test portable_reader_is_assisted_or_deferred_never_installed ... ok
+test unqualified_os_is_unavailable ... ok
+test full_report_pdf_is_static_multipage_and_binds_the_json_digest ... ok
+test external_delivery_is_always_encrypted_and_never_clear ... ok
+test clear_fallback_is_refused_at_readback ... ok
+test reader_never_requests_an_auditor_code ... ok
+test reader_displays_axes_separately ... ok
+test signature_is_test_only_and_verifies ... ok
+test t3_identity_bound_package_exposes_separate_trust_axes_and_recipient_binding ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/report_package_cli.rs (target/debug/build/aak-export/920e9170bc09dc98/out/report_package_cli-920e9170bc09dc98)
+
+running 2 tests
+test publication_readback_index_is_stable ... ok
+test report_package_mode_verifies_and_extracts_the_shareable_entries has been running for over 60 seconds
+test report_package_mode_verifies_and_extracts_the_shareable_entries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 78.01s
+
+     Running tests/t1_1_cli.rs (target/debug/build/aak-export/715a5bd13b550164/out/t1_1_cli-715a5bd13b550164)
+
+running 1 test
+test portable_reader_verifies_a_scrypt_package_and_rejects_a_wrong_secret has been running for over 60 seconds
+test portable_reader_verifies_a_scrypt_package_and_rejects_a_wrong_secret ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 102.70s
+
+     Running unittests src/main.rs (target/debug/build/aak-order-helper/a8e0e650316a3735/out/aak_order_helper-a8e0e650316a3735)
+
+running 5 tests
+test tests::encrypted_identity_is_base64 ... ok
+test tests::tokens_are_bounded ... ok
+test tests::order_ids_are_reused_from_the_library ... ok
+test tests::public_keys_are_bounded ... ok
+test tests::upload_payload_contains_only_public_material ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-order-keygen/435496ddb58948f3/out/aak_order_keygen-435496ddb58948f3)
+
+running 7 tests
+test tests::malformed_public_keys_are_rejected ... ok
+test tests::unsafe_order_ids_are_rejected ... ok
+test tests::recovery_bundle_files_have_restricted_permissions ... ok
+test tests::wrong_password_is_rejected ... ok
+test tests::recovery_document_contains_no_private_key ... ok
+test tests::order_payload_round_trips ... ok
+test tests::generated_key_round_trips_through_the_password ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.44s
+
+     Running unittests src/main.rs (target/debug/build/aak-order-keygen/959ff22c3851d1d9/out/aak_order_keygen-959ff22c3851d1d9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-ports/f76cac6c02bed0cb/out/aak_ports-f76cac6c02bed0cb)
+
+running 23 tests
+test capability::tests::status_conversion_is_lossless_or_explicitly_none ... ok
+test origin::tests::real_events_are_allowed_in_both_modes ... ok
+test tests::cancellation_token_is_shared_across_clones ... ok
+test capability::tests::macos_entries_use_the_27_reference ... ok
+test origin::tests::simulated_events_are_rejected_in_production ... ok
+test capability::tests::tested_with_empty_evidence_is_rejected ... ok
+test capability::tests::tested_without_evidence_is_rejected ... ok
+test ec_qualification_manifest::tests::refuses_os_build_and_shape_errors ... ok
+test capability::tests::duplicate_function_os_arch_is_rejected ... ok
+test ec_qualification_manifest::tests::accepts_a_valid_manifest ... ok
+test tests::dod_fixed_handle_sizes_and_alignments_match_design ... ok
+test tests::ec_remediation_codes_are_a_total_bijection ... ok
+test crypto::tests::nist_sha256_vectors_are_deterministic ... ok
+test tests::ec_targets_reject_unsafe_tokens_and_non_guest_sids ... ok
+test capability::tests::skeleton_is_complete_and_valid ... ok
+test ec_qualification_manifest::tests::refuses_bad_ids_results_and_evidence ... ok
+test tests::hex_codec_and_mac_formatter_round_trip ... ok
+test tests::host_modules_follow_the_stage7_h01_h26_mapping ... ok
+test tests::should_cover_exact_bitmasks_for_all_host_network_and_remediation_controls ... ok
+test tests::should_enforce_evidence_origin_and_policy_evaluation_across_all_modes ... ok
+test tests::should_format_all_twelve_policy_param_ids_with_canonical_codes ... ok
+test tests::should_increment_revision_and_return_none_on_u64_max_overflow ... ok
+test tests::should_require_reconciliation_only_for_unknown_and_conflict_outcomes ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/capability_manifest_complete.rs (target/debug/build/aak-ports/ed6afd164fe6e85a/out/capability_manifest_complete-ed6afd164fe6e85a)
+
+running 4 tests
+test capability_function_codes_are_canonical ... ok
+test code_skeleton_is_complete_and_honest ... ok
+test json_manifest_covers_all_50_controls_and_cross_cutting_functions ... ok
+test json_manifest_matches_the_rust_skeleton_exactly ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/event_origin_required.rs (target/debug/build/aak-ports/26ae22839c2acb3b/out/event_origin_required-26ae22839c2acb3b)
+
+running 3 tests
+test explicit_event_origin_is_the_only_constructor_path ... ok
+test simulated_event_is_rejected_before_any_transition_in_production ... ok
+test real_event_is_accepted_in_production_and_test ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-tauri/1197ee496f301caf/out/aak_tauri-1197ee496f301caf)
+
+running 237 tests
+test commands::tests::raw_secret_body_parses_the_purpose_prefix ... ok
+test commands::tests::json_secret_body_remains_supported_for_compatibility ... ok
+test commands::tests::recovery_pending_marker_round_trips ... ok
+test f1_replay::tests::replay_with_proof_refuses_real_mode_on_a_simulated_network ... ok
+test h26::tests::declaration_builds_an_attributed_canonical_payload ... ok
+test h26::tests::declaration_validation_rejects_empty_oversized_and_control_fields ... ok
+test ipc_dto::tests::closure_gate_labels_are_upper_snake_case ... ok
+test ipc_dto::tests::network_mode_defaults_to_simulated_and_parses_real ... ok
+test ipc_dto::tests::projection_dto_is_serializable_and_secret_free ... ok
+test ipc_dto::tests::secret_purpose_names_match_the_raw_codes ... ok
+test ipc_dto::tests::ui_event_dto_accepts_the_exact_typescript_payloads ... ok
+test license::tests::gate_absent_license_blocks_suivi_and_new_audit ... ok
+test license::tests::gate_expired_allows_expired_screen_and_keeps_report ... ok
+test f1_replay::tests::replay_with_proof_refuses_simulated_mode_on_real_backends ... ok
+test license::tests::gate_grace_never_opens_a_new_audit ... ok
+test license::tests::gate_new_audit_requires_active_closed_and_sequence ... ok
+test license::tests::gate_report_requires_validation_and_u11 ... ok
+test license::tests::gate_time_unavailable_blocks_new_audit ... ok
+test license::tests::license_days_remaining_rounds_up ... ok
+test commands::tests::a_missing_licence_cannot_restart_a_known_volume ... ok
+test license::tests::license_k_mac_detects_tampering ... ok
+test license::tests::license_observe_updates_anchor_and_refuses_rollback ... ok
+test license::tests::license_production_requires_k_mac ... ok
+test license::tests::license_refuses_unqualified_time_and_rollback ... ok
+test license::tests::license_start_sets_exact_boundaries ... ok
+test license::tests::license_state_boundaries_are_exact ... ok
+test license::tests::license_store_rejects_tampered_json ... ok
+test license::tests::license_validate_rejects_tampered_bounds ... ok
+test license::tests::license_store_round_trip ... ok
+test license::tests::license_load_for_rejects_unprotected_in_production ... ok
+test f1_replay::tests::replay_with_proof_refuses_production_without_writing_any_proof ... ok
+test mission_registry::tests::legacy_flat_snapshot_migrates_into_a_mission_directory ... ok
+test mission_registry::tests::partial_legacy_migration_is_idempotent ... ok
+test mission_registry::tests::create_list_archive_and_purge_are_confined ... ok
+test mission_registry::tests::registry_v3_migrates_v2_index_idempotently ... ok
+test mission_registry::tests::purge_one_mission_keeps_the_other_intact ... ok
+test mission_registry::tests::registry_v3_refuses_sequence_overflow ... ok
+test orchestrator::ec::tests::policy_conflict_is_fail_closed_in_production ... ok
+test orchestrator::ec::tests::refusal_classification_excludes_unknown_codes ... ok
+test mission_registry::tests::registry_v3_assigns_monotonic_sequences_and_keeps_tombstones ... ok
+test orchestrator::ec_backup_targets::tests::refuses_missing_catalog_and_unknown_ref ... ok
+test mission_registry::tests::unclassifiable_legacy_files_are_preserved_in_legacy ... ok
+test orchestrator::ec_packages::tests::refuses_digest_mismatch ... ok
+test orchestrator::ec_packages::tests::refuses_missing_or_invalid_signer ... ok
+test orchestrator::ec_packages::tests::refuses_traversal_filename ... ok
+test orchestrator::ec_packages::tests::refuses_unknown_ref_and_os_mismatch ... ok
+test orchestrator::network::quality_tests::only_valid_network_observations_count_as_covered ... ok
+test orchestrator::projection::tests::rescan_conflicting_asset_is_not_a_label_match ... ok
+test orchestrator::ec_packages::tests::resolves_a_matching_package ... ok
+test orchestrator::projection::tests::rescan_conflicting_mac_is_not_a_label_match ... ok
+test orchestrator::projection::tests::rescan_label_fallback_only_without_strong_ids ... ok
+test orchestrator::session_lock::tests::clear_is_idempotent ... ok
+test orchestrator::session_lock::tests::production_record_round_trips_and_authenticates ... ok
+test orchestrator::session_lock::tests::tampered_or_foreign_record_is_unverified ... ok
+test orchestrator::session_lock::tests::unprotected_record_is_refused_in_production ... ok
+test mission_registry::tests::registry_v3_sets_next_audit_due_and_report_metadata ... ok
+test orchestrator::tests::a_failed_snapshot_blocks_further_mutations_until_reopen ... ok
+test commands::tests::pre_pr6_v1_mission_migrates_but_v2_without_envelope_is_refused ... ok
+test commands::tests::restore_volume_from_kit_rewraps_the_same_mk ... ok
+test commands::tests::volume_protection_initializes_once_and_reopens_across_audits ... ok
+test orchestrator::tests::a_second_mission_cannot_reprovision_the_same_key_a ... ok
+test commands::tests::key_protection_initializes_on_create_and_unlocks_on_open ... ok
+test f1_replay::tests::replay_refuses_production_and_real_mode_without_targets ... ok
+test orchestrator::tests::a_failed_intent_snapshot_prevents_the_network_side_effect ... ok
+test orchestrator::tests::a_rem05_outcome_survives_reopen ... ok
+test orchestrator::tests::activation_guards_before_commit_refuse_any_write ... ok
+test orchestrator::tests::a_consumed_director_handle_cannot_be_replayed ... ok
+test orchestrator::tests::ask_alfred_is_static_offline_and_never_needs_a_secret ... ok
+test orchestrator::tests::a_restored_unapplied_ec_proposal_requires_a_fresh_approval ... ok
+test orchestrator::tests::action_plan_is_restored_from_the_snapshot ... ok
+test orchestrator::tests::actions_change_the_candidate_digest_and_freeze_after_validation ... ok
+test orchestrator::tests::actions_refuse_ec_without_adapter_and_unknown_findings ... ok
+test orchestrator::tests::capability_manifest_covers_h01_to_h26_without_any_secret_field ... ok
+test orchestrator::tests::capability_manifest_exposes_h02_and_macos_h03_without_secrets ... ok
+test orchestrator::tests::actions_require_existing_findings_and_explicit_confirmation ... ok
+test orchestrator::tests::closure_timestamp_is_never_invented_in_production ... ok
+test orchestrator::tests::commit_unknown_forces_reconciliation_and_blocks_activation ... ok
+test orchestrator::tests::an_applied_ec_proposal_survives_reopen_and_can_be_rolled_back ... ok
+test orchestrator::tests::auditor_code_never_unlocks_the_inactivity_lock ... ok
+test orchestrator::tests::bitlocker_recovery_key_is_revealed_once_and_never_serialized ... ok
+test orchestrator::tests::d07_rejects_a_handle_that_was_not_staged_in_the_auditor_input_slot ... ok
+test orchestrator::tests::d07_replay_does_not_extend_the_72h_window ... ok
+test orchestrator::tests::d06_cannot_be_replayed_without_a_fresh_director_code ... ok
+test f1_replay::tests::replay_with_proof_requires_a_fresh_activation_phase has been running for over 60 seconds
+test f1_replay::tests::replay_with_proof_writes_a_verified_secret_free_trace_on_key_a has been running for over 60 seconds
+test f1_replay::tests::simulated_replay_reaches_closure_and_stays_secret_free has been running for over 60 seconds
+test orchestrator::tests::a_closed_mission_reopens_read_only_and_refuses_mutations has been running for over 60 seconds
+test orchestrator::tests::a_publication_write_failure_marks_the_pending_uncertainty has been running for over 60 seconds
+test orchestrator::tests::d06_renewal_outside_declarations_requires_an_authenticated_director ... ok
+test orchestrator::tests::declared_targets_are_imported_validated_and_refused_out_of_scope ... ok
+test orchestrator::tests::director_code_policy_rejects_short_and_repeated_codes ... ok
+test orchestrator::tests::backup_b_failure_is_proven_and_blocks_the_v1_closure has been running for over 60 seconds
+test orchestrator::tests::backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically has been running for over 60 seconds
+test orchestrator::tests::closure_checklist_is_explicit_and_demo_closure_persists_a_record has been running for over 60 seconds
+test orchestrator::tests::a_publication_write_failure_marks_the_pending_uncertainty ... ok
+test orchestrator::tests::complete_closure_is_refused_before_backup_when_a_gate_is_deferred has been running for over 60 seconds
+test orchestrator::tests::director_validation_checks_the_report_state_before_consuming_the_code ... ok
+test orchestrator::tests::ec_is_frozen_once_the_report_candidate_is_submitted ... ok
+test orchestrator::tests::ec_policy_attestation_is_bound_and_required_before_approval ... ok
+test orchestrator::tests::ec_proposal_runs_the_full_laboratory_cycle ... ok
+test orchestrator::tests::delivery_allows_the_unbound_scrypt_recipient has been running for over 60 seconds
+test orchestrator::tests::delivery_refuses_a_symlinked_delivery_directory has been running for over 60 seconds
+test f1_replay::tests::simulated_replay_reaches_closure_and_stays_secret_free ... ok
+test orchestrator::tests::ec_proposals_require_sid_and_rule_name_for_rem04_rem06 ... ok
+test f1_replay::tests::replay_with_proof_requires_a_fresh_activation_phase ... ok
+test orchestrator::tests::a_closed_mission_reopens_read_only_and_refuses_mutations ... ok
+test f1_replay::tests::replay_with_proof_writes_a_verified_secret_free_trace_on_key_a ... ok
+test orchestrator::tests::encrypted_order_can_be_unlocked_after_activation_and_detects_changes ... ok
+test orchestrator::tests::export_manifest_entries_are_verified_against_delivered_bytes ... ok
+test orchestrator::tests::encrypted_order_is_unlocked_with_the_command_password ... ok
+test orchestrator::tests::ec_refuses_rem03_and_unknown_codes_on_macos ... ok
+test orchestrator::tests::elevation_refusal_blocks_the_host_baseline ... ok
+test orchestrator::tests::follow_up_mission_reopens_volume_licence_time_and_org_seed ... ok
+test orchestrator::tests::exclusion_and_conflict_resolution_are_explicit ... ok
+test orchestrator::tests::failed_ec_effect_blocks_until_reconciliation ... ok
+test orchestrator::tests::backup_b_failure_is_proven_and_blocks_the_v1_closure ... ok
+test orchestrator::tests::backup_b_unknown_outcome_blocks_closure_and_is_never_replayed_automatically ... ok
+test orchestrator::tests::failed_rollback_keeps_the_proposal_and_clears_the_verified_bit ... ok
+test orchestrator::tests::expired_auditor_code_can_be_renewed_after_network ... ok
+test orchestrator::tests::closure_checklist_is_explicit_and_demo_closure_persists_a_record ... ok
+test orchestrator::tests::h26_declaration_is_not_counted_in_the_test_baseline ... ok
+test orchestrator::tests::complete_closure_is_refused_before_backup_when_a_gate_is_deferred ... ok
+test orchestrator::tests::h26_declaration_is_persisted_projected_and_restored ... ok
+test orchestrator::tests::h26_declaration_is_refused_after_the_baseline ... ok
+test orchestrator::tests::h26_declaration_rejects_incomplete_fields ... ok
+test orchestrator::tests::inactivity_projection_exposes_the_lock_state ... ok
+test orchestrator::tests::interrupted_dispatch_reopens_blocked_and_reconciles_without_replay ... ok
+test orchestrator::tests::host_decision_is_attributed_to_the_host ... ok
+test orchestrator::tests::host_do_not_fix_requires_justification ... ok
+test orchestrator::tests::key_removed_blocks_dispatch_and_secret_staging_until_explicit_recovery ... ok
+test orchestrator::tests::inactivity_lock_blocks_mutations_until_the_director_unlocks ... ok
+test orchestrator::tests::host_module_review_is_projected_and_snapshotted ... ok
+test orchestrator::tests::module_budget_uses_the_30s_and_1mib_bounds ... ok
+test orchestrator::tests::network_evidence_uses_its_own_artifact_namespace ... ok
+test orchestrator::tests::network_pairs_follow_declared_services_or_the_catalogue ... ok
+test orchestrator::tests::host_only_path_requires_policy_and_records_the_reserve ... ok
+test orchestrator::tests::key_removal_between_hosts_blocks_the_next_baseline ... ok
+test orchestrator::tests::inactivity_lock_survives_reopen_and_requires_the_director_code ... ok
+test orchestrator::tests::network_plan_is_bound_to_the_approved_target_digest ... ok
+test orchestrator::tests::lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle ... ok
+test orchestrator::tests::network_refusal_fails_the_stage6_run_before_any_asset_is_included ... ok
+test orchestrator::tests::open_existing_accepts_a_normalized_envelope_id_input ... ok
+test orchestrator::tests::open_existing_detects_a_store_intent_left_without_a_gate ... ok
+test orchestrator::tests::open_existing_refuses_a_legacy_test_snapshot_in_production ... ok
+test orchestrator::tests::open_existing_refuses_a_volume_without_snapshot ... ok
+test orchestrator::tests::delivery_allows_the_unbound_scrypt_recipient ... ok
+test orchestrator::tests::open_existing_rejects_a_corrupt_snapshot ... ok
+test orchestrator::tests::open_existing_rejects_a_different_envelope_id ... ok
+test orchestrator::tests::open_existing_rejects_an_unknown_snapshot_schema ... ok
+test orchestrator::tests::order_unlock_refuses_non_order_handles_and_plain_missions ... ok
+test orchestrator::tests::open_existing_restores_bootstrap_before_the_director_code_exists ... ok
+test orchestrator::tests::delivery_refuses_a_symlinked_delivery_directory ... ok
+test orchestrator::tests::export_secret_staging_cannot_overwrite_the_core_generated_handle has been running for over 60 seconds
+test orchestrator::tests::new_ec_actions_require_a_typed_target ... ok
+test orchestrator::tests::production_activation_is_blocked_when_time_anchor_is_tampered ... ok
+test orchestrator::tests::production_loads_the_volume_licence_with_k_mac ... ok
+test orchestrator::tests::production_report_package_limits_are_v1 ... ok
+test orchestrator::tests::production_requires_unlocked_key_protection_and_writes_v2_records ... ok
+test orchestrator::tests::observation_requires_the_real_network_mode ... ok
+test orchestrator::tests::observed_peers_are_only_included_after_explicit_confirmation ... ok
+test orchestrator::tests::partial_network_close_advances_with_the_explicit_reserve ... ok
+test orchestrator::tests::parc_rooms_devices_and_sync_are_projected ... ok
+test orchestrator::tests::granular_publish_reveal_is_one_shot_and_destroys_the_secret_session has been running for over 60 seconds
+test orchestrator::tests::projection_exposes_closure_reserves_before_closure ... ok
+test orchestrator::tests::purge_plan_requires_explicit_confirmation ... ok
+test orchestrator::tests::purge_plan_requires_usable_time ... ok
+test orchestrator::tests::qualification_runtime_matrix_is_write_once ... ok
+test orchestrator::tests::publication_refuses_a_report_changed_after_director_validation ... ok
+test orchestrator::tests::inactivity_after_publication_destroys_the_secret_and_allows_backup has been running for over 60 seconds
+test orchestrator::tests::publication_requires_a_prepared_plan ... ok
+test orchestrator::tests::interrupted_publication_is_reconciled_after_restart has been running for over 60 seconds
+test orchestrator::tests::mission_snapshot_never_contains_codes_or_export_secret has been running for over 60 seconds
+test orchestrator::tests::real_network_run_requires_a_declared_target ... ok
+test orchestrator::tests::rejected_secret_staging_does_not_destroy_the_previously_staged_code ... ok
+test orchestrator::tests::nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1 has been running for over 60 seconds
+test orchestrator::tests::partial_publication_requires_a_new_plan_and_can_retry has been running for over 60 seconds
+test orchestrator::tests::export_secret_staging_cannot_overwrite_the_core_generated_handle ... ok
+test orchestrator::tests::publication_packages_are_encrypted_and_shareable_redacts_the_director has been running for over 60 seconds
+test orchestrator::tests::publication_tampering_is_refused_for_each_artifact has been running for over 60 seconds
+test orchestrator::tests::granular_publish_reveal_is_one_shot_and_destroys_the_secret_session ... ok
+test orchestrator::tests::reopened_mission_has_no_director_handle_or_replayable_decision ... ok
+test orchestrator::tests::report_digest_binds_identity_parc_and_ec ... ok
+test orchestrator::tests::rem05_is_executable_on_macos_and_refused_on_windows ... ok
+test orchestrator::tests::report_key_is_stable_across_restart_and_mission_scoped ... ok
+test orchestrator::tests::real_backup_b_requires_a_passphrase_and_never_writes_a_v1_package has been running for over 60 seconds
+test orchestrator::tests::real_backup_b_v2_writes_an_encrypted_signed_package_and_closes has been running for over 60 seconds
+test orchestrator::tests::report_distinguishes_ec_verified_am_declared_and_refused ... ok
+test orchestrator::tests::report_presentation_has_nine_sections_and_a_shareable_variant ... ok
+test orchestrator::tests::inactivity_after_publication_destroys_the_secret_and_allows_backup ... ok
+test orchestrator::tests::interrupted_publication_is_reconciled_after_restart ... ok
+test orchestrator::tests::mission_snapshot_never_contains_codes_or_export_secret ... ok
+test orchestrator::tests::resume_auditor_after_reopen_authenticates_within_the_72h_window ... ok
+test orchestrator::tests::runtime_capability_matrix_matches_the_p0_skeleton_for_host_controls ... ok
+test orchestrator::tests::secret_purpose_codes_and_slots_are_stable ... ok
+test orchestrator::tests::simulated_collectors_are_refused_in_production ... ok
+test orchestrator::tests::simulated_network_mode_is_refused_in_production ... ok
+test orchestrator::tests::snapshot_reopens_the_same_mission_without_reprovisioning ... ok
+test orchestrator::tests::snapshot_v3_without_an_ec_proposal_still_loads ... ok
+test orchestrator::tests::resume_director_after_reopen_requires_the_director_code ... ok
+test orchestrator::tests::submit_secret_ui_rejects_empty_and_oversized_secrets ... ok
+test orchestrator::tests::nominal_stage3_to_stage8_flow_is_secret_free_and_closes_v1 ... ok
+test orchestrator::tests::run_id_is_persisted_in_records_snapshot_and_reopen ... ok
+test orchestrator::tests::risk_acceptance_allows_the_auditor ... ok
+test orchestrator::tests::partial_publication_requires_a_new_plan_and_can_retry ... ok
+test orchestrator::tests::stage8_prepare_refuses_to_write_reservations_after_validation ... ok
+test orchestrator::tests::reopened_closed_mission_requires_a_valid_closure_record has been running for over 60 seconds
+test orchestrator::tests::supervisor_checkpoint_cancels_the_shared_token_on_key_removal ... ok
+test orchestrator::tests::supervisor_detects_key_removal_and_auditor_expiry ... ok
+test orchestrator::tests::supervisor_masks_the_export_secret_when_the_60s_deadline_is_reached ... ok
+test orchestrator::tests::supervisor_tick_does_not_rearm_the_lock_right_after_a_director_unlock ... ok
+test orchestrator::tests::publication_tampering_is_refused_for_each_artifact ... ok
+test order::tests::activation_policy_is_fail_closed ... ok
+test orchestrator::tests::target_import_refuses_a_symlinked_imports_directory ... ok
+test order::tests::encrypted_order_bad_password_is_rejected ... ok
+test orchestrator::tests::three_hosts_are_audited_sequentially_and_aggregate_coverage ... ok
+test order::tests::encrypted_order_mismatch_is_rejected ... ok
+test order::tests::encrypted_order_missing_identity_is_explicit ... ok
+test order::tests::encrypted_order_requires_passphrase ... ok
+test order::tests::encrypted_order_decrypts_with_the_password ... ok
+test order::tests::encrypted_order_tampered_is_rejected ... ok
+test order::tests::order_vector_tampered_is_rejected ... ok
+test order::tests::order_vector_unknown_key_is_rejected ... ok
+test order::tests::order_vector_valid_verifies ... ok
+test order::tests::plaintext_order_is_refused_in_production ... ok
+test order::tests::post_activation_change_is_detected ... ok
+test order_v2::tests::order_v2_accepts_la_poste_exception ... ok
+test order_v2::tests::order_v2_accepts_valid_sample ... ok
+test order_v2::tests::order_v2_company_profile_maps_fields ... ok
+test order_v2::tests::order_v2_digest_is_stable ... ok
+test order_v2::tests::order_v2_rejects_bad_date ... ok
+test order_v2::tests::order_v2_rejects_bad_phone_and_email ... ok
+test order_v2::tests::order_v2_rejects_invalid_siret ... ok
+test order_v2::tests::order_v2_rejects_oversized_file ... ok
+test order_v2::tests::order_v2_rejects_role_other_without_value ... ok
+test order_v2::tests::order_v2_rejects_sites_out_of_bounds ... ok
+test order_v2::tests::order_v2_rejects_unknown_field ... ok
+test order_v2::tests::order_v2_rejects_v1_schema ... ok
+test order_v2::tests::order_v2_rejects_wrong_license_days ... ok
+test snapshot::tests::snapshot_v12_is_the_current_schema ... ok
+test snapshot::tests::snapshot_v5_migrates_a_closed_legacy_host ... ok
+test snapshot::tests::snapshot_v5_migrates_an_open_legacy_host ... ok
+test snapshot::tests::snapshot_v5_rejects_invalid_legacy_spans_and_multi_host ... ok
+test snapshot::tests::snapshot_v5_rejects_unknown_codes_and_overflow ... ok
+test snapshot::tests::snapshot_v5_validates_active_and_asset_alignment ... ok
+test snapshot::tests::snapshot_v6_parc_dto_roundtrip ... ok
+test snapshot::tests::target_list_dto_refuses_unknown_codes_and_duplicates ... ok
+test snapshot::tests::target_list_dto_round_trips_a_database_protocol ... ok
+test snapshot::tests::target_list_dto_round_trips_with_a_stable_digest ... ok
+test tests::compiled_qualification_codes_are_valid_and_unique ... ok
+test order::tests::encrypted_order_v1_is_refused_in_production ... ok
+test order::tests::encrypted_order_v2_decrypts_and_maps_recap ... ok
+test orchestrator::tests::real_backup_b_requires_a_passphrase_and_never_writes_a_v1_package ... ok
+test orchestrator::tests::unlock_session_rejects_a_handle_not_staged_as_a_director_code ... ok
+test orchestrator::tests::report_reopens_and_both_roles_can_finish_publication has been running for over 60 seconds
+test orchestrator::tests::real_backup_b_v2_writes_an_encrypted_signed_package_and_closes ... ok
+test orchestrator::tests::publication_packages_are_encrypted_and_shareable_redacts_the_director ... ok
+test orchestrator::tests::reopened_closed_mission_requires_a_valid_closure_record ... ok
+test orchestrator::tests::tampered_closure_record_is_refused_on_reopen has been running for over 60 seconds
+test orchestrator::tests::ui_projection_after_finalize_leaks_no_envelope_id_code_or_export_secret has been running for over 60 seconds
+test orchestrator::tests::unknown_backup_b_is_reconciled_from_the_read_only_file has been running for over 60 seconds
+test orchestrator::tests::report_reopens_and_both_roles_can_finish_publication ... ok
+test orchestrator::tests::tampered_closure_record_is_refused_on_reopen ... ok
+test orchestrator::tests::ui_projection_after_finalize_leaks_no_envelope_id_code_or_export_secret ... ok
+test orchestrator::tests::unknown_backup_b_is_reconciled_from_the_read_only_file ... ok
+
+test result: ok. 237 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 413.95s
+
+     Running unittests src/bin/aak_ec_helper.rs (target/debug/build/aak-tauri/1e0f0171b09e3256/out/aak_ec_helper-1e0f0171b09e3256)
+
+running 8 tests
+test imp::tests::staging_rewrites_only_the_path ... ok
+test imp::tests::response_truncation_stays_on_utf8_boundaries ... ok
+test imp::tests::token_comparison_is_exact ... ok
+test imp::tests::non_ec_action_is_refused_before_planning ... ok
+test imp::tests::team_identifier_is_parsed_from_codesign_output ... ok
+test imp::tests::write_requires_a_valid_approval_binding ... ok
+test imp::tests::package_copy_verifies_digest ... ok
+test imp::tests::staged_package_requires_a_valid_signature ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/aak-tauri/57691cdd55045344/out/aak_tauri-57691cdd55045344)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/f2_incident_matrix.rs (target/debug/build/aak-tauri/0fef0d4072c668a2/out/f2_incident_matrix-0fef0d4072c668a2)
+
+running 2 tests
+test incident_matrix_document_lists_every_required_case ... ok
+test laboratory_incidents_are_refused_in_production ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/p0_testkit_smoke.rs (target/debug/build/aak-tauri/78380f5ac842bdc4/out/p0_testkit_smoke-78380f5ac842bdc4)
+
+running 1 test
+test testkit_builders_are_usable_from_integration_tests ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/secrets_never_serialized.rs (target/debug/build/aak-tauri/521cc768bc4ee8dc/out/secrets_never_serialized-521cc768bc4ee8dc)
+
+running 2 tests
+test secret_handle_dto_serializes_only_slot_generation_kind_and_role ... ok
+test raw_secret_submission_is_not_serializable ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-test-doubles/c360dcfd77de1568/out/aak_test_doubles-c360dcfd77de1568)
+
+running 1 test
+test tests::incident_discriminants_are_stable ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aak-testkit/5ba773a5555822d6/out/aak_testkit-5ba773a5555822d6)
+
+running 4 tests
+test faults::tests::conflict_is_reconciliation_only ... ok
+test faults::tests::unknown_faults_preserve_the_reason_and_require_reconciliation ... ok
+test golden::tests::golden_header_is_stable_and_test_tagged ... ok
+test golden::tests::golden_manifest_is_valid_and_complete ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_adapters_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_collectors_real
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_export
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_order_keygen
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_ports
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_tauri
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_test_doubles
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aak_testkit
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== ui typecheck
+
+> aak-cockpit@0.1.0 typecheck
+> tsc --noEmit
+
+
+== ui tests
+
+> aak-cockpit@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.1 /Users/tomwolf/Alfred/AuditKey/src-ui
+
+(node:40369) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  16 passed (16)
+      Tests  198 passed (198)
+   Start at  00:46:59
+   Duration  2.44s (environment 59%, tests 33%, transform 4%, import 3%, worker 1%)
+
+
+== helper ui tests
+
+> aak-order-helper-ui@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/tomwolf/Alfred/AuditKey/crates/aak-order-helper/ui-tests
+
+
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+   Start at  00:47:02
+   Duration  638ms (environment 85%, tests 11%, import 2%, transform 1%, worker 1%)
+
+
+== npm audit (production)
+found 0 vulnerabilities
+
+== packaging inputs
+packaging=OK
+
+== capability manifest
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/capability_manifest_complete.rs (target/debug/build/aak-ports/19b265b2c6a92c35/out/capability_manifest_complete-19b265b2c6a92c35)
+check-capabilities: OK (158 entries, no unproven AVAILABLE_VERIFIED)
+
+== tauri permissions
+tauri-permissions: OK (27 commands)
+
+== rule literals
+check-rule-literals: OK (no hardcoded control IDs in production Rust).
+
+== secret scan
+scan-secrets: OK (no high-confidence secret pattern found).
+
+== dependency audit
+    Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+      Loaded 1641 security advisories (from /Users/tomwolf/.cargo/advisory-db)
+    Updating crates.io index
+    Scanning Cargo.lock for vulnerabilities (546 crate dependencies)
+Crate:     basic-toml
+Version:   0.1.10
+Warning:   unmaintained
+Title:     `basic-toml` is unmaintained
+Date:      2026-09-26
+ID:        RUSTSEC-2026-0374
+URL:       https://rustsec.org/advisories/RUSTSEC-2026-0374
+
+Crate:     chrono
+Version:   0.4.45
+Warning:   unmaintained
+Title:     chrono is unmaintained
+Date:      2026-09-14
+ID:        RUSTSEC-2026-0543
+URL:       https://rustsec.org/advisories/RUSTSEC-2026-0543
+
+warning: 2 allowed warnings found
+
+check-all=OK

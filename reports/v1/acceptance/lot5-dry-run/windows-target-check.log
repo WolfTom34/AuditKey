@@ -1,0 +1,11 @@
+dateUtc=2026-12-11T23:48:05Z
+host=Darwin arm64 rustc=rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)
+target=x86_64-pc-windows-msvc
+
+== cargo check --workspace --all-targets --features test-harness --target x86_64-pc-windows-msvc
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.97s
+checkExit=0
+
+== cargo clippy --workspace --all-targets --features test-harness --target x86_64-pc-windows-msvc -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s
+clippyExit=0

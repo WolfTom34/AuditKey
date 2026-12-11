@@ -4,9 +4,9 @@ Statut : **NON_ACCEPTANCE** — dry-run exécuté le 11 décembre 2026 (UTC) sur
 travail. Ce document ne vaut ni acceptance C1, ni autorisation de release, ni preuve de
 signature.
 
-Candidat de départ : `f086e3d14f94ef524f2c6dce4c92124368aefef3` sur
-`feature/alignement-v3`. Les changements Lot 5 (gate `check-production`, CI Windows,
-documentation) sont appliqués par-dessus.
+Candidat Lot 5 : `ab45edfe28f9ed3e53130aa37c1bf9399cf6181c` sur
+`feature/alignement-v3` (dry-run initial sur `f086e3d`, puis correctifs gate/CI/docs).
+La preuve CI de ce candidat est ajoutée par le commit de documentation suivant.
 
 Machine : Mac15,6, Apple Silicon arm64, 18 Go, macOS 27.2.1 build 26B131.
 
@@ -42,12 +42,17 @@ réelle. Aucun de ces éléments n'est simulé ou fabriqué ici.
 | `scripts/check-all.sh` | `check-all=OK` — 765 Rust, 198 UI, 9 helper, 158 capacités, 27 permissions | 0 | `check-all.log` |
 | `scripts/c1-preflight.sh` | `c1-preflight=BLOCKED` attendu | 0 | `c1-preflight.log`, `c1-readiness.json` |
 | `scripts/r6-preflight.sh` | `r6-preflight=BLOCKED` attendu | 0 | `r6-preflight.log`, `r6-readiness.json` |
+| `cargo check`/`clippy --target x86_64-pc-windows-msvc` | OK après correctif Windows | 0 | `windows-target-check.log` |
 
 `check-production.sh --dry-run` échouait avant le Lot 5 : le manifeste est passé en
 `manifestVersion: 7` et 158 entrées, alors que le gate exigeait encore `== 2` et 136
 entrées. Le gate vérifie désormais `manifestVersion >= 2` et un plancher de 136 entrées ;
 `check-capabilities` reste le contrôle de complétude (158 entrées, aucune
 `AVAILABLE_VERIFIED` sans preuve).
+
+Après les correctifs Windows, `check-all.sh` a été rejoué sur macOS :
+`check-all=OK` (765 Rust, 198 UI, 9 helper), journal
+`check-all-after-windows-fix.log`.
 
 ## 3. SBOM et binaires de profil release
 
@@ -120,8 +125,20 @@ dans `c1-readiness.json` et `r6-readiness.json`.
 Les runs `114d803`, `479fb74`, `c3a62c4` et `f086e3d` échouaient tous à la même étape :
 `taiki-e/install-action` ne trouve pas `unzip` sur `windows-latest`. Le workflow installe
 désormais `cargo-audit 0.23.0` avec `cargo install --locked --version 0.23.0`, sans
-dépendre de l'image du runner. Le résultat du run de vérification est consigné dans
-`reports/v1/acceptance/lot5-dry-run/` et dans la synthèse finale.
+dépendre de l'image du runner.
+
+Le premier run avec ce correctif (`48896843957`, commit `ab45edf`) a ensuite révélé un
+échec de compilation Windows latent, masqué jusque-là par l'échec d'installation :
+`remediation_macos.rs` référençait `crate::macos_helper`, gated macOS, et
+`aak-order-keygen` laissait `path` inutilisé hors Unix. Correctifs :
+
+- stub de refus non-macOS `crates/aak-collectors-real/src/macos_helper_stub.rs` ;
+- dépendances `base64`/`getrandom` limitées à macOS ;
+- `let _ = path` explicite hors Unix.
+
+La vérification croisée locale `cargo check` et `cargo clippy --workspace --all-targets
+--features test-harness --target x86_64-pc-windows-msvc -- -D warnings` passe avec
+`llvm-rc` dans le `PATH`. Un nouveau run CI est requis sur le commit correctif.
 
 ## 6. Absence de preuve fabriquée
 
@@ -145,8 +162,10 @@ locaux de commandes réellement exécutées.
 ## 8. Preuves locales
 
 Les journaux et hashes sont dans `reports/v1/acceptance/lot5-dry-run/` :
-`environment.txt`, `exit-codes.txt`, `check-all.log`, `check-production-dry-run.log`,
+`environment.txt`, `exit-codes.txt`, `check-all.log`, `check-all-after-windows-fix.log`,
+`check-production-dry-run.log`,
 `verify-package.log`, `generate-sbom.log`, `check-release.log`, `build-release.log`,
 `package-release.log`, `check-production-release.log`, `check-history-secrets.log`,
 `ec-pre-state.jsonl`, `ec-pre-state.err`, `c1-preflight.log`, `c1-readiness.json`,
-`r6-preflight.log`, `r6-readiness.json`.
+`r6-preflight.log`, `r6-readiness.json`, `windows-target-check.log`,
+`ci-windows-ab45edf-failure.txt`.

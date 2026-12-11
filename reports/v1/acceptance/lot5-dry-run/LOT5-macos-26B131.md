@@ -10,6 +10,7 @@
 |---|---|
 | Date UTC | 2026-12-11T23:02:56Z |
 | Candidat de départ | `f086e3d14f94ef524f2c6dce4c92124368aefef3` |
+| Commit Lot 5 | `ab45edfe28f9ed3e53130aa37c1bf9399cf6181c` |
 | Branche | `feature/alignement-v3` |
 | Machine | Mac15,6, Apple Silicon arm64, 18 Go |
 | OS | macOS 27.2.1, build 26B131 |
@@ -31,8 +32,11 @@
 | `check-all.sh` | 765 Rust, 198 UI, 9 helper, 158 capacités, 27 permissions | 0 |
 | `c1-preflight.sh` | `BLOCKED` attendu | 0 |
 | `r6-preflight.sh` | `BLOCKED` attendu | 0 |
+| `cargo check`/`clippy --target x86_64-pc-windows-msvc` | OK après correctif Windows | 0 |
 
-Le détail des sorties est dans les journaux listés en section 7.
+Le détail des sorties est dans les journaux listés en section 7. Après les correctifs
+Windows, `check-all` a été rejoué : même résultat, journal
+`check-all-after-windows-fix.log`.
 
 ## 3. Artefacts
 
@@ -88,17 +92,23 @@ Le pré-état confirme que le kit reconnaît macOS 27.2.1 `26B131` / Mac15,6.
 
 Le run Windows V3 échouait avant `check-all` car `taiki-e/install-action` ne trouve pas
 `unzip` sur `windows-latest`. Le workflow installe maintenant `cargo-audit 0.23.0` avec
-`cargo install --locked --version 0.23.0`. Les runs de vérification du commit Lot 5 sont
-consignés dans `docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md` après exécution.
+`cargo install --locked --version 0.23.0`. Le premier run avec ce correctif a ensuite
+révélé un échec de compilation Windows latent (`macos_helper` gated macOS) ; un stub
+non-macOS et des dépendances ciblées ont été ajoutés. La vérification croisée locale
+`cargo check`/`clippy --target x86_64-pc-windows-msvc -- -D warnings` passe. Les runs de
+vérification du commit Lot 5 sont consignés dans
+`docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md` après exécution.
 
 ## 7. Preuves
 
 - `environment.txt`, `exit-codes.txt`
-- `check-all.log`, `check-production-dry-run.log`, `check-production-release.log`
+- `check-all.log`, `check-all-after-windows-fix.log`, `check-production-dry-run.log`,
+  `check-production-release.log`
 - `verify-package.log`, `generate-sbom.log`, `check-release.log`
 - `build-release.log`, `package-release.log`
 - `check-history-secrets.log`, `ec-pre-state.jsonl`, `ec-pre-state.err`
 - `c1-preflight.log`, `c1-readiness.json`, `r6-preflight.log`, `r6-readiness.json`
+- `windows-target-check.log`, `ci-windows-ab45edf-failure.txt`
 - `SHA256SUMS`
 
 Matrice des blocages externes et prochaines actions :

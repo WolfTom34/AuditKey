@@ -17,6 +17,9 @@ mod m07_software_collectors;
 mod m08_backup_collectors;
 #[cfg(target_os = "macos")]
 pub mod macos_helper;
+#[cfg(not(target_os = "macos"))]
+#[path = "macos_helper_stub.rs"]
+pub mod macos_helper;
 pub mod network_real;
 mod probe;
 pub mod reason_codes;

@@ -288,6 +288,8 @@ fn set_public_permissions(path: &Path) -> Result<(), OrderKeygenError> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(path, fs::Permissions::from_mode(0o644))?;
     }
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 

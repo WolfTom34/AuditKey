@@ -8,3 +8,4 @@ check-production-release=1
 check-history-secrets=0
 ec-pre-state=0
 check-all=0
+check-all-after-windows-fix=0
