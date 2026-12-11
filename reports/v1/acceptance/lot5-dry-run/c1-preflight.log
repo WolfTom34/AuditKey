@@ -1,0 +1,21 @@
+[PASS] repo.clean: worktree has no uncommitted tracked changes
+[PASS] repo.head: 2c7e552b290acccfd05b0650f9f33e47ed4a94b1
+[PASS] repo.branch: feature/alignement-v3
+[PASS] macos.version: 27.2.1
+[PASS] macos.build: 26B131
+[PASS] macos.model: Mac15,6
+[PASS] macos.arch: arm64
+[BLOCKED] artifact.artifacts/release/manifest.json: missing
+[BLOCKED] artifact.artifacts/release/SHA256SUMS: missing
+[BLOCKED] artifact.artifacts/release/bundles/manifest.json: missing
+[PASS] artifact.artifacts/sbom/rust/aak-release.cdx.json: present and non-empty
+[PASS] artifact.artifacts/sbom/npm/aak-ui.cdx.json: present and non-empty
+[PASS] artifact.artifacts/sbom/SHA256SUMS: present and non-empty
+[BLOCKED] acceptance.inputs/acceptance/macos-27.2.1.json: missing
+[BLOCKED] acceptance.inputs/acceptance/windows-26h2.json: missing
+[BLOCKED] acceptance.inputs/acceptance/certificates.json: missing
+[BLOCKED] acceptance.inputs/acceptance/signature-proof.json: missing
+[PASS] acceptance.inputs/acceptance/ci-proof.json: present and non-empty
+[BLOCKED] ec.qualification: AAK_EC_QUALIFICATION_FILE is not set
+[BLOCKED] gate.check_production_release: RELEASE_BLOCKED (expected until external proofs)
+c1-preflight=BLOCKED (reports/generated/c1-preflight/c1-readiness.json)

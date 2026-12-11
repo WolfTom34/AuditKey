@@ -1,0 +1,18 @@
+[PASS] repo.clean: no uncommitted tracked changes
+[PASS] repo.head: 2c7e552b290acccfd05b0650f9f33e47ed4a94b1
+[PASS] repo.branch: feature/alignement-v3
+[PASS] macos.version: 27.2.1
+[PASS] macos.build: 26B131
+[PASS] macos.model: Mac15,6
+[BLOCKED] c1.inputs/acceptance/macos-27.2.1.json: missing
+[BLOCKED] c1.inputs/acceptance/windows-26h2.json: missing
+[BLOCKED] c1.inputs/acceptance/certificates.json: missing
+[BLOCKED] c1.inputs/acceptance/signature-proof.json: missing
+[MANUAL] order.b1_encrypted: confirm commande.age + order-identity.age on Clé A; no clear command
+[MANUAL] order.legacy_o2: legacy O2 is optional for B1; do not provision an Alliance key for R6
+[MANUAL] manual.lan_isolation: confirm isolated LAN, no WAN, VLAN R20 if used
+[MANUAL] manual.hosts: confirm 3 hosts: asset_id, hostname, hardware id, H26
+[MANUAL] manual.order_data: confirm real encrypted order (commande.age + order-identity.age), no legacy clear/TEST data
+[MANUAL] manual.accessibility: confirm VoiceOver/NVDA, keyboard, zoom 200/400%, contrast
+[MANUAL] manual.operators: confirm named Director/Auditor operators and evidence owner
+r6-preflight=BLOCKED (reports/generated/r6-preflight/r6-readiness.json)

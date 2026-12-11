@@ -1,0 +1,91 @@
+{
+  "generatedAtUtcS": 1797031130,
+  "overall": "BLOCKED",
+  "checks": [
+    {
+      "id": "repo.clean",
+      "status": "PASS",
+      "detail": "no uncommitted tracked changes"
+    },
+    {
+      "id": "repo.head",
+      "status": "PASS",
+      "detail": "2c7e552b290acccfd05b0650f9f33e47ed4a94b1"
+    },
+    {
+      "id": "repo.branch",
+      "status": "PASS",
+      "detail": "feature/alignement-v3"
+    },
+    {
+      "id": "macos.version",
+      "status": "PASS",
+      "detail": "27.2.1"
+    },
+    {
+      "id": "macos.build",
+      "status": "PASS",
+      "detail": "26B131"
+    },
+    {
+      "id": "macos.model",
+      "status": "PASS",
+      "detail": "Mac15,6"
+    },
+    {
+      "id": "c1.inputs/acceptance/macos-27.2.1.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "c1.inputs/acceptance/windows-26h2.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "c1.inputs/acceptance/certificates.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "c1.inputs/acceptance/signature-proof.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "order.b1_encrypted",
+      "status": "MANUAL",
+      "detail": "confirm commande.age + order-identity.age on Cl\u00e9 A; no clear command"
+    },
+    {
+      "id": "order.legacy_o2",
+      "status": "MANUAL",
+      "detail": "legacy O2 is optional for B1; do not provision an Alliance key for R6"
+    },
+    {
+      "id": "manual.lan_isolation",
+      "status": "MANUAL",
+      "detail": "confirm isolated LAN, no WAN, VLAN R20 if used"
+    },
+    {
+      "id": "manual.hosts",
+      "status": "MANUAL",
+      "detail": "confirm 3 hosts: asset_id, hostname, hardware id, H26"
+    },
+    {
+      "id": "manual.order_data",
+      "status": "MANUAL",
+      "detail": "confirm real encrypted order (commande.age + order-identity.age), no legacy clear/TEST data"
+    },
+    {
+      "id": "manual.accessibility",
+      "status": "MANUAL",
+      "detail": "confirm VoiceOver/NVDA, keyboard, zoom 200/400%, contrast"
+    },
+    {
+      "id": "manual.operators",
+      "status": "MANUAL",
+      "detail": "confirm named Director/Auditor operators and evidence owner"
+    }
+  ]
+}

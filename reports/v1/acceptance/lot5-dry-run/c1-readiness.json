@@ -1,0 +1,113 @@
+{
+  "generatedAtUtcS": 1797031130,
+  "os": {
+    "family": "macOS",
+    "version": "27.2.1",
+    "build": "26B131",
+    "model": "Mac15,6",
+    "arch": "arm64"
+  },
+  "checks": [
+    {
+      "id": "repo.clean",
+      "status": "PASS",
+      "detail": "worktree has no uncommitted tracked changes"
+    },
+    {
+      "id": "repo.head",
+      "status": "PASS",
+      "detail": "2c7e552b290acccfd05b0650f9f33e47ed4a94b1"
+    },
+    {
+      "id": "repo.branch",
+      "status": "PASS",
+      "detail": "feature/alignement-v3"
+    },
+    {
+      "id": "macos.version",
+      "status": "PASS",
+      "detail": "27.2.1"
+    },
+    {
+      "id": "macos.build",
+      "status": "PASS",
+      "detail": "26B131"
+    },
+    {
+      "id": "macos.model",
+      "status": "PASS",
+      "detail": "Mac15,6"
+    },
+    {
+      "id": "macos.arch",
+      "status": "PASS",
+      "detail": "arm64"
+    },
+    {
+      "id": "artifact.artifacts/release/manifest.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "artifact.artifacts/release/SHA256SUMS",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "artifact.artifacts/release/bundles/manifest.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "artifact.artifacts/sbom/rust/aak-release.cdx.json",
+      "status": "PASS",
+      "detail": "present and non-empty"
+    },
+    {
+      "id": "artifact.artifacts/sbom/npm/aak-ui.cdx.json",
+      "status": "PASS",
+      "detail": "present and non-empty"
+    },
+    {
+      "id": "artifact.artifacts/sbom/SHA256SUMS",
+      "status": "PASS",
+      "detail": "present and non-empty"
+    },
+    {
+      "id": "acceptance.inputs/acceptance/macos-27.2.1.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "acceptance.inputs/acceptance/windows-26h2.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "acceptance.inputs/acceptance/certificates.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "acceptance.inputs/acceptance/signature-proof.json",
+      "status": "BLOCKED",
+      "detail": "missing"
+    },
+    {
+      "id": "acceptance.inputs/acceptance/ci-proof.json",
+      "status": "PASS",
+      "detail": "present and non-empty"
+    },
+    {
+      "id": "ec.qualification",
+      "status": "BLOCKED",
+      "detail": "AAK_EC_QUALIFICATION_FILE is not set"
+    },
+    {
+      "id": "gate.check_production_release",
+      "status": "BLOCKED",
+      "detail": "RELEASE_BLOCKED (expected until external proofs)"
+    }
+  ],
+  "overall": "BLOCKED"
+}

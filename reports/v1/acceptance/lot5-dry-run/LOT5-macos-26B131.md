@@ -29,6 +29,8 @@
 | `check-history-secrets.sh` | 224 commits, aucun secret | 0 |
 | `ec-macos-acceptance.sh pre-state` | 11 `PRE_STATE`, aucune mutation | 0 |
 | `check-all.sh` | 765 Rust, 198 UI, 9 helper, 158 capacités, 27 permissions | 0 |
+| `c1-preflight.sh` | `BLOCKED` attendu | 0 |
+| `r6-preflight.sh` | `BLOCKED` attendu | 0 |
 
 Le détail des sorties est dans les journaux listés en section 7.
 
@@ -96,6 +98,7 @@ consignés dans `docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md` après exécution.
 - `verify-package.log`, `generate-sbom.log`, `check-release.log`
 - `build-release.log`, `package-release.log`
 - `check-history-secrets.log`, `ec-pre-state.jsonl`, `ec-pre-state.err`
+- `c1-preflight.log`, `c1-readiness.json`, `r6-preflight.log`, `r6-readiness.json`
 - `SHA256SUMS`
 
 Matrice des blocages externes et prochaines actions :

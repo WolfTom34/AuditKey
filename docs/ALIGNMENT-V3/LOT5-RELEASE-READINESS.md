@@ -40,6 +40,8 @@ réelle. Aucun de ces éléments n'est simulé ou fabriqué ici.
 | `scripts/check-history-secrets.sh` | 224 commits, aucun secret | 0 | `check-history-secrets.log` |
 | `scripts/ec-macos-acceptance.sh pre-state` | 11 entrées `PRE_STATE`, aucune mutation | 0 | `ec-pre-state.jsonl` |
 | `scripts/check-all.sh` | `check-all=OK` — 765 Rust, 198 UI, 9 helper, 158 capacités, 27 permissions | 0 | `check-all.log` |
+| `scripts/c1-preflight.sh` | `c1-preflight=BLOCKED` attendu | 0 | `c1-preflight.log`, `c1-readiness.json` |
+| `scripts/r6-preflight.sh` | `r6-preflight=BLOCKED` attendu | 0 | `r6-preflight.log`, `r6-readiness.json` |
 
 `check-production.sh --dry-run` échouait avant le Lot 5 : le manifeste est passé en
 `manifestVersion: 7` et 158 entrées, alors que le gate exigeait encore `== 2` et 136
@@ -109,6 +111,10 @@ aucune remédiation exécutée sur la machine de travail.
 | Preuve CI macOS/Windows du candidat V3 | CI release | **À RAFRAÎCHIR** | les URLs de `ci-proof.json` datent du 1er décembre ; le run Windows V3 échouait sur `unzip` absent du runner | correctif CI appliqué ; relancer macOS et Windows sur le commit Lot 5, puis mettre à jour `ci-proof.json` |
 | C1/R6 externe | acceptance | **HORS PÉRIMÈTRE** | 3 postes/LAN isolé, VLAN R20, Windows 26H2, commande V2 réelle | campagne R6 dédiée, après C1 |
 
+Les préflights `c1-preflight.sh` et `r6-preflight.sh` (lecture seule) confirment la même
+matrice : `c1-readiness=BLOCKED`, `r6-readiness=BLOCKED`, sans accès secret. Les JSON sont
+dans `c1-readiness.json` et `r6-readiness.json`.
+
 ### CI Windows
 
 Les runs `114d803`, `479fb74`, `c3a62c4` et `f086e3d` échouaient tous à la même étape :
@@ -142,4 +148,5 @@ Les journaux et hashes sont dans `reports/v1/acceptance/lot5-dry-run/` :
 `environment.txt`, `exit-codes.txt`, `check-all.log`, `check-production-dry-run.log`,
 `verify-package.log`, `generate-sbom.log`, `check-release.log`, `build-release.log`,
 `package-release.log`, `check-production-release.log`, `check-history-secrets.log`,
-`ec-pre-state.jsonl`, `ec-pre-state.err`.
+`ec-pre-state.jsonl`, `ec-pre-state.err`, `c1-preflight.log`, `c1-readiness.json`,
+`r6-preflight.log`, `r6-readiness.json`.
