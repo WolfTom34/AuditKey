@@ -42,8 +42,12 @@ nonce et `MK_volume` chiffré en XChaCha20-Poly1305 sous un code de récupérati
   `confirm_volume_recovery_saved`.
 - Commande `restore_volume_recovery` + écran `missions` : code de récupération et nouvelle
   phrase saisis dans `SECRET_UI`, remplacement explicite, rewrap du même `MK_volume`.
+  La racine est canonicalisée et l’opération est refusée si une mission non clôturée est
+  ouverte.
 - Commande `rotate_volume_passphrase` + écran `missions` : ancienne et nouvelle phrase via
-  `SECRET_UI`, même `MK_volume`.
+  `SECRET_UI`, même `MK_volume`, même confinement.
+- Capacité Tauri `secret-recovery` séparée : la fenêtre de récupération ne reçoit que
+  `read_volume_recovery_code` et `confirm_volume_recovery_saved`.
 - Liaison `volume_binding.bin` (volume_id + key_a_id) : diagnostic explicite
   `VOLUME_KEY_ID_MISMATCH` avant toute tentative de déverrouillage.
 - Garde d’activation PRODUCTION : `VOLUME_RECOVERY_NOT_CONFIRMED` tant que le code généré
