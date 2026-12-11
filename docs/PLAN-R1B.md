@@ -162,6 +162,17 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (D29) : 226 tests Rust, 195 tests UI,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
+- **D30–D35 et Lot 2 (11 décembre 2026)** :
+  - verrou d’inactivité persistant MACé, EC gelées après soumission, conflits de politique
+    fail-closed, snapshots `AAKSNAP2` avec `K_snapshot`, kit de récupération volume,
+    restauration/rotation de phrase, liaison `volume_id`/`key_a_id` ;
+  - focus conservé au changement de langue/thème, archivage/purge des missions, disposition
+    des pièces (coordonnées/étage/ton/alertes), historique EC persistant, i18n des nouveaux
+    libellés ;
+  - tests : 237 Rust, 198 UI, `check-all=OK` ;
+  - **reste avant clôture Lot 2** : campagne a11y manuelle macOS (VoiceOver, zoom 200/400 %,
+    contrastes) et dette de découpage des gros écrans. Aucune validation manuelle n’est
+    revendiquée par l’agent.
 
 ## Règles
 
