@@ -399,7 +399,7 @@ Les identifiants `Q-*` désignent les **réponses du questionnaire de décisions
 
 ## 7. Risques et points à figer
 
-Les lignes `H-06`–`H-15` sont des **choix d’architecture du plan** ; ce ne sont pas des décisions produit ouvertes. `H-07` A, `H-08`/`H-13` A et `H-15` sont validés ; `H-06`, `H-10`, `H-11` et `H-14` restent des **hypothèses de plan à ratifier en PR0**.
+Les lignes `H-06`–`H-15` sont des **choix d’architecture du plan** ; ce ne sont pas des décisions produit ouvertes. `H-07` A, `H-08`/`H-13` A et `H-15` sont validés ; `H-06`, `H-10`, `H-11` et `H-14` sont **ratifiés** le 11 décembre 2026 (voir `RATIFICATION-H06-H14.md`).
 
 | ID | Point | Impact | Choix du plan | Phase |
 |---|---|---|---|---|
@@ -543,7 +543,7 @@ Les lignes spécifiques `H02/H03/H09/H11/H15/H19/H20/H21/H23/H26` et `R02/R10/R1
 
 **Décisions de périmètre production closes** : H-01 B, H-02 B, H-03 B, H-04 service `database`, H-05 A, H-07 A, H-08 A, H-09 C, H-12 B, H-13 A, H-15.
 
-**Hypothèses de plan à ratifier en PR0** : H-06 (multi-missions séquentielles), H-10 (split `aak-adapters-sim`), H-11 (clé export organisation V1), H-14 (profondeur `R01`).
+**Hypothèses de plan ratifiées le 11 décembre 2026** : H-06 (multi-missions séquentielles), H-10 (split `aak-adapters-sim`), H-11 (clé export organisation V1), H-14 (profondeur `R01`). Voir `RATIFICATION-H06-H14.md`.
 
 Restent à implémenter / figer :
 1. **EP-1–EP-5** : protection logicielle de `Clé A`, décisions acceptées ; implémentation PR6/PR7 et validation PR8 ; la release est gatée.

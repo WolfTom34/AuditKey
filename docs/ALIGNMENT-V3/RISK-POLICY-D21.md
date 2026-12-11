@@ -1,6 +1,6 @@
 # Politique D21 — risque, priorité, score et points
 
-Statut : **proposition à valider** avant implémentation.
+Statut : **validée** par D21 (`DECISIONS-D20-D28.md`), 10 décembre 2026.
 Références : `DECISIONS-D20-D28.md` (D21), `R5-REPORT.md`, G-01.
 
 ---
@@ -127,8 +127,7 @@ Seul un constat dont la correction est **relue et vérifiée** compte.
 
 ---
 
-## 7. Paramètres à valider
+## 7. Paramètres validés
 
-Les poids `5/3/1`, le seuil de couverture `70 %` et les bornes de niveaux sont une
-**proposition**. Ils doivent être validés par le porteur produit avant implémentation ; toute
-modification passe par un avenant D21.
+Les poids `5/3/1`, le seuil de couverture `70 %`, les niveaux 1–5 et la division entière
+(troncature) sont **validés** par D21. Toute modification passe par un avenant daté.

@@ -48,6 +48,40 @@ fn coverage_arithmetic_is_explicit_for_both_os() {
 }
 
 #[test]
+fn windows_host_coverage_arithmetic_matches_manifest() {
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../../../capabilities/v1/manifest.json"))
+            .expect("manifest json");
+    let entries = manifest["entries"].as_array().expect("entries");
+    let rows: Vec<&serde_json::Value> = entries
+        .iter()
+        .filter(|entry| {
+            entry["function"]
+                .as_str()
+                .is_some_and(|name| name.starts_with('H'))
+                && entry["os"] == "WINDOWS"
+                && entry["osVersion"] == "WINDOWS_11_26H2"
+        })
+        .collect();
+    assert_eq!(rows.len(), 26, "Windows host catalogue");
+    let unavailable: Vec<&str> = rows
+        .iter()
+        .filter(|entry| entry["status"] == "UNAVAILABLE")
+        .filter_map(|entry| entry["function"].as_str())
+        .collect();
+    assert_eq!(unavailable, vec!["H23"], "only H23 is out of product");
+    let denominator = rows.len() - unavailable.len();
+    let candidates = rows
+        .iter()
+        .filter(|entry| entry["status"] == "IMPLEMENTED_UNTESTED")
+        .count();
+    assert_eq!(denominator, 25);
+    assert_eq!(candidates, 23);
+    let target = (denominator * 7).div_ceil(10);
+    assert_eq!(target, 18, "70 % rounded up");
+}
+
+#[test]
 fn g08_is_retired_and_replaced_by_acceptance() {
     assert!(ACCEPTANCE.contains("G-08 est retiré"));
     assert!(

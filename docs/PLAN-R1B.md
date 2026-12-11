@@ -173,6 +173,11 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   - **reste avant clôture Lot 2** : campagne a11y manuelle macOS (VoiceOver, zoom 200/400 %,
     contrastes) et dette de découpage des gros écrans. Aucune validation manuelle n’est
     revendiquée par l’agent.
+- **Lot 3 — PR0 (11 décembre 2026)** : ratification H-06/H-10/H-11/H-14
+  (`RATIFICATION-H06-H14.md`), D21 déclarée validée, décisions restantes de `R1B-PLAN`
+  closes, audit G-08/`QUALIFICATION-STATUS` (`G08-CLEANUP-AUDIT.md`), arithmétique Windows
+  vérifiée contre le manifeste (26 contrôles, H23 hors produit, 25 au dénominateur,
+  23 candidats, cible 18/25) et cohérence manifeste/code via `check-capabilities`.
 
 ## Règles
 

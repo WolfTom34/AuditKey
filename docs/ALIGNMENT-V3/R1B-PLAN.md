@@ -198,8 +198,11 @@ Go seulement si A+B+C passent.
 
 ## 9. Décisions restantes
 
-- Valider les paramètres D21 (poids `5/3/1`, seuil `70 %`, niveaux, troncature entière).
-- Valider le libellé exact de l'annexe interne et sa présence dans le lecteur.
-- Valider le packaging du bloc `company` dans `commande.age` (taille, chiffrement, version).
+Aucune décision de plan ouverte pour la V1 :
+
+- D21 est **validée** (poids `5/3/1`, seuil `70 %`, niveaux 1–5, troncature entière) ;
+- le libellé et la présence de l’annexe interne sont définis par D26 et `R5-REPORT.md` ;
+- le bloc `company` de `commande.age` est implémenté par `ORDER-V2-CONTRACT.md` et couvert
+  par les tests de commande V2.
 
 Toute modification passe par un avenant daté.

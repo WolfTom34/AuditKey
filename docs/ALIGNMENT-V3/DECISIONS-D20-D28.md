@@ -29,8 +29,8 @@ Références : `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`, `ORDER-V2-CONTRACT.md`
    une déclaration, une action `AM` ou un simple clic ne donne aucun point.
 5. Si la politique est incomplète (`POLICY_UNRESOLVED`, priorité absente, couverture
    inconnue), l'UI affiche `Non évalué` et aucun score n'est calculé.
-6. Les paramètres de `RISK-POLICY-D21.md` (poids, seuils de niveau) sont une proposition
-   à valider avant implémentation ; toute modification passe par avenant.
+6. Les paramètres de `RISK-POLICY-D21.md` (poids `5/3/1`, seuil `70 %`, niveaux 1–5,
+   troncature entière) sont **validés**. Toute modification passe par avenant.
 
 ## D22 — Licence volume-level 365 j + 15 j
 
