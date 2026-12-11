@@ -1963,6 +1963,124 @@ fn production_loads_the_volume_licence_with_k_mac() {
 }
 
 #[test]
+fn follow_up_mission_reopens_volume_licence_time_and_org_seed() {
+    use aak_adapters_sim::key_a_protection::{
+        read_or_create_volume_id, KeyProtectionParams, KeyProtectionStore,
+    };
+
+    let passphrase = b"Correct#Horse#Battery#9";
+    let base = config();
+    let root = base.key_a_dir.clone();
+    let volume_id = read_or_create_volume_id(&root).expect("volume id");
+    let volume_store = KeyProtectionStore::new_volume(&root);
+    volume_store
+        .initialize_volume_with_params(
+            passphrase,
+            volume_id,
+            base.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
+        )
+        .expect("volume envelope");
+    let volume = volume_store
+        .unlock_volume(passphrase, volume_id, base.key_a_id)
+        .expect("volume unlock");
+    let time = aak_adapters_sim::PlatformTimeAdapter::new_protected(
+        root.clone(),
+        aak_ports::EnvironmentMode::Production,
+        &volume,
+        None,
+    )
+    .expect("time adapter");
+    time.observe_qualified_time().expect("qualified time");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    let audit = aak_ports::hex_encode(&base.audit_id.0);
+    let record =
+        crate::license::LicenseRecord::start("LIC-FOLLOWUP-01", &audit, now).expect("license");
+    crate::license::save_for(&root, &record, true, Some(volume.k_mac()))
+        .expect("protected license");
+
+    let mut first = base.clone();
+    first.environment = EnvironmentMode::Production;
+    first.network_mode = NetworkMode::Real;
+    first.collector_mode = CollectorMode::Auto;
+    first.key_a_root = Some(root.clone());
+    first.key_a_dir = root
+        .join("aak/missions")
+        .join(aak_ports::hex_encode(&first.audit_id.0));
+    fs::create_dir_all(&first.key_a_dir).expect("mission 1 dir");
+    let first_store = KeyProtectionStore::new(&first.key_a_dir);
+    first_store
+        .initialize_with_params(
+            passphrase,
+            first.audit_id,
+            first.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
+        )
+        .expect("mission 1 envelope");
+    let first_keys = first_store
+        .unlock(passphrase, first.audit_id, first.key_a_id)
+        .expect("mission 1 unlock");
+    let first_orchestrator = MissionOrchestrator::new_with_volume_protection(
+        first,
+        CancelToken::new(),
+        &first_keys,
+        &volume,
+    )
+    .expect("mission 1");
+    assert_eq!(
+        first_orchestrator
+            .projection()
+            .license
+            .expect("licence")
+            .protection,
+        crate::license::LICENSE_PROTECTION_K_MAC
+    );
+    drop(first_orchestrator);
+
+    let mut second = base;
+    second.audit_id = AuditId([0x22; 16]);
+    second.asset_id = aak_ports::AssetId([0x43; 16]);
+    second.environment = EnvironmentMode::Production;
+    second.network_mode = NetworkMode::Real;
+    second.collector_mode = CollectorMode::Auto;
+    second.key_a_root = Some(root.clone());
+    second.key_a_dir = root
+        .join("aak/missions")
+        .join(aak_ports::hex_encode(&second.audit_id.0));
+    fs::create_dir_all(&second.key_a_dir).expect("mission 2 dir");
+    let second_store = KeyProtectionStore::new(&second.key_a_dir);
+    second_store
+        .initialize_with_params(
+            passphrase,
+            second.audit_id,
+            second.key_a_id,
+            16,
+            KeyProtectionParams::TEST,
+        )
+        .expect("mission 2 envelope");
+    let second_keys = second_store
+        .unlock(passphrase, second.audit_id, second.key_a_id)
+        .expect("mission 2 unlock");
+    let second_orchestrator = MissionOrchestrator::new_with_volume_protection(
+        second,
+        CancelToken::new(),
+        &second_keys,
+        &volume,
+    )
+    .expect("follow-up mission reopens time and org seed");
+    let projection = second_orchestrator.projection();
+    let licence = projection.license.expect("licence on follow-up");
+    assert_eq!(licence.protection, crate::license::LICENSE_PROTECTION_K_MAC);
+    assert_eq!(licence.status, crate::license::LicenseState::Active);
+    assert!(root.join("aak/org_signing.seed").exists());
+}
+
+#[test]
 fn closure_checklist_is_explicit_and_demo_closure_persists_a_record() {
     let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
     run_to_validated_report(&mut orchestrator);

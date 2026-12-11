@@ -771,6 +771,43 @@ impl KeyProtectionStore {
         Ok(assessment)
     }
 
+    /// Re-wraps a volume envelope under a new passphrase with fresh salt/nonce.
+    ///
+    /// The master key is unchanged, so the licence MAC, `K_snapshot`, `K_time` and the
+    /// organisation seed remain valid.
+    ///
+    /// # Errors
+    /// Returns [`KeyProtectionError::WeakPassphrase`] or unwrap/storage errors.
+    pub fn change_volume_passphrase(
+        &self,
+        old_passphrase: &[u8],
+        new_passphrase: &[u8],
+        volume_id: [u8; 16],
+        key_a_id: OperationalKeyAId,
+        minimum_length: usize,
+    ) -> Result<PassphraseAssessment, KeyProtectionError> {
+        let unlocked = self.unlock_volume(old_passphrase, volume_id, key_a_id)?;
+        let assessment = Self::assess_passphrase(new_passphrase, minimum_length);
+        if !assessment.accepted() {
+            return Err(KeyProtectionError::WeakPassphrase(assessment));
+        }
+        let mut salt = [0u8; 16];
+        let mut nonce = [0u8; 24];
+        getrandom::fill(&mut salt).map_err(|_| KeyProtectionError::Storage)?;
+        getrandom::fill(&mut nonce).map_err(|_| KeyProtectionError::Storage)?;
+        let envelope = wrap_mk(
+            &unlocked.mk,
+            new_passphrase,
+            AuditId(volume_id),
+            key_a_id,
+            KeyProtectionParams::PRODUCTION,
+            salt,
+            nonce,
+        )?;
+        self.write_envelope(&envelope)?;
+        Ok(assessment)
+    }
+
     /// Unlocks the envelope and derives the four subkeys.
     ///
     /// # Errors
@@ -1649,6 +1686,28 @@ mod tests {
             .expect("unlock restored");
         let recovered = UnlockedKeyProtection::derive_volume(mk, volume, key);
         assert_eq!(restored.k_mac(), recovered.k_mac());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn volume_passphrase_rotation_keeps_keys() {
+        let dir = temp_dir("volume_rotate");
+        let key = OperationalKeyAId([0xA1; 16]);
+        let volume = [0x55; 16];
+        let store = KeyProtectionStore::new_volume(&dir);
+        store
+            .initialize_volume_with_params(strong(), volume, key, 16, KeyProtectionParams::TEST)
+            .expect("volume");
+        let unlocked = store.unlock_volume(strong(), volume, key).expect("unlock");
+        let k_mac = *unlocked.k_mac();
+        store
+            .change_volume_passphrase(strong(), b"Another#Correct#Horse#7", volume, key, 16)
+            .expect("rotate");
+        assert!(store.unlock_volume(strong(), volume, key).is_err());
+        let rotated = store
+            .unlock_volume(b"Another#Correct#Horse#7", volume, key)
+            .expect("new passphrase");
+        assert_eq!(*rotated.k_mac(), k_mac);
         let _ = fs::remove_dir_all(dir);
     }
 }

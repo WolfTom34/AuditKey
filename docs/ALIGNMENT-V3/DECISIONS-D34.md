@@ -43,7 +43,7 @@ nonce et `MK_volume` chiffré en XChaCha20-Poly1305 sous un code de récupérati
 - Garde d’activation PRODUCTION : `VOLUME_RECOVERY_NOT_CONFIRMED` tant que le code généré
   n’a pas été confirmé.
 - Tests : aller-retour du kit, mauvais code, mauvais volume, altération, restauration du
-  même MK, lecture/écriture du fichier, 234 tests Rust, 197 tests UI, `check-all=OK`.
+  même MK, lecture/écriture du fichier, 235 tests Rust, 197 tests UI, `check-all=OK`.
 
 ## 4. Reste à brancher
 
