@@ -4,9 +4,10 @@ Statut : **NON_ACCEPTANCE** — dry-run exécuté le 11 décembre 2026 (UTC) sur
 travail. Ce document ne vaut ni acceptance C1, ni autorisation de release, ni preuve de
 signature.
 
-Candidat Lot 5 : `ab45edfe28f9ed3e53130aa37c1bf9399cf6181c` sur
-`feature/alignement-v3` (dry-run initial sur `f086e3d`, puis correctifs gate/CI/docs).
-La preuve CI de ce candidat est ajoutée par le commit de documentation suivant.
+Candidat Lot 5 : `e6945dc6d5a2c6ce826aa3d4a1f240ef56afb180` sur
+`feature/alignement-v3` (dry-run initial sur `f086e3d`, puis correctifs gate, CI Windows
+et documentation). La preuve CI de ce candidat est ajoutée par le commit de documentation
+suivant.
 
 Machine : Mac15,6, Apple Silicon arm64, 18 Go, macOS 27.2.1 build 26B131.
 
@@ -113,7 +114,7 @@ aucune remédiation exécutée sur la machine de travail.
 | `inputs/acceptance/certificates.json` | signature | **BLOQUÉ** | certificats Apple Developer ID et Authenticode non émis | émettre les certificats, ne consigner que fingerprints et expirations |
 | `inputs/acceptance/signature-proof.json` | signature | **BLOQUÉ** | dépend des certificats et de `verify-signatures.sh` | signer/notarier, puis vérifier les binaires et bundles |
 | `artifacts/release/{manifest.json,SHA256SUMS,bundles/manifest.json}` | release | **BLOQUÉ** | `build-release.sh` et `package-release.sh` s'arrêtent sur D16 | produire le manifeste EC, puis rebuild `C_rel` et packaging |
-| Preuve CI macOS/Windows du candidat V3 | CI release | **À RAFRAÎCHIR** | les URLs de `ci-proof.json` datent du 1er décembre ; le run Windows V3 échouait sur `unzip` absent du runner | correctif CI appliqué ; relancer macOS et Windows sur le commit Lot 5, puis mettre à jour `ci-proof.json` |
+| Preuve CI macOS/Windows du candidat V3 | CI release | **VERT** | runs macOS `48900921779` et Windows `48900921686` sur `e6945dc` | preuve enregistrée dans `inputs/acceptance/ci-proof.json` |
 | C1/R6 externe | acceptance | **HORS PÉRIMÈTRE** | 3 postes/LAN isolé, VLAN R20, Windows 26H2, commande V2 réelle | campagne R6 dédiée, après C1 |
 
 Les préflights `c1-preflight.sh` et `r6-preflight.sh` (lecture seule) confirment la même
@@ -138,7 +139,9 @@ Le premier run avec ce correctif (`48896843957`, commit `ab45edf`) a ensuite ré
 
 La vérification croisée locale `cargo check` et `cargo clippy --workspace --all-targets
 --features test-harness --target x86_64-pc-windows-msvc -- -D warnings` passe avec
-`llvm-rc` dans le `PATH`. Un nouveau run CI est requis sur le commit correctif.
+`llvm-rc` dans le `PATH`. Sur `e6945dc`, le run Windows `48900921686` est **vert**
+(45 min, `check-all` + SBOM) et le run macOS `48900921779` est **vert**
+(1 h 20, `check-all` + SBOM + couverture).
 
 ## 6. Absence de preuve fabriquée
 
@@ -155,7 +158,7 @@ locaux de commandes réellement exécutées.
 3. Rebuilder `C_rel` : `build-release.sh`, `package-release.sh`.
 4. Signer/notarier, puis `verify-signatures.sh --proof inputs/acceptance/signature-proof.json`.
 5. Exécuter C1 macOS/Windows et déposer les quatre preuves d'acceptance.
-6. Rafraîchir `ci-proof.json` avec les runs verts du candidat.
+6. CI déjà à jour : macOS `48900921779` et Windows `48900921686` verts sur `e6945dc`.
 7. `check-production.sh --release` doit alors passer ; seulement ensuite envisager le
    merge et le tag.
 
@@ -168,4 +171,4 @@ Les journaux et hashes sont dans `reports/v1/acceptance/lot5-dry-run/` :
 `package-release.log`, `check-production-release.log`, `check-history-secrets.log`,
 `ec-pre-state.jsonl`, `ec-pre-state.err`, `c1-preflight.log`, `c1-readiness.json`,
 `r6-preflight.log`, `r6-readiness.json`, `windows-target-check.log`,
-`ci-windows-ab45edf-failure.txt`.
+`ci-windows-ab45edf-failure.txt`, `ci-windows-green.txt`, `ci-macos-green.txt`.

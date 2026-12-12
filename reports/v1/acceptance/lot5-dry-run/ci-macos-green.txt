@@ -1,0 +1,6 @@
+workflow: ci-macos
+run: https://github.com/WolfTom34/AuditKey/actions/runs/48900921779
+commit: e6945dc6d5a2c6ce826aa3d4a1f240ef56afb180
+conclusion: success
+createdAtUtc: 2026-12-11T23:48:44Z
+completedAtUtc: 2026-12-12T01:09:07Z

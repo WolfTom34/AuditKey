@@ -194,7 +194,8 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   (`cargo-audit` compilé sans dépendre d’`unzip`) et échec de compilation Windows latent
   corrigé (stub non-macOS pour `macos_helper`, dépendances `base64`/`getrandom` limitées à
   macOS, `path` consommé hors Unix) ; cross-check
-  `cargo check`/`clippy --target x86_64-pc-windows-msvc` OK. Blocages
+  `cargo check`/`clippy --target x86_64-pc-windows-msvc` OK ; CI macOS `48900921779` et
+  Windows `48900921686` vertes sur `e6945dc`. Blocages
   externes consignés : `qualification/macos.json`/`windows.json`, acceptances C1
   macOS/Windows, certificats et preuve de signature. Aucune preuve d’acceptance fabriquée.
   Détail : `LOT5-RELEASE-READINESS.md`.

@@ -27,11 +27,13 @@ précompilée avant même `check-all`.
 
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
 
-## État actuel (1er décembre 2026)
+## État actuel (12 décembre 2026)
 
 - Dépôt **public** ; GitHub Actions est gratuit.
-- Workflows CI macOS/Windows verts sur `4785a08` (derniers runs complets :
-  macOS `46615397035`, Windows `46615397008`).
+- CI V3 verte sur `e6945dc` : macOS `48900921779`, Windows `48900921686`.
+- Windows : `cargo-audit` compilé localement ; le premier run après ce correctif a révélé
+  un échec de compilation latent (`macos_helper` gated macOS), corrigé par un stub
+  non-macOS et des dépendances ciblées.
 - `.github/workflows/release.yml` est sur `main`, déclenché par tag `v*` ou manuellement.
 - Le workflow release est fail-closed : il exige les acceptances, certificats, preuve de
   signature et preuve CI.
@@ -41,8 +43,9 @@ La séparation évite qu'un échec Windows n'annule le job macOS resté en file 
 
 Les workflows des commits `d736715`, `33c121b` et `f1f989a` **n'ont pas démarré** : GitHub
 renvoie « The job was not started because recent account payments have failed or your spending
-limit needs to be increased ». Ce n'est pas un échec de code. La dernière CI réellement verte
-reste `9963022` (macOS `45512213818`, Windows `45512213736`). La gate locale `check-all` et la
+limit needs to be increased ». Ce n'est pas un échec de code. À cette date, la dernière CI
+réellement verte restait `9963022` (macOS `45512213818`, Windows `45512213736`). La gate
+locale `check-all` et la
 compilation croisée Windows de `aak-adapters-sim` servent de preuve provisoire ; elles ne
 remplacent pas la CI.
 Aucun workflow ne publie de binaire ni ne déclare de qualification.
@@ -64,8 +67,8 @@ origin  git@github.com:WolfTom34/AuditKey.git
 ```
 
 La branche `main` a été poussée le 24 novembre 2026 (commits `d7716b5`, `007c2de`,
-`935434f`, `8b852f7`, `b764379`, `3532ec6`). Le dépôt est privé ; l'accès aux Actions
-nécessite une authentification GitHub (`gh` ou jeton API). L'upgrade Vite 8.3.8 /
+`935434f`, `8b852f7`, `b764379`, `3532ec6`). Le dépôt est public ; l'accès en écriture aux
+Actions nécessite toujours une authentification GitHub (`gh` ou jeton API). L'upgrade Vite 8.3.8 /
 Vitest 5.1.1 / jsdom 31.0.1 est inclus ; `npm audit` est à 0.
 
 ## Première CI verte

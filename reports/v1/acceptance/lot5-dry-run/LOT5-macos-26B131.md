@@ -10,7 +10,7 @@
 |---|---|
 | Date UTC | 2026-12-11T23:02:56Z |
 | Candidat de départ | `f086e3d14f94ef524f2c6dce4c92124368aefef3` |
-| Commit Lot 5 | `ab45edfe28f9ed3e53130aa37c1bf9399cf6181c` |
+| Commit Lot 5 | `e6945dc6d5a2c6ce826aa3d4a1f240ef56afb180` |
 | Branche | `feature/alignement-v3` |
 | Machine | Mac15,6, Apple Silicon arm64, 18 Go |
 | OS | macOS 27.2.1, build 26B131 |
@@ -95,9 +95,9 @@ Le run Windows V3 échouait avant `check-all` car `taiki-e/install-action` ne tr
 `cargo install --locked --version 0.23.0`. Le premier run avec ce correctif a ensuite
 révélé un échec de compilation Windows latent (`macos_helper` gated macOS) ; un stub
 non-macOS et des dépendances ciblées ont été ajoutés. La vérification croisée locale
-`cargo check`/`clippy --target x86_64-pc-windows-msvc -- -D warnings` passe. Les runs de
-vérification du commit Lot 5 sont consignés dans
-`docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md` après exécution.
+`cargo check`/`clippy --target x86_64-pc-windows-msvc -- -D warnings` passe. Sur `e6945dc`,
+le run Windows `48900921686` (45 min) et le run macOS `48900921779` (1 h 20) sont verts.
+La preuve est enregistrée dans `inputs/acceptance/ci-proof.json`.
 
 ## 7. Preuves
 
@@ -109,6 +109,7 @@ vérification du commit Lot 5 sont consignés dans
 - `check-history-secrets.log`, `ec-pre-state.jsonl`, `ec-pre-state.err`
 - `c1-preflight.log`, `c1-readiness.json`, `r6-preflight.log`, `r6-readiness.json`
 - `windows-target-check.log`, `ci-windows-ab45edf-failure.txt`
+- `ci-windows-green.txt`, `ci-macos-green.txt`
 - `SHA256SUMS`
 
 Matrice des blocages externes et prochaines actions :
