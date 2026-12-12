@@ -44,10 +44,10 @@ Windows, `check-all` a été rejoué : même résultat, journal
 
 | Fichier | SHA-256 |
 |---|---|
-| `rust/aak-release.cdx.json` (CycloneDX 1.5, 364 composants) | `a2263c9b4c7948b122e614b486393615324c11814f3fff334fb8e88014a6e8c8` |
-| `rust/aak-order-helper.cdx.json` | `984f2a4ee3be11fa0539fdaa19b9bbf3ff313763d51d99da083974377cead5d3` |
-| `rust/aak-order-keygen.cdx.json` | `885272b595ac25e87f7f6691e0d6a5559b5715ecd24eac505e7603929a9a8c8e` |
-| `npm/aak-ui.cdx.json` | `15b1e9cd769c0805b78d9a80c425d822f178ae462d950b4503797d05ad9281eb` |
+| `rust/aak-release.cdx.json` (CycloneDX 1.5, 364 composants) | `964222ab450e7bcabd73b902c24c41131ba55a825670f1eb516bf11eb5782618` |
+| `rust/aak-order-helper.cdx.json` | `30e34dec92d84ca2658758f1a753f5eec879b8bfb3aa736cd904a1ee46e5af1c` |
+| `rust/aak-order-keygen.cdx.json` | `533002fc171af273c002ea45c1391052d6e34222de3a6b52862fefd39d95df74` |
+| `npm/aak-ui.cdx.json` | `5ca4c1afac36d3516432952060bfe966198adda576717b94f259a8911f2cd0ad` |
 
 `aak-release.cdx.json` ne contient ni `aak-test-doubles` ni `aak-testkit`.
 
