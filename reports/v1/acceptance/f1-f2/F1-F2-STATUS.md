@@ -3,7 +3,7 @@
 Statut : **implémentation locale**, non-acceptance. Aucune capacité n'est déclarée
 `TESTED_ON_IDENTIFIED_CONFIG`.
 
-Base : `8bb1b31` + changements F1/F2.
+Base : `8bb1b31` ; commit F1/F2 : `c3bee4a`.
 
 ## 1. Corrections
 
@@ -44,3 +44,10 @@ n'a été trouvée. `H11` reste `SPECIFIED` / `POLICY_UNRESOLVED`.
 Le collecteur H09 a aussi été vérifié sur la machine de référence macOS 27.2.1 `26B131` :
 `system_profiler SPiBridgeDataType SPHardwareDataType -json` expose bien
 `ibridge_secure_boot` et `chip_type`.
+
+## 4. CI
+
+| Workflow | Run | Résultat |
+|---|---|---|
+| `ci-windows` | `49014523295` | **success** (44 min) |
+| `ci-macos` | `49014523202` | **success** (1 h 13) |
