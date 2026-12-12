@@ -172,3 +172,17 @@ Les journaux et hashes sont dans `reports/v1/acceptance/lot5-dry-run/` :
 `ec-pre-state.jsonl`, `ec-pre-state.err`, `c1-preflight.log`, `c1-readiness.json`,
 `r6-preflight.log`, `r6-readiness.json`, `windows-target-check.log`,
 `ci-windows-ab45edf-failure.txt`, `ci-windows-green.txt`, `ci-macos-green.txt`.
+
+## 9. Mise à jour F1/F2 (12 décembre 2026)
+
+Trois statuts du manifeste sont alignés sur le code réel :
+
+- `R01` Windows : `UNAVAILABLE:13` → `IMPLEMENTED_UNTESTED` (le codec SMB2 est
+  cross-platform et le chemin `smb2_output` est branché) ;
+- `NET00/NET01` : `SIMULATED` → `IMPLEMENTED_UNTESTED` (`RealNetworkAdapter` est utilisé par
+  `run_network_real`) ;
+- `H09` macOS : `SPECIFIED` → `IMPLEMENTED_UNTESTED` (collecteur `system_profiler`
+  informatif Secure Boot + puce, serial/UUID/UDID redacted, sans verdict).
+
+`H03`/`H20` macOS restent `UNAVAILABLE` : aucune source locale non privilégiée fiable n'a
+été trouvée. La gate release reste inchangée et toujours bloquée sur les preuves externes.

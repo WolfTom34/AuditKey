@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "manifestVersion": 7,
-  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026; D15 REM23 reclassified AM, 4 December 2026; REM09 Windows BitLocker P8, 4 December 2026; REM03/05/12/20/21 completion, 4 December 2026",
+  "generatedFrom": "FunctionCapabilityManifest::v1_skeleton (P0, 10 November 2026; H26 P17, BackupB P19, Export/Reader P21, 12 November 2026; macOS 27.2.1 OD-18, 19 November 2026; production metadata v2, 28 November 2026); D14 18 EC status matrix, 4 December 2026; REM07/REM22 package adapters P7, 4 December 2026; D15 REM23 reclassified AM, 4 December 2026; REM09 Windows BitLocker P8, 4 December 2026; REM03/05/12/20/21 completion, 4 December 2026; F1 R01/NET00 status corrections and F2 H09 macOS collector, 12 December 2026",
   "builds": {
     "macos": {
       "reference": {
@@ -150,7 +150,7 @@
       "arch": "AARCH64",
       "evidence": null,
       "limitsCode": 0,
-      "status": "SPECIFIED"
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "function": "H10",
@@ -533,8 +533,7 @@
       "os": "MACOS",
       "osVersion": "MACOS_27",
       "arch": "AARCH64",
-      "status": "SIMULATED",
-      "hypothesisId": "HYP-NET-SIM",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
       "limitsCode": 0
     },
@@ -1035,10 +1034,9 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "UNAVAILABLE",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
-      "limitsCode": 0,
-      "reasonCode": 13
+      "limitsCode": 0
     },
     {
       "function": "R02",
@@ -1256,8 +1254,7 @@
       "os": "WINDOWS",
       "osVersion": "WINDOWS_11_26H2",
       "arch": "X86_64",
-      "status": "SIMULATED",
-      "hypothesisId": "HYP-NET-SIM",
+      "status": "IMPLEMENTED_UNTESTED",
       "evidence": null,
       "limitsCode": 0
     },

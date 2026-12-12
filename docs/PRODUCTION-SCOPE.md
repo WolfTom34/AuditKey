@@ -69,30 +69,37 @@ Les hypothèses H-06, H-10, H-11 et H-14 sont ratifiées dans `docs/DECISIONS.md
 
 Statuts issus du manifeste de capacités (PR0) :
 
-- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H08, H10, H12–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H10, H12–H22, H24, H25 (Windows).
-- `SPECIFIED` : H09 et H11 (macOS) ; H11 (Windows).
+- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H10, H12–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H10, H12–H22, H24, H25 (Windows).
+- `SPECIFIED` : H11 (macOS et Windows).
 - `UNAVAILABLE` : H03 (macOS), H20 (macOS), H23 (macOS et Windows).
 - `NOT_APPLICABLE_WITH_REASON` : H15, H19, H21 (macOS).
 - `DECLARED` : H26 (macOS et Windows) — déclaration attribuée sans verdict, collecte/UI livrées.
 
+Synthèse des 158 entrées après F1/F2 : **135 `IMPLEMENTED_UNTESTED`**, 15 `UNAVAILABLE`,
+2 `SPECIFIED`, 4 `NOT_APPLICABLE_WITH_REASON`, 2 `DECLARED`, 0 `SIMULATED` ; aucune
+`TESTED_ON_IDENTIFIED_CONFIG`.
+
 H23 est hors produit et `R17` hors produit ; ils sortent du dénominateur. H15/H19/H21
-sortent du dénominateur macOS. H03/H11/H20/H26 restent au dénominateur, jamais au numérateur.
+sortent du dénominateur macOS. H03/H09/H11/H20/H26 restent au dénominateur, jamais au
+numérateur.
 
 ## 6. Réseau et remédiations
 
 - `R01`–`R24` intégrés, avec `R03`, `R23`, `R20` séparé ; `R17` hors produit.
+- `R01` est `IMPLEMENTED_UNTESTED` sur macOS **et** Windows ; la qualification reste `TQ`.
+- `NET00/NET01` utilise `RealNetworkAdapter` en production ; le manifeste le porte en
+  `IMPLEMENTED_UNTESTED`, plus en `SIMULATED`.
 - `R20` : probe actif séparé, `NetworkProbeApproval` à usage unique.
 - EC : `REM01`–`REM06` statuées macOS et Windows ; `SUCCESS_VERIFIED` exige la relecture de la
   condition, pas le seul code retour.
 - Aucune observation réseau ou annonce de service ne crée une inclusion automatique.
 
-## 7. Manifeste de capacités v2
+## 7. Manifeste de capacités
 
-`capabilities/v1/manifest.json` reçoit les métadonnées **manifestVersion 2** :
-`builds`, `families`, `refusalCodes`, `qualificationPolicy`. Le `schemaVersion` runtime reste
-`1` en PR0 pour ne pas modifier le code Rust de production ; la migration du type
-`FunctionCapabilityEntry` est planifiée en PR1. Les statuts et les 158 entrées existantes ne
-sont pas modifiés en PR0.
+`capabilities/v1/manifest.json` porte les métadonnées de builds, familles, refus et
+politique de qualification ; le `manifestVersion` courant est **7** et le `schemaVersion`
+runtime reste `1`. Les 158 entrées sont maintenues ; les corrections F1/F2 du 12 décembre
+2026 alignent R01 Windows, NET00/NET01 et H09 macOS sur le code réel.
 
 ## 8. Non-goals
 

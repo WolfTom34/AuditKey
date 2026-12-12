@@ -509,16 +509,75 @@ fn probe_h08(
     }
 }
 
+/// Parses the two macOS `system_profiler` sections used by `H09`.
+///
+/// Returns `(secure_boot_present, chip_present)`. Only the English schema keys are
+/// interpreted; localized values are preserved as redacted raw evidence and never turned
+/// into a compliance verdict.
+#[must_use]
+pub fn parse_macos_h09_json(text: &str) -> Option<(bool, bool)> {
+    macos_h09_redacted_evidence(text).map(|(secure_boot, chip, _)| (secure_boot, chip))
+}
+
+/// Extracts only the informative `H09` fields, never serial numbers, UUIDs or UDIDs.
+fn macos_h09_redacted_evidence(text: &str) -> Option<(bool, bool, Vec<u8>)> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let ibridge = value.get("SPiBridgeDataType")?.as_array()?.first()?;
+    let hardware = value.get("SPHardwareDataType")?.as_array()?.first()?;
+    let secure_boot = ibridge
+        .get("ibridge_secure_boot")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.trim().is_empty());
+    let chip = hardware
+        .get("chip_type")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.trim().is_empty());
+    let mut object = serde_json::Map::new();
+    if let Some(value) = secure_boot {
+        object.insert("secure_boot".to_owned(), serde_json::Value::from(value));
+    }
+    if let Some(value) = chip {
+        object.insert("chip_type".to_owned(), serde_json::Value::from(value));
+    }
+    let raw = serde_json::to_vec(&object).ok()?;
+    Some((secure_boot.is_some(), chip.is_some(), raw))
+}
+
 fn probe_h09(
     os: TargetOs,
     budget: ExecutionBudget,
     cancel: &CancelToken,
 ) -> Result<Probe, PortError> {
     match os {
-        // No reliable non-privileged Secure Boot source: declared `SpecifiedNotDelivered`.
-        TargetOs::MacOs => Ok(Probe::static_support(
-            CapabilitySupport::SpecifiedNotDelivered,
-        )),
+        TargetOs::MacOs => {
+            let Some(output) = run_probe(
+                "system_profiler",
+                &["SPiBridgeDataType", "SPHardwareDataType", "-json"],
+                budget,
+                cancel,
+            )?
+            else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            if output.status_code != Some(0) {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            }
+            let text = stdout_text(&output);
+            let Some((secure_boot, chip, raw)) = macos_h09_redacted_evidence(&text) else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            let (quality, observation_code) = match (secure_boot, chip) {
+                (true, true) => (DataQuality::Valid, 1),
+                (true, false) => (DataQuality::Partial, 1),
+                (false, _) => (DataQuality::Partial, 0),
+            };
+            Ok(Probe::observed(
+                CapabilitySupport::AvailableVerified,
+                quality,
+                observation_code,
+                raw,
+            ))
+        }
         TargetOs::Windows => {
             let Some(output) = run_probe(
                 "powershell",
@@ -712,7 +771,7 @@ impl HostCollectorPort for RealHostCollector {
             HostControlId::H03 if os == TargetOs::MacOs => CapabilitySupport::Unavailable {
                 reason_code: reason_codes::H03_MACOS_UNKNOWN,
             },
-            HostControlId::H09 if os == TargetOs::MacOs => CapabilitySupport::SpecifiedNotDelivered,
+            HostControlId::H09 if os == TargetOs::MacOs => CapabilitySupport::ImplementedUntested,
             HostControlId::H15 if os == TargetOs::MacOs => {
                 CapabilitySupport::NotApplicableWithReason { reason_code: 15 }
             }
@@ -774,5 +833,102 @@ impl HostCollectorPort for RealHostCollector {
             origin: raw.origin,
             observation_code: raw.observation_code,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_h09_parser_reads_schema_keys_without_localized_verdict() {
+        let both = r#"{
+            "SPiBridgeDataType": [{"ibridge_secure_boot": "Sécurité maximale"}],
+            "SPHardwareDataType": [{"chip_type": "Apple M3 Pro"}]
+        }"#;
+        assert_eq!(parse_macos_h09_json(both), Some((true, true)));
+
+        let secure_boot_only = r#"{
+            "SPiBridgeDataType": [{"ibridge_secure_boot": "Full Security"}],
+            "SPHardwareDataType": [{}]
+        }"#;
+        assert_eq!(parse_macos_h09_json(secure_boot_only), Some((true, false)));
+
+        let chip_only = r#"{
+            "SPiBridgeDataType": [{}],
+            "SPHardwareDataType": [{"chip_type": "Apple M3 Pro"}]
+        }"#;
+        assert_eq!(parse_macos_h09_json(chip_only), Some((false, true)));
+    }
+
+    #[test]
+    fn macos_h09_parser_rejects_malformed_or_missing_sections() {
+        assert_eq!(parse_macos_h09_json("not json"), None);
+        assert_eq!(parse_macos_h09_json("{}"), None);
+        assert_eq!(
+            parse_macos_h09_json(r#"{"SPiBridgeDataType": [], "SPHardwareDataType": []}"#),
+            None
+        );
+        assert_eq!(
+            parse_macos_h09_json(r#"{"SPiBridgeDataType": [{}], "SPHardwareDataType": [{}]}"#),
+            Some((false, false))
+        );
+    }
+
+    #[test]
+    fn macos_h09_evidence_redacts_serial_uuid_and_udid() {
+        let text = r#"{
+            "SPiBridgeDataType": [{
+                "ibridge_secure_boot": "Sécurité maximale",
+                "ibridge_boot_uuid": "BOOT-UUID-SHOULD-NOT-LEAK"
+            }],
+            "SPHardwareDataType": [{
+                "chip_type": "Apple M3 Pro",
+                "serial_number": "SERIAL-SHOULD-NOT-LEAK",
+                "platform_UUID": "UUID-SHOULD-NOT-LEAK",
+                "provisioning_UDID": "UDID-SHOULD-NOT-LEAK"
+            }]
+        }"#;
+        let (secure_boot, chip, raw) =
+            macos_h09_redacted_evidence(text).expect("redacted evidence");
+        assert!(secure_boot && chip);
+        let raw = String::from_utf8(raw).expect("utf8");
+        assert!(raw.contains("secure_boot"));
+        assert!(raw.contains("chip_type"));
+        for forbidden in [
+            "SERIAL-SHOULD-NOT-LEAK",
+            "UUID-SHOULD-NOT-LEAK",
+            "UDID-SHOULD-NOT-LEAK",
+            "BOOT-UUID-SHOULD-NOT-LEAK",
+            "ibridge_boot_uuid",
+        ] {
+            assert!(!raw.contains(forbidden), "leaked {forbidden}");
+        }
+    }
+
+    #[test]
+    fn macos_h03_h20_remain_unavailable_without_a_reliable_source() {
+        let collector = RealHostCollector::for_os(TargetOs::MacOs);
+        assert_eq!(
+            collector.capability_support(HostControlId::H03, TargetOs::MacOs),
+            CapabilitySupport::Unavailable {
+                reason_code: reason_codes::H03_MACOS_UNKNOWN
+            }
+        );
+        assert_eq!(
+            collector.capability_support(HostControlId::H20, TargetOs::MacOs),
+            CapabilitySupport::Unavailable {
+                reason_code: reason_codes::H20_MACOS_POLICY_SOURCE_ABSENT
+            }
+        );
+    }
+
+    #[test]
+    fn macos_h09_support_is_implemented_untested() {
+        let collector = RealHostCollector::for_os(TargetOs::MacOs);
+        assert_eq!(
+            collector.capability_support(HostControlId::H09, TargetOs::MacOs),
+            CapabilitySupport::ImplementedUntested
+        );
     }
 }

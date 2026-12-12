@@ -550,6 +550,10 @@ Vérification : `cargo test -p aak-ports --test capability_manifest_complete`, `
 
 Limites : aucune entrée `TESTED_ON_IDENTIFIED_CONFIG` ; la qualification reste `C-NETWORK` et `C-EC`.
 
+> **Mise à jour F1/F2 (12 décembre 2026)** : R01 Windows et NET00/NET01 passent à
+> `IMPLEMENTED_UNTESTED` ; H09 macOS rejoint les collecteurs réels. Les statuts ci-dessus
+> restent l'instantané du 19 novembre.
+
 ## P48 — Hygiène du dépôt, porte de qualité et export (20 novembre 2026)
 
 Statut: `[x]` réalisé.

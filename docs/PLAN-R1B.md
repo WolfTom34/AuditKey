@@ -199,6 +199,11 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   externes consignés : `qualification/macos.json`/`windows.json`, acceptances C1
   macOS/Windows, certificats et preuve de signature. Aucune preuve d’acceptance fabriquée.
   Détail : `LOT5-RELEASE-READINESS.md`.
+- **F1/F2 — statuts et H09 macOS (12 décembre 2026)** : R01 Windows et NET00/NET01 passent
+  de `UNAVAILABLE`/`SIMULATED` à `IMPLEMENTED_UNTESTED` (le code réel était déjà branché) ;
+  H09 macOS reçoit un collecteur informatif `system_profiler` (Secure Boot + puce), sans
+  verdict ; H03/H20 macOS restent refusés faute de source locale fiable. Manifeste 158
+  entrées aligné, tests `aak-ports`/`aak-collectors-real`.
 
 ## Règles
 

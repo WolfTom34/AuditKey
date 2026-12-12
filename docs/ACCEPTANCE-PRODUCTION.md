@@ -56,7 +56,7 @@ Statuts : `S` supporté après acceptance ; `B` best-effort ; `R` refusé avec m
 | H06 | S | TQ→S | B |
 | H07 | S | TQ→S | B |
 | H08 | S | TQ→S | B |
-| H09 | B (SPECIFIED) | TQ→S | B |
+| H09 | B | TQ→S | B |
 | H10 | TQ→S | TQ→S | B |
 | H11 | PU (SPECIFIED) | PU | B |
 | H12 | TQ→S | TQ→S | B |
@@ -75,7 +75,8 @@ Statuts : `S` supporté après acceptance ; `B` best-effort ; `R` refusé avec m
 | H25 | TQ→S | TQ→S | B |
 | H26 | DECLARED | DECLARED | DECLARED |
 
-Rappels : `H03`/`H20` macOS sont `UNAVAILABLE` ; `H11` est `SPECIFIED`/`POLICY_UNRESOLVED` ;
+Rappels : `H03`/`H20` macOS sont `UNAVAILABLE` ; `H09` macOS est informatif et désormais
+collecté (`IMPLEMENTED_UNTESTED`, sans verdict) ; `H11` est `SPECIFIED`/`POLICY_UNRESOLVED` ;
 `H15`/`H19`/`H21` macOS sont `NOT_APPLICABLE_WITH_REASON` ; `H26` est une déclaration
 attribuée sans verdict, collecte/UI livrées.
 
@@ -108,6 +109,7 @@ attribuée sans verdict, collecte/UI livrées.
 | R23 | B (`NEGOTIATE`) | TQ | B |
 | R24 | B | TQ | B |
 
+`R01` est `IMPLEMENTED_UNTESTED` sur macOS et Windows ; la qualification réelle reste `TQ`.
 `R03` : PostgreSQL/MySQL/MSSQL/MongoDB (`listDatabases`)/Redis (`PING`)/Elasticsearch-OpenSearch
 (`GET /`) ; Oracle `UNAVAILABLE(DEFERRED)`. `R08` est **SNMP UDP/161** (le service `ssh`
 n’active que `R12`). `R06` envoie `USER anonymous`/`PASS anonymous@` ; `R07` négocie RFB ;
@@ -174,7 +176,7 @@ reste à exécuter sur les builds de référence.
 - `TQ→S` : **10** (H10, H12–H14, H16–H18, H22, H24, H25).
 - Cible : **16/22 = 72,7 %** si les 10 passent.
 - H02 `B` peut ajouter un couple couvert si sa conclusion est prouvée.
-- H03/H11/H20/H26 restent au dénominateur, jamais au numérateur.
+- H03/H09/H11/H20/H26 restent au dénominateur, jamais au numérateur.
 - Si moins de 16 couples sont couverts : **No-Go** ou remédiation PR0.
 
 ### Windows 26H2

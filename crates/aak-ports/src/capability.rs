@@ -321,9 +321,7 @@ impl FunctionCapabilityManifest {
                 os,
                 os_version,
                 arch,
-                status: FunctionFeasibilityStatus::Simulated {
-                    hypothesis_id: HYP_NETWORK_SIMULATED,
-                },
+                status: FunctionFeasibilityStatus::ImplementedUntested,
                 evidence: None,
                 limits_code: 0,
             });
@@ -396,7 +394,7 @@ fn host_status(control: HostControlId, os: TargetOs) -> FunctionFeasibilityStatu
         (HostControlId::H03, TargetOs::MacOs) => {
             FunctionFeasibilityStatus::Unavailable { reason_code: 30 }
         }
-        (HostControlId::H09, TargetOs::MacOs) => FunctionFeasibilityStatus::Specified,
+        (HostControlId::H09, TargetOs::MacOs) => FunctionFeasibilityStatus::ImplementedUntested,
         (HostControlId::H15, TargetOs::MacOs) => {
             FunctionFeasibilityStatus::NotApplicableWithReason { reason_code: 15 }
         }
@@ -502,7 +500,6 @@ fn network_control_status(control: NetControlId, os: TargetOs) -> FunctionFeasib
     match (control.index(), os) {
         (1, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 17 },
         (16, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 25 },
-        (0, TargetOs::Windows) => FunctionFeasibilityStatus::Unavailable { reason_code: 13 },
         (10, TargetOs::Windows) | (12, TargetOs::Windows) => {
             FunctionFeasibilityStatus::Unavailable { reason_code: 28 }
         }
@@ -590,6 +587,52 @@ mod tests {
         assert_eq!(manifest.validate(), Ok(()));
         assert!(manifest.is_v1_complete());
         assert_eq!(manifest.entries.len(), 158);
+    }
+
+    #[test]
+    fn r01_windows_and_network_context_are_implemented_untested() {
+        let manifest = FunctionCapabilityManifest::v1_skeleton();
+        let r01 = NetControlId::new(1).expect("R01");
+        let windows_r01 = manifest
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.function == CapabilityFunction::NetworkControl(r01)
+                    && entry.os == TargetOs::Windows
+            })
+            .expect("R01 Windows entry");
+        assert_eq!(
+            windows_r01.status,
+            FunctionFeasibilityStatus::ImplementedUntested
+        );
+
+        for os in [TargetOs::MacOs, TargetOs::Windows] {
+            let context = manifest
+                .entries
+                .iter()
+                .find(|entry| {
+                    entry.function == CapabilityFunction::NetworkContext && entry.os == os
+                })
+                .expect("network context entry");
+            assert_eq!(
+                context.status,
+                FunctionFeasibilityStatus::ImplementedUntested,
+                "network context must not stay simulated on {os:?}"
+            );
+        }
+
+        let h09_macos = manifest
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.function == CapabilityFunction::HostControl(HostControlId::H09)
+                    && entry.os == TargetOs::MacOs
+            })
+            .expect("H09 macOS entry");
+        assert_eq!(
+            h09_macos.status,
+            FunctionFeasibilityStatus::ImplementedUntested
+        );
     }
 
     #[test]

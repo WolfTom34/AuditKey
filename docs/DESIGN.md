@@ -1265,6 +1265,10 @@ P1 review hardening:
   checker rejects any `AVAILABLE_VERIFIED` without evidence.
 - Limits: no `TESTED_ON_IDENTIFIED_CONFIG` entry; qualification remains `C-NETWORK`/`C-EC`.
 
+> **F1/F2 update (12 December 2026)**: `R01` Windows and `NET00/NET01` moved to
+> `IMPLEMENTED_UNTESTED`; `H09` macOS now has an informative collector. This 4.14aa entry
+> remains the 19 November snapshot.
+
 ### 4.14ab Repository hygiene, quality gate, export (20 November 2026)
 
 - Toolchain pinned to 1.100.0; `rustfmt`, `clippy` and editor configuration committed.
