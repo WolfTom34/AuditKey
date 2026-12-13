@@ -405,3 +405,97 @@ fn unsupported_discovery_is_explicit() {
         CapabilitySupport::Unavailable { reason_code: 10 }
     ));
 }
+
+#[test]
+fn r13_tls_brief_fixtures_apply_the_f3_policy() {
+    let valid = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1.3\nCiphersuite: TLS_AES_256_GCM_SHA384\nVerification: OK\n",
+    )
+    .expect("valid");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&valid),
+        (DataQuality::Valid, 1)
+    );
+
+    let weak_protocol = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1\nCiphersuite: AES128-SHA\nVerification: OK\n",
+    )
+    .expect("weak protocol");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&weak_protocol),
+        (DataQuality::Valid, 0)
+    );
+
+    let expired = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1.2\nCiphersuite: ECDHE-RSA-AES256-GCM-SHA384\nVerification error: certificate has expired\n",
+    )
+    .expect("expired");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&expired),
+        (DataQuality::Partial, 3)
+    );
+
+    let weak_cipher = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1.2\nCiphersuite: DES-CBC3-SHA\nVerification: OK\n",
+    )
+    .expect("weak cipher");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&weak_cipher),
+        (DataQuality::Partial, 2)
+    );
+
+    let hostname = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1.2\nCiphersuite: ECDHE-RSA-AES256-GCM-SHA384\nVerification error: Hostname mismatch\n",
+    )
+    .expect("hostname");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&hostname),
+        (DataQuality::Partial, 2)
+    );
+
+    let self_signed = crate::network_real::parsers::parse_openssl_tls_brief(
+        "CONNECTION ESTABLISHED\nProtocol version: TLSv1.2\nCiphersuite: ECDHE-RSA-AES256-GCM-SHA384\nVerification error: self-signed certificate\n",
+    )
+    .expect("self signed");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&self_signed),
+        (DataQuality::Partial, 2)
+    );
+
+    assert!(crate::network_real::parsers::parse_openssl_tls_brief("connect:errno=61\n").is_none());
+}
+
+#[test]
+fn r13_windows_tls_json_fixtures_apply_the_f3_policy() {
+    let valid = crate::network_real::parsers::parse_windows_tls_json(
+        r#"{"protocol":"Tls13","cipher":"Aes256","hash":"Sha384","expired":false,"notYetValid":false,"nameMismatch":false,"chainErrors":false}"#,
+    )
+    .expect("valid");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&valid),
+        (DataQuality::Valid, 1)
+    );
+
+    let expired = crate::network_real::parsers::parse_windows_tls_json(
+        r#"{"protocol":"Tls12","cipher":"Aes256","hash":"Sha384","expired":true,"notYetValid":false,"nameMismatch":false,"chainErrors":false}"#,
+    )
+    .expect("expired");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&expired),
+        (DataQuality::Partial, 3)
+    );
+
+    let name_mismatch = crate::network_real::parsers::parse_windows_tls_json(
+        r#"{"protocol":"Tls12","cipher":"Aes256","hash":"Sha384","expired":false,"notYetValid":false,"nameMismatch":true,"chainErrors":false}"#,
+    )
+    .expect("name mismatch");
+    assert_eq!(
+        crate::network_real::parsers::classify_tls(&name_mismatch),
+        (DataQuality::Partial, 2)
+    );
+
+    assert!(crate::network_real::parsers::parse_windows_tls_json(
+        r#"{"error":"TLS_PROBE_FAILED"}"#
+    )
+    .is_none());
+}

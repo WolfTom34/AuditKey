@@ -296,3 +296,140 @@ pub fn build_nbt_ns_query(id: u16, name: &str) -> Option<Vec<u8>> {
     packet.extend_from_slice(&0x0001u16.to_be_bytes());
     Some(packet)
 }
+
+/// Parsed TLS observation used by `R13`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TlsObservation {
+    /// Negotiated protocol version.
+    pub protocol: String,
+    /// Negotiated cipher suite or cipher algorithm.
+    pub cipher: String,
+    /// Hash algorithm when exposed by the native probe.
+    pub hash: String,
+    /// Certificate is expired.
+    pub expired: bool,
+    /// Certificate is not yet valid.
+    pub not_yet_valid: bool,
+    /// Certificate hostname does not match the target.
+    pub name_mismatch: bool,
+    /// Chain/self-signed verification error.
+    pub chain_error: bool,
+}
+
+/// Parses `openssl s_client -brief` output.
+#[must_use]
+pub fn parse_openssl_tls_brief(text: &str) -> Option<TlsObservation> {
+    let mut protocol = None;
+    let mut cipher = None;
+    let mut hash = String::new();
+    let mut verification = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(value) = trimmed
+            .strip_prefix("Protocol version:")
+            .or_else(|| trimmed.strip_prefix("Protocol:"))
+        {
+            protocol = Some(value.trim().to_owned());
+        } else if let Some(value) = trimmed
+            .strip_prefix("Ciphersuite:")
+            .or_else(|| trimmed.strip_prefix("Cipher:"))
+        {
+            cipher = Some(value.trim().to_owned());
+        } else if let Some(value) = trimmed.strip_prefix("Hash used:") {
+            hash = value.trim().to_owned();
+        } else if let Some(value) = trimmed.strip_prefix("Verification error:") {
+            verification = value.trim().to_owned();
+        } else if let Some(value) = trimmed.strip_prefix("Verification:") {
+            verification = value.trim().to_owned();
+        }
+    }
+    let protocol = protocol?;
+    let cipher = cipher?;
+    let lower = verification.to_ascii_lowercase();
+    Some(TlsObservation {
+        protocol,
+        cipher,
+        hash,
+        expired: lower.contains("expired"),
+        not_yet_valid: lower.contains("not yet valid"),
+        name_mismatch: lower.contains("hostname mismatch") || lower.contains("name mismatch"),
+        chain_error: lower.contains("self-signed")
+            || lower.contains("unable to get")
+            || lower.contains("unable to verify")
+            || lower.contains("unknown ca")
+            || lower.contains("certificate verify failed"),
+    })
+}
+
+/// Parses the JSON emitted by the Windows `SslStream` probe.
+#[must_use]
+pub fn parse_windows_tls_json(text: &str) -> Option<TlsObservation> {
+    let value: Value = serde_json::from_str(text.trim()).ok()?;
+    let protocol = value.get("protocol")?.as_str()?.to_owned();
+    let cipher = value.get("cipher")?.as_str()?.to_owned();
+    let hash = value
+        .get("hash")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    Some(TlsObservation {
+        protocol,
+        cipher,
+        hash,
+        expired: value.get("expired")?.as_bool()?,
+        not_yet_valid: value.get("notYetValid")?.as_bool()?,
+        name_mismatch: value.get("nameMismatch")?.as_bool()?,
+        chain_error: value.get("chainErrors")?.as_bool()?,
+    })
+}
+
+/// Ranks a TLS protocol version; `None` keeps the observation uncertain.
+#[must_use]
+pub fn tls_protocol_rank(protocol: &str) -> Option<u8> {
+    match protocol.trim().to_ascii_lowercase().as_str() {
+        "tlsv1.3" | "tls1.3" | "tls13" => Some(4),
+        "tlsv1.2" | "tls1.2" | "tls12" => Some(3),
+        "tlsv1.1" | "tls1.1" | "tls11" => Some(2),
+        "tlsv1" | "tls1" | "tls" => Some(1),
+        "sslv3" | "ssl3" => Some(0),
+        _ => None,
+    }
+}
+
+fn is_weak_cipher(cipher: &str) -> bool {
+    let upper = cipher.to_ascii_uppercase();
+    ["DES", "RC4", "RC2", "NULL"]
+        .iter()
+        .any(|needle| upper.contains(needle))
+}
+
+fn is_weak_hash(hash: &str) -> bool {
+    let upper = hash.to_ascii_uppercase();
+    upper.contains("MD5") || upper.contains("SHA1")
+}
+
+/// Applies the F3 R13 policy to a parsed observation.
+///
+/// Returns `(quality, observation_code)`. Code `1` is compliant, `0` is a confirmed
+/// non-compliance (protocol below TLS 1.2), `2` is uncertain (name/chain/cipher), and `3`
+/// is a certificate-date issue that the orchestrator promotes only with `LocalAnchored`
+/// time.
+#[must_use]
+pub fn classify_tls(observation: &TlsObservation) -> (DataQuality, u32) {
+    let Some(rank) = tls_protocol_rank(&observation.protocol) else {
+        return (DataQuality::Partial, 2);
+    };
+    if rank < 3 {
+        return (DataQuality::Valid, 0);
+    }
+    if observation.expired || observation.not_yet_valid {
+        return (DataQuality::Partial, 3);
+    }
+    if observation.name_mismatch || observation.chain_error {
+        return (DataQuality::Partial, 2);
+    }
+    if is_weak_cipher(&observation.cipher) || is_weak_hash(&observation.hash) {
+        return (DataQuality::Partial, 2);
+    }
+    (DataQuality::Valid, 1)
+}

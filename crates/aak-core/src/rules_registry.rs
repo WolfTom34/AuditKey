@@ -385,7 +385,7 @@ mod tests {
                 .iter()
                 .filter(|entry| entry.kind == ControlKind::PolicyUnresolved)
                 .count(),
-            8
+            6
         );
         assert_eq!(
             ruleset

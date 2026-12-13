@@ -69,24 +69,27 @@ Les hypothèses H-06, H-10, H-11 et H-14 sont ratifiées dans `docs/DECISIONS.md
 
 Statuts issus du manifeste de capacités (PR0) :
 
-- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H10, H12–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H10, H12–H22, H24, H25 (Windows).
-- `SPECIFIED` : H11 (macOS et Windows).
+- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H14, H16–H22, H24, H25 (Windows).
+- `SPECIFIED` : aucun.
 - `UNAVAILABLE` : H03 (macOS), H20 (macOS), H23 (macOS et Windows).
 - `NOT_APPLICABLE_WITH_REASON` : H15, H19, H21 (macOS).
 - `DECLARED` : H26 (macOS et Windows) — déclaration attribuée sans verdict, collecte/UI livrées.
 
-Synthèse des 158 entrées après F1/F2 : **135 `IMPLEMENTED_UNTESTED`**, 15 `UNAVAILABLE`,
-2 `SPECIFIED`, 4 `NOT_APPLICABLE_WITH_REASON`, 2 `DECLARED`, 0 `SIMULATED` ; aucune
+Synthèse des 158 entrées après F3 : **138 `IMPLEMENTED_UNTESTED`**, 14 `UNAVAILABLE`,
+0 `SPECIFIED`, 4 `NOT_APPLICABLE_WITH_REASON`, 2 `DECLARED`, 0 `SIMULATED` ; aucune
 `TESTED_ON_IDENTIFIED_CONFIG`.
 
 H23 est hors produit et `R17` hors produit ; ils sortent du dénominateur. H15/H19/H21
-sortent du dénominateur macOS. H03/H09/H11/H20/H26 restent au dénominateur, jamais au
-numérateur.
+sortent du dénominateur macOS. H03/H09/H20/H26 restent au dénominateur, jamais au
+numérateur ; H11 est un candidat `TQ→S` metadata-only.
 
 ## 6. Réseau et remédiations
 
 - `R01`–`R24` intégrés, avec `R03`, `R23`, `R20` séparé ; `R17` hors produit.
 - `R01` est `IMPLEMENTED_UNTESTED` sur macOS **et** Windows ; la qualification reste `TQ`.
+- `R13` est `IMPLEMENTED_UNTESTED` sur macOS et Windows ; la règle F3 est
+  TLS < 1.2 = non conforme, certificat expiré + temps `LocalAnchored` = non conforme,
+  self-signed/hostname mismatch/cipher faible = incertain.
 - `NET00/NET01` utilise `RealNetworkAdapter` en production ; le manifeste le porte en
   `IMPLEMENTED_UNTESTED`, plus en `SIMULATED`.
 - `R20` : probe actif séparé, `NetworkProbeApproval` à usage unique.

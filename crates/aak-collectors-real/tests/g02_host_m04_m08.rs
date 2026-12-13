@@ -41,11 +41,11 @@ fn m04_m08_capability_matrix_is_explicit_on_both_os() {
 
     assert_eq!(
         mac.capability_support(HostControlId::H11, TargetOs::MacOs),
-        CapabilitySupport::SpecifiedNotDelivered
+        CapabilitySupport::ImplementedUntested
     );
     assert_eq!(
         win.capability_support(HostControlId::H11, TargetOs::Windows),
-        CapabilitySupport::SpecifiedNotDelivered
+        CapabilitySupport::ImplementedUntested
     );
     assert_eq!(
         mac.capability_support(HostControlId::H23, TargetOs::MacOs),
@@ -122,16 +122,8 @@ fn m04_m08_capability_matrix_is_explicit_on_both_os() {
 }
 
 #[test]
-fn blocked_controls_never_execute_a_probe() {
+fn blocked_or_declared_controls_never_execute_a_probe() {
     let mac = RealHostCollector::for_os(TargetOs::MacOs);
-    let h11 = mac
-        .collect_host_control_raw(HostControlId::H11, false, BUDGET, &CancelToken::default())
-        .expect("static support");
-    assert_eq!(h11.support, CapabilitySupport::SpecifiedNotDelivered);
-    assert_eq!(h11.quality, DataQuality::Unknown);
-    assert_eq!(h11.observation_code, 0);
-    assert!(h11.raw.is_empty());
-
     let h23 = mac
         .collect_host_control_raw(HostControlId::H23, false, BUDGET, &CancelToken::default())
         .expect("out of scope");
@@ -191,8 +183,8 @@ fn macos_real_m04_m08_collectors_produce_real_evidence_or_explicit_status() {
         assert_eq!(output.origin, aak_ports::EvidenceOrigin::Real, "{value:?}");
         match value {
             HostControlId::H11 => {
-                assert_eq!(output.support, CapabilitySupport::SpecifiedNotDelivered);
-                assert_eq!(output.quality, DataQuality::Unknown);
+                assert_eq!(output.support, CapabilitySupport::ImplementedUntested);
+                assert_ne!(output.quality, DataQuality::Unknown);
             }
             HostControlId::H23 => {
                 assert_eq!(

@@ -173,9 +173,9 @@ Les journaux et hashes sont dans `reports/v1/acceptance/lot5-dry-run/` :
 `r6-preflight.log`, `r6-readiness.json`, `windows-target-check.log`,
 `ci-windows-ab45edf-failure.txt`, `ci-windows-green.txt`, `ci-macos-green.txt`.
 
-## 9. Mise à jour F1/F2 (12 décembre 2026)
+## 9. Mise à jour F1/F2/F3 (12–13 décembre 2026)
 
-Trois statuts du manifeste sont alignés sur le code réel :
+Statuts F1/F2 alignés sur le code réel :
 
 - `R01` Windows : `UNAVAILABLE:13` → `IMPLEMENTED_UNTESTED` (le codec SMB2 est
   cross-platform et le chemin `smb2_output` est branché) ;
@@ -183,6 +183,15 @@ Trois statuts du manifeste sont alignés sur le code réel :
   `run_network_real`) ;
 - `H09` macOS : `SPECIFIED` → `IMPLEMENTED_UNTESTED` (collecteur `system_profiler`
   informatif Secure Boot + puce, serial/UUID/UDID redacted, sans verdict).
+
+F3 complète les décisions produit :
+
+- `H11` macOS/Windows : `SPECIFIED` → `IMPLEMENTED_UNTESTED` (métadonnées seules, aucun
+  hash ; comptes interactifs activés ; exceptions PKINIT/SmartCard/SSO) ;
+- `R13` Windows : `UNAVAILABLE:28` → `IMPLEMENTED_UNTESTED` (sonde native `SslStream`,
+  règle TLS F3) ;
+- `R02` macOS/Windows : reste `UNAVAILABLE:17` / hors V1, conditions d'activation
+  documentées.
 
 `H03`/`H20` macOS restent `UNAVAILABLE` : aucune source locale non privilégiée fiable n'a
 été trouvée. La gate release reste inchangée et toujours bloquée sur les preuves externes.

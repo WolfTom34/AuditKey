@@ -8,7 +8,7 @@ Sources : `docs/aak/corpus/AAK_Catalogue_Commandes_v2.md`, `AAK_Moteur_de_Regles
 
 - **23** contrôles avec règle partielle documentée ou attendu implicite.
 - **17** contrôles d'inventaire/observation, sans constat défavorable.
-- **8** contrôles bloqués par une règle, un seuil ou un intrant absent.
+- **6** contrôles bloqués par une règle, un seuil ou un intrant absent.
 - **50/50** contrôles enregistrés avec identité, domaine, faits, preuve, source et raison.
 - Table P1–P4 complète arbitrée le 10 novembre 2026 : P1 = 17, P2 = 14, P3 = 12, P4 = 7.
 
@@ -41,7 +41,7 @@ tant que leur règle ou intrant manque.
 | R-10 | Imprimante réseau non sécurisée | POLICY_UNRESOLVED | tcp_9100_banner, web_admin_access_without_auth | NONE_DOCUMENTED — **bloqué : règle d'exposition imprimante absente** | POLICY_UNRESOLVED | P2 | AAK_Catalogue_Commandes_v2.md §8 R-10 |
 | R-11 | Export NFS exposé | RULE | rpc_nfs_2049_reachable, nfs_export_listed_or_accessible | export répertorié ou accessible sans authentification | NON_CONFORME_SI_EXPOSE | P1 | AAK_Catalogue_Commandes_v2.md §8 R-11 |
 | R-12 | SSH mal configuré | POLICY_UNRESOLVED | tcp_22_banner_and_algorithms, ssh_version, auth_methods_advertised | NONE_DOCUMENTED — **bloqué : règle SSH applicable absente** | POLICY_UNRESOLVED | P2 | AAK_Catalogue_Commandes_v2.md §8 R-12 |
-| R-13 | TLS faible ou certificat expiré | POLICY_UNRESOLVED | tls_negotiation, certificate_dates, protocols_and_ciphers, trusted_time | NONE_DOCUMENTED — **bloqué : règle cryptographique TLS absente** | POLICY_UNRESOLVED | P2 | AAK_Catalogue_Commandes_v2.md §8 R-13 |
+| R-13 | TLS faible ou certificat expiré | RULE | tls_negotiation, certificate_dates, protocols_and_ciphers, trusted_time | TLS < 1.2 -> NON_CONFORME ; certificat expiré + temps LocalAnchored -> NON_CONFORME ; self-signed/hostname mismatch/cipher faible -> INCERTAIN | NON_CONFORME_SI_TLS_FAIBLE_OU_CERTIFICAT_EXPIRE | P2 | AAK_Catalogue_Commandes_v2.md §8 R-13 ; décision F3 2026-12-13 |
 | R-14 | UPnP actif | RULE | passive_ssdp_announcement | annonce de service UPnP par un équipement (absence = unknown) | NON_CONFORME_SI_EXPOSE | P3 | AAK_Catalogue_Commandes_v2.md §8 R-14 |
 | R-15 | En-têtes Web insuffisants | POLICY_UNRESOLVED | http_head_or_get_response, security_headers_present | NONE_DOCUMENTED — **bloqué : politique d'en-têtes Web absente** | POLICY_UNRESOLVED | P3 | AAK_Catalogue_Commandes_v2.md §8 R-15 |
 | R-16 | Version de service détectée | INFORMATIVE | service_banner_or_protocol_response | NONE_DOCUMENTED | INFORMATIF_UNIQUEMENT | P4 | AAK_Catalogue_Commandes_v2.md §8 R-16 |
@@ -63,7 +63,7 @@ tant que leur règle ou intrant manque.
 | H-08 | Chiffrement du disque système | RULE | system_volume_encryption_state | volume système chiffré (attendu implicite) | NON_CONFORME_SI_ABSENT_OU_INACTIF | P1 | AAK_Catalogue_Commandes_v2.md §10 H-08 |
 | H-09 | Démarrage sécurisé et puce matérielle | INFORMATIVE | secure_boot_state, tpm_or_secure_enclave_state | NONE_DOCUMENTED | INFORMATIF_UNIQUEMENT | P2 | AAK_Catalogue_Commandes_v2.md §10 H-09 |
 | H-10 | Administrateurs locaux | INFORMATIVE | local_admin_group_members | NONE_DOCUMENTED | INFORMATIF_UNIQUEMENT | P3 | AAK_Catalogue_Commandes_v2.md §10 H-10 |
-| H-11 | Comptes sans mot de passe | POLICY_UNRESOLVED | passwordless_account_metadata_no_hash | aucun compte sans mot de passe (contradiction shadow/hash non résolue) — **bloqué : contradiction catalogue/décision H11** | POLICY_UNRESOLVED | P1 | AAK_Catalogue_Commandes_v2.md §10 H-11 ; décision H11 |
+| H-11 | Comptes sans mot de passe | RULE | passwordless_account_metadata_no_hash | aucun compte local interactif activé sans mot de passe ni mécanisme passwordless approuvé (PKINIT/SmartCard/SSO) | NON_CONFORME_SI_ABSENT_OU_DESACTIVE | P1 | AAK_Catalogue_Commandes_v2.md §10 H-11 ; décision F3 2026-12-13 |
 | H-12 | Mot de passe sans expiration | RULE | local_account_expiration_policy | expiration de mot de passe active (aucune durée imposée) | NON_CONFORME_SI_ABSENT_OU_DESACTIVE | P2 | AAK_Catalogue_Commandes_v2.md §10 H-12 |
 | H-13 | Compte invité actif | RULE | guest_account_state | compte invité inactif (attendu implicite) | NON_CONFORME_SI_ABSENT_OU_DESACTIVE | P2 | AAK_Catalogue_Commandes_v2.md §10 H-13 |
 | H-14 | Verrouillage de session | RULE | session_lock_policy_and_timeout | verrouillage de session existant (délai non seuillé) | NON_CONFORME_SI_ABSENT_OU_DESACTIVE | P2 | AAK_Catalogue_Commandes_v2.md §10 H-14 |
@@ -85,8 +85,9 @@ tant que leur règle ou intrant manque.
 - **R-01** : toute session anonyme avec ressource ou énumération -> NON_CONFORME.
 - **R-03** : toute métadonnée/version/santé sans authentification -> NON_CONFORME.
 - **R-12** : authentification par mot de passe annoncée -> NON_CONFORME ; version obsolète seulement contre liste locale (absente -> INCERTAIN).
-- **R-13** : TLS < 1.2 ou certificat expiré -> NON_CONFORME ; suites faibles sans politique -> INCERTAIN.
+- **R-13** : TLS < 1.2 -> NON_CONFORME ; certificat expiré/non encore valide + temps LocalAnchored -> NON_CONFORME ; self-signed/hostname mismatch/cipher faible -> INCERTAIN.
 - **H-07** : temps réel désactivé -> NON_CONFORME ; signatures > 7 jours -> NON_CONFORME.
+- **H-11** : compte local interactif activé sans mot de passe ni PKINIT/SmartCard/SSO -> NON_CONFORME ; métadonnée incomplète -> INCERTAIN.
 - **H-12** : mot de passe sans expiration -> NON_CONFORME.
 - **H-14** : absence de verrouillage ou délai > 15 minutes -> NON_CONFORME.
 
@@ -107,11 +108,9 @@ Les contrôles suivants ne peuvent pas produire un verdict déterministe en l'é
 - **R-02** — registre du couple par défaut autorisé absent.
 - **R-10** — règle d'exposition imprimante absente.
 - **R-12** — règle SSH applicable absente.
-- **R-13** — règle cryptographique TLS absente.
 - **R-15** — politique d'en-têtes Web absente.
 - **R-21** — référentiel DHCP/DNS validé absent.
 - **R-22** — politique de segmentation absente.
-- **H-11** — contradiction catalogue/décision H11.
 
 La table P1–P4 et les seuils sont arbitrés ; les intrants absents (EOL, CVE, référentiel DHCP/DNS,
 politique de segmentation, registre de credentials) restent hors exécution V1.

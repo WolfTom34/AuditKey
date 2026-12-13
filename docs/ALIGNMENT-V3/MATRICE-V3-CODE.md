@@ -40,6 +40,9 @@ Légende : **OK** = présent et vérifié par lecture ; **PARTIEL** = présent m
 
 ## 3. Écarts techniques à traiter hors UX
 
+> **F3 (13 décembre 2026)** : `H11` et `R13` ont désormais une règle ; `R02`, `R10` et `R24`
+> restent hors règlement. Le tableau ci-dessous reste l'instantané de `7e3170d`.
+
 | Sujet | État | Cible |
 |---|---|---|
 | Multi-postes | Implémenté (3 postes) | Identité physique à durcir |

@@ -17,6 +17,22 @@ fn host_interface_name(identity: &aak_ports::LocalHostIdentity) -> String {
     }
 }
 
+/// Promotes an `R13` certificate-date observation only when local time is anchored.
+fn apply_r13_time_policy(
+    evidence: &mut aak_ports::NetworkEvidence,
+    time_confidence: Option<aak_ports::TimeConfidence>,
+) {
+    if evidence.output.observation_code == 3
+        && matches!(
+            time_confidence,
+            Some(aak_ports::TimeConfidence::LocalAnchored)
+        )
+    {
+        evidence.output.quality = DataQuality::Valid;
+        evidence.output.observation_code = 0;
+    }
+}
+
 impl MissionOrchestrator {
     fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
         if !self.network_plan_approved {
@@ -173,6 +189,11 @@ impl MissionOrchestrator {
                 }
             }
         }
+        let time_confidence = self
+            .time
+            .observe_qualified_time()
+            .ok()
+            .map(|value| value.confidence);
         let mut processed = 0_u16;
         let mut deadline_reached = false;
 
@@ -218,9 +239,12 @@ impl MissionOrchestrator {
                     database_protocol: entry.database_protocol,
                     hostname: None,
                 };
-                let evidence = self.real_network.execute_network_control_evidence_on(
+                let mut evidence = self.real_network.execute_network_control_evidence_on(
                     &scope, &target, control, None, budget, &cancel,
                 )?;
+                if control.index() == 12 {
+                    apply_r13_time_policy(&mut evidence, time_confidence);
+                }
                 if !evidence.raw.is_empty() {
                     self.store.persist_network_evidence(
                         self.config.audit_id,
@@ -685,5 +709,48 @@ mod quality_tests {
         assert!(counts_as_covered(DataQuality::Valid));
         assert!(!counts_as_covered(DataQuality::Partial));
         assert!(!counts_as_covered(DataQuality::Unknown));
+    }
+
+    fn r13_evidence(code: u32, quality: DataQuality) -> aak_ports::NetworkEvidence {
+        aak_ports::NetworkEvidence {
+            output: aak_ports::BoundedCollectorOutput {
+                evidence_ref: aak_ports::EvidenceRef {
+                    sha256: [0; 32],
+                    revision: 0,
+                    len_kb: 0,
+                    origin_tag: aak_ports::OriginTag::Real,
+                    kind: aak_ports::ArtifactKind::NetworkEvidence,
+                },
+                support: aak_ports::CapabilitySupport::ImplementedUntested,
+                quality,
+                origin: aak_ports::EvidenceOrigin::Real,
+                observation_code: code,
+            },
+            raw: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn r13_certificate_date_is_promoted_only_with_anchored_time() {
+        let mut anchored = r13_evidence(3, DataQuality::Partial);
+        apply_r13_time_policy(
+            &mut anchored,
+            Some(aak_ports::TimeConfidence::LocalAnchored),
+        );
+        assert_eq!(anchored.output.quality, DataQuality::Valid);
+        assert_eq!(anchored.output.observation_code, 0);
+
+        let mut uncertain = r13_evidence(3, DataQuality::Partial);
+        apply_r13_time_policy(&mut uncertain, Some(aak_ports::TimeConfidence::Uncertain));
+        assert_eq!(uncertain.output.quality, DataQuality::Partial);
+        assert_eq!(uncertain.output.observation_code, 3);
+
+        let mut unrelated = r13_evidence(2, DataQuality::Partial);
+        apply_r13_time_policy(
+            &mut unrelated,
+            Some(aak_ports::TimeConfidence::LocalAnchored),
+        );
+        assert_eq!(unrelated.output.quality, DataQuality::Partial);
+        assert_eq!(unrelated.output.observation_code, 2);
     }
 }

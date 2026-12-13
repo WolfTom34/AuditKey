@@ -251,22 +251,21 @@ negative_inference_forbidden = true
 [[control]]
 id = "R-13"
 rule_id = 213
-rule_version = 1
+rule_version = 2
 label = "TLS faible ou certificat expiré"
 domain = "Reseau"
-kind = "POLICY_UNRESOLVED"
-status = "POLICY_UNRESOLVED"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
 platforms = ["macos", "windows"]
 na_on = []
 facts_required = ["tls_negotiation", "certificate_dates", "protocols_and_ciphers", "trusted_time"]
-predicate = "NONE_DOCUMENTED"
-outcome = "POLICY_UNRESOLVED"
+predicate = "TLS >= 1.2 et certificat valide et nom conforme et suite non faible ; TLS < 1.2 non conforme ; date de certificat non conforme seulement si le temps est LocalAnchored"
+outcome = "NON_CONFORME_SI_TLS_FAIBLE_OU_CERTIFICAT_EXPIRE"
 priority_default = "P2"
 priority_derivation = "SOURCE:G01-ARB-2026-11-10"
-threshold = "TLS < 1.2 ou certificat expiré -> NON_CONFORME ; suites faibles sans politique -> INCERTAIN"
-rationale = "La règle cryptographique (versions, suites, seuils) n'est pas fournie."
-source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-13"
-blocked_by = "règle cryptographique TLS absente"
+threshold = "TLS < 1.2 -> NON_CONFORME ; certificat expiré/non encore valide + LocalAnchored -> NON_CONFORME ; self-signed/hostname mismatch/cipher faible -> INCERTAIN"
+rationale = "Décision F3 du 13 décembre 2026 : TLS < 1.2 non conforme ; certificat expiré non conforme uniquement avec temps LocalAnchored ; self-signed/hostname mismatch/cipher faible restent INCERTAIN ; services TLS déclarés uniquement."
+source_ref = "AAK_Catalogue_Commandes_v2.md §8 R-13 ; décision F3 2026-12-13"
 negative_inference_forbidden = true
 
 [[control]]
@@ -675,21 +674,21 @@ negative_inference_forbidden = false
 [[control]]
 id = "H-11"
 rule_id = 111
-rule_version = 1
+rule_version = 2
 label = "Comptes sans mot de passe"
 domain = "Identite"
-kind = "POLICY_UNRESOLVED"
-status = "POLICY_UNRESOLVED"
+kind = "RULE"
+status = "DOCUMENTED_PARTIAL"
 platforms = ["macos", "windows"]
 na_on = []
 facts_required = ["passwordless_account_metadata_no_hash"]
-predicate = "aucun compte sans mot de passe (contradiction shadow/hash non résolue)"
-outcome = "POLICY_UNRESOLVED"
+predicate = "aucun compte local interactif activé sans mot de passe ni mécanisme passwordless approuvé (PKINIT/SmartCard/SSO)"
+outcome = "NON_CONFORME_SI_ABSENT_OU_DESACTIVE"
 priority_default = "P1"
 priority_derivation = "SOURCE:G01-ARB-2026-11-10"
-rationale = "Décision H11 : SpecifiedNotDelivered; aucune lecture de hash."
-source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-11 ; décision H11"
-blocked_by = "contradiction catalogue/décision H11"
+threshold = "compte interactif activé sans ShadowHash et sans PKINIT/SmartCard/SSO -> NON_CONFORME ; métadonnée incomplète -> INCERTAIN"
+rationale = "Décision F3 du 13 décembre 2026 : métadonnées seules, aucun hash ; comptes système/service/invité/désactivés hors périmètre ; noms internes, redacted shareable."
+source_ref = "AAK_Catalogue_Commandes_v2.md §10 H-11 ; décision F3 2026-12-13"
 negative_inference_forbidden = true
 
 [[control]]

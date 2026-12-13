@@ -389,7 +389,7 @@ pub const HYP_EC_SIMULATED: HypothesisId = HypothesisId("HYP-EC-SIM");
 fn host_status(control: HostControlId, os: TargetOs) -> FunctionFeasibilityStatus {
     match (control, os) {
         (HostControlId::H02, _) => FunctionFeasibilityStatus::ImplementedUntested,
-        (HostControlId::H11, _) => FunctionFeasibilityStatus::Specified,
+        (HostControlId::H11, _) => FunctionFeasibilityStatus::ImplementedUntested,
         (HostControlId::H23, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 1123 },
         (HostControlId::H03, TargetOs::MacOs) => {
             FunctionFeasibilityStatus::Unavailable { reason_code: 30 }
@@ -500,9 +500,7 @@ fn network_control_status(control: NetControlId, os: TargetOs) -> FunctionFeasib
     match (control.index(), os) {
         (1, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 17 },
         (16, _) => FunctionFeasibilityStatus::Unavailable { reason_code: 25 },
-        (10, TargetOs::Windows) | (12, TargetOs::Windows) => {
-            FunctionFeasibilityStatus::Unavailable { reason_code: 28 }
-        }
+        (10, TargetOs::Windows) => FunctionFeasibilityStatus::Unavailable { reason_code: 28 },
         _ => FunctionFeasibilityStatus::ImplementedUntested,
     }
 }
@@ -631,6 +629,20 @@ mod tests {
             .expect("H09 macOS entry");
         assert_eq!(
             h09_macos.status,
+            FunctionFeasibilityStatus::ImplementedUntested
+        );
+
+        let r13_windows = manifest
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.function
+                    == CapabilityFunction::NetworkControl(NetControlId::new(13).expect("R13"))
+                    && entry.os == TargetOs::Windows
+            })
+            .expect("R13 Windows entry");
+        assert_eq!(
+            r13_windows.status,
             FunctionFeasibilityStatus::ImplementedUntested
         );
     }

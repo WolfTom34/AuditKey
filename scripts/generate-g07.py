@@ -52,6 +52,7 @@ DECISIONS = "docs/DECISIONS.md"
 CHECK_PRODUCTION = "scripts/check-production.sh"
 ACCEPTANCE_TEST = "crates/aak-collectors-real/tests/acceptance_production.rs"
 G01_DOC = "docs/aak/g01/AAK_G01_Registre_v1.md"
+DEC_F3 = "docs/ALIGNMENT-V3/DECISIONS-F3-H11-R02-R13.md"
 G02_DOC = "docs/aak/g02/AAK_G02_Adaptateurs_v1.md"
 G03_DOC = "docs/aak/g03/AAK_G03_Persistance_v1.md"
 G04_DOC = "docs/aak/g04/AAK_G04_Crypto_v1.md"
@@ -1244,6 +1245,7 @@ req(
 with G01.open("rb") as handle:
     registry = tomllib.load(handle)
 for control in registry["control"]:
+    docs = [G01_DOC]
     cid = control["id"]
     kind = control["kind"]
     number = int(cid[2:])
@@ -1274,7 +1276,32 @@ for control in registry["control"]:
     else:
         status = "PARTIAL"
         notes = "Collecteur réel implémenté, non testé sur macOS 27.2/Windows 26H2."
-    if cid.startswith("R"):
+    if cid == "R-13":
+        status = "IMPLEMENTED"
+        notes = "Règle F3 : TLS < 1.2 non conforme ; certificat expiré + LocalAnchored non conforme ; self-signed/hostname mismatch/cipher faible incertain ; sonde native Windows SslStream."
+        docs = [G01_DOC, DEC_F3]
+        code = [
+            "crates/aak-collectors-real/src/network_real/mod.rs",
+            "crates/aak-collectors-real/src/network_real/parsers.rs",
+            "rules/v1/g01.toml",
+        ]
+        tests = [
+            "cargo test -p aak-collectors-real",
+            "cargo test -p aak-core --test g01_priority_derivation",
+        ]
+    elif cid == "H-11":
+        status = "IMPLEMENTED"
+        notes = "Règle F3 metadata-only : comptes interactifs activés, aucun hash ; exceptions PKINIT/SmartCard/SSO ; noms internes, redacted shareable."
+        docs = [G01_DOC, DEC_F3]
+        code = [
+            "crates/aak-collectors-real/src/m04_identity_collectors.rs",
+            "rules/v1/g01.toml",
+        ]
+        tests = [
+            "cargo test -p aak-collectors-real",
+            "cargo test -p aak-core --test g01_priority_derivation",
+        ]
+    elif cid.startswith("R"):
         code = ["crates/aak-adapters-sim/src/sim_ports_and_alfred.rs"]
         tests = [
             "cargo test -p aak-adapters-sim",
@@ -1300,7 +1327,7 @@ for control in registry["control"]:
         )
         code = [f"crates/aak-collectors-real/src/{module}.rs"]
         tests = ["crates/aak-collectors-real/tests/g02_host_m04_m08.rs"]
-    if cid in {"H-11", "H-23"}:
+    if cid == "H-23":
         code = [
             "crates/aak-collectors-real/src/m01_to_m03_collectors.rs",
             "rules/v1/g01.toml",
@@ -1320,7 +1347,7 @@ for control in registry["control"]:
         cid,
         control["label"],
         status,
-        docs=[G01_DOC],
+        docs=docs if "docs" in locals() else [G01_DOC],
         code=code,
         tests=tests,
         notes=notes,

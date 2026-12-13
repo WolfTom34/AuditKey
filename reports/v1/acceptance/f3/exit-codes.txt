@@ -1,0 +1,2 @@
+check-all=0
+check-all-final=0

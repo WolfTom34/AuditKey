@@ -2,7 +2,7 @@
 
 Version : 1.6 — 17 novembre 2026
 Statut : matrice générée et vérifiée ; aucune exigence sans lien.
-Entrées : **161** — DECIDED=17, DEFERRED=13, IMPLEMENTED=69, PARTIAL=62
+Entrées : **161** — DECIDED=17, DEFERRED=11, IMPLEMENTED=71, PARTIAL=62
 
 ## 1. Sources
 
@@ -47,11 +47,9 @@ Entrées : **161** — DECIDED=17, DEFERRED=13, IMPLEMENTED=69, PARTIAL=62
 - **R-02** — Identifiants par défaut sur interface d'administration : registre du couple par défaut autorisé absent.
 - **R-10** — Imprimante réseau non sécurisée : règle d'exposition imprimante absente.
 - **R-12** — SSH mal configuré : règle SSH applicable absente.
-- **R-13** — TLS faible ou certificat expiré : règle cryptographique TLS absente.
 - **R-15** — En-têtes Web insuffisants : politique d'en-têtes Web absente.
 - **R-21** — DHCP ou DNS rogue : référentiel DHCP/DNS validé absent.
 - **R-22** — Segmentation invités ou IoT : politique de segmentation absente.
-- **H-11** — Comptes sans mot de passe : contradiction catalogue/décision H11.
 
 ## 5. Fichiers
 

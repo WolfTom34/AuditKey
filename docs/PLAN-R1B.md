@@ -204,6 +204,12 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   H09 macOS reçoit un collecteur informatif `system_profiler` (Secure Boot + puce), sans
   verdict ; H03/H20 macOS restent refusés faute de source locale fiable. Manifeste 158
   entrées aligné, tests `aak-ports`/`aak-collectors-real`.
+- **F3 — décisions H11/R02/R13 (13 décembre 2026)** : H11 implémenté en métadonnées seules
+  (macOS `dscl`, Windows `Get-LocalUser`, aucun hash) ; R13 doté de la règle TLS F3 et
+  d'une sonde native Windows `SslStream`, avec promotion certificat expiré seulement en
+  temps `LocalAnchored` ; R02 reste hors V1/`POLICY_UNRESOLVED` avec conditions
+  d'activation documentées. Manifeste : 138 `IMPLEMENTED_UNTESTED`, 14 `UNAVAILABLE`,
+  0 `SPECIFIED`, 0 `SIMULATED`. Détail : `DECISIONS-F3-H11-R02-R13.md`.
 
 ## Règles
 

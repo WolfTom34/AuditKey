@@ -1111,11 +1111,11 @@ notes = "règle SSH applicable absente"
 [[requirement]]
 id = "R-13"
 title = "TLS faible ou certificat expiré"
-status = "DEFERRED"
-docs = ["docs/aak/g01/AAK_G01_Registre_v1.md"]
-code = ["crates/aak-adapters-sim/src/sim_ports_and_alfred.rs"]
-tests = ["cargo test -p aak-adapters-sim", "crates/aak-collectors-real/tests/g02_os_matrix.rs"]
-notes = "règle cryptographique TLS absente"
+status = "IMPLEMENTED"
+docs = ["docs/aak/g01/AAK_G01_Registre_v1.md", "docs/ALIGNMENT-V3/DECISIONS-F3-H11-R02-R13.md"]
+code = ["crates/aak-collectors-real/src/network_real/mod.rs", "crates/aak-collectors-real/src/network_real/parsers.rs", "rules/v1/g01.toml"]
+tests = ["cargo test -p aak-collectors-real", "cargo test -p aak-core --test g01_priority_derivation"]
+notes = "Règle F3 : TLS < 1.2 non conforme ; certificat expiré + LocalAnchored non conforme ; self-signed/hostname mismatch/cipher faible incertain ; sonde native Windows SslStream."
 
 [[requirement]]
 id = "R-14"
@@ -1309,11 +1309,11 @@ notes = "Collecteur réel implémenté, non testé sur macOS 27.2/Windows 26H2."
 [[requirement]]
 id = "H-11"
 title = "Comptes sans mot de passe"
-status = "DEFERRED"
-docs = ["docs/aak/g01/AAK_G01_Registre_v1.md"]
-code = ["crates/aak-collectors-real/src/m01_to_m03_collectors.rs", "rules/v1/g01.toml"]
-tests = ["crates/aak-collectors-real/tests/g02_host_m04_m08.rs"]
-notes = "contradiction catalogue/décision H11"
+status = "IMPLEMENTED"
+docs = ["docs/aak/g01/AAK_G01_Registre_v1.md", "docs/ALIGNMENT-V3/DECISIONS-F3-H11-R02-R13.md"]
+code = ["crates/aak-collectors-real/src/m04_identity_collectors.rs", "rules/v1/g01.toml"]
+tests = ["cargo test -p aak-collectors-real", "cargo test -p aak-core --test g01_priority_derivation"]
+notes = "Règle F3 metadata-only : comptes interactifs activés, aucun hash ; exceptions PKINIT/SmartCard/SSO ; noms internes, redacted shareable."
 
 [[requirement]]
 id = "H-12"

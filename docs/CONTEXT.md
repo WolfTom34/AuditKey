@@ -361,8 +361,9 @@ Le manifeste reflète le code : contrôles réseau réels en `IMPLEMENTED_UNTEST
 
 Aucune entrée `TESTED_ON_IDENTIFIED_CONFIG` : la qualification reste `C-NETWORK` et `C-EC`.
 
-> **Mise à jour F1/F2 (12 décembre 2026)** : R01 Windows et NET00/NET01 sont passés à
-> `IMPLEMENTED_UNTESTED` ; H09 macOS dispose d'un collecteur informatif. Cette entrée 0.37
+> **Mise à jour F1/F2/F3 (12–13 décembre 2026)** : R01 Windows et NET00/NET01 sont passés
+> à `IMPLEMENTED_UNTESTED` ; H09 macOS dispose d'un collecteur informatif ; H11 devient une
+> règle metadata-only et R13 une règle TLS avec sonde native Windows. Cette entrée 0.37
 > reste l'instantané du 19 novembre.
 
 ## 0.38 Hygiène, porte de qualité et export (20 novembre 2026)

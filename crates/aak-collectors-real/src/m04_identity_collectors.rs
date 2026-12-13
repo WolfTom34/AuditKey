@@ -12,6 +12,7 @@ use crate::reason_codes;
 use aak_ports::{
     CancelToken, CapabilitySupport, DataQuality, ExecutionBudget, PortError, TargetOs,
 };
+use std::collections::HashMap;
 
 /// Parses macOS `dscl . -read /Groups/admin GroupMembership`.
 fn parse_dscl_group_membership(text: &str) -> Option<Vec<String>> {
@@ -239,6 +240,235 @@ pub(crate) fn probe_h10(
                     output,
                     CapabilitySupport::AvailableVerified,
                 )),
+            }
+        }
+        TargetOs::Other => Ok(Probe::unavailable(reason_codes::UNSUPPORTED_OS)),
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct H11Assessment {
+    evaluated: u32,
+    passwordless: Vec<String>,
+    complete: bool,
+}
+
+fn parse_macos_user_shells(text: &str) -> HashMap<String, String> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.trim().splitn(2, char::is_whitespace);
+            let name = parts.next()?;
+            let shell = parts.next()?.trim();
+            Some((name.to_owned(), shell.to_owned()))
+        })
+        .collect()
+}
+
+fn parse_macos_auth_authorities(text: &str) -> HashMap<String, String> {
+    text.lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let mut parts = trimmed.splitn(2, char::is_whitespace);
+            let name = parts.next()?;
+            let auth = parts.next().unwrap_or("").trim().to_owned();
+            Some((name.to_owned(), auth))
+        })
+        .collect()
+}
+
+fn is_service_shell(shell: &str) -> bool {
+    matches!(
+        shell,
+        "/usr/bin/false" | "/bin/false" | "/sbin/nologin" | "/usr/sbin/nologin" | "/usr/bin/uucp"
+    )
+}
+
+fn is_windows_system_user(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "guest" | "defaultaccount" | "wdagutilityaccount"
+    )
+}
+
+fn assess_macos_h11(
+    users: &[String],
+    shells: &HashMap<String, String>,
+    auths: &HashMap<String, String>,
+) -> H11Assessment {
+    let mut assessment = H11Assessment {
+        evaluated: 0,
+        passwordless: Vec::new(),
+        complete: true,
+    };
+    for user in users {
+        let Some(shell) = shells.get(user) else {
+            assessment.complete = false;
+            continue;
+        };
+        if is_service_shell(shell) {
+            continue;
+        }
+        let Some(auth) = auths.get(user) else {
+            assessment.complete = false;
+            continue;
+        };
+        if auth.is_empty() {
+            assessment.complete = false;
+            continue;
+        }
+        if auth.contains(";DisabledUser;") {
+            continue;
+        }
+        assessment.evaluated += 1;
+        if auth.contains(";ShadowHash;") {
+            continue;
+        }
+        if auth.contains(";PKINIT;")
+            || auth.contains(";SmartCard;")
+            || auth.contains(";Kerberosv5;")
+        {
+            continue;
+        }
+        assessment.passwordless.push(user.clone());
+    }
+    if assessment.evaluated == 0 {
+        assessment.complete = false;
+    }
+    assessment
+}
+
+fn parse_windows_h11_json(text: &str) -> Option<H11Assessment> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let entries = match &value {
+        serde_json::Value::Array(items) => items.as_slice(),
+        serde_json::Value::Object(_) => std::slice::from_ref(&value),
+        _ => return None,
+    };
+    if entries.is_empty() {
+        return None;
+    }
+    let mut assessment = H11Assessment {
+        evaluated: 0,
+        passwordless: Vec::new(),
+        complete: true,
+    };
+    for entry in entries {
+        let name = entry.get("Name")?.as_str()?.to_owned();
+        if is_windows_system_user(&name) {
+            continue;
+        }
+        let Some(enabled) = entry.get("Enabled").and_then(serde_json::Value::as_bool) else {
+            assessment.complete = false;
+            continue;
+        };
+        if !enabled {
+            continue;
+        }
+        let Some(password_required) = entry
+            .get("PasswordRequired")
+            .and_then(serde_json::Value::as_bool)
+        else {
+            assessment.complete = false;
+            continue;
+        };
+        assessment.evaluated += 1;
+        if !password_required {
+            assessment.passwordless.push(name);
+        }
+    }
+    if assessment.evaluated == 0 {
+        assessment.complete = false;
+    }
+    Some(assessment)
+}
+
+fn h11_probe_result(assessment: H11Assessment) -> Probe {
+    let quality = if assessment.complete {
+        DataQuality::Valid
+    } else {
+        DataQuality::Partial
+    };
+    let code = u32::from(assessment.passwordless.is_empty());
+    let raw = serde_json::to_vec(&serde_json::json!({
+        "evaluated": assessment.evaluated,
+        "complete": assessment.complete,
+        "passwordless": assessment.passwordless,
+    }))
+    .unwrap_or_default();
+    Probe::observed(CapabilitySupport::AvailableVerified, quality, code, raw)
+}
+
+pub(crate) fn probe_h11(
+    os: TargetOs,
+    budget: ExecutionBudget,
+    cancel: &CancelToken,
+) -> Result<Probe, PortError> {
+    match os {
+        TargetOs::MacOs => {
+            let Some(users_output) = run_probe(
+                "dscl",
+                &[".", "-list", "/Users", "UniqueID"],
+                budget,
+                cancel,
+            )?
+            else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            if users_output.status_code != Some(0) {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            }
+            let Some(users) = parse_local_users(&crate::stdout_text(&users_output)) else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            let Some(shells_output) = run_probe(
+                "dscl",
+                &[".", "-list", "/Users", "UserShell"],
+                budget,
+                cancel,
+            )?
+            else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            let Some(auths_output) = run_probe(
+                "dscl",
+                &[".", "-list", "/Users", "AuthenticationAuthority"],
+                budget,
+                cancel,
+            )?
+            else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            if shells_output.status_code != Some(0) || auths_output.status_code != Some(0) {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            }
+            let shells = parse_macos_user_shells(&crate::stdout_text(&shells_output));
+            let auths = parse_macos_auth_authorities(&crate::stdout_text(&auths_output));
+            Ok(h11_probe_result(assess_macos_h11(&users, &shells, &auths)))
+        }
+        TargetOs::Windows => {
+            let Some(output) = run_probe(
+                "powershell",
+                &[
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$ErrorActionPreference='Stop'; Get-LocalUser | Select-Object Name,Enabled,PasswordRequired | ConvertTo-Json -Compress",
+                ],
+                budget,
+                cancel,
+            )?
+            else {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            };
+            if output.status_code != Some(0) {
+                return Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED));
+            }
+            match parse_windows_h11_json(&crate::stdout_text(&output)) {
+                Some(assessment) => Ok(h11_probe_result(assessment)),
+                None => Ok(Probe::unavailable(reason_codes::PROBE_EXEC_FAILED)),
             }
         }
         TargetOs::Other => Ok(Probe::unavailable(reason_codes::UNSUPPORTED_OS)),
@@ -656,5 +886,58 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn macos_h11_metadata_never_reads_hashes_and_applies_exceptions() {
+        let shells = parse_macos_user_shells(
+            "alice /bin/zsh\nbob /usr/bin/false\ncarol /bin/bash\ndave /bin/zsh\n",
+        );
+        let auths = parse_macos_auth_authorities(
+            "alice ;ShadowHash;HASHLIST:<redacted>;SecureToken;\nbob ;ShadowHash;HASHLIST:<redacted>;\ncarol ;DisabledUser;\ndave ;PKINIT;\n",
+        );
+        let users = vec![
+            "alice".to_owned(),
+            "bob".to_owned(),
+            "carol".to_owned(),
+            "dave".to_owned(),
+        ];
+        let assessment = assess_macos_h11(&users, &shells, &auths);
+        assert_eq!(assessment.passwordless, Vec::<String>::new());
+        assert_eq!(assessment.evaluated, 2);
+        assert!(assessment.complete);
+    }
+
+    #[test]
+    fn macos_h11_flags_enabled_passwordless_account_and_marks_partial_metadata() {
+        let shells = parse_macos_user_shells("alice /bin/zsh\nbob /bin/zsh\n");
+        let auths = parse_macos_auth_authorities("alice ;SecureToken;\n");
+        let users = vec!["alice".to_owned(), "bob".to_owned()];
+        let assessment = assess_macos_h11(&users, &shells, &auths);
+        assert_eq!(assessment.passwordless, vec!["alice".to_owned()]);
+        assert_eq!(assessment.evaluated, 1);
+        assert!(!assessment.complete);
+    }
+
+    #[test]
+    fn windows_h11_json_filters_system_and_disabled_accounts() {
+        let text = r#"[
+            {"Name":"Alice","Enabled":true,"PasswordRequired":false},
+            {"Name":"Bob","Enabled":true,"PasswordRequired":true},
+            {"Name":"Guest","Enabled":true,"PasswordRequired":false},
+            {"Name":"Carol","Enabled":false,"PasswordRequired":false}
+        ]"#;
+        let assessment = parse_windows_h11_json(text).expect("assessment");
+        assert_eq!(assessment.passwordless, vec!["Alice".to_owned()]);
+        assert_eq!(assessment.evaluated, 2);
+        assert!(assessment.complete);
+    }
+
+    #[test]
+    fn windows_h11_json_marks_unknown_password_requirement_partial() {
+        let text = r#"[{"Name":"Alice","Enabled":true,"PasswordRequired":null}]"#;
+        let assessment = parse_windows_h11_json(text).expect("assessment");
+        assert!(assessment.passwordless.is_empty());
+        assert!(!assessment.complete);
     }
 }

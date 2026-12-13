@@ -58,7 +58,7 @@ Statuts : `S` supporté après acceptance ; `B` best-effort ; `R` refusé avec m
 | H08 | S | TQ→S | B |
 | H09 | B | TQ→S | B |
 | H10 | TQ→S | TQ→S | B |
-| H11 | PU (SPECIFIED) | PU | B |
+| H11 | TQ→S | TQ→S | B |
 | H12 | TQ→S | TQ→S | B |
 | H13 | TQ→S | TQ→S | B |
 | H14 | TQ→S | TQ→S | B |
@@ -76,9 +76,10 @@ Statuts : `S` supporté après acceptance ; `B` best-effort ; `R` refusé avec m
 | H26 | DECLARED | DECLARED | DECLARED |
 
 Rappels : `H03`/`H20` macOS sont `UNAVAILABLE` ; `H09` macOS est informatif et désormais
-collecté (`IMPLEMENTED_UNTESTED`, sans verdict) ; `H11` est `SPECIFIED`/`POLICY_UNRESOLVED` ;
-`H15`/`H19`/`H21` macOS sont `NOT_APPLICABLE_WITH_REASON` ; `H26` est une déclaration
-attribuée sans verdict, collecte/UI livrées.
+collecté (`IMPLEMENTED_UNTESTED`, sans verdict) ; `H11` est une règle metadata-only
+(`TQ→S`, aucune lecture de hash) ; `H15`/`H19`/`H21` macOS sont
+`NOT_APPLICABLE_WITH_REASON` ; `H26` est une déclaration attribuée sans verdict,
+collecte/UI livrées.
 
 ## 3. Matrice réseau R01–R24
 
@@ -96,7 +97,7 @@ attribuée sans verdict, collecte/UI livrées.
 | R10 | B | TQ | B |
 | R11 | B | `UNAVAILABLE:28` | B |
 | R12 | B (`PARTIAL`) | TQ | B |
-| R13 | B | `UNAVAILABLE:28` | B |
+| R13 | B | TQ | B |
 | R14 | B | TQ | B |
 | R15 | B | TQ | B |
 | R16 | B | TQ | B |
@@ -114,7 +115,8 @@ attribuée sans verdict, collecte/UI livrées.
 (`GET /`) ; Oracle `UNAVAILABLE(DEFERRED)`. `R08` est **SNMP UDP/161** (le service `ssh`
 n’active que `R12`). `R06` envoie `USER anonymous`/`PASS anonymous@` ; `R07` négocie RFB ;
 `R12` est limité au banner SSHv2 et retourne `PARTIAL` faute de preuve de configuration.
-`R11`/`R13` sont `UNAVAILABLE:28` sous Windows (outil natif absent). `R24` lit le chiffrement
+`R11` reste `UNAVAILABLE:28` sous Windows (outil natif absent) ; `R13` dispose désormais
+d'une sonde native Windows et reste `TQ` avant qualification. `R24` lit le chiffrement
 Wi-Fi (`system_profiler SPAirPortDataType` / `netsh wlan show interfaces`), pas seulement le
 SSID. `R23` est limité à
 `NEGOTIATE`, sans authentification ni montage. `R20` est actif et séparé. `R17` est hors
@@ -173,18 +175,19 @@ reste à exécuter sur les builds de référence.
 
 - Dénominateur : **22** couples (26 − H23 hors produit − H15/H19/H21 `N/A`).
 - Base `S` : **6** (H01/H04–H08).
-- `TQ→S` : **10** (H10, H12–H14, H16–H18, H22, H24, H25).
-- Cible : **16/22 = 72,7 %** si les 10 passent.
+- `TQ→S` : **11** (H10, H11, H12–H14, H16–H18, H22, H24, H25).
+- Cible : **16/22 = 72,7 %** si les candidats passent.
 - H02 `B` peut ajouter un couple couvert si sa conclusion est prouvée.
-- H03/H09/H11/H20/H26 restent au dénominateur, jamais au numérateur.
+- H03/H09/H20/H26 restent au dénominateur, jamais au numérateur ; H11 est un candidat
+  `TQ→S` metadata-only.
 - Si moins de 16 couples sont couverts : **No-Go** ou remédiation PR0.
 
 ### Windows 26H2
 
 - Dénominateur : **25** couples (26 − H23 hors produit).
-- Candidats `TQ→S` : **23** (H01–H10, H12–H22, H24–H25), dont H03/H15/H19/H20/H21.
+- Candidats `TQ→S` : **24** (H01–H11, H12–H22, H24–H25), dont H03/H15/H19/H20/H21.
 - Cible : **18/25 = 72,0 %**.
-- H11 `PU` et H26 `DECLARED` ne comptent pas.
+- H11 est un candidat metadata-only ; H26 `DECLARED` ne compte pas.
 - Si moins de 18 couples sont couverts : **No-Go** ou remédiation PR0.
 
 Le build Windows 26H2 reste `TQ`/`BLOCKED` tant que `26300.9974` n'est pas vérifié ; cette

@@ -76,7 +76,7 @@ fn windows_host_coverage_arithmetic_matches_manifest() {
         .filter(|entry| entry["status"] == "IMPLEMENTED_UNTESTED")
         .count();
     assert_eq!(denominator, 25);
-    assert_eq!(candidates, 23);
+    assert_eq!(candidates, 24);
     let target = (denominator * 7).div_ceil(10);
     assert_eq!(target, 18, "70 % rounded up");
 }

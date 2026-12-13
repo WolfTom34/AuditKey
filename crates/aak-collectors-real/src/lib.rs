@@ -321,8 +321,6 @@ mod tests {
         assert_eq!(h03.quality, DataQuality::Unknown);
         assert_eq!(h03.observation_code, 0);
 
-        // A control whose policy is unresolved shares the declared status instead of a
-        // contradictory observation.
         let h11 = mac
             .collect_host_control(HostControlId::H11, false, BUDGET, &CancelToken::default())
             .expect("H11 probe");
@@ -330,7 +328,7 @@ mod tests {
             h11.support,
             mac.capability_support(HostControlId::H11, TargetOs::MacOs)
         );
-        assert_eq!(h11.quality, DataQuality::Unknown);
+        assert_ne!(h11.quality, DataQuality::Unknown);
     }
 
     #[cfg(target_os = "macos")]

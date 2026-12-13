@@ -92,3 +92,18 @@ Le split `aak-runtime` / `aak-test-doubles` est **différé à PR3.1** : les mod
 (stockage, auth, temps) restent dans `aak-adapters-sim`, mais les doublures/incidents/commandes
 de laboratoire sont déjà gatés par `test-harness` en PR1. Aucun code réel n'est déplacé dans
 cette phase pour ne pas mélanger le refactor de crates avec la migration de stockage.
+
+## 8. Décisions F3 — H11/R02/R13 (13 décembre 2026)
+
+- **H11** : règle metadata-only sur les comptes locaux interactifs activés ; aucun hash
+  lu. Un compte sans `ShadowHash` et sans `PKINIT`/`SmartCard`/SSO est non conforme ;
+  métadonnée incomplète ⇒ `UNKNOWN`/`INCERTAIN`. Noms internes, redacted shareable ; aucune
+  remédiation V1.
+- **R02** : reste hors V1 / `POLICY_UNRESOLVED` tant qu'une allowlist signée n'existe pas.
+  Une activation future exigera un registre signé par le responsable sécurité, HTTP/HTTPS
+  + SSH, `SECRET_UI`/`POLICY`, une tentative par couple/cible, LAN isolé, autorisation
+  écrite et preuve read-only.
+- **R13** : TLS < 1.2 non conforme ; certificat expiré/non encore valide non conforme
+  seulement avec temps `LocalAnchored` ; self-signed/hostname mismatch/cipher faible
+  incertain. Services TLS déclarés uniquement, handshake borné sans donnée applicative.
+  macOS `openssl s_client`, Windows sonde native `SslStream`.

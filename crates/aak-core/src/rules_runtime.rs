@@ -412,9 +412,20 @@ mod tests {
             AssetId([7; 16]),
             1_700_000_000,
         );
-        assert!(!h11.is_covered);
-        assert!(!h11.is_unfavorable);
-        assert!(h11.priority.is_none());
+        assert!(h11.is_covered);
+        assert!(h11.is_unfavorable);
+        assert_eq!(h11.priority, Some(FindingPriority::Critique));
+
+        let h11_compliant = catalog.evaluate_host_control(
+            HostControlId::H11,
+            TargetOs::MacOs,
+            &output(DataQuality::Valid, 1),
+            scope(),
+            AssetId([7; 16]),
+            1_700_000_000,
+        );
+        assert!(h11_compliant.is_covered);
+        assert!(!h11_compliant.is_unfavorable);
 
         let h01 = catalog.evaluate_host_control(
             HostControlId::H01,

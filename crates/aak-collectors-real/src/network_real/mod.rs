@@ -555,13 +555,69 @@ impl RealNetworkAdapter {
         Ok(Self::raw_output(1, &output.stdout))
     }
 
+    /// Bounded Windows `SslStream` TLS probe. Placeholders are replaced with typed values.
+    const TLS_WINDOWS_SCRIPT: &str = r#"$ErrorActionPreference='Stop'
+$target='__TARGET__'
+$port=__PORT__
+$hostName='__HOST__'
+function Invoke-AakTlsProbe($protocols) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  $ssl = $null
+  try {
+    $client.Connect($target, $port)
+    $stream = $client.GetStream()
+    $script:policyErrors = [System.Net.Security.SslPolicyErrors]::None
+    $callback = [System.Net.Security.RemoteCertificateValidationCallback]{
+      param($sender, $certificate, $chain, $errors)
+      $script:policyErrors = $errors
+      return $true
+    }
+    $ssl = New-Object System.Net.Security.SslStream($stream, $false, $callback)
+    if ($protocols -eq $null) {
+      $ssl.AuthenticateAsClient($hostName)
+    } else {
+      $ssl.AuthenticateAsClient($hostName, $null, $protocols, $false)
+    }
+    $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
+    $now = [DateTime]::UtcNow
+    return [ordered]@{
+      protocol = $ssl.SslProtocol.ToString()
+      cipher = $ssl.CipherAlgorithm.ToString()
+      hash = $ssl.HashAlgorithm.ToString()
+      expired = ($cert.NotAfter.ToUniversalTime() -lt $now)
+      notYetValid = ($cert.NotBefore.ToUniversalTime() -gt $now)
+      nameMismatch = (($script:policyErrors -band [System.Net.Security.SslPolicyErrors]::RemoteCertificateNameMismatch) -ne 0)
+      chainErrors = (($script:policyErrors -band [System.Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors) -ne 0)
+      subject = $cert.Subject
+      issuer = $cert.Issuer
+      notBefore = $cert.NotBefore.ToUniversalTime().ToString('o')
+      notAfter = $cert.NotAfter.ToUniversalTime().ToString('o')
+    }
+  } catch {
+    return $null
+  } finally {
+    if ($ssl -ne $null) { $ssl.Dispose() }
+    $client.Close()
+  }
+}
+$result = Invoke-AakTlsProbe $null
+if ($result -eq $null) {
+  $result = Invoke-AakTlsProbe ([System.Security.Authentication.SslProtocols]::Tls -bor [System.Security.Authentication.SslProtocols]::Tls11)
+}
+if ($result -eq $null) {
+  '{"error":"TLS_PROBE_FAILED"}'
+  exit 1
+}
+$result | ConvertTo-Json -Compress
+"#;
+
     fn tls_output(
         &self,
         target: &NetworkTarget,
         raw: &mut Vec<u8>,
     ) -> Result<BoundedCollectorOutput, PortError> {
         if self.target_os == TargetOs::Windows {
-            return Ok(Self::unavailable(28));
+            return self.tls_output_windows(target, raw);
         }
         let Some(port) = target.port else {
             return Ok(Self::unavailable(13));
@@ -569,6 +625,7 @@ impl RealNetworkAdapter {
         let host = target
             .hostname
             .clone()
+            .filter(|value| Self::is_safe_hostname(value))
             .unwrap_or_else(|| Ipv4Addr::from(target.ipv4).to_string());
         let connect = format!("{}:{port}", Ipv4Addr::from(target.ipv4));
         let Some(output) = run_probe(
@@ -587,13 +644,54 @@ impl RealNetworkAdapter {
         else {
             return Ok(Self::unavailable(13));
         };
-        raw.extend_from_slice(&output.stdout);
-        if output.status_code != Some(0)
-            || !tls_handshake_succeeded(&String::from_utf8_lossy(&output.stdout))
-        {
+        if output.status_code != Some(0) {
             return Ok(Self::unavailable(17));
         }
-        Ok(Self::raw_output(1, &output.stdout))
+        let text = String::from_utf8_lossy(&output.stdout);
+        let Some(observation) = parsers::parse_openssl_tls_brief(&text) else {
+            return Ok(Self::unavailable(17));
+        };
+        let (quality, code) = parsers::classify_tls(&observation);
+        raw.extend_from_slice(&output.stdout);
+        Ok(Self::observed(code, quality, &output.stdout))
+    }
+
+    fn tls_output_windows(
+        &self,
+        target: &NetworkTarget,
+        raw: &mut Vec<u8>,
+    ) -> Result<BoundedCollectorOutput, PortError> {
+        let Some(port) = target.port else {
+            return Ok(Self::unavailable(13));
+        };
+        let host = target
+            .hostname
+            .clone()
+            .filter(|value| Self::is_safe_hostname(value))
+            .unwrap_or_else(|| Ipv4Addr::from(target.ipv4).to_string());
+        let script = Self::TLS_WINDOWS_SCRIPT
+            .replace("__TARGET__", &Ipv4Addr::from(target.ipv4).to_string())
+            .replace("__PORT__", &port.to_string())
+            .replace("__HOST__", &host);
+        let Some(output) = run_probe(
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", script.as_str()],
+            NETWORK_PROBE_BUDGET,
+            &CancelToken::default(),
+        )?
+        else {
+            return Ok(Self::unavailable(17));
+        };
+        if output.status_code != Some(0) {
+            return Ok(Self::unavailable(17));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let Some(observation) = parsers::parse_windows_tls_json(&text) else {
+            return Ok(Self::unavailable(17));
+        };
+        let (quality, code) = parsers::classify_tls(&observation);
+        raw.extend_from_slice(&output.stdout);
+        Ok(Self::observed(code, quality, &output.stdout))
     }
 
     /// Real observation that is not yet qualified: `ImplementedUntested`, explicit quality.

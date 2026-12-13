@@ -55,6 +55,7 @@ sécurité/acceptance.
 | `QUALIFICATION-STATUS.md` | Q3/Q4 — pré-état macOS, 0 action qualifiée |
 | `NETWORK-POLICY-DECISIONS.md` | Décisions Lot 4 — R02/R06/R07/R08/R11–R13/R24, R03, élévation |
 | `LOT5-RELEASE-READINESS.md` | Lot 5 — dry-run PR8 et matrice des blocages externes |
+| `DECISIONS-F3-H11-R02-R13.md` | Décisions F3 — H11 metadata-only, R02 hors V1, règle R13 |
 | `UX-COMMANDE.md` | Décisions UX de protection de la commande client |
 | `ORDER-KEY-UPLOAD-CONTRACT.md` | H3 — contrat d'envoi de la clé publique au site |
 | `ACCEPTANCE-H6-MANUAL-MACOS.md` | Runbook de pré-acceptation manuelle macOS |

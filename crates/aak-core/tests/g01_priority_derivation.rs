@@ -40,10 +40,7 @@ fn unresolved_controls_keep_their_motivated_blockers() {
         .filter(|entry| entry.kind == ControlKind::PolicyUnresolved)
         .map(|entry| entry.id.as_str())
         .collect();
-    assert_eq!(
-        unresolved,
-        ["R-02", "R-10", "R-12", "R-13", "R-15", "R-21", "R-22", "H-11"]
-    );
+    assert_eq!(unresolved, ["R-02", "R-10", "R-12", "R-15", "R-21", "R-22"]);
     for entry in ruleset
         .control
         .iter()

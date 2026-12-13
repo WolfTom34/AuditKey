@@ -9,7 +9,9 @@
 //! output never becomes a negative observation. It becomes `Unavailable` or `Unknown`/`Partial`.
 
 use crate::local_identity::{detect_target_os, read_minimal_identity, stdout_text};
-use crate::m04_identity_collectors::{probe_h10, probe_h12, probe_h13, probe_h14, probe_h15};
+use crate::m04_identity_collectors::{
+    probe_h10, probe_h11, probe_h12, probe_h13, probe_h14, probe_h15,
+};
 use crate::m05_exposure_collectors::{probe_h16, probe_h17, probe_h18};
 use crate::m06_peripherals_collectors::{probe_h19, probe_h20, probe_h21};
 use crate::m07_software_collectors::{probe_h22, probe_h24};
@@ -650,9 +652,7 @@ fn probe(
         HostControlId::H08 => probe_h08(os, budget, cancel),
         HostControlId::H09 => probe_h09(os, budget, cancel),
         HostControlId::H10 => probe_h10(os, budget, cancel),
-        HostControlId::H11 => Ok(Probe::static_support(
-            CapabilitySupport::SpecifiedNotDelivered,
-        )),
+        HostControlId::H11 => probe_h11(os, budget, cancel),
         HostControlId::H12 => probe_h12(os, budget, cancel),
         HostControlId::H13 => probe_h13(os, budget, cancel),
         HostControlId::H14 => probe_h14(os, budget, cancel),
@@ -765,7 +765,7 @@ impl HostCollectorPort for RealHostCollector {
         }
         match control {
             HostControlId::H02 => CapabilitySupport::ImplementedUntested,
-            HostControlId::H11 => CapabilitySupport::SpecifiedNotDelivered,
+            HostControlId::H11 => CapabilitySupport::ImplementedUntested,
             HostControlId::H23 => CapabilitySupport::Unavailable { reason_code: 1123 },
             HostControlId::H26 => CapabilitySupport::Declared,
             HostControlId::H03 if os == TargetOs::MacOs => CapabilitySupport::Unavailable {

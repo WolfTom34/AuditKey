@@ -114,7 +114,7 @@ Registre : `REMEDIATION-CLASSIFICATION-V3.md`.
 | POST-PILOTE-01 | ~~Étape 9~~ | **R6 (D20)** |
 | POST-PILOTE-02 | ~~Licence 365 j~~ | **R6 (D22)** |
 | POST-PILOTE-03 | Chiffrement au repos | R6 |
-| POST-PILOTE-04 | R02/H11/R10/R24 | R6 |
+| POST-PILOTE-04 | R02/R10/R24 (H11/R13 fermés F3) | R6 |
 | POST-PILOTE-05 | Alfred complet | R1 |
 | POST-PILOTE-06 | H04-A UX | R1 |
 | POST-PILOTE-07 | ~~Licence à acheter~~ | **R6 (D22)** |

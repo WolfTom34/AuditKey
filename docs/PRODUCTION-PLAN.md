@@ -63,7 +63,7 @@ Chemin critique : **PR0 → PR1 → PR2 → PR3 → PR6 → PR7 → PR8**. PR4/P
 
 ### Hôte H01–H26
 
-Les collecteurs `H01`–`H26` existent dans le dépôt avec des statuts **hétérogènes** : `IMPLEMENTED_UNTESTED` (dont H09 macOS depuis F2, 12 décembre 2026), `SPECIFIED` (`H11`), `UNAVAILABLE` (`H03` macOS, `H20` macOS, `H23`), `NOT_APPLICABLE_WITH_REASON` (`H15`, `H19`, `H21` macOS) ou `DECLARED` (`H26` : déclaration attribuée sans verdict, collecte/UI livrées) ; `H23` est hors produit. Le plan ne prévoit pas de réécriture complète : PR0 fige leurs statuts et refus, PR8 exécute l’acceptance. Les gaps Windows `H10`–`H26` et les réserves `H02/H03/H09/H11/H20` doivent être budgétés comme remédiation/acceptance.
+Les collecteurs `H01`–`H26` existent dans le dépôt avec des statuts **hétérogènes** : `IMPLEMENTED_UNTESTED` (dont H09 macOS depuis F2 et H11 depuis F3), `UNAVAILABLE` (`H03` macOS, `H20` macOS, `H23`), `NOT_APPLICABLE_WITH_REASON` (`H15`, `H19`, `H21` macOS) ou `DECLARED` (`H26` : déclaration attribuée sans verdict, collecte/UI livrées) ; `H23` est hors produit. Le plan ne prévoit pas de réécriture complète : PR0 fige leurs statuts et refus, PR8 exécute l’acceptance. Les gaps Windows restants et les réserves de qualification `H02/H03/H09/H11/H20` doivent être budgétés comme remédiation/acceptance.
 
 ### Non-goals
 
@@ -456,7 +456,8 @@ Définitions : `S` = production supporté après acceptance ; `B` = best-effort,
 | Activation/D01–D07 | S | B | TQ | B |
 | NET00–NET08 | S | B | TQ | B |
 | R01–R19 | B | B | TQ | B |
-| R02/R10/R12/R13/R15/R21/R22 | PU | PU | PU | PU |
+| R02/R10/R12/R15/R21/R22 | PU | PU | PU | PU |
+| R13 | B | B | TQ | B |
 | R17/H23 | hors dénominateur | hors dénominateur | hors dénominateur | hors dénominateur |
 | R20 | S | B | TQ | B |
 | R23/R24 | B | B | TQ | B |
@@ -465,7 +466,7 @@ Définitions : `S` = production supporté après acceptance ; `B` = best-effort,
 | H03 | R (UNAVAILABLE) | R | TQ | B |
 | H09 | B | B | TQ | B |
 | H10–H26 | TQ→S | B | TQ→S | B |
-| H11 | PU (POLICY_UNRESOLVED) | PU | TQ | B |
+| H11 | TQ→S | B | TQ→S | B |
 | H15 | N/A | N/A | TQ | B |
 | H19/H21 | N/A | N/A | TQ | B |
 | H20 | R (UNAVAILABLE) | R | TQ | B |

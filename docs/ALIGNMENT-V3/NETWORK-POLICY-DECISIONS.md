@@ -27,8 +27,9 @@ dénominateur et ne compte jamais comme couvert.
 
 ## 4. R11 / R12 / R13 sous Windows
 
-- `R11` (NFS) et `R13` (TLS) nécessitent `showmount`/`openssl`, absents du Windows de
-  référence : `UNAVAILABLE(28)` explicite, jamais un échec silencieux.
+- `R11` (NFS) reste `UNAVAILABLE(28)` : `showmount` est absent du Windows de référence.
+- `R13` (TLS) dispose désormais d'une sonde native Windows `SslStream` (sans `openssl`) :
+  `IMPLEMENTED_UNTESTED`, `TQ`. La règle F3 est définie au § 9.
 - `R12` est limité au banner SSH. SSHv2 seul ne prouve pas une mauvaise configuration :
   `IMPLEMENTED_UNTESTED` + `PARTIAL`, jamais un verdict favorable inventé.
 
@@ -58,8 +59,38 @@ projection expose `elevated` et l’UI avertit que les contrôles concernés res
 par contrôle n’est déclenché. L’élévation est donc un choix d’exécution visible, pas une
 autorisation implicite.
 
-## 9. Décisions encore ouvertes
+## 9. Décisions F3 (13 décembre 2026)
 
-- `H11` : source de politique locale non livrée → `POLICY_UNRESOLVED`.
-- `R02` : aucun couple par défaut autorisé.
+### H11 — comptes sans mot de passe
+
+- Périmètre : comptes locaux **interactifs activés** ; hors système, service, invité et
+  désactivés.
+- « Sans mot de passe » : aucun `ShadowHash` et aucun mécanisme passwordless approuvé
+  (`PKINIT`, `SmartCard`, SSO/Kerberos).
+- Sources : macOS `dscl` (`UniqueID`, `UserShell`, `AuthenticationAuthority`) et Windows
+  `Get-LocalUser` (`Name`, `Enabled`, `PasswordRequired`), **métadonnées seules, aucun hash**.
+- Verdict : `NON_CONFORME` si un compte activé est sans mot de passe et sans exception ;
+  `UNKNOWN`/`INCERTAIN` si la métadonnée est incomplète.
+- Noms en preuve interne, redacted shareable ; aucune remédiation V1.
+
+### R02 — identifiants par défaut
+
+- **Reste hors V1 / `POLICY_UNRESOLVED`** tant qu’une allowlist signée n’existe pas.
+- Conditions d’une activation future : registre signé par le responsable sécurité,
+  HTTP/HTTPS + SSH, secrets via `SECRET_UI`/`POLICY`, une seule tentative par couple/cible,
+  preuve auth + banner/page read-only, LAN isolé, autorisation écrite, opt-in par cible.
+
+### R13 — TLS
+
+- TLS < 1.2 : `NON_CONFORME`.
+- Certificat expiré/non encore valide : `NON_CONFORME` seulement si le temps est
+  `LocalAnchored` ; sinon `UNKNOWN`/`PARTIAL`.
+- Self-signed/hostname mismatch/cipher faible : `INCERTAIN` tant que la politique cipher
+  n’est pas définie.
+- Services TLS déclarés uniquement, pas de balayage ; handshake borné, sans auth client,
+  aucune donnée applicative.
+
+## 10. Décisions encore ouvertes
+
+- `R02` : activation future conditionnée à l’allowlist signée ci-dessus.
 - `SRVSVC`/R01 : hors tranche H-14, à planifier après la session/tree.

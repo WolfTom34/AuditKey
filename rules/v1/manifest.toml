@@ -7,4 +7,4 @@ source_refs = [
   "docs/aak/AAK_Decisions_2026-11-05.md",
   "docs/aak/g01/AAK_G01_Registre_v1.md",
 ]
-sha256 = "dee2fcf1fa86441a293038eea01d50440c1608adfd605754d882ef149a6698b3"
+sha256 = "4f97e5dd323b7ce34db7850ff10a3ba57398622457a79c25c710f1bb77f63253"
