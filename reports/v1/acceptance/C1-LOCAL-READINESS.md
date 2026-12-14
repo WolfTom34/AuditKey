@@ -31,11 +31,11 @@ Statut : **préflight local**, 14 décembre 2026. Aucune acceptance C1 n'est rev
 
 | Workflow | Run | Résultat |
 |---|---|---|
-| `ci-macos` | `49274667072` | **success** (1 h 20) |
-| `ci-windows` | `49274667108` | **success** (47 min) |
+| `ci-macos` | `49310935892` | **success** (1 h 20) |
+| `ci-windows` | `49310936031` | **success** (49 min) |
 
-Les deux workflows sont verts sur `d7d1481`, qui contient les correctifs a11y, le test DOM
-et le mapping H3.
+Les deux workflows sont verts sur `d74708a`, qui contient le découpage `app.ts`, les
+correctifs a11y, le test DOM et le mapping H3.
 
 ## 3. Ce qui reste pour C1 réel
 

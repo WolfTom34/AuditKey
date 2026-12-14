@@ -80,8 +80,8 @@ enregistrés. Les certificats et la notarisation restent externes au dépôt.
 
 Le dépôt est public : les workflows GitHub Actions sont gratuits. La preuve CI reste
 obligatoire ; une exécution locale ne la remplace pas. Preuve actuelle :
-`inputs/acceptance/ci-proof.json` (runs macOS `49274667072`, Windows `49274667108` sur le
-candidat `d7d1481`).
+`inputs/acceptance/ci-proof.json` (runs macOS `49310935892`, Windows `49310936031` sur le
+candidat `d74708a`).
 
 ## 6. Qualification EC
 

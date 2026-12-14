@@ -3,7 +3,7 @@
 Statut : **vérification locale automatisée**, 14 décembre 2026. Aucune validation
 VoiceOver/NVDA, zoom ou contraste réel n'est revendiquée.
 
-Base : `661a17c` (découpage UI) + correctifs a11y locaux.
+Base : `d74708a` (découpage UI) + correctifs a11y locaux.
 Machine : macOS 27.2.1 `26B131`, Mac15,6.
 
 ## 1. Vérifications automatisées
