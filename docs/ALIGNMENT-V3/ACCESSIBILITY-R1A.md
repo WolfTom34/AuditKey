@@ -1,6 +1,10 @@
 # R1a-06 — Accessibilité de base
 
 Statut : **automatisé OK**, vérification manuelle VoiceOver/NVDA à compléter.
+
+> **Revue locale V3 (14 décembre 2026)** : 200 tests UI, typecheck et build verts ;
+> correctifs a11y locaux dans `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md`.
+> VoiceOver, NVDA, zoom et contrastes réels restent non exécutés.
 Périmètre : UI seule. Aucun changement de schéma, de preuve ou d’export.
 
 ## 1. Livré
