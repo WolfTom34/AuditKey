@@ -1,6 +1,6 @@
 # Statut de qualification EC — Q4
 
-Statut : arrêté au 8 décembre 2026.
+Statut : arrêté au 14 décembre 2026.
 Référence : `QUALIFICATION-PROTOCOL.md`, `DECISIONS-D16.md`, `docs/RELEASE-EVIDENCE.md` §6.
 
 ## Résultat
@@ -12,12 +12,14 @@ contrôles requis.
 | Élément | Résultat |
 |---|---|
 | Mac de référence | macOS 27.2.1 `26B131`, `Mac15,6` |
-| Pré-état macOS | Exécuté en lecture seule sur 11 actions |
-| Preuve | `reports/qualification/macos/pre-state.jsonl` |
-| `apply` macOS | **Non exécuté** — Mac de référence non jetable |
-| Windows 26H2 `26300.9974` | **Non disponible** |
+| Pré-état macOS | Exécuté en lecture seule sur 11 actions (rafraîchi le 14 décembre 2026) |
+| Preuve | `reports/qualification/macos/pre-state-2026-12-14.jsonl` (SHA-256 `5521acc4…`) |
+| `apply` macOS | **Non exécuté** — Mac de travail non jetable ; aucun VM/outil de virtualisation |
+| Windows 26H2 `26300.9974` | **Non disponible** — aucune VM x64 |
+| Paquets REM07/REM22 | **Absents** — aucun `ec-packages/catalog.json` |
 | Manifeste `qualification/macos.json` | **Aucun** — liste compilée vide |
 | Actions qualifiées | **0 / 17** |
+| `C_lab` | `9c01547` — `check-release=OK`, binaires non signés |
 
 ## Pré-état macOS observé
 
@@ -50,18 +52,19 @@ verdict et empêcherait le runtime de refuser l'action non qualifiée.
 
 ## Conditions pour reprendre Q3/Q4
 
-- VM macOS jetable ou second Mac `26B131` ;
+- VM macOS jetable ou second Mac `26B131` (aucun outillage VM installé sur le poste de travail) ;
 - machine ou VM Windows 26H2 `26300.9974` ;
-- paquets signés REM07/REM22 ;
+- paquets signés REM07/REM22 + catalogue `ec-packages` ;
 - partage de test REM12, extension réelle REM20, volume REM21 ;
 - exécution des cinq contrôles et enregistrement des preuves avec
   `scripts/ec-qualification.py record <os> <REMxx> ...` ;
 - génération du manifeste avec `scripts/ec-qualification.py manifest <os>` ;
 - `scripts/check-ec-qualification.sh <fichier>` doit retourner `OK`.
 
-Séquence D16 : gel de la source, build `C_lab`, E5 sur machines de référence, génération du
-manifeste, build `C_rel`, puis R6. `C_lab` et `C_rel` partagent le même commit ; seul le
-manifeste compilé diffère.
+Séquence D16 : gel de la source, build `C_lab` (`9c01547`, vérifié), E5 sur machines de
+référence, génération du manifeste, build `C_rel`, puis R6. `C_lab` et `C_rel` partagent le
+même commit ; seul le manifeste compilé diffère. Préflight détaillé :
+`reports/qualification/E5-READINESS.md`.
 
 Tant que ces conditions ne sont pas remplies, les actions restent bloquées en PRODUCTION par
 `EC_UNQUALIFIED_IN_PRODUCTION`.
