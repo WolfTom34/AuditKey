@@ -14,6 +14,11 @@ Le serveur de développement utilise `MockBridge` : environnement `TEST`, aucun 
 aucune clé, aucun réseau. C'est la cible de triage a11y. La preuve R6 finale doit être refaite
 sur le build Tauri/WebView qualifié.
 
+**Limite du MockBridge** : il permet de parcourir le shell, `commande`, `activation`,
+`entreprise`, `auditeur` et les états vides. Il ne permet pas d'atteindre D03 (`declaration`)
+ni les écrans riches (`postes`, `poste`, `remediation`, `cloture`, `rapport`) : ces preuves
+exigent une mission `TEST` préparée dans le cockpit classique ou le build Tauri.
+
 ## Fichiers à remplir
 
 | Fichier | Contenu |

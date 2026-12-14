@@ -3,7 +3,18 @@
 import { button, card, chip, kv, notice } from "../components";
 import { h } from "../dom";
 import type { ScreenContext } from "./context";
-import { countBits, HOST_READY, MODULES, selectedHost } from "./hosts-shared";
+import { countBits, HOST_READY, selectedHost } from "./hosts-shared";
+
+const MODULES = [
+  "Système et mises à jour",
+  "Protections de la machine",
+  "Chiffrement et démarrage",
+  "Comptes et accès",
+  "Exposition locale",
+  "Médias et fuites",
+  "Logiciels",
+  "Sauvegarde"
+] as const;
 
 export function posteContent(ctx: ScreenContext): readonly Node[] {
   const host = selectedHost(ctx);

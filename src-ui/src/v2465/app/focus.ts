@@ -18,7 +18,8 @@ export class FocusKeeper {
     return this.lastRenderedScreen === screen;
   }
 
-  capture(screen: ScreenId): FocusSnapshot | null {    const active = document.activeElement;
+  capture(screen: ScreenId): FocusSnapshot | null {
+    const active = document.activeElement;
     if (!(active instanceof HTMLElement) || active === document.body) return null;
     const focusables = this.focusableElements();
     const index = focusables.indexOf(active);

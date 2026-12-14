@@ -2,17 +2,6 @@
 
 import type { ScreenContext } from "./context";
 
-export const MODULES = [
-  "Système et mises à jour",
-  "Protections de la machine",
-  "Chiffrement et démarrage",
-  "Comptes et accès",
-  "Exposition locale",
-  "Médias et fuites",
-  "Logiciels",
-  "Sauvegarde"
-] as const;
-
 export const HOST_READY = new Set(["BASELINE_CLOSED", "MODULES_OPEN", "CLOSED"]);
 
 export function countBits(mask: number): number {
