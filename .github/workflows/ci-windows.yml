@@ -8,10 +8,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check-windows:
     name: check (windows-latest)
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -20,6 +25,9 @@ jobs:
         with:
           toolchain: 1.100.0
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-on-failure: true
       - name: Install cargo-audit
         # The windows-latest image no longer ships `unzip`, so the prebuilt
         # install-action path fails before check-all. Build the pinned tool.

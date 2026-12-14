@@ -10,7 +10,7 @@ Deux workflows indépendants s'exécutent sur `push`, `pull_request` et `workflo
 
 | Workflow | Runner | Contenu |
 |---|---|---|
-| `ci-macos.yml` | `macos-latest` | `check-all` + couverture `cargo llvm-cov` |
+| `ci-macos.yml` | `macos-latest` | `check-all` ; couverture `cargo llvm-cov` sur `main`, tags et dispatch manuel |
 | `ci-windows.yml` | `windows-latest` | `check-all` |
 
 Chaque workflow est en `permissions: contents: read`, ne persiste pas les credentials de
@@ -20,6 +20,13 @@ checkout, épingle les actions par SHA et exécute `npm ci --ignore-scripts`. Il
 tests UI, audit npm production, paquet, manifeste de capacités, littéraux de règles, scan de
 secrets, `cargo audit`). Le workflow macOS installe aussi `llvm-tools-preview` et
 `cargo-llvm-cov` pour `./scripts/coverage.sh`.
+
+Le cache Rust `Swatinem/rust-cache` (épinglé par SHA) couvre `target`, le registre Cargo et
+`~/.cargo/bin`. Sans lui, chaque run recompilait ~546 dépendances à froid : 38 min de
+`check-all` et 34 min de couverture sur macOS, 41 min de `check-all` sur Windows. La
+couverture n'est plus exécutée sur chaque push de branche ; elle reste disponible par
+`workflow_dispatch` ou sur `main`/tag. Une concurrence par ref annule proprement les runs
+remplacés.
 
 Sous Windows, `cargo-audit` est compilé avec `cargo install --locked --version 0.23.0` :
 l'image `windows-latest` ne fournit plus `unzip`, ce qui faisait échouer l'action
@@ -31,6 +38,9 @@ La séparation évite qu'un échec Windows n'annule le job macOS resté en file 
 
 - Dépôt **public** ; GitHub Actions est gratuit.
 - CI V3 verte sur `d74708a` : macOS `49310935892`, Windows `49310936031`.
+- Le run macOS `49328389376` sur le commit documentaire `1100363` a été annulé par
+  l'infrastructure après 15 min, sans log de test ; il a été relancé. Un job `cancelled`
+  sans étape en échec n'est pas un échec de code.
 - Windows : `cargo-audit` compilé localement ; le premier run après ce correctif a révélé
   un échec de compilation latent (`macos_helper` gated macOS), corrigé par un stub
   non-macOS et des dépendances ciblées.
