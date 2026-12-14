@@ -3,7 +3,7 @@
 Statut : **vérification locale automatisée**, 14 décembre 2026. Aucune validation
 VoiceOver/NVDA, zoom ou contraste réel n'est revendiquée.
 
-Base : `39f3978` + correctifs a11y locaux.
+Base : `661a17c` (découpage UI) + correctifs a11y locaux.
 Machine : macOS 27.2.1 `26B131`, Mac15,6.
 
 ## 1. Vérifications automatisées
@@ -19,13 +19,13 @@ Machine : macOS 27.2.1 `26B131`, Mac15,6.
 
 | Fichier | Constat | Correctif |
 |---|---|---|
-| `src-ui/src/v2465/screens/hosts.ts` | champ de justification sans label | `aria-label` lié à la règle ; `autocomplete=off` |
+| `src-ui/src/v2465/screens/hosts-poste.ts` | champ de justification sans label | `aria-label` lié à la règle ; `autocomplete=off` |
 | `src-ui/src/v2465/shell.ts` | boutons de phase sans action et `disabled="false"` | phases actionnables quand le rail est autorisé ; `disabled` booléen corrigé ; sous-boutons corrigés |
 | `src-ui/src/v2465/components.ts` | cartes en `h3` sans `h2` | titres de carte en `h2` |
 | `src-ui/src/v2465/components.ts` | tables sans nom accessible | `caption` visuellement masqué dérivé des en-têtes |
 | `src-ui/src/v2465/shell.ts` | journal non annoncé | `role="log"`, `aria-live="polite"`, `aria-relevant="additions"` |
 | `src-ui/src/v2465/theme.css` | `--muted` clair à 4,45:1 sur le fond | `#5b6b80` → **5,08:1** |
-| `src-ui/src/v2465/screens/*` | champs code/ID sans `autocomplete`/`spellcheck` | ajout sur les champs concernés |
+| `src-ui/src/v2465/screens/network-*.ts` | champs code/ID sans `autocomplete`/`spellcheck` | ajout sur les champs concernés |
 
 ## 3. Contrastes calculés
 
@@ -50,6 +50,7 @@ Non exécutés par l'agent, à réaliser sur le build pilote :
 - Contraste réel sur le thème clair/sombre du build.
 - FR/EN sur tous les écrans.
 
+Campagne manuelle : `reports/v1/pilot/accessibility/ui-v2465/README-manual.md`.
 Protocole : `docs/ALIGNMENT-V3/ACCESSIBILITY-MANUAL-R6.md`.
 
 ## 5. Limites

@@ -3,6 +3,10 @@
 Statut : **protocole mis à jour pour la cible V24.6.5, non exécuté**. Aucune validation
 VoiceOver/NVDA, zoom ou contraste réel n'est revendiquée dans ce document.
 
+Kit d'exécution prêt : `reports/v1/pilot/accessibility/ui-v2465/README-manual.md`.
+Gabarits `NOT_RUN` et cible de triage `MockBridge` (browser, `?ui=v2465`) ; la preuve finale
+reste à produire sur le build Tauri/WebView qualifié.
+
 Objectif : produire une preuve datée, attribuée et reproductible avant la démonstration
 pilote. Un échec bloquant impose un No-Go R6 ou une réserve signée par le porteur produit.
 

@@ -1,0 +1,9 @@
+element,foreground,background,ratio_expected,ratio_measured,status,reserve
+texte principal,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+texte secondaire,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+badge ok,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+badge warn,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+badge risk,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+badge info,NOT_RUN,NOT_RUN,>=4.5,NOT_RUN,NOT_RUN,
+etat desactive,NOT_RUN,NOT_RUN,>=3.0,NOT_RUN,NOT_RUN,
+focus visible,NOT_RUN,NOT_RUN,>=3.0,NOT_RUN,NOT_RUN,
