@@ -55,11 +55,32 @@ export function postesContent(ctx: ScreenContext): readonly Node[] {
     )
   ]);
   const assetId = h("input", {
-    attrs: { type: "text", placeholder: "32 caractères hexadécimaux" }
+    attrs: {
+      type: "text",
+      placeholder: "32 caractères hexadécimaux…",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
   });
-  const displayName = h("input", { attrs: { type: "text", placeholder: "Nom du poste" } });
-  const hostname = h("input", { attrs: { type: "text", placeholder: "pc-01" } });
-  const hardwareId = h("input", { attrs: { type: "text", placeholder: "Identifiant matériel" } });
+  const displayName = h("input", {
+    attrs: { type: "text", placeholder: "Nom du poste…", autocomplete: "off" }
+  });
+  const hostname = h("input", {
+    attrs: {
+      type: "text",
+      placeholder: "pc-01",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
+  });
+  const hardwareId = h("input", {
+    attrs: {
+      type: "text",
+      placeholder: "Identifiant matériel…",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
+  });
   return [
     ...(projection.elevated
       ? []
@@ -189,7 +210,12 @@ export function posteContent(ctx: ScreenContext): readonly Node[] {
           candidate.findingRuleIds.includes(finding.ruleId)
       );
       const justification = h("input", {
-        attrs: { type: "text", placeholder: "Justification si report/refus" }
+        attrs: {
+          type: "text",
+          placeholder: "Justification si report/refus…",
+          "aria-label": `Justification — règle ${finding.ruleId}`,
+          autocomplete: "off"
+        }
       });
       const decide = (decision: "FIX_NOW" | "LATER" | "DO_NOT_FIX"): void => {
         const text = justification.value.trim();
@@ -330,10 +356,29 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
           h("option", { value: String(Number(code.replace("REM", ""))) }, code)
         )
       );
-      const profile = h("input", { attrs: { type: "text", placeholder: "Profil (si requis)" } });
-      const sid = h("input", { attrs: { type: "text", placeholder: "SID (si requis)" } });
+      const profile = h("input", {
+        attrs: {
+          type: "text",
+          placeholder: "Profil (si requis)…",
+          autocomplete: "off",
+          spellcheck: "false"
+        }
+      });
+      const sid = h("input", {
+        attrs: {
+          type: "text",
+          placeholder: "SID (si requis)…",
+          autocomplete: "off",
+          spellcheck: "false"
+        }
+      });
       const ruleName = h("input", {
-        attrs: { type: "text", placeholder: "Nom de règle (si requis)" }
+        attrs: {
+          type: "text",
+          placeholder: "Nom de règle (si requis)…",
+          autocomplete: "off",
+          spellcheck: "false"
+        }
       });
       items.push(
         card(
@@ -398,7 +443,11 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
     );
     if (!projection.ecProposalApproved) {
       const conflictSource = h("input", {
-        attrs: { type: "text", placeholder: "Source consultée (GPO, MDM, EDR…)" }
+        attrs: {
+          type: "text",
+          placeholder: "Source consultée (GPO, MDM, EDR…)",
+          autocomplete: "off"
+        }
       });
       items.push(
         card(

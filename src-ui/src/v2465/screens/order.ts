@@ -112,6 +112,7 @@ export function activationContent(ctx: ScreenContext): readonly HTMLElement[] {
       attrs: {
         type: "text",
         autocomplete: "off",
+        spellcheck: "false",
         "aria-label": "Envelope ID du contrat"
       },
       on: {

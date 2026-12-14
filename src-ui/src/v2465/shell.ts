@@ -428,6 +428,10 @@ export function shell(options: ShellOptions): HTMLElement {
       PHASES.map((phase, index) => {
         const active = phase.id === currentPhase.id;
         const done = index < currentPhaseIndex;
+        const phaseTarget = phase.screens.find(
+          (item) => gateFor(options.gates, item)?.allowed !== false
+        );
+        const phaseDisabled = !railEnabled || !phaseTarget;
         return h(
           "div",
           {},
@@ -435,11 +439,22 @@ export function shell(options: ShellOptions): HTMLElement {
             "button",
             {
               class: `stp${active ? " active" : ""}${done ? " done" : ""}`,
+              disabled: phaseDisabled,
               attrs: {
                 type: "button",
                 "aria-current": active ? "step" : undefined,
-                disabled: !railEnabled,
-                title: railEnabled ? undefined : text("Navigation guidée", "Guided navigation")
+                title: railEnabled
+                  ? phaseTarget
+                    ? undefined
+                    : text("Aucun écran disponible", "No available screen")
+                  : text("Navigation guidée", "Guided navigation")
+              },
+              on: {
+                click: () => {
+                  if (phaseTarget) {
+                    options.onNavigate?.(phaseTarget);
+                  }
+                }
               }
             },
             h("span", { class: "n" }, phase.number),
@@ -456,10 +471,10 @@ export function shell(options: ShellOptions): HTMLElement {
                     "button",
                     {
                       class: `sub${item === screen ? " on" : ""}`,
+                      disabled,
                       attrs: {
                         type: "button",
                         "aria-current": item === screen ? "step" : undefined,
-                        disabled,
                         title: itemGate?.allowed === false ? itemGate.reasonText ?? itemGate.reasonCode : undefined
                       },
                       on: { click: () => options.onNavigate?.(item) }
@@ -547,7 +562,10 @@ export function shell(options: ShellOptions): HTMLElement {
     ),
     h(
       "div",
-      { class: "log" },
+      {
+        class: "log",
+        attrs: { role: "log", "aria-live": "polite", "aria-relevant": "additions" }
+      },
       (options.journal ?? []).map((entry) =>
         h(
           "div",

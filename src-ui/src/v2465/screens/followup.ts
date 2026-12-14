@@ -24,7 +24,7 @@ export function suiviContent(ctx: ScreenContext): readonly Node[] {
   const now = Math.floor(Date.now() / 1000);
   const pathInput = h("input", {
     value: ctx.keyADir,
-    attrs: { type: "text", placeholder: "/Volumes/CLE-A", "aria-label": "Chemin de la Clé A" },
+    attrs: { type: "text", placeholder: "/Volumes/CLE-A", "aria-label": "Chemin de la Clé A", autocomplete: "off" },
     on: {
       input: (event) => ctx.setKeyADir((event.target as HTMLInputElement).value)
     }
@@ -57,7 +57,7 @@ export function suiviContent(ctx: ScreenContext): readonly Node[] {
       .map((mission) => h("option", { value: mission.auditId }, missionLabel(mission)))
   );
   const dateInput = h("input", {
-    attrs: { type: "date", "aria-label": "Date du prochain audit" }
+    attrs: { type: "date", "aria-label": "Date du prochain audit", autocomplete: "off" }
   });
   const plan = button(
     "Planifier",
@@ -151,20 +151,20 @@ export function nouvelAuditContent(ctx: ScreenContext): readonly HTMLElement[] {
   );
   const auditId = h("input", {
     value: randomHex32(),
-    attrs: { type: "text", "aria-label": "Nouvel audit ID" }
+    attrs: { type: "text", "aria-label": "Nouvel audit ID", autocomplete: "off", spellcheck: "false" }
   });
   const keyAId = h("input", {
-    attrs: { type: "text", placeholder: "32 hexadécimaux", "aria-label": "Key A ID" }
+    attrs: { type: "text", placeholder: "32 hexadécimaux", "aria-label": "Key A ID", autocomplete: "off", spellcheck: "false" }
   });
   const assetId = h("input", {
     value: closed[0]?.assetId ?? "",
-    attrs: { type: "text", "aria-label": "Asset ID" }
+    attrs: { type: "text", "aria-label": "Asset ID", autocomplete: "off", spellcheck: "false" }
   });
   const keyBDir = h("input", {
-    attrs: { type: "text", placeholder: "/Volumes/CLE-B", "aria-label": "Clé B" }
+    attrs: { type: "text", placeholder: "/Volumes/CLE-B", "aria-label": "Clé B", autocomplete: "off" }
   });
   const envelopeId = h("input", {
-    attrs: { type: "text", placeholder: "Envelope ID du nouveau contrat", "aria-label": "Envelope ID" }
+    attrs: { type: "text", placeholder: "Envelope ID du nouveau contrat", "aria-label": "Envelope ID", autocomplete: "off", spellcheck: "false" }
   });
   const environment = h(
     "select",

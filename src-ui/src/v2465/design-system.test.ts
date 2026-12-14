@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { chip, kv, notice, table } from "./components";
+import { card, chip, kv, notice, table } from "./components";
 import { h, patch } from "./dom";
 import {
   BUSINESS_SCREENS,
@@ -62,6 +62,7 @@ describe("design system V24.6.5", () => {
     expect(root.textContent).toContain("Rapport non validé");
     expect(root.textContent).toContain("Vérifiez les informations");
     expect(root.textContent).toContain("Journal de session");
+    expect(root.querySelector(".log")?.getAttribute("role")).toBe("log");
     expect(root.textContent).toContain("Contenu de l'écran");
     expect(root.querySelector('input[type="password"]')).toBeNull();
     expect(root.querySelector("[data-secret]")).toBeNull();
@@ -79,6 +80,33 @@ describe("design system V24.6.5", () => {
     expect(root.getAttribute("data-theme")).toBe("dark");
     expect(root.textContent).toContain("Follow up");
     expect(root.textContent).toContain("Audit follow-up");
+  });
+
+
+  it("utilise une hiérarchie h1 > h2 pour les cartes", () => {
+    const root = h("div", {}, card("Titre de section", h("p", {}, "Corps")));
+    document.body.append(root);
+    expect(root.querySelector("h2")?.textContent).toBe("Titre de section");
+    expect(root.querySelector("h3")).toBeNull();
+  });
+
+  it("rend les phases actionnables quand la navigation du rail est autorisée", () => {
+    const navigations: string[] = [];
+    const root = shell({
+      screen: "commande",
+      language: "fr",
+      theme: "light",
+      allowRailNavigation: true,
+      gates: [{ screen: "activation", allowed: false, reasonText: "Licence indisponible" }],
+      onNavigate: (screen) => navigations.push(screen),
+      children: h("p", {}, "x")
+    });
+    document.body.append(root);
+    const phaseButtons = [...root.querySelectorAll(".stp")] as HTMLButtonElement[];
+    expect(phaseButtons).toHaveLength(5);
+    expect(phaseButtons[0]?.disabled).toBe(false);
+    phaseButtons[1]?.click();
+    expect(navigations).toEqual(["login"]);
   });
 
   it("désactive le rail par défaut et respecte les gates", () => {
@@ -113,6 +141,7 @@ describe("design system V24.6.5", () => {
     expect(root.querySelector(".notice.warn")?.getAttribute("role")).toBe("status");
     expect(root.querySelectorAll(".kv dt")).toHaveLength(2);
     expect(root.querySelectorAll("table.tb tbody tr")).toHaveLength(1);
+    expect(root.querySelector("table.tb caption")?.textContent).toBe("Poste · État");
     expect(root.textContent).not.toContain("code");
   });
 });

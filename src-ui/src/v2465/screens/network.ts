@@ -80,7 +80,7 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
   );
 
   const roomName = h("input", {
-    attrs: { type: "text", placeholder: "Nom de la pièce" }
+    attrs: { type: "text", placeholder: "Nom de la pièce…", autocomplete: "off" }
   });
   const roomSelect = h(
     "select",
@@ -89,10 +89,33 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
       h("option", { value: String(room.id) }, room.name)
     )
   );
-  const label = h("input", { attrs: { type: "text", placeholder: "Nom du poste" } });
-  const ipv4 = h("input", { attrs: { type: "text", placeholder: "192.168.1.10" } });
-  const mac = h("input", { attrs: { type: "text", placeholder: "AA:BB:CC:DD:EE:FF" } });
-  const serial = h("input", { attrs: { type: "text", placeholder: "Numéro de série" } });
+  const label = h("input", {
+    attrs: { type: "text", placeholder: "Nom du poste…", autocomplete: "off" }
+  });
+  const ipv4 = h("input", {
+    attrs: {
+      type: "text",
+      placeholder: "192.168.1.10",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
+  });
+  const mac = h("input", {
+    attrs: {
+      type: "text",
+      placeholder: "AA:BB:CC:DD:EE:FF",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
+  });
+  const serial = h("input", {
+    attrs: {
+      type: "text",
+      placeholder: "Numéro de série…",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
+  });
   items.push(
     card(
       "Déclarer le parc",
@@ -307,13 +330,23 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
     { class: "inp", attrs: { "aria-label": "Pièce cible" } },
     rooms.map((room) => h("option", { value: String(room.id) }, room.name))
   );
-  const newLabel = h("input", { attrs: { type: "text", placeholder: "Nouveau libellé" } });
-  const reason = h("input", { attrs: { type: "text", placeholder: "Motif d'exclusion" } });
-  const roomX = h("input", { attrs: { type: "number", placeholder: "X" } });
-  const roomY = h("input", { attrs: { type: "number", placeholder: "Y" } });
-  const roomFloor = h("input", { attrs: { type: "number", placeholder: "Étage" } });
-  const roomTone = h("input", { attrs: { type: "number", min: "1", max: "3", placeholder: "Ton 1–3" } });
-  const roomAlerts = h("input", { attrs: { type: "number", min: "0", placeholder: "Alertes" } });
+  const newLabel = h("input", {
+    attrs: { type: "text", placeholder: "Nouveau libellé…", autocomplete: "off" }
+  });
+  const reason = h("input", {
+    attrs: { type: "text", placeholder: "Motif d'exclusion…", autocomplete: "off" }
+  });
+  const roomX = h("input", { attrs: { type: "number", placeholder: "X", autocomplete: "off" } });
+  const roomY = h("input", { attrs: { type: "number", placeholder: "Y", autocomplete: "off" } });
+  const roomFloor = h("input", {
+    attrs: { type: "number", placeholder: "Étage", autocomplete: "off" }
+  });
+  const roomTone = h("input", {
+    attrs: { type: "number", min: "1", max: "3", placeholder: "Ton 1–3", autocomplete: "off" }
+  });
+  const roomAlerts = h("input", {
+    attrs: { type: "number", min: "0", placeholder: "Alertes", autocomplete: "off" }
+  });
   const optionalNumber = (value: string): number | undefined => {
     const parsed = Number(value);
     return value.trim() !== "" && Number.isFinite(parsed) ? parsed : undefined;
@@ -545,7 +578,13 @@ export function securityContent(ctx: ScreenContext): readonly HTMLElement[] {
         )
       : notice("info", "Aucun constat réseau pour l'instant.");
   const address = h("input", {
-    attrs: { type: "text", placeholder: "192.168.1.10", "aria-label": "Adresse pour R20" }
+    attrs: {
+      type: "text",
+      placeholder: "192.168.1.10",
+      "aria-label": "Adresse pour R20",
+      autocomplete: "off",
+      spellcheck: "false"
+    }
   });
   return [
     card(

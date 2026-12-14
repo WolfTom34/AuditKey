@@ -7,7 +7,7 @@ import type { MissionsContext, OpenForm } from "./context";
 export function missionsContent(ctx: MissionsContext): readonly Node[] {
   const input = h("input", {
     value: ctx.keyADir,
-    attrs: { type: "text", placeholder: "/Volumes/CLE-A", "aria-label": "Chemin de la Clé A" },
+    attrs: { type: "text", placeholder: "/Volumes/CLE-A", "aria-label": "Chemin de la Clé A", autocomplete: "off" },
     on: {
       input: (event) => {
         ctx.setKeyADir((event.target as HTMLInputElement).value);
@@ -76,7 +76,7 @@ export function missionsContent(ctx: MissionsContext): readonly Node[] {
 function restoreVolumeContent(ctx: MissionsContext): HTMLElement {
   const keyAId = h("input", {
     value: ctx.openForm.keyAId,
-    attrs: { type: "text", placeholder: "32 caractères hexadécimaux" }
+    attrs: { type: "text", placeholder: "32 caractères hexadécimaux…", autocomplete: "off", spellcheck: "false" }
   });
   const confirmReplace = h("input", { attrs: { type: "checkbox" } });
   return card(
@@ -116,7 +116,7 @@ function restoreVolumeContent(ctx: MissionsContext): HTMLElement {
 function rotateVolumeContent(ctx: MissionsContext): HTMLElement {
   const keyAId = h("input", {
     value: ctx.openForm.keyAId,
-    attrs: { type: "text", placeholder: "32 caractères hexadécimaux" }
+    attrs: { type: "text", placeholder: "32 caractères hexadécimaux…", autocomplete: "off", spellcheck: "false" }
   });
   return card(
     "Changer la phrase du volume",
@@ -149,7 +149,7 @@ function openMissionContent(ctx: MissionsContext): HTMLElement {
   ): HTMLElement => {
     const input = h("input", {
       value: ctx.openForm[key],
-      attrs: { type: "text", placeholder },
+      attrs: { type: "text", placeholder, autocomplete: "off" },
       on: {
         input: (event) => {
           ctx.setOpenForm(key, (event.target as HTMLInputElement).value);

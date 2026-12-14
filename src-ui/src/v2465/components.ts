@@ -119,7 +119,7 @@ export function card(title: Child, body: Child, options: CardOptions = {}): HTML
   return h(
     "section",
     { class: "card", key: options.key, attrs: options.attrs },
-    h("h3", {}, title, options.actions ?? null),
+    h("h2", {}, title, options.actions ?? null),
     body
   );
 }
@@ -225,6 +225,9 @@ export function table(headers: readonly Child[], rows: readonly (readonly Child[
     h(
       "table",
       { class: "tb" },
+      headers.every((header): header is string => typeof header === "string")
+        ? h("caption", { class: "visually-hidden" }, headers.join(" · "))
+        : null,
       h("thead", {}, h("tr", {}, headers.map((header) => h("th", { attrs: { scope: "col" } }, header)))),
       h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, cell)))))
     )

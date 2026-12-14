@@ -11,7 +11,7 @@
   --bg: #f6f7fb;
   --ink: #0f172a;
   --ink2: #334155;
-  --muted: #64748b;
+  --muted: #5b6b80;
   --line: #e2e8f0;
   --accent: #7c3aed;
   --accent-soft: rgba(124, 58, 237, 0.1);
@@ -752,7 +752,7 @@
   gap: 12px;
 }
 
-.aak-v2465 .card h3 {
+.aak-v2465 .card h2 {
   font-size: 15px;
   font-weight: 700;
   display: flex;
