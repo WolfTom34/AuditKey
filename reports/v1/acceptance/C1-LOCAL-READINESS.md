@@ -27,6 +27,16 @@ Statut : **préflight local**, 14 décembre 2026. Aucune acceptance C1 n'est rev
 | `./scripts/check-all.sh` | **OK** — 779 Rust, 201 UI, 9 helper, 158 capacités, 27 permissions |
 | Revue a11y locale | `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md` |
 
+## 2.1 CI
+
+| Workflow | Run | Résultat |
+|---|---|---|
+| `ci-macos` | `49274667072` | **success** (1 h 20) |
+| `ci-windows` | `49274667108` | **success** (47 min) |
+
+Les deux workflows sont verts sur `d7d1481`, qui contient les correctifs a11y, le test DOM
+et le mapping H3.
+
 ## 3. Ce qui reste pour C1 réel
 
 - Second Mac `Mac15,6` / `26B131` pour le parcours 3 → 8, la couverture ≥ 70 % et T1.1.

@@ -27,10 +27,10 @@ précompilée avant même `check-all`.
 
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
 
-## État actuel (12 décembre 2026)
+## État actuel (14 décembre 2026)
 
 - Dépôt **public** ; GitHub Actions est gratuit.
-- CI V3 verte sur `e6945dc` : macOS `48900921779`, Windows `48900921686`.
+- CI V3 verte sur `d7d1481` : macOS `49274667072`, Windows `49274667108`.
 - Windows : `cargo-audit` compilé localement ; le premier run après ce correctif a révélé
   un échec de compilation latent (`macos_helper` gated macOS), corrigé par un stub
   non-macOS et des dépendances ciblées.

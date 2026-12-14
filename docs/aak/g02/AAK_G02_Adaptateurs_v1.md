@@ -82,15 +82,15 @@ En `TEST` (V1 limitée), la doublure couvre `H10..H26` conformément au périmè
 | Opérations | Adaptateur | Statut | Limite |
 |---|---|---|---|
 | NET00/NET01 (contexte local) | `RealNetworkAdapter` | `IMPLEMENTED_UNTESTED` | Contexte local réel branché dans `run_network_real`. |
-| NET02..NET08 | doublure `TEST` | `SIMULATED_TEST_ONLY` | NET07 reste strictement passif ; R20 exige une approbation séparée. |
-| R-01..R-24 | doublure `TEST` | `SIMULATED_TEST_ONLY` | Aucune émission réelle ; ScopeGuard et plans restent obligatoires. |
+| NET02..NET08 | `RealNetworkAdapter` | `IMPLEMENTED_UNTESTED` | NET07 passif natif ; R20 exige une approbation séparée. |
+| R-01..R-24 | `RealNetworkAdapter` | `IMPLEMENTED_UNTESTED` | R02 `PU`, R17 hors produit, R11 Windows `UNAVAILABLE:28` ; ScopeGuard et plans obligatoires. |
 
 ## 5. Remédiations EC
 
 | Remédiation | macOS | Windows | Statut |
 |---|---|---|---|
-| REM-01, REM-02, REM-04, REM-06 | `SPECIFIED_NOT_DELIVERED` | `SIMULATED_TEST_ONLY` | Adaptateur réel non qualifié ; doublure `TEST`. |
-| REM-03, REM-05 | `SPECIFIED_NOT_DELIVERED` | `SPECIFIED_NOT_DELIVERED` | Backends exacts non fermés (OD-7). |
+| REM-01/02/03/04/05/06 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Adaptateurs réels non qualifiés ; refus macOS REM02/06. |
+| REM-03/05 | `IMPLEMENTED_UNTESTED` | `IMPLEMENTED_UNTESTED` | Backends livrés, non qualifiés. |
 
 Aucune EC n'est déclarée `AVAILABLE_VERIFIED` ; l'exécution réelle reste hors V1 limitée.
 

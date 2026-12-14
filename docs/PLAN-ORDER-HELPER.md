@@ -61,7 +61,7 @@ Périmètre : H1 → H6. Aucun changement du cœur AAK, de la Phase C ou de PR8.
 | Fichiers | scripts packaging, SBOM, gate release |
 | Contenu | macOS `.app`/DMG signé/notarisé, Windows `.exe`/MSI Authenticode |
 | Tests | `codesign`/`spctl`, signtool, exécution sans admin |
-| État | **Préparation outillée et validée en CI le 9 décembre 2026** — `build-order-helper.sh`, gate `--prepare`, workflow site-only, SBOM helper portable. CI `release-order-helper` run `48356728044` : macOS et Windows verts, MSI + NSIS non signés produits, SBOM et gate `--prepare` OK. Vérification locale 14 décembre 2026 : DMG macOS non signé produit (`8c9a7250…`), `--prepare=PREPARED_UNSIGNED`, `--release` bloqué (certificats). |
+| État | **Préparation outillée et validée en CI le 9 décembre 2026** — `build-order-helper.sh`, gate `--prepare`, workflow site-only, SBOM helper portable. CI `release-order-helper` run `48356728044` : macOS et Windows verts, MSI + NSIS non signés produits, SBOM et gate `--prepare` OK. Vérification locale 14 décembre 2026 : DMG macOS non signé produit (`13278ae1…`), `--prepare=PREPARED_UNSIGNED`, `--release` bloqué (certificats). |
 
 ### H5 — Site et fallback
 

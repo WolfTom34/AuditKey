@@ -27,7 +27,7 @@ artifacts/order-helper/
 
 | Fichier | SHA-256 |
 |---|---|
-| `AAK Order Helper_0.1.0_aarch64.dmg` | `8c9a7250355d7c6f4e7d8d17ec0307cae3335ca08259021a653a624571d26ee8` |
+| `AAK Order Helper_0.1.0_aarch64.dmg` | `13278ae1e9ce46ad7ccb8b9049a6eb0c0dc8d02fde84c524c11736de84488acf` |
 
 Le DMG est **non signé et non notarié**. Aucun `recovery.json`, `order-identity.age` ou
 secret n'est présent dans le bundle.
