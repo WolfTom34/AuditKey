@@ -10,6 +10,7 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 
 - **201 tests Vitest verts** ;
 - `check-all` : **779 Rust, 201 UI, 9 helper**, 158 capacités, 27 permissions ;
+- découpage : `app.ts` 449 lignes, modules `app/` et écrans ≤ 266 lignes ;
 - typecheck et build Vite verts ;
 - focus trap et retour du focus : `SECRET_UI`, incidents, capacités ;
 - `aria-current` sur le rail, `aria-pressed` sur la carte et Détails ;

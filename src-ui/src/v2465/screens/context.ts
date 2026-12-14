@@ -20,6 +20,14 @@ import type { ScreenId } from "../shell";
 export type Language = "fr" | "en";
 export type Designation = "SELF" | "OTHER";
 export type Handover = "DECLARED_DELIVERED" | "SELF_ACCESS_PREPARED";
+export type SecretPurpose =
+  | "DIRECTOR_CODE"
+  | "AUDITOR_CODE"
+  | "ORDER_PASSPHRASE"
+  | "BACKUP_PASSPHRASE"
+  | "VOLUME_RECOVERY_CODE"
+  | "VOLUME_NEW_PASSPHRASE"
+  | "VOLUME_OLD_PASSPHRASE";
 
 export interface OpenForm {
   auditId: string;
@@ -70,17 +78,7 @@ export interface ScreenContext extends MissionsContext {
   setError(message: string | null): void;
   navigate(screen: ScreenId): void;
   dispatch(event: UiEventDto): Promise<void>;
-  promptSecret(
-    purpose:
-      | "DIRECTOR_CODE"
-      | "AUDITOR_CODE"
-      | "ORDER_PASSPHRASE"
-      | "BACKUP_PASSPHRASE"
-      | "VOLUME_RECOVERY_CODE"
-      | "VOLUME_NEW_PASSPHRASE"
-      | "VOLUME_OLD_PASSPHRASE",
-    title: string
-  ): Promise<SecretHandleDto | null>;
+  promptSecret(purpose: SecretPurpose, title: string): Promise<SecretHandleDto | null>;
   activate(): Promise<void>;
   unlockOrder(): Promise<void>;
   createDirectorCode(): Promise<void>;

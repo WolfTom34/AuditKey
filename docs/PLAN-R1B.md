@@ -139,8 +139,10 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **`./scripts/check-all.sh` → `check-all=OK`** (base vague 7) : 217 tests Rust, 194 tests UI,
   9 tests helper, 158 capacités, 21 permissions Tauri, scan de secrets et `cargo audit`
   (2 avertissements `unmaintained` autorisés : `basic-toml`, `chrono`).
-- **Dette** : `app.ts` ~800 lignes, `network.ts` ~520, `hosts.ts` ~400, `report.ts` ~400,
-  `followup.ts` ~280 ; poursuivre le découpage vers 300–400 lignes par fichier.
+- **Dette de découpage résorbée le 14 décembre 2026** : `app.ts` 1 191 → 449 lignes
+  (`app/navigation`, `focus`, `actions`, `alfred`, `content`, `workflow`, `missions`) ;
+  `network.ts`, `hosts.ts` et `report.ts` éclatés en modules d'écran (max 266 lignes),
+  barrels d'export inchangés. Tests : 201 UI.
 - **Revue finale (10 décembre 2026)** : correctifs de sécurité appliqués — licence PRODUCTION
   non authentifiée refusée, `audit_id` existant refusé, audit précédent clôturé/non purgé et
   licence ACTIVE vérifiés, rescan limité à l'audit précédent identifié et snapshot borné,
