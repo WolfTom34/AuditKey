@@ -69,7 +69,7 @@ Les hypothèses H-06, H-10, H-11 et H-14 sont ratifiées dans `docs/DECISIONS.md
 
 Statuts issus du manifeste de capacités (PR0) :
 
-- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H14, H16–H22, H24, H25 (Windows).
+- `IMPLEMENTED_UNTESTED` : H01, H02, H04–H14, H16–H18, H22, H24, H25 (macOS) ; H01–H22, H24, H25 (Windows).
 - `SPECIFIED` : aucun.
 - `UNAVAILABLE` : H03 (macOS), H20 (macOS), H23 (macOS et Windows).
 - `NOT_APPLICABLE_WITH_REASON` : H15, H19, H21 (macOS).

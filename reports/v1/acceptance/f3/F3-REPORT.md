@@ -3,7 +3,7 @@
 Statut : **implémentation locale**, non-acceptance. Aucune capacité n'est déclarée
 `TESTED_ON_IDENTIFIED_CONFIG`.
 
-Base : `c3bee4a` + changements F3.
+Base : `c3bee4a` ; commit F3 : `b1e2b43`.
 
 ## 1. Décisions appliquées
 
@@ -55,7 +55,16 @@ Base : `c3bee4a` + changements F3.
 | `./scripts/check-capabilities.sh` | OK (158 entrées) |
 | `./scripts/check-all.sh` | 778 Rust, 198 UI, 9 helper, 158 capacités, 27 permissions — OK |
 
-## 5. Limites
+## 5. CI
+
+| Workflow | Run | Résultat |
+|---|---|---|
+| `ci-macos` | `49172696001` | **success** (1 h 11) |
+| `ci-windows` | `49172696005` | **success** (58 min) |
+
+Les deux workflows sont verts sur `b1e2b43`.
+
+## 6. Limites
 
 - La sonde TLS Windows est compilée et parsée par fixtures, mais son exécution live
   `SslStream` reste à vérifier sur Windows 26H2 (`C1`/`R6`).

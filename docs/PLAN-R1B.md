@@ -209,7 +209,8 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   d'une sonde native Windows `SslStream`, avec promotion certificat expiré seulement en
   temps `LocalAnchored` ; R02 reste hors V1/`POLICY_UNRESOLVED` avec conditions
   d'activation documentées. Manifeste : 138 `IMPLEMENTED_UNTESTED`, 14 `UNAVAILABLE`,
-  0 `SPECIFIED`, 0 `SIMULATED`. Détail : `DECISIONS-F3-H11-R02-R13.md`.
+  0 `SPECIFIED`, 0 `SIMULATED` ; `check-all` 778 Rust, 198 UI, 9 helper.
+  Détail : `DECISIONS-F3-H11-R02-R13.md`.
 
 ## Règles
 

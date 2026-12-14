@@ -193,5 +193,9 @@ F3 complète les décisions produit :
 - `R02` macOS/Windows : reste `UNAVAILABLE:17` / hors V1, conditions d'activation
   documentées.
 
+Manifeste après F3 : **138 `IMPLEMENTED_UNTESTED`**, 14 `UNAVAILABLE`, 0 `SPECIFIED`,
+4 `NOT_APPLICABLE_WITH_REASON`, 2 `DECLARED`, 0 `SIMULATED`, 0
+`TESTED_ON_IDENTIFIED_CONFIG`.
+
 `H03`/`H20` macOS restent `UNAVAILABLE` : aucune source locale non privilégiée fiable n'a
 été trouvée. La gate release reste inchangée et toujours bloquée sur les preuves externes.
