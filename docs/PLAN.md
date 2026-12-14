@@ -6,6 +6,13 @@ Sources: docs/CONTEXT.md, docs/DESIGN.md (Validated)
 > G-08 est retiré et remplacé par `docs/ACCEPTANCE-PRODUCTION.md`. Les mentions G-08 de ce
 > journal sont **historiques** ; elles ne sont plus une gate active.
 
+> **Lecture actuelle (14 décembre 2026)** : les entrées datées de ce document sont des
+> instantanés. Les statuts courants sont dans `capabilities/v1/manifest.json`,
+> `docs/PRODUCTION-SCOPE.md`, `docs/ACCEPTANCE-PRODUCTION.md`,
+> `docs/ALIGNMENT-V3/QUALIFICATION-STATUS.md` et
+> `docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md`. F1–F3 ont notamment aligné `R01` Windows,
+> `NET00/NET01`, `H09/H11` et `R13` sur le code réel.
+
 | Phase | Scope | Files (3–5 max) | Acceptance tests | Done? |
 |-------|-------|-----------------|------------------|-------|
 | **1** | **Lot A.1 — Workspace & Contrats des 10 Ports (`aak-ports`)** : Identifiants fixes (`AuditId`, `KeyId`, `AssetId`, `Revision`, `ScopeVersion`, `CredentialEpoch`, `ArtifactRef`, `EvidenceRef`), `CommitOutcome<T>`, `AuthorityContext`, `EnvironmentMode` (`Production` \| `Test`), `EvidenceOrigin` (`Real` \| `Simulated`), registre des réserves (`Q-012`, `Q-019`, `OPEN-*`, `O08`, `O05`) et traits des 10 ports bornés. | `Cargo.toml`<br>`crates/aak-ports/Cargo.toml`<br>`crates/aak-ports/src/ids_and_outcomes.rs`<br>`crates/aak-ports/src/lib.rs` | `cargo test -p aak-ports` | [x] |

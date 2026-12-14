@@ -4,6 +4,11 @@ Version : 1.3 — 16 novembre 2026
 Statut : inventaire de statuts vérifié ; les collecteurs `H10..H26` livrés sont exercés sur l'hôte macOS de développement, avec les non-applicabilités et indisponibilités déclarées. Aucune capacité non testée n'est déclarée `AVAILABLE_VERIFIED`.
 Périmètre : adaptateurs locaux et doublures `TEST` des étapes 6 et 7, sur macOS 27.2 Apple Silicon et Windows 11 26H2 x64 (cibles OD-15/OD-3).
 
+> **Lecture actuelle (14 décembre 2026)** : les tableaux ci-dessous sont l’inventaire du
+> 16 novembre. F1–F3 ont livré `NET00/NET01` réels, `R01` Windows, `R13` Windows, `H09/H11`
+> macOS/Windows et les EC Windows `REM01–REM20/REM22` en `IMPLEMENTED_UNTESTED` (sauf
+> `REM21` `UNAVAILABLE:7`). Aucune capacité n’est `AVAILABLE_VERIFIED`.
+
 ## 1. Vocabulaire
 
 | Statut | Sens |
@@ -76,7 +81,7 @@ En `TEST` (V1 limitée), la doublure couvre `H10..H26` conformément au périmè
 
 | Opérations | Adaptateur | Statut | Limite |
 |---|---|---|---|
-| NET00/NET01 (contexte local) | doublure `TEST` | `SIMULATED_TEST_ONLY` | Aucun adaptateur réseau réel livré. |
+| NET00/NET01 (contexte local) | `RealNetworkAdapter` | `IMPLEMENTED_UNTESTED` | Contexte local réel branché dans `run_network_real`. |
 | NET02..NET08 | doublure `TEST` | `SIMULATED_TEST_ONLY` | NET07 reste strictement passif ; R20 exige une approbation séparée. |
 | R-01..R-24 | doublure `TEST` | `SIMULATED_TEST_ONLY` | Aucune émission réelle ; ScopeGuard et plans restent obligatoires. |
 

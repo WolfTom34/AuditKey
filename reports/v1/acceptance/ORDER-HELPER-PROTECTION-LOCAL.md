@@ -8,7 +8,7 @@ revendiquée.
 | Vérification | Résultat |
 |---|---|
 | `cargo test -p aak-order-keygen --lib` | **7 tests OK** |
-| `cargo test -p aak-order-helper` | **5 tests OK** |
+| `cargo test -p aak-order-helper` | **6 tests OK** (dont mapping HTTP H3) |
 | `npm --prefix crates/aak-order-helper/ui-tests test` | **9 tests OK** |
 | `scripts/build-order-helper.sh` | **OK** — DMG macOS non signé |
 | `scripts/check-order-helper-release.sh --prepare` | **PREPARED_UNSIGNED** |
@@ -37,7 +37,7 @@ secret n'est présent dans le bundle.
 | Vérification | Résultat |
 |---|---|
 | `cargo test -p aak-tauri --lib --features test-harness order` | **30 tests OK** |
-| `npm --prefix src-ui test` | 200 tests OK (dont order-v2) |
+| `npm --prefix src-ui test` | 201 tests OK (dont order-v2 et a11y DOM) |
 
 Les tests couvrent le statut `ORDER_PASSPHRASE_REQUIRED`, le bon/mauvais mot de passe,
 l'identité absente, le ciphertext altéré, les IDs incohérents, le refus du clair en

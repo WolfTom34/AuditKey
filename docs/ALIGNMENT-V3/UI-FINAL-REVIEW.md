@@ -2,9 +2,14 @@
 
 Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 
+> **État au 14 décembre 2026** : 201 tests UI, typecheck et build verts ; revue a11y locale
+> et correctifs dans `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md`. VoiceOver,
+> NVDA, zoom 200/400 % et contrastes réels restent manuels.
+
 ## 1. Vérifications automatisées
 
-- 130 tests Vitest verts ;
+- **201 tests Vitest verts** ;
+- `check-all` : **779 Rust, 201 UI, 9 helper**, 158 capacités, 27 permissions ;
 - typecheck et build Vite verts ;
 - focus trap et retour du focus : `SECRET_UI`, incidents, capacités ;
 - `aria-current` sur le rail, `aria-pressed` sur la carte et Détails ;
@@ -22,7 +27,7 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 | Réseau / parc | OK | carte, conflits, glisser-déposer, `TO_QUALIFY` |
 | Postes / bilan | OK | 8 modules, décisions, focus après action |
 | Rapport 9 sections | OK | aperçu long, zoom 200/400 %, PDF |
-| Suivre | P2 | affiché mais désactivé |
+| Suivre | OK | licence, séquence et prochain audit |
 
 ## 3. Points ouverts
 
@@ -33,8 +38,8 @@ Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 3. **VoiceOver/NVDA** : non exécutés ; protocole `ACCESSIBILITY-MANUAL-R6.md` prêt.
 4. **Zoom 200/400 %** : protocole prêt, vérification visuelle à faire.
 5. **Identité poste** : `identity_verified` est maintenant affiché dans la liste des postes.
-6. **Version interne** : toujours non livrée comme artefact séparé ; le paquet reste
-   shareable.
+6. **Version interne** : livrée comme paquet chiffré `AAKRP1` (`report.internal.aakp`) avec
+   lecteur isolé ; aucun sidecar clair, le paquet partageable reste expurgé.
 
 ## 4. Checklist manuelle
 

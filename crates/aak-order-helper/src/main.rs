@@ -25,7 +25,7 @@ struct GeneratedBundle {
 }
 
 /// Result returned after a successful one-time upload.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct UploadOutcome {
     message: String,
@@ -127,7 +127,12 @@ async fn upload_bundle(
         .await
         .map_err(|error| format!("Envoi impossible : {error}"))?;
 
-    match response.status().as_u16() {
+    upload_status_outcome(response.status().as_u16())
+}
+
+/// Maps the site's HTTP status to the helper outcome without any network dependency.
+fn upload_status_outcome(status: u16) -> Result<UploadOutcome, String> {
+    match status {
         200 | 201 | 204 => Ok(UploadOutcome {
             message: "Clé publique envoyée au site.".to_owned(),
         }),
@@ -255,5 +260,23 @@ mod tests {
     fn order_ids_are_reused_from_the_library() {
         assert!(is_safe_order_id("ORDER-1"));
         assert!(!is_safe_order_id("bad id"));
+    }
+
+    #[test]
+    fn upload_status_mapping_is_explicit() {
+        for status in [200, 201, 204] {
+            assert!(upload_status_outcome(status).is_ok(), "{status}");
+        }
+        for (status, fragment) in [
+            (401, "invalide"),
+            (403, "invalide"),
+            (409, "incohérente"),
+            (413, "volumineuses"),
+        ] {
+            let error = upload_status_outcome(status).expect_err("refused status");
+            assert!(error.contains(fragment), "{status}: {error}");
+        }
+        let other = upload_status_outcome(500).expect_err("other status");
+        assert!(other.contains("HTTP 500"), "{other}");
     }
 }

@@ -48,7 +48,7 @@ Légende :
 |---|---|---|---|---|---|
 | 1 | `commande` | récap B1 | `ADAPTÉ` | order V2 | A27 remplacé par B1 V2 ; pas d'import JSON non signé |
 | 2 | `activation` | Stage 3 + D05 | `ADAPTÉ` | licence | consentement + Envelope + démarrage licence |
-| 3 | `entreprise` | D01 seul | `BACKEND_REQUIS` | order V2 `company` | 15 champs, SIRET, activité, ressenti |
+| 3 | `entreprise` | `CompanyProfile` V2 | `ADAPTÉ` | order V2 `company` | 15 champs, SIRET, activité, ressenti en lecture seule |
 | 4 | `auditeur` | D02/D04/D06 | `ADAPTÉ` | `SECRET_UI` | nom/mode ; aucun code affiché |
 | 5 | `login` | D07 | `ADAPTÉ` | 72 h | authentification réelle, pas de code démo |
 | 6 | `declaration` | D03 + parc | `ADAPTÉ` | — | déclaration + import cibles |
@@ -60,8 +60,8 @@ Légende :
 | 12 | `remediation` | EC18 | `ADAPTÉ` | EC 4 étapes | cartes → proposer/approuver/exécuter/vérifier |
 | 13 | `cloture` | closure | `ADAPTÉ` | licence/séquence | prochaine date 1–3 mois |
 | 14 | `rapport` | U11 | `ADAPTÉ` | U11 | 9 sections + annexe interne |
-| 15 | `suivi` | absent | `BACKEND_REQUIS` | licence/registre | audits, licence, prochain audit |
-| 16 | `nouvelAudit` | absent | `BACKEND_REQUIS` | registre v3/rescan | séquence, exclusions keep/lift |
+| 15 | `suivi` | registre v3 | `ADAPTÉ` | licence/registre | audits, licence, prochain audit |
+| 16 | `nouvelAudit` | registre v3 + rescan | `ADAPTÉ` | registre v3/rescan | séquence, exclusions keep/lift |
 
 ---
 
@@ -69,7 +69,7 @@ Légende :
 
 | Écran | Statut | Dépendance | Justification |
 |---|---|---|---|
-| `missions` | `BACKEND_REQUIS` | registre | la maquette n'en a pas ; multi-mission réel |
+| `missions` | `ADAPTÉ` | registre | liste, archivage/purge, multi-mission réel |
 | `expired` | `ADAPTÉ` | licence | état de licence, pas un 17e écran métier |
 | `welcome` | `DIRECT` | — | accueil |
 | `provisioning` | `REFUSÉ_JUSTIFIÉ` | — | A27 remplacé par B1 V2 ; pas d'import non signé |

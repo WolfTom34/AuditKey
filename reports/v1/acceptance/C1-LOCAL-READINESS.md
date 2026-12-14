@@ -22,9 +22,9 @@ Statut : **préflight local**, 14 décembre 2026. Aucune acceptance C1 n'est rev
 | Vérification | Résultat |
 |---|---|
 | `npm --prefix src-ui run typecheck` | OK |
-| `npm --prefix src-ui test` | **200 tests OK** |
+| `npm --prefix src-ui test` | **201 tests OK** (17 fichiers, dont a11y DOM) |
 | `npm --prefix src-ui run build` | OK |
-| `./scripts/check-all.sh` | **OK** — 778 Rust, 200 UI, 9 helper, 158 capacités, 27 permissions |
+| `./scripts/check-all.sh` | **OK** — 779 Rust, 201 UI, 9 helper, 158 capacités, 27 permissions |
 | Revue a11y locale | `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md` |
 
 ## 3. Ce qui reste pour C1 réel

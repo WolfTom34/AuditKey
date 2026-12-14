@@ -58,7 +58,7 @@ récapitulatif. Le mot de passe et le JSON clair ne sont jamais persistés.
 |---|---|
 | Fichiers | tests `src-tauri/src/order.rs`, `src-tauri/src/orchestrator/tests.rs`, `src-ui/src/*.test.ts` |
 | Contenu | Vecteurs chiffrés, restauration, absence de clair dans le snapshot |
-| État | **D4 partiel** — 30 tests ordre `aak-tauri` et 200 tests UI verts (14 décembre 2026) ; acceptance manuelle macOS/Windows à faire |
+| État | **D4 partiel** — 30 tests ordre `aak-tauri`, 6 tests helper et 201 tests UI verts (14 décembre 2026) ; acceptance manuelle macOS/Windows à faire |
 
 ### D5 — Documentation
 

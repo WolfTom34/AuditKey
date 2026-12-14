@@ -6,6 +6,13 @@ Source: docs/CONTEXT.md (Validated)
 > `docs/ACCEPTANCE-PRODUCTION.md`. Les références G-08 de ce document sont **historiques** ;
 > elles ne sont plus une gate active. Le plan de référence est `docs/PRODUCTION-PLAN.md`.
 
+> **Lecture actuelle (14 décembre 2026)** : les entrées datées de ce document sont des
+> instantanés. Les statuts courants sont dans `capabilities/v1/manifest.json`,
+> `docs/PRODUCTION-SCOPE.md`, `docs/ACCEPTANCE-PRODUCTION.md`,
+> `docs/ALIGNMENT-V3/QUALIFICATION-STATUS.md` et
+> `docs/ALIGNMENT-V3/LOT5-RELEASE-READINESS.md`. F1–F3 ont notamment aligné `R01` Windows,
+> `NET00/NET01`, `H09/H11` et `R13` sur le code réel.
+
 ---
 
 ## 1. Data flow (ASCII)

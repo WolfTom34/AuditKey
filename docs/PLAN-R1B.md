@@ -205,15 +205,16 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   verdict ; H03/H20 macOS restent refusés faute de source locale fiable. Manifeste 158
   entrées aligné, tests `aak-ports`/`aak-collectors-real`.
 - **C1/a11y local (14 décembre 2026)** : `c1-preflight` toujours bloqué sur les preuves
-  externes ; UI `typecheck`, **200 tests Vitest** et build verts. Revue
+  externes ; UI `typecheck`, **201 tests Vitest** et build verts, test DOM a11y 18 écrans. Revue
   `web-design-guidelines` : label du champ de justification, phases du rail actionnables,
   bug `disabled="false"` corrigé, cartes en `h2`, captions de tables, journal `role="log"`,
   `autocomplete`/`spellcheck` sur les champs code, contraste `muted` clair porté à 5,08:1.
   Détail : `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md`.
-- **Order helper / protection local (14 décembre 2026)** : 7 tests keygen, 5 tests helper,
-  9 tests UI helper, 30 tests ordre `aak-tauri`, fixtures upload OK ; DMG macOS non signé
-  produit (`8c9a7250…`), `check-order-helper-release --prepare=PREPARED_UNSIGNED`,
-  `--release` bloqué sur la signature. H4/H5/H6 et D4 restent externes. Détail :
+- **Order helper / protection local (14 décembre 2026)** : 7 tests keygen, 6 tests helper
+  (dont mapping HTTP H3), 9 tests UI helper, 30 tests ordre `aak-tauri`, fixtures upload OK ;
+  DMG macOS non signé produit (`8c9a7250…`),
+  `check-order-helper-release --prepare=PREPARED_UNSIGNED`, `--release` bloqué sur la
+  signature. H4/H5/H6 et D4 restent externes. Détail :
   `reports/v1/acceptance/ORDER-HELPER-PROTECTION-LOCAL.md`.
 - **F3 — décisions H11/R02/R13 (13 décembre 2026)** : H11 implémenté en métadonnées seules
   (macOS `dscl`, Windows `Get-LocalUser`, aucun hash) ; R13 doté de la règle TLS F3 et

@@ -11,9 +11,9 @@ Machine : macOS 27.2.1 `26B131`, Mac15,6.
 | Vérification | Résultat |
 |---|---|
 | `npm --prefix src-ui run typecheck` | OK |
-| `npm --prefix src-ui test` | **200 tests OK**, 16 fichiers |
+| `npm --prefix src-ui test` | **201 tests OK**, 17 fichiers |
 | `npm --prefix src-ui run build` | OK |
-| Revue `web-design-guidelines` | findings traités ci-dessous |
+| Test DOM a11y (18 écrans) | **OK** — labels, boutons, tables, titres, IDs |
 
 ## 2. Correctifs appliqués
 
