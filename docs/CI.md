@@ -38,9 +38,12 @@ La séparation évite qu'un échec Windows n'annule le job macOS resté en file 
 
 - Dépôt **public** ; GitHub Actions est gratuit.
 - CI V3 verte sur `d74708a` : macOS `49310935892`, Windows `49310936031`.
-- Le run macOS `49328389376` sur le commit documentaire `1100363` a été annulé par
-  l'infrastructure après 15 min, sans log de test ; il a été relancé. Un job `cancelled`
-  sans étape en échec n'est pas un échec de code.
+- **Runners macOS arm64 (incident GitHub, novembre–décembre 2026)** : un job
+  `macos-latest` peut rester en file ~15 min sans jamais obtenir de machine
+  (`runner_name` vide, 0 étape, aucun log), puis être annulé. Ce n'est pas un échec de code
+  ni de configuration du workflow. Remède : relancer le job
+  (`gh run rerun <run> --job <job-id>`) et vérifier que `runner_name` est renseigné. Cas
+  observés : `49328389376` (commit `1100363`) et `49335911426` (commit `eaaa67b`).
 - Windows : `cargo-audit` compilé localement ; le premier run après ce correctif a révélé
   un échec de compilation latent (`macos_helper` gated macOS), corrigé par un stub
   non-macOS et des dépendances ciblées.
