@@ -36,13 +36,17 @@ Le profil Cargo `test` passe à `opt-level = 2` (`Cargo.toml`). Les chemins Argo
 dominaient les tests en debug : un parcours complet `aak-tauri` prenait 90 s et la suite
 `aak-tauri` 431 s. Avec `opt-level = 2`, le même parcours tombe à 3,5 s et la suite
 `aak-tauri` à 41 s ; les 779 tests passent en ~43 s avec `cargo-nextest` et `check-all`
-local en 79 s. Les assertions de debug restent actives.
+local en 79 s. Les assertions de debug restent actives. La clé de cache
+`profile-test-opt2` sépare ces artefacts de l'ancien `target` non optimisé.
 
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
 
 ## État actuel (15 décembre 2026)
 
 - Dépôt **public** ; GitHub Actions est gratuit.
+- CI V3 verte sur `01833ee` : macOS `49511471422` (`check-all` 9 min 26, couverture
+  ignorée sur branche), Windows `49511471399` (`check-all` 9 min 42). Premier run avec
+  `profile.test opt-level=2` ; il a restauré l'ancien cache non optimisé et recompilé.
 - CI V3 verte sur `81e2bd7` : macOS `49412799086` (couverture ignorée sur branche),
   Windows `49412799198`.
 - Cache Rust effectif sur Windows `49412799198` : compilation `check-all` en 52 s après

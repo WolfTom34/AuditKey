@@ -27,6 +27,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
+          key: profile-test-opt2
           cache-on-failure: true
       - name: Install cargo-audit
         # The windows-latest image no longer ships `unzip`, so the prebuilt

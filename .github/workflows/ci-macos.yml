@@ -27,6 +27,7 @@ jobs:
           components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
+          key: profile-test-opt2
           cache-on-failure: true
       - uses: taiki-e/install-action@1c009442a2e6d2f0b3839e122123f418ae963a1e
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
