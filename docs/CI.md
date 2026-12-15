@@ -44,6 +44,9 @@ La séparation évite qu'un échec Windows n'annule le job macOS resté en file 
 ## État actuel (15 décembre 2026)
 
 - Dépôt **public** ; GitHub Actions est gratuit.
+- CI V3 verte sur `4bc1114` (dispatch, cache `profile-test-opt2` chaud) : macOS
+  `49518352067` (`check-all` 5 min 03, couverture 8 min 49), Windows `49518346864`
+  (`check-all` 6 min 49).
 - CI V3 verte sur `01833ee` : macOS `49511471422` (`check-all` 9 min 26, couverture
   ignorée sur branche), Windows `49511471399` (`check-all` 9 min 42). Premier run avec
   `profile.test opt-level=2` ; il a restauré l'ancien cache non optimisé et recompilé.

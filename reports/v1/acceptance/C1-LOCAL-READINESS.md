@@ -31,11 +31,12 @@ Statut : **préflight local**, 14 décembre 2026. Aucune acceptance C1 n'est rev
 
 | Workflow | Run | Résultat |
 |---|---|---|
-| `ci-macos` | `49310935892` | **success** (1 h 20) |
-| `ci-windows` | `49310936031` | **success** (49 min) |
+| `ci-macos` | `49518352067` | **success** (14 min 55, avec couverture) |
+| `ci-windows` | `49518346864` | **success** (8 min 06) |
 
-Les deux workflows sont verts sur `d74708a`, qui contient le découpage `app.ts`, les
-correctifs a11y, le test DOM et le mapping H3.
+Les deux workflows sont verts sur `4bc1114`, qui contient le découpage `app.ts`, les
+correctifs a11y, le test DOM, le mapping H3 et l'optimisation du profil de test. `check-all`
+prend 5 min 03 sur macOS et 6 min 49 sur Windows ; la couverture macOS prend 8 min 49.
 
 ## 3. Ce qui reste pour C1 réel
 

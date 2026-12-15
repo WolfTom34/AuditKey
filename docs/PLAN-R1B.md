@@ -211,14 +211,14 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
   `web-design-guidelines` : label du champ de justification, phases du rail actionnables,
   bug `disabled="false"` corrigé, cartes en `h2`, captions de tables, journal `role="log"`,
   `autocomplete`/`spellcheck` sur les champs code, contraste `muted` clair porté à 5,08:1.
-  CI `d74708a` macOS `49310935892` et Windows `49310936031` vertes. Détail :
+  CI `4bc1114` macOS `49518352067` et Windows `49518346864` vertes. Détail :
   `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md`.
 - **Order helper / protection local (14 décembre 2026)** : 7 tests keygen, 6 tests helper
   (dont mapping HTTP H3), 9 tests UI helper, 30 tests ordre `aak-tauri`, fixtures upload OK ;
   DMG macOS non signé produit (`13278ae1…`),
   `check-order-helper-release --prepare=PREPARED_UNSIGNED`, `--release` bloqué sur la
   signature. H4/H5/H6 et D4 restent externes. Détail :
-  `reports/v1/acceptance/ORDER-HELPER-PROTECTION-LOCAL.md` ; CI `d74708a` verte.
+  `reports/v1/acceptance/ORDER-HELPER-PROTECTION-LOCAL.md` ; CI `4bc1114` verte.
 - **F3 — décisions H11/R02/R13 (13 décembre 2026)** : H11 implémenté en métadonnées seules
   (macOS `dscl`, Windows `Get-LocalUser`, aucun hash) ; R13 doté de la règle TLS F3 et
   d'une sonde native Windows `SslStream`, avec promotion certificat expiré seulement en

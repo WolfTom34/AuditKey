@@ -35,5 +35,5 @@ Un `FAIL` bloquant impose un No-Go R6 ou une réserve signée par le porteur pro
 
 ## Build de référence
 
-UI V24.6.5 au commit `d74708a` (découpage `app.ts` 449 lignes, 201 tests UI).
+UI V24.6.5 au commit `4bc1114` (découpage `app.ts` 449 lignes, 201 tests UI).
 Protocole : `docs/ALIGNMENT-V3/ACCESSIBILITY-MANUAL-R6.md`.
