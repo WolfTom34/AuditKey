@@ -13,6 +13,11 @@ members = [
   "src-tauri",
 ]
 
+# The test suite spends most of its time in Argon2/scrypt paths, which are an order of
+# magnitude slower without optimisation. Keep debug assertions, optimise the generated code.
+[profile.test]
+opt-level = 2
+
 [workspace.package]
 version = "0.1.0"
 edition = "2021"

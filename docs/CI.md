@@ -32,11 +32,21 @@ Sous Windows, `cargo-audit` est compilé avec `cargo install --locked --version 
 l'image `windows-latest` ne fournit plus `unzip`, ce qui faisait échouer l'action
 précompilée avant même `check-all`.
 
+Le profil Cargo `test` passe à `opt-level = 2` (`Cargo.toml`). Les chemins Argon2/scrypt
+dominaient les tests en debug : un parcours complet `aak-tauri` prenait 90 s et la suite
+`aak-tauri` 431 s. Avec `opt-level = 2`, le même parcours tombe à 3,5 s et la suite
+`aak-tauri` à 41 s ; les 779 tests passent en ~43 s avec `cargo-nextest` et `check-all`
+local en 79 s. Les assertions de debug restent actives.
+
 La séparation évite qu'un échec Windows n'annule le job macOS resté en file d'attente.
 
-## État actuel (14 décembre 2026)
+## État actuel (15 décembre 2026)
 
 - Dépôt **public** ; GitHub Actions est gratuit.
+- CI V3 verte sur `81e2bd7` : macOS `49412799086` (couverture ignorée sur branche),
+  Windows `49412799198`.
+- Cache Rust effectif sur Windows `49412799198` : compilation `check-all` en 52 s après
+  restauration, mais 33 min de tests avant le profil optimisé.
 - CI V3 verte sur `d74708a` : macOS `49310935892`, Windows `49310936031`.
 - **Runners macOS arm64 (incident GitHub, novembre–décembre 2026)** : un job
   `macos-latest` peut rester en file ~15 min sans jamais obtenir de machine
