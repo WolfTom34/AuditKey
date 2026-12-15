@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { formatError } from "./errors";
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get("mode");
@@ -19,6 +20,11 @@ const close = document.getElementById("close") as HTMLButtonElement;
 const PURPOSES = {
   DIRECTOR_CODE: { code: 1, title: "Code dirigeant", label: "Code" },
   AUDITOR_CODE: { code: 2, title: "Code auditeur", label: "Code" },
+  KEY_PASSPHRASE: {
+    code: 4,
+    title: "Phrase de passe — Clé A",
+    label: "Phrase de passe"
+  },
   BACKUP_PASSPHRASE: {
     code: 5,
     title: "Phrase de passe — Backup B",
@@ -94,7 +100,7 @@ async function readSecret(): Promise<void> {
     }, remainingMs);
   } catch (error) {
     value.textContent = "";
-    status.textContent = `Lecture impossible : ${String(error)}`;
+    status.textContent = `Lecture impossible : ${formatError(error)}`;
   }
 }
 
@@ -145,7 +151,9 @@ async function inputSecret(): Promise<void> {
         purpose === "VOLUME_NEW_PASSPHRASE" ||
         purpose === "VOLUME_OLD_PASSPHRASE"
           ? "submit_pre_mission_secret"
-          : "submit_secret_ui",
+          : purpose === "KEY_PASSPHRASE"
+            ? "submit_key_passphrase"
+            : "submit_secret_ui",
         body
       );
       body.fill(0);
@@ -153,7 +161,7 @@ async function inputSecret(): Promise<void> {
       closeWindow();
     } catch (error) {
       body.fill(0);
-      status.textContent = `Saisie refusée : ${String(error)}`;
+      status.textContent = `Saisie refusée : ${formatError(error)}`;
     }
   }
 

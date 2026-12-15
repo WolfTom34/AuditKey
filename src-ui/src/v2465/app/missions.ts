@@ -8,6 +8,7 @@ import type {
   UiProjectionDto
 } from "../../types";
 import type { OpenForm, SecretPurpose } from "../screens/context";
+import { formatError } from "../../errors";
 
 export interface MissionsHost {
   readonly bridge: CockpitBridge;
@@ -31,7 +32,7 @@ export class MissionsActions {
       this.host.setMissions(await this.host.bridge.listMissions(this.host.keyADir()));
     } catch (error) {
       this.host.setMissions([]);
-      this.host.setMissionError(`Lecture impossible : ${String(error)}`);
+      this.host.setMissionError(`Lecture impossible : ${formatError(error)}`);
     }
     this.host.render();
   }
@@ -63,6 +64,7 @@ export class MissionsActions {
       freeBytes: 10_485_760,
       backupBRealTest: false
     };
+    if (!(await this.promptProductionPassphrase(config.environment))) return;
     this.host.setError(null);
     try {
       this.host.adoptProjection(await this.host.bridge.openMission(config));
@@ -81,12 +83,24 @@ export class MissionsActions {
   }
 
   async createNewAudit(config: MissionConfigDto): Promise<void> {
+    if (!(await this.promptProductionPassphrase(config.environment))) return;
     this.host.setError(null);
     try {
       this.host.adoptProjection(await this.host.bridge.createMission(config));
     } catch (error) {
       this.host.fail(error);
     }
+  }
+
+  private async promptProductionPassphrase(
+    environment: MissionConfigDto["environment"]
+  ): Promise<boolean> {
+    if (environment !== "PRODUCTION") return true;
+    const handle = await this.host.promptSecret(
+      "KEY_PASSPHRASE",
+      "Phrase de passe — Clé A"
+    );
+    return handle !== null;
   }
 
   async restoreVolumeRecovery(keyAId: string, confirmReplace: boolean): Promise<void> {

@@ -53,6 +53,8 @@ pub struct ParcDeviceView {
     pub room_id: u16,
     /// Display label.
     pub label: String,
+    /// Declared device type label.
+    pub device_type: &'static str,
     /// Host asset, when confirmed.
     pub asset_id: Option<[u8; 16]>,
     /// IPv4 bytes.
@@ -296,6 +298,8 @@ pub struct UiProjection {
     pub simulated_evidence: bool,
     /// Whether the network plan was explicitly approved.
     pub network_plan_approved: bool,
+    /// Whether the mission is in safe pause.
+    pub safe_paused: bool,
     /// Whether an ephemeral export secret is available for one-shot `SECRET_UI` read.
     pub export_secret_available: bool,
     /// Whether the M01 update availability check was performed.
@@ -642,6 +646,7 @@ impl MissionOrchestrator {
                         id: device.id,
                         room_id: device.room_id,
                         label: device.label.clone(),
+                        device_type: device.device_type.code(),
                         asset_id: device.asset_id.map(|asset| asset.0),
                         ipv4: device.ipv4,
                         mac: device.mac,
@@ -741,6 +746,7 @@ impl MissionOrchestrator {
                 .iter()
                 .any(|record| matches!(record.origin, EvidenceOrigin::Simulated { .. })),
             network_plan_approved: self.network_plan_approved,
+            safe_paused: self.safe_paused,
             export_secret_available: self.export_handle.is_some(),
             closure_profile: self.config.closure_profile,
             closure_gates: self
@@ -1022,7 +1028,7 @@ pub(super) fn is_elevated() -> bool {
 #[cfg(test)]
 mod tests {
     use super::same_device;
-    use aak_core::{ParcDevice, ParcDeviceState, ParcSource};
+    use aak_core::{ParcDevice, ParcDeviceState, ParcDeviceType, ParcSource};
     use aak_ports::AssetId;
 
     fn device(label: &str) -> ParcDevice {
@@ -1030,6 +1036,7 @@ mod tests {
             id: 1,
             room_id: 1,
             label: label.to_owned(),
+            device_type: ParcDeviceType::Unknown,
             asset_id: None,
             ipv4: None,
             mac: None,

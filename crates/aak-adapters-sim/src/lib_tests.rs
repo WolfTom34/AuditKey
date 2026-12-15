@@ -930,9 +930,11 @@ fn simulated_ports_enforce_production_refusal_macos_h15_na_and_ec_remediation_re
     );
     assert_eq!(
         time_pol_prod.evaluate_param(PolicyParamId::Open72hExpirationStartAnchor),
-        PolicyEvaluation::PolicyUnresolved {
-            param: PolicyParamId::Open72hExpirationStartAnchor,
-        }
+        PolicyEvaluation::ProductionResolved(259_200)
+    );
+    assert_eq!(
+        time_pol_prod.evaluate_param(PolicyParamId::OpenRetention12MonthsCalendar),
+        PolicyEvaluation::ProductionResolved(12)
     );
     assert_eq!(
         time_pol_prod.observe_qualified_time(),
@@ -1649,10 +1651,18 @@ fn a_v1_record_is_migrated_once_and_then_requires_the_key() {
 }
 
 #[test]
-fn production_resolves_the_director_code_minimum_but_not_open_parameters() {
+fn production_resolves_decided_parameters_and_keeps_open_ones_unresolved() {
     let policy = SimTimePolicyAdapter::new(EnvironmentMode::Production, 0);
     assert_eq!(
         policy.evaluate_param(PolicyParamId::OpenDirectorCodeMinimumLength),
+        PolicyEvaluation::ProductionResolved(12)
+    );
+    assert_eq!(
+        policy.evaluate_param(PolicyParamId::Open72hExpirationStartAnchor),
+        PolicyEvaluation::ProductionResolved(259_200)
+    );
+    assert_eq!(
+        policy.evaluate_param(PolicyParamId::OpenRetention12MonthsCalendar),
         PolicyEvaluation::ProductionResolved(12)
     );
     assert_eq!(

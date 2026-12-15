@@ -390,6 +390,9 @@ pub enum UiEventDto {
         has_contradiction: bool,
         /// BYOD inclusion flag.
         include_byod: bool,
+        /// Declared private/link-local IPv4 CIDRs.
+        #[serde(default)]
+        authorized_cidrs: Vec<String>,
     },
     /// D04.
     Stage5D04 {
@@ -438,6 +441,13 @@ pub enum UiEventDto {
     Stage6ImportTargets {
         /// Selected file bytes (bounded by `MAX_TARGET_FILE_BYTES`).
         content: Vec<u8>,
+    },
+    /// Observe the local neighbour cache and compare it with declared targets.
+    Stage6ObserveTargets,
+    /// Confirm observed targets selected by the auditor.
+    Stage6ConfirmTargets {
+        /// Target IPv4 addresses to confirm.
+        addresses: Vec<String>,
     },
     /// Run network discovery and controls.
     Stage6RunNetwork,
@@ -492,6 +502,81 @@ pub enum UiEventDto {
         /// Declared alert count.
         alert_count: Option<u16>,
     },
+    /// Add a declared device to a room.
+    Stage6AddDeclaredDevice {
+        /// Room identifier.
+        room_id: u16,
+        /// Display label.
+        label: String,
+        /// Optional IPv4 address.
+        ipv4: Option<String>,
+        /// Optional MAC address.
+        mac: Option<String>,
+        /// Optional serial number.
+        serial: Option<String>,
+        /// Device type code (`UNKNOWN` for "Je ne sais pas").
+        #[serde(default)]
+        device_type: String,
+    },
+    /// Confirm a parc device as an audited host.
+    Stage6ConfirmParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Optional host asset identifier (32 hex characters).
+        asset_id: Option<String>,
+    },
+    /// Move a parc device to another room.
+    Stage6MoveParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Target room identifier.
+        room_id: u16,
+    },
+    /// Rename a parc device.
+    Stage6RenameParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// New display label.
+        label: String,
+    },
+    /// Exclude a parc device with a mandatory reason.
+    Stage6ExcludeParcDevice {
+        /// Device identifier.
+        device_id: u32,
+        /// Exclusion reason.
+        reason: String,
+    },
+    /// Reconcile the parc with the current R19 observations.
+    Stage6SyncParc,
+    /// Include a local host in the audit perimeter.
+    Stage7IncludeHost {
+        /// Host asset identifier (32 hex characters).
+        asset_id: String,
+        /// Display name.
+        display_name: String,
+        /// Observed hostname.
+        hostname: String,
+        /// Observed hardware identifier.
+        hardware_id: String,
+    },
+    /// Mark a host module as reviewed.
+    Stage7ReviewModule {
+        /// Host slot.
+        slot: u16,
+        /// Module index (`0..=7`).
+        module: u8,
+    },
+    /// Record a per-host module decision.
+    Stage7RecordDecision {
+        /// Host slot.
+        slot: u16,
+        /// G-01 rule identifier.
+        rule_id: u16,
+        /// `FIX_NOW`, `LATER`, or `DO_NOT_FIX`.
+        decision: String,
+        /// Optional mandatory justification for `LATER` / `DO_NOT_FIX`.
+        justification: Option<String>,
+    },
     /// Submit the attributed H26 restore-test declaration.
     Stage7SubmitH26Declaration {
         /// Declared backup reference.
@@ -538,6 +623,20 @@ pub enum UiEventDto {
     Stage7ExecuteEc,
     /// Roll back the last `EC` remediation.
     Stage7RollbackEc,
+    /// Enter safe pause.
+    PauseSafe,
+    /// Leave safe pause.
+    ResumeSafe,
+    /// Declare an approved manual (`AM`) action as performed.
+    Stage7DeclareManualAction {
+        /// Action identifier.
+        action_id: u32,
+    },
+    /// Recontrol a declared manual (`AM`) action.
+    Stage7RecontrolManualAction {
+        /// Action identifier.
+        action_id: u32,
+    },
     /// Prepare report.
     Stage8PrepareReport,
     /// Record a proposed action.
@@ -624,9 +723,14 @@ impl UiEventDto {
             Self::Stage5D03 {
                 has_contradiction,
                 include_byod,
+                authorized_cidrs,
             } => UiEvent::Stage5D03 {
                 has_contradiction,
                 include_byod,
+                authorized_cidrs: authorized_cidrs
+                    .iter()
+                    .map(|value| parse_cidr(value))
+                    .collect::<Result<Vec<_>, _>>()?,
             },
             Self::Stage5D04 { director_secret } => UiEvent::Stage5D04 {
                 director_secret: director_secret.into(),
@@ -652,6 +756,8 @@ impl UiEventDto {
             Self::Stage5RequestNetworkPreparation => UiEvent::Stage5RequestNetworkPreparation,
             Self::Stage6ApproveNetworkPlan => UiEvent::Stage6ApproveNetworkPlan,
             Self::Stage6ImportTargets { content } => UiEvent::Stage6ImportTargets { content },
+            Self::Stage6ObserveTargets => UiEvent::Stage6ObserveTargets,
+            Self::Stage6ConfirmTargets { addresses } => UiEvent::Stage6ConfirmTargets { addresses },
             Self::Stage6RunNetwork => UiEvent::Stage6RunNetwork,
             Self::Stage6ApproveR20Probe { address } => UiEvent::Stage6ApproveR20Probe { address },
             Self::Stage6ExcludeTargets { addresses } => UiEvent::Stage6ExcludeTargets { addresses },
@@ -689,6 +795,67 @@ impl UiEventDto {
                 floor,
                 tone,
                 alert_count,
+            },
+            Self::Stage6AddDeclaredDevice {
+                room_id,
+                label,
+                ipv4,
+                mac,
+                serial,
+                device_type,
+            } => UiEvent::Stage6AddDeclaredDevice {
+                room_id,
+                label,
+                ipv4,
+                mac,
+                serial,
+                device_type: if device_type.is_empty() {
+                    "UNKNOWN".to_owned()
+                } else {
+                    device_type
+                },
+            },
+            Self::Stage6ConfirmParcDevice {
+                device_id,
+                asset_id,
+            } => UiEvent::Stage6ConfirmParcDevice {
+                device_id,
+                asset_id,
+            },
+            Self::Stage6MoveParcDevice { device_id, room_id } => {
+                UiEvent::Stage6MoveParcDevice { device_id, room_id }
+            }
+            Self::Stage6RenameParcDevice { device_id, label } => {
+                UiEvent::Stage6RenameParcDevice { device_id, label }
+            }
+            Self::Stage6ExcludeParcDevice { device_id, reason } => {
+                UiEvent::Stage6ExcludeParcDevice { device_id, reason }
+            }
+            Self::Stage6SyncParc => UiEvent::Stage6SyncParc,
+            Self::Stage7IncludeHost {
+                asset_id,
+                display_name,
+                hostname,
+                hardware_id,
+            } => UiEvent::Stage7IncludeHost {
+                asset_id: parse_hex16(&asset_id)?.0,
+                display_name,
+                hostname,
+                hardware_id,
+            },
+            Self::Stage7ReviewModule { slot, module } => {
+                UiEvent::Stage7ReviewModule { slot, module }
+            }
+            Self::Stage7RecordDecision {
+                slot,
+                rule_id,
+                decision,
+                justification,
+            } => UiEvent::Stage7RecordDecision {
+                slot,
+                rule_id,
+                decision,
+                justification,
             },
             Self::Stage7SubmitH26Declaration {
                 backup_ref,
@@ -731,6 +898,14 @@ impl UiEventDto {
             }
             Self::Stage7ExecuteEc => UiEvent::Stage7ExecuteEc,
             Self::Stage7RollbackEc => UiEvent::Stage7RollbackEc,
+            Self::PauseSafe => UiEvent::PauseSafe,
+            Self::ResumeSafe => UiEvent::ResumeSafe,
+            Self::Stage7DeclareManualAction { action_id } => {
+                UiEvent::Stage7DeclareManualAction { action_id }
+            }
+            Self::Stage7RecontrolManualAction { action_id } => {
+                UiEvent::Stage7RecontrolManualAction { action_id }
+            }
             Self::Stage8PrepareReport => UiEvent::Stage8PrepareReport,
             Self::Stage8RecordAction {
                 finding_rule_ids,
@@ -824,9 +999,11 @@ pub struct FindingDto {
     pub host_asset_id: Option<String>,
     /// G-01 rule identifier.
     pub rule_id: u16,
-    /// Host module (`1..=8`).
+    /// Host module (`1..=8`), or `0` for a network finding.
     pub module: u8,
-    /// Host control code.
+    /// Control family (`HOST` or `NETWORK`).
+    pub family: String,
+    /// Host control code (`1..=26`) or network control code (`201..=224`).
     pub control_code: u8,
     /// Priority code.
     pub priority_code: u8,
@@ -838,14 +1015,20 @@ pub struct FindingDto {
 
 impl From<aak_core::ReportFinding> for FindingDto {
     fn from(value: aak_core::ReportFinding) -> Self {
-        let module = aak_ports::HostControlId::from_index(value.control_code.saturating_sub(1))
-            .map_or(0, |control| {
-                aak_ports::HostModule::from_control(control) as u8
-            });
+        let network = value.control_code >= 201;
+        let module = if network {
+            0
+        } else {
+            aak_ports::HostControlId::from_index(value.control_code.saturating_sub(1))
+                .map_or(0, |control| {
+                    aak_ports::HostModule::from_control(control) as u8
+                })
+        };
         Self {
             host_asset_id: value.host_asset_id.map(|host| aak_ports::hex_encode(&host)),
             rule_id: value.rule_id,
             module,
+            family: if network { "NETWORK" } else { "HOST" }.to_owned(),
             control_code: value.control_code,
             priority_code: value.priority_code,
             covered: value.covered,
@@ -890,10 +1073,25 @@ pub struct ActionDto {
     pub created_at_utc_s: u64,
     /// Last update timestamp.
     pub updated_at_utc_s: u64,
+    /// Manual declaration timestamp, if declared done by a human.
+    pub manual_declared_at_utc_s: Option<u64>,
+    /// Independent recontrol timestamp, if manually verified.
+    pub manual_verified_at_utc_s: Option<u64>,
 }
 
 impl From<&aak_core::ActionRecord> for ActionDto {
     fn from(value: &aak_core::ActionRecord) -> Self {
+        let manual_status = if value.mode == aak_core::ActionExecutionMode::Am
+            && value.manual_declared_at_utc_s.is_some()
+        {
+            if value.manual_verified_at_utc_s.is_some() {
+                Some("MANUAL_VERIFIED_DISTINCT")
+            } else {
+                Some("MANUAL_DECLARED_UNVERIFIED")
+            }
+        } else {
+            None
+        };
         Self {
             action_id: value.action_id,
             finding_rule_ids: value.finding_rule_ids.clone(),
@@ -902,7 +1100,7 @@ impl From<&aak_core::ActionRecord> for ActionDto {
             mode_code: value.mode as u8,
             mode: format!("{:?}", value.mode),
             status_code: value.status as u8,
-            status: format!("{:?}", value.status),
+            status: manual_status.map_or_else(|| format!("{:?}", value.status), ToOwned::to_owned),
             proposal_justification: value.proposal_justification.clone(),
             decision_justification: value.decision_justification.clone(),
             confirmed_by: value.confirmed_by,
@@ -911,6 +1109,8 @@ impl From<&aak_core::ActionRecord> for ActionDto {
             confirmed: value.confirmed_by.is_some(),
             created_at_utc_s: value.created_at_utc_s,
             updated_at_utc_s: value.updated_at_utc_s,
+            manual_declared_at_utc_s: value.manual_declared_at_utc_s,
+            manual_verified_at_utc_s: value.manual_verified_at_utc_s,
         }
     }
 }
@@ -1026,6 +1226,8 @@ pub struct ParcDeviceViewDto {
     pub room_id: u16,
     /// Display label.
     pub label: String,
+    /// Declared device type code.
+    pub device_type: String,
     /// Asset id hex, when confirmed.
     pub asset_id: Option<String>,
     /// IPv4 text.
@@ -1116,6 +1318,7 @@ impl From<ParcView> for ParcViewDto {
                     id: device.id,
                     room_id: device.room_id,
                     label: device.label,
+                    device_type: device.device_type.to_owned(),
                     asset_id: device
                         .asset_id
                         .map(|asset| aak_ports::hex_encode(asset.as_slice())),
@@ -1404,6 +1607,8 @@ pub struct UiProjectionDto {
     pub simulated_evidence: bool,
     /// Network plan approved.
     pub network_plan_approved: bool,
+    /// Whether the mission is in safe pause.
+    pub safe_paused: bool,
     /// Export secret available.
     pub export_secret_available: bool,
     /// Auditor handover pending.
@@ -1576,6 +1781,7 @@ impl From<UiProjection> for UiProjectionDto {
             real_evidence: value.real_evidence,
             simulated_evidence: value.simulated_evidence,
             network_plan_approved: value.network_plan_approved,
+            safe_paused: value.safe_paused,
             export_secret_available: value.export_secret_available,
             handover_pending: value.handover_pending,
             closure_profile: format!("{:?}", value.closure_profile).to_uppercase(),
@@ -2054,6 +2260,14 @@ pub(crate) fn parse_target_os(value: &str) -> Result<TargetOs, String> {
     }
 }
 
+pub(crate) fn parse_cidr(value: &str) -> Result<aak_ports::Ipv4Cidr, String> {
+    let cidr = aak_ports::Ipv4Cidr::parse(value).ok_or_else(|| "INVALID_CIDR".to_owned())?;
+    if !cidr.is_private_or_link_local() {
+        return Err("CIDR_NOT_PRIVATE".to_owned());
+    }
+    Ok(cidr)
+}
+
 pub(crate) fn parse_hex16(value: &str) -> Result<aak_ports::AuditId, String> {
     let bytes = parse_hex(value, 16)?;
     let mut out = [0u8; 16];
@@ -2107,13 +2321,117 @@ pub(crate) fn hex32(value: &[u8; 32]) -> String {
     aak_ports::hex_encode(value)
 }
 
+fn variant_code(debug: &str) -> String {
+    let name = debug
+        .split(['(', '{', ' ', '}', ')'])
+        .next()
+        .unwrap_or("UNKNOWN");
+    let mut out = String::new();
+    let mut previous_lower_or_digit = false;
+    for (index, character) in name.chars().enumerate() {
+        if character.is_uppercase() && index > 0 && previous_lower_or_digit {
+            out.push('_');
+        }
+        out.push(character.to_ascii_uppercase());
+        previous_lower_or_digit = character.is_lowercase() || character.is_ascii_digit();
+    }
+    if out.is_empty() {
+        "UNKNOWN".to_owned()
+    } else {
+        out
+    }
+}
+
+/// Returns a stable, secret-free error code for the UI.
+///
+/// The frontend maps these codes to localized messages; Rust `Debug` output is never exposed.
 pub(crate) fn error_text(error: &OrchestratorError) -> String {
-    format!("{error:?}")
+    match error {
+        OrchestratorError::Workflow(code) => (*code).to_owned(),
+        OrchestratorError::ActivationBlocked(reason) => {
+            format!(
+                "ACTIVATION_BLOCKED:{}",
+                variant_code(&format!("{reason:?}"))
+            )
+        }
+        OrchestratorError::ActivationInputRequired(_) => "ACTIVATION_INPUT_REQUIRED".to_owned(),
+        OrchestratorError::ActivationCancelled => "ACTIVATION_CANCELLED".to_owned(),
+        OrchestratorError::ReconciliationRequired => "RECONCILIATION_REQUIRED".to_owned(),
+        OrchestratorError::Stage4(inner) => {
+            format!("STAGE4_{}", variant_code(&format!("{inner:?}")))
+        }
+        OrchestratorError::Stage5(inner) => {
+            format!("STAGE5_{}", variant_code(&format!("{inner:?}")))
+        }
+        OrchestratorError::Stage6(inner) => {
+            format!("STAGE6_{}", variant_code(&format!("{inner:?}")))
+        }
+        OrchestratorError::Stage7(inner) => {
+            format!("STAGE7_{}", variant_code(&format!("{inner:?}")))
+        }
+        OrchestratorError::Stage8(inner) => {
+            format!("STAGE8_{}", variant_code(&format!("{inner:?}")))
+        }
+        OrchestratorError::Port(port) => match port {
+            aak_ports::PortError::KeyAAbsentOrInvalid => "KEY_A_ABSENT_OR_INVALID".to_owned(),
+            aak_ports::PortError::KeyBAbsentOrInvalid => "KEY_B_ABSENT_OR_INVALID".to_owned(),
+            aak_ports::PortError::CapabilityUnavailable(reason) => {
+                format!("CAPABILITY_UNAVAILABLE:{reason}")
+            }
+            aak_ports::PortError::BudgetExceeded => "BUDGET_EXCEEDED".to_owned(),
+            aak_ports::PortError::CancelledBySupervisor => "CANCELLED_BY_SUPERVISOR".to_owned(),
+            aak_ports::PortError::PolicyUnresolved(param) => {
+                format!("POLICY_UNRESOLVED:{param}")
+            }
+            aak_ports::PortError::IntegrityOrStorageFailure => {
+                "INTEGRITY_OR_STORAGE_FAILURE".to_owned()
+            }
+            aak_ports::PortError::InvalidSecretHandle => "INVALID_SECRET_HANDLE".to_owned(),
+        },
+        OrchestratorError::Unauthorized => "UNAUTHORIZED".to_owned(),
+        OrchestratorError::PolicyUnresolved(param) => format!("POLICY_UNRESOLVED:{param}"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_event_dto_covers_every_typescript_event() {
+        let source = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src-ui/src/types.ts"
+        ))
+        .expect("read types.ts");
+        let start = source
+            .find("export type UiEventDto")
+            .expect("UiEventDto in types.ts");
+        let rest = &source[start + "export type UiEventDto".len()..];
+        let end = rest.find("\nexport type ").map_or(source.len(), |offset| {
+            start + "export type UiEventDto".len() + offset
+        });
+        let block = &source[start..end];
+        let mut names = Vec::new();
+        let mut cursor = block;
+        while let Some(position) = cursor.find("type: \"") {
+            let after = &cursor[position + "type: \"".len()..];
+            let Some(quote) = after.find('"') else { break };
+            names.push(after[..quote].to_owned());
+            cursor = &after[quote..];
+        }
+        assert!(names.len() >= 50, "extracted {} event names", names.len());
+        for name in names {
+            let value = serde_json::json!({ "type": name });
+            if let Err(error) = serde_json::from_value::<UiEventDto>(value) {
+                let text = error.to_string();
+                assert!(
+                    !text.contains("unknown variant"),
+                    "UiEventDto is missing TS event {name}: {text}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn secret_purpose_names_match_the_raw_codes() {
@@ -2314,6 +2632,7 @@ mod tests {
             export_secret_available: false,
             handover_pending: false,
             network_plan_approved: false,
+            safe_paused: false,
             closure_profile: aak_core::ClosureProfile::Demo,
             closure_gates: Vec::new(),
             closure_reserves: Vec::new(),

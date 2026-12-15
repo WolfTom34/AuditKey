@@ -2,7 +2,7 @@
 
 Statut : revue de clôture avant R6. Aucun code produit modifié dans ce lot.
 
-> **État au 14 décembre 2026** : 201 tests UI, typecheck et build verts ; revue a11y locale
+> **État au 14 décembre 2026** : 205 tests UI, typecheck et build verts ; revue a11y locale
 > et correctifs dans `reports/v1/pilot/accessibility/ui-v2465/local-a11y.md`. Campagne
 > manuelle préparée (`README-manual.md`, gabarits `NOT_RUN`) ; VoiceOver, NVDA, zoom 200/400 %
 > et contrastes réels restent manuels.

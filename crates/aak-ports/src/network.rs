@@ -82,6 +82,52 @@ impl Ipv4Cidr {
         }
     }
 
+    /// Parses a canonical IPv4 CIDR (`a.b.c.d/prefix`).
+    ///
+    /// Non-canonical host bits (for example `192.168.1.5/24`) are refused so that the declared
+    /// scope is unambiguous and the persisted value matches what the operator typed.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (address, prefix) = text.trim().split_once('/')?;
+        let address: std::net::Ipv4Addr = address.trim().parse().ok()?;
+        let prefix_len: u8 = prefix.trim().parse().ok()?;
+        if prefix_len > 32 {
+            return None;
+        }
+        let network = address.octets();
+        let mask = prefix_mask(prefix_len);
+        if u32::from_be_bytes(network) & mask != u32::from_be_bytes(network) {
+            return None;
+        }
+        Some(Self {
+            network,
+            prefix_len,
+        })
+    }
+
+    /// Whether the whole CIDR lies inside RFC1918 or IPv4 link-local space.
+    ///
+    /// The check covers the full address range, not only the network address: a CIDR such as
+    /// `10.0.0.0/7` straddles public space and is refused.
+    #[must_use]
+    pub fn is_private_or_link_local(self) -> bool {
+        let mask = prefix_mask(self.prefix_len);
+        let start = u32::from_be_bytes(self.network) & mask;
+        let end = start | !mask;
+        const PRIVATE_BLOCKS: [([u8; 4], u8); 4] = [
+            ([10, 0, 0, 0], 8),
+            ([172, 16, 0, 0], 12),
+            ([192, 168, 0, 0], 16),
+            ([169, 254, 0, 0], 16),
+        ];
+        PRIVATE_BLOCKS.iter().any(|(network, prefix)| {
+            let block_mask = prefix_mask(*prefix);
+            let block_start = u32::from_be_bytes(*network) & block_mask;
+            let block_end = block_start | !block_mask;
+            start >= block_start && end <= block_end
+        })
+    }
+
     /// Whether `address` belongs to this CIDR.
     #[must_use]
     pub const fn contains(self, address: [u8; 4]) -> bool {
@@ -93,6 +139,14 @@ impl Ipv4Cidr {
         let network = u32::from_be_bytes(self.network) & mask;
         let candidate = u32::from_be_bytes(address) & mask;
         network == candidate
+    }
+}
+
+const fn prefix_mask(prefix_len: u8) -> u32 {
+    if prefix_len == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix_len)
     }
 }
 
@@ -353,5 +407,54 @@ pub trait NetworkPort {
             output,
             raw: Vec::new(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ipv4Cidr;
+
+    #[test]
+    fn cidr_parse_requires_canonical_network_and_valid_prefix() {
+        let cidr = Ipv4Cidr::parse("192.168.50.0/24").expect("canonical");
+        assert_eq!(cidr.network, [192, 168, 50, 0]);
+        assert_eq!(cidr.prefix_len, 24);
+        assert!(Ipv4Cidr::parse("192.168.50.1/24").is_none());
+        assert!(Ipv4Cidr::parse("192.168.50.0/33").is_none());
+        assert!(Ipv4Cidr::parse("not-a-cidr").is_none());
+    }
+
+    #[test]
+    fn cidr_private_check_covers_the_whole_range() {
+        for text in [
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "192.168.50.0/24",
+        ] {
+            assert!(
+                Ipv4Cidr::parse(text)
+                    .expect("cidr")
+                    .is_private_or_link_local(),
+                "{text} must be private"
+            );
+        }
+        for text in [
+            "8.8.8.0/24",
+            "0.0.0.0/0",
+            "10.0.0.0/7",
+            "172.0.0.0/12",
+            "192.169.0.0/16",
+            "127.0.0.0/8",
+            "224.0.0.0/4",
+        ] {
+            assert!(
+                !Ipv4Cidr::parse(text)
+                    .expect("cidr")
+                    .is_private_or_link_local(),
+                "{text} must be refused"
+            );
+        }
     }
 }

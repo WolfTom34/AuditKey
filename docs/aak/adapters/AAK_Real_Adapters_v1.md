@@ -19,6 +19,8 @@ Statut : **implémentés, non qualifiés** ; aucune campagne labo exécutée. Co
 | `NET04` — résolution locale | réel via `ToSocketAddrs` sur hostname autorisé |
 | `NET05` — LLMNR/NBT-NS/mDNS | réel via résolution locale sur hostname autorisé |
 | `NET06` — passerelle par défaut | réel macOS `route -n get default`, Windows `Get-NetRoute` |
+> **Mise à jour 15 décembre 2026** : la découverte réelle `NET02..NET08` est appelée dans `run_network_real` (NET07 passif natif, sans `tcpdump`) ; `tcpdump` est retiré de la liste blanche.
+
 | `NET07` — capture passive | réel macOS sockets passifs natifs, Windows sockets passifs natifs ; sans `tcpdump` |
 | `NET08` — enrichissement service | réel TCP banner sur cible/port autorisés |
 | `R01` | réel macOS et Windows : SMB2 `NEGOTIATE`/`SESSION_SETUP`/`TREE_CONNECT IPC$` (`IMPLEMENTED_UNTESTED`) |

@@ -120,8 +120,17 @@ impl PolicyPort for SimTimePolicyAdapter {
             // `OPEN-CREDENTIALS` fixes 12 characters for generated credentials; the Director
             // code minimum is the same production minimum, still assessed by
             // `CODE_STRENGTH_V1` for classes, sequences, and weak words.
+            // `OPEN-72H` and `OPEN-RETENTION-12M` are fixed product decisions: auditor
+            // validity is 72 h from the first successful D07, and report retention is
+            // 12 calendar months from Director validation.
             return match param {
                 PolicyParamId::OpenDirectorCodeMinimumLength => {
+                    PolicyEvaluation::ProductionResolved(12)
+                }
+                PolicyParamId::Open72hExpirationStartAnchor => {
+                    PolicyEvaluation::ProductionResolved(259_200)
+                }
+                PolicyParamId::OpenRetention12MonthsCalendar => {
                     PolicyEvaluation::ProductionResolved(12)
                 }
                 _ => PolicyEvaluation::PolicyUnresolved { param },

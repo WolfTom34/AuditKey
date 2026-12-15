@@ -121,6 +121,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     realEvidence: false,
     simulatedEvidence: false,
     networkPlanApproved: false,
+    safePaused: false,
     exportSecretAvailable: false,
     handoverPending: false,
     ...overrides

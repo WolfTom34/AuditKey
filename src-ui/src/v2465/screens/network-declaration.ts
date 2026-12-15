@@ -14,6 +14,14 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
     const byod = h("input", {
       attrs: { type: "checkbox", "aria-label": "Inclure des appareils personnels" }
     });
+    const ranges = h("textarea", {
+      attrs: {
+        rows: "3",
+        placeholder: "192.168.1.0/24\n10.0.0.0/8",
+        autocomplete: "off",
+        spellcheck: "false"
+      }
+    });
     items.push(
       card(
         "D03 · Périmètre",
@@ -22,7 +30,7 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
           { class: "stack" },
           notice(
             "info",
-            "Le périmètre est déclaré avant toute observation. Le BYOD est exclu par défaut."
+            "Le périmètre est déclaré avant toute observation. Le BYOD est exclu par défaut. Les plages autorisées doivent être privées (RFC1918 ou lien local)."
           ),
           h(
             "label",
@@ -31,17 +39,36 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
             "Contradiction de périmètre"
           ),
           h("label", { class: "checkline" }, byod, "Inclure des appareils personnels (BYOD)"),
+          field(
+            "Plages réseau autorisées (CIDR)",
+            ranges,
+            "Une plage par ligne, maximum 16. Exemples : 192.168.1.0/24, 10.0.0.0/8."
+          ),
           h(
             "div",
             { class: "row" },
             button(
               "Confirmer le périmètre",
-              () =>
+              () => {
+                const authorizedCidrs = ranges.value
+                  .split(/[\s,]+/)
+                  .map((value) => value.trim())
+                  .filter((value) => value.length > 0);
+                if (authorizedCidrs.length === 0) {
+                  ctx.setError("Déclarez au moins une plage réseau privée (CIDR).");
+                  return;
+                }
+                if (authorizedCidrs.length > 16) {
+                  ctx.setError("Maximum 16 plages réseau autorisées.");
+                  return;
+                }
                 void ctx.dispatch({
                   type: "stage5D03",
                   hasContradiction: contradiction.checked,
-                  includeByod: byod.checked
-                }),
+                  includeByod: byod.checked,
+                  authorizedCidrs
+                });
+              },
               { variant: "primary" }
             )
           )
@@ -49,7 +76,9 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
       )
     );
   } else {
-    items.push(notice("ok", "D03 confirmé : le périmètre est figé pour cette mission."));
+    items.push(
+      notice("ok", "D03 confirmé : le périmètre est figé pour cette mission.")
+    );
   }
 
   const fileInput = h("input", {
@@ -116,6 +145,22 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
       spellcheck: "false"
     }
   });
+  const deviceType = h(
+    "select",
+    { class: "inp", attrs: { "aria-label": "Type d'appareil" } },
+    [
+      ["UNKNOWN", "Je ne sais pas"],
+      ["WORKSTATION", "Poste de travail"],
+      ["LAPTOP", "Ordinateur portable"],
+      ["SERVER", "Serveur"],
+      ["NAS", "NAS / stockage"],
+      ["PRINTER", "Imprimante"],
+      ["NETWORK_EQUIPMENT", "Équipement réseau"],
+      ["MOBILE", "Mobile"],
+      ["IOT", "Objet connecté"],
+      ["OTHER", "Autre"]
+    ].map(([value, label]) => h("option", { value }, label))
+  );
   items.push(
     card(
       "Déclarer le parc",
@@ -140,6 +185,7 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
           "div",
           { class: "stack" },
           field("Pièce", roomSelect),
+          field("Type d'appareil", deviceType),
           field("Nom", label),
           field("IPv4 (facultatif)", ipv4),
           field("MAC (facultatif)", mac),
@@ -155,6 +201,7 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
                   type: "stage6AddDeclaredDevice",
                   roomId: Number(roomSelect.value),
                   label: label.value.trim(),
+                  deviceType: deviceType.value,
                   ipv4: ipv4.value.trim() || undefined,
                   mac: mac.value.trim() || undefined,
                   serial: serial.value.trim() || undefined
@@ -167,10 +214,11 @@ export function declarationContent(ctx: ScreenContext): readonly Node[] {
         ),
         projection.parc.devices.length > 0
           ? table(
-              ["Pièce", "Nom", "IPv4", "MAC", "État"],
+              ["Pièce", "Nom", "Type", "IPv4", "MAC", "État"],
               projection.parc.devices.map((device) => [
                 projection.parc.rooms.find((room) => room.id === device.roomId)?.name ?? "—",
                 device.label,
+                device.deviceType ?? "UNKNOWN",
                 device.ipv4 ?? "—",
                 device.mac ?? "—",
                 device.state

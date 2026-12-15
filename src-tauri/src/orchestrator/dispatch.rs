@@ -24,6 +24,9 @@ impl MissionOrchestrator {
         if matches!(event, UiEvent::ReconcileDispatch) {
             return self.reconcile_dispatch();
         }
+        if self.safe_paused && !matches!(event, UiEvent::ResumeSafe) {
+            return Err(OrchestratorError::Workflow("MISSION_SAFE_PAUSED"));
+        }
         if self.snapshot_pending_unknown {
             return Err(OrchestratorError::ReconciliationRequired);
         }
@@ -184,6 +187,8 @@ impl MissionOrchestrator {
         }
         self.notices.clear();
         match event {
+            UiEvent::PauseSafe => self.pause_safe(),
+            UiEvent::ResumeSafe => self.resume_safe(),
             UiEvent::Activate { envelope_id } => self.activate(&envelope_id),
             UiEvent::Stage3UnlockOrder { order_passphrase } => self.unlock_order(order_passphrase),
             UiEvent::Stage4(event) => self.stage4_event(event),
@@ -202,14 +207,16 @@ impl MissionOrchestrator {
             UiEvent::Stage5D03 {
                 has_contradiction,
                 include_byod,
+                authorized_cidrs,
             } => {
                 let actor = self.actor()?;
                 let byod_policy = self.config.environment == EnvironmentMode::Test;
-                self.stage5.record_d03_scope(
+                self.stage5.record_d03_scope_with_cidrs(
                     actor,
                     has_contradiction,
                     include_byod,
                     byod_policy,
+                    &authorized_cidrs,
                 )?;
                 Ok(self.projection())
             }
@@ -378,13 +385,19 @@ impl MissionOrchestrator {
                 ipv4,
                 mac,
                 serial,
-            } => self.stage6_add_declared_device(
-                room_id,
-                &label,
-                ipv4.as_deref(),
-                mac.as_deref(),
-                serial.as_deref(),
-            ),
+                device_type,
+            } => {
+                let device_type = aak_core::ParcDeviceType::parse(&device_type)
+                    .ok_or(OrchestratorError::Workflow("PARC_DEVICE_TYPE_INVALID"))?;
+                self.stage6_add_declared_device(
+                    room_id,
+                    &label,
+                    ipv4.as_deref(),
+                    mac.as_deref(),
+                    serial.as_deref(),
+                    device_type,
+                )
+            }
             UiEvent::Stage6ConfirmParcDevice {
                 device_id,
                 asset_id,
@@ -436,6 +449,12 @@ impl MissionOrchestrator {
             }
             UiEvent::Stage7ExecuteEc => self.execute_ec(),
             UiEvent::Stage7RollbackEc => self.rollback_ec(),
+            UiEvent::Stage7DeclareManualAction { action_id } => {
+                self.declare_manual_action(action_id)
+            }
+            UiEvent::Stage7RecontrolManualAction { action_id } => {
+                self.recontrol_manual_action(action_id)
+            }
             UiEvent::Stage8PrepareReport => self.stage8_prepare(),
             UiEvent::Stage8RecordAction {
                 finding_rule_ids,

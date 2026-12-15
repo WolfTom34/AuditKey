@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { InternalReportDto } from "./types";
+import { formatError } from "./errors";
 
 const title = document.getElementById("title") as HTMLHeadingElement;
 const body = document.getElementById("body") as HTMLPreElement;
@@ -16,7 +17,7 @@ async function loadReport(): Promise<void> {
   } catch (error) {
     title.textContent = "Rapport interne indisponible";
     body.replaceChildren();
-    status.textContent = String(error);
+    status.textContent = formatError(error);
   }
 }
 

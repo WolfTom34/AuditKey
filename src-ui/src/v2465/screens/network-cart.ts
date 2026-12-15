@@ -105,6 +105,38 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
         )
       )
     : null;
+  const declaredCount = devices.filter((device) => device.source === "DECLARED").length;
+  const observedCount = devices.filter((device) => device.source === "OBSERVED").length;
+  const toQualifyCount = devices.filter(
+    (device) => device.state === "TO_QUALIFY" || device.state === "TO_IDENTIFY"
+  ).length;
+  const comparisonCard = card(
+    "Comparaison déclaré / découvert",
+    h(
+      "div",
+      { class: "stack" },
+      h(
+        "div",
+        { class: "row" },
+        chip(`${declaredCount} déclaré(s)`, "muted"),
+        chip(`${observedCount} observé(s)`, "info"),
+        chip(`${toQualifyCount} à qualifier`, "warn")
+      ),
+      projection.targetObservations.length > 0
+        ? table(
+            ["Adresse", "MAC", "Statut"],
+            projection.targetObservations.map((row) => [
+              row.ipv4,
+              row.mac ?? "—",
+              row.status
+            ])
+          )
+        : notice(
+            "info",
+            "Aucune observation R19 pour l'instant. Lancez la découverte puis synchronisez le parc."
+          )
+    )
+  );
   return [
     card(
       "Votre parc",
@@ -131,10 +163,11 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
           : notice("info", "Aucune pièce déclarée."),
         devices.length > 0
           ? table(
-              ["Poste", "Pièce", "IPv4", "MAC", "Source", "État", "Exclusion"],
+              ["Poste", "Pièce", "Type", "IPv4", "MAC", "Source", "État", "Exclusion"],
               devices.map((device) => [
                 device.label,
                 rooms.find((room) => room.id === device.roomId)?.name ?? "—",
+                device.deviceType ?? "UNKNOWN",
                 device.ipv4 ?? "—",
                 device.mac ?? "—",
                 device.source,
@@ -245,6 +278,7 @@ export function cartContent(ctx: ScreenContext): readonly Node[] {
         )
       )
     ),
+    comparisonCard,
     rescanCard
   ].filter((value): value is HTMLElement => value !== null);
 }

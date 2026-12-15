@@ -11,6 +11,7 @@ import type {
 import { SecretUi } from "./secret-ui";
 import { IncidentConsole } from "./incidents";
 import { getLanguage, t, translateDocument } from "./i18n";
+import { formatError } from "./errors";
 import { applyDisplayMode } from "./display-mode";
 import { DialogFocus } from "./dialog-focus";
 import {
@@ -225,7 +226,7 @@ export class CockpitApp {
         this.renderNewMission();
       }
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
       this.renderNewMission();
     }
   }
@@ -370,7 +371,7 @@ export class CockpitApp {
     } catch (error) {
       const failure = document.createElement("p");
       failure.className = "hint";
-      failure.textContent = String(error);
+      failure.textContent = formatError(error);
       container.replaceChildren(failure);
     }
   }
@@ -392,7 +393,7 @@ export class CockpitApp {
       await this.bridge.archiveMission(trimmedValue("fKeyADir"), auditId);
       await this.refreshMissionList();
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -411,7 +412,7 @@ export class CockpitApp {
       this.trace.textContent = `Purge : ${result.status} · ${result.planDigest.slice(0, 16)}…`;
       await this.refreshMissionList();
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -434,26 +435,34 @@ export class CockpitApp {
 
   private async createMission(): Promise<void> {
     const config: MissionConfigDto = this.missionConfigFromForm();
+    if (!(await this.confirmProductionKeyPassphrase(config))) return;
     try {
       this.busy = true;
       const projection = await this.bridge.createMission(config);
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
   private async openMission(): Promise<void> {
     const config: MissionConfigDto = this.missionConfigFromForm();
+    if (!(await this.confirmProductionKeyPassphrase(config))) return;
     try {
       this.busy = true;
       const projection = await this.bridge.openMission(config);
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
+  }
+
+  private async confirmProductionKeyPassphrase(config: MissionConfigDto): Promise<boolean> {
+    if (config.environment !== "PRODUCTION") return true;
+    const handle = await this.promptCode("KEY_PASSPHRASE", "Phrase de passe — Clé A");
+    return handle !== null;
   }
 
   private renderSteps(active: number): void {
@@ -606,7 +615,7 @@ export class CockpitApp {
     } catch (error) {
       if (token === this.alfredToken) {
         this.alfredMessage.textContent = t("Explication indisponible pour cette étape.");
-        this.alfredNote.textContent = String(error);
+        this.alfredNote.textContent = formatError(error);
       }
     }
   }
@@ -958,12 +967,28 @@ export class CockpitApp {
       this.question.textContent = t("Le périmètre est-il cohérent et le BYOD exclu par défaut ?");
       this.help.textContent = t("Toute contradiction ou BYOD non autorisé bloque la déclaration.");
       this.choices.innerHTML += `<label class="choice-line" for="scopeContradiction"><span>Contradiction de périmètre</span><input id="scopeContradiction" type="checkbox"></label>
-        <label class="choice-line" for="scopeByod"><span>Inclure des appareils personnels (BYOD)</span><input id="scopeByod" type="checkbox"></label>`;
-      add("Confirmer le périmètre", () => void this.dispatch({
-        type: "stage5D03",
-        hasContradiction: checked("scopeContradiction"),
-        includeByod: checked("scopeByod")
-      }), "selected");
+        <label class="choice-line" for="scopeByod"><span>Inclure des appareils personnels (BYOD)</span><input id="scopeByod" type="checkbox"></label>
+        <div class="field"><label for="scopeCidrs">Plages réseau autorisées (CIDR, une par ligne)</label><textarea id="scopeCidrs" rows="3" spellcheck="false" placeholder="192.168.1.0/24"></textarea></div>`;
+      add("Confirmer le périmètre", () => {
+        const authorizedCidrs = value("scopeCidrs")
+          .split(/[\s,]+/)
+          .map((entry) => entry.trim())
+          .filter((entry) => entry.length > 0);
+        if (authorizedCidrs.length === 0) {
+          this.showError("Déclarez au moins une plage réseau privée (CIDR).");
+          return;
+        }
+        if (authorizedCidrs.length > 16) {
+          this.showError("Maximum 16 plages réseau autorisées.");
+          return;
+        }
+        void this.dispatch({
+          type: "stage5D03",
+          hasContradiction: checked("scopeContradiction"),
+          includeByod: checked("scopeByod"),
+          authorizedCidrs
+        });
+      }, "selected");
       return;
     }
     if (!projection.stage5D04Done) {
@@ -1306,7 +1331,7 @@ export class CockpitApp {
       await this.bridge.openReportReader();
       this.trace.textContent = t("Rapport interne ouvert dans la fenêtre isolée.");
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1315,14 +1340,14 @@ export class CockpitApp {
   }
 
   private async promptCode(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE" | "KEY_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (this.bridge.promptSecret) {
       try {
         return await this.bridge.promptSecret(purpose, title);
       } catch (error) {
-        this.showError(String(error));
+        this.showError(formatError(error));
         return null;
       }
     }
@@ -1405,7 +1430,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1420,7 +1445,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1431,7 +1456,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1442,7 +1467,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1453,7 +1478,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1473,7 +1498,7 @@ export class CockpitApp {
       this.apply(projection);
     } catch (error) {
       this.busy = false;
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -1733,6 +1758,18 @@ export class CockpitApp {
       </div>
       <div class="field-row">
         <div class="field"><label for="parcDeviceRoom">Pièce</label><select id="parcDeviceRoom">${rooms}</select></div>
+        <div class="field"><label for="parcDeviceType">Type d’appareil</label><select id="parcDeviceType">
+          <option value="UNKNOWN">Je ne sais pas</option>
+          <option value="WORKSTATION">Poste de travail</option>
+          <option value="LAPTOP">Ordinateur portable</option>
+          <option value="SERVER">Serveur</option>
+          <option value="NAS">NAS / stockage</option>
+          <option value="PRINTER">Imprimante</option>
+          <option value="NETWORK_EQUIPMENT">Équipement réseau</option>
+          <option value="MOBILE">Mobile</option>
+          <option value="IOT">Objet connecté</option>
+          <option value="OTHER">Autre</option>
+        </select></div>
         <div class="field"><label for="parcDeviceLabel">Nom</label><input id="parcDeviceLabel" maxlength="120"></div>
       </div>
       <div class="field-row">
@@ -1764,6 +1801,7 @@ export class CockpitApp {
         type: "stage6AddDeclaredDevice",
         roomId,
         label,
+        deviceType: value("parcDeviceType") || "UNKNOWN",
         ipv4: trimmedValue("parcDeviceIpv4") || undefined,
         mac: trimmedValue("parcDeviceMac") || undefined,
         serial: trimmedValue("parcDeviceSerial") || undefined
@@ -2137,7 +2175,7 @@ export class CockpitApp {
       try {
         await this.bridge.openSecretWindow(kind, remainingMs);
       } catch (error) {
-        this.showError(String(error));
+        this.showError(formatError(error));
       }
       return;
     }
@@ -2174,7 +2212,7 @@ export class CockpitApp {
       const axes: ReaderAxesDto = await this.bridge.verifyExportAxes();
       this.trace.textContent = formatReaderAxes(axes);
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -2183,7 +2221,7 @@ export class CockpitApp {
       const delivery = await this.bridge.deliverExportPackage();
       this.trace.textContent = `Remise TEST locale : ${delivery.status}, ${delivery.copiedFiles} fichier(s).`;
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -2199,7 +2237,7 @@ export class CockpitApp {
       // Keep the last known projection; the original error remains the primary signal.
     }
     this.busy = false;
-    this.error = String(error);
+    this.error = formatError(error);
     this.render();
   }
 
@@ -2212,7 +2250,7 @@ export class CockpitApp {
         this.renderNewMission();
       }
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 
@@ -2223,7 +2261,7 @@ export class CockpitApp {
       this.capabilityFocus.open(el<HTMLButtonElement>("capabilityClose"));
       translateDocument();
     } catch (error) {
-      this.showError(String(error));
+      this.showError(formatError(error));
     }
   }
 

@@ -562,6 +562,7 @@ fn declared_targets_are_imported_validated_and_refused_out_of_scope() {
 
     let content =
         b"version = 1\n\n[[asset]]\nlabel = \"NAS\"\nipv4 = \"192.168.50.30\"\nports = [445]\n";
+    orchestrator.stage5.authorized_cidrs = [None; 16];
     assert!(matches!(
         orchestrator.dispatch(UiEvent::Stage6ImportTargets {
             content: content.to_vec()
@@ -1326,6 +1327,7 @@ fn run_to_d07(orchestrator: &mut MissionOrchestrator) -> zeroize::Zeroizing<Vec<
         .dispatch(UiEvent::Stage5D03 {
             has_contradiction: false,
             include_byod: false,
+            authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
         })
         .expect("d03");
     let handle = orchestrator
@@ -1447,6 +1449,7 @@ fn parc_rooms_devices_and_sync_are_projected() {
             ipv4: Some("192.168.1.10".to_owned()),
             mac: None,
             serial: None,
+            device_type: "UNKNOWN".to_owned(),
         })
         .expect("device");
     orchestrator
@@ -2994,6 +2997,7 @@ fn inactivity_lock_blocks_mutations_until_the_director_unlocks() {
         .dispatch(UiEvent::Stage5D03 {
             has_contradiction: false,
             include_byod: false,
+            authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
         })
         .expect("d03");
     let handle = orchestrator
@@ -3580,6 +3584,7 @@ fn rejected_secret_staging_does_not_destroy_the_previously_staged_code() {
         .dispatch(UiEvent::Stage5D03 {
             has_contradiction: false,
             include_byod: false,
+            authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
         })
         .expect("d03");
     let handle = orchestrator
@@ -3858,6 +3863,7 @@ fn lock_unlock_then_d06_and_d07_uses_the_fresh_director_handle() {
         .dispatch(UiEvent::Stage5D03 {
             has_contradiction: false,
             include_byod: false,
+            authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
         })
         .expect("d03");
     let handle = orchestrator
@@ -5037,6 +5043,7 @@ fn director_code_policy_rejects_short_and_repeated_codes() {
         .dispatch(UiEvent::Stage5D03 {
             has_contradiction: false,
             include_byod: false,
+            authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
         })
         .expect("d03");
 
@@ -5142,4 +5149,25 @@ fn qualification_runtime_matrix_is_write_once() {
         run(Some(digest), EnvironmentMode::Test, false, false),
         actions
     );
+}
+
+#[test]
+fn safe_pause_blocks_mutations_until_resumed() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    let paused = orchestrator
+        .dispatch(UiEvent::PauseSafe)
+        .expect("safe pause");
+    assert!(paused.safe_paused);
+    assert!(matches!(
+        orchestrator.dispatch(UiEvent::Stage6ApproveNetworkPlan),
+        Err(OrchestratorError::Workflow("MISSION_SAFE_PAUSED"))
+    ));
+    let resumed = orchestrator
+        .dispatch(UiEvent::ResumeSafe)
+        .expect("safe resume");
+    assert!(!resumed.safe_paused);
+    assert!(orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .is_ok());
 }

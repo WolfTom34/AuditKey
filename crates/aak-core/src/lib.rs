@@ -62,8 +62,8 @@ pub use deletion::{
     DeletionError, DeletionLocation, DeletionOutcome, DeletionPlan, DeletionRecord,
 };
 pub use parc::{
-    Parc, ParcDevice, ParcDeviceState, ParcError, ParcObservation, ParcReconcileSummary,
-    ParcSource, Room, MAX_DEVICES, MAX_ROOMS,
+    Parc, ParcDevice, ParcDeviceState, ParcDeviceType, ParcError, ParcObservation,
+    ParcReconcileSummary, ParcSource, Room, MAX_DEVICES, MAX_ROOMS,
 };
 pub use report::{
     R19Summary, ReportAction, ReportBindings, ReportCandidate, ReportDecision, ReportFinding,

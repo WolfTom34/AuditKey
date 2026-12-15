@@ -100,6 +100,7 @@ const initial = (): UiProjectionDto => ({
   realEvidence: false,
   simulatedEvidence: false,
   networkPlanApproved: false,
+  safePaused: false,
   exportSecretAvailable: false,
   handoverPending: false
 });
@@ -205,6 +206,12 @@ export class MockBridge implements CockpitBridge {
         break;
       case "stage5D03":
         p.stage5D03Done = true;
+        break;
+      case "pauseSafe":
+        p.safePaused = true;
+        break;
+      case "resumeSafe":
+        p.safePaused = false;
         break;
       case "stage5D04":
         p.stage5D04Done = true;

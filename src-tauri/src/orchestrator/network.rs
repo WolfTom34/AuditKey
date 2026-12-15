@@ -34,6 +34,33 @@ fn apply_r13_time_policy(
 }
 
 impl MissionOrchestrator {
+    fn record_network_finding(
+        &mut self,
+        asset_id: AssetId,
+        control: NetControlId,
+        output: &BoundedCollectorOutput,
+    ) {
+        let finding = self.rules.evaluate_network_control(control, output);
+        if !finding.is_covered && !finding.is_unfavorable {
+            return;
+        }
+        let entry = ReportFinding {
+            host_asset_id: Some(asset_id.0),
+            rule_id: finding.finding_code,
+            control_code: 201 + control.index(),
+            priority_code: finding.priority.map_or(0, |priority| priority as u8),
+            covered: finding.is_covered,
+            unfavorable: finding.is_unfavorable,
+        };
+        if let Some(existing) = self.network_findings.iter_mut().find(|item| {
+            item.host_asset_id == entry.host_asset_id && item.control_code == entry.control_code
+        }) {
+            *existing = entry;
+        } else {
+            self.network_findings.push(entry);
+        }
+    }
+
     fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
         if !self.network_plan_approved {
             return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
@@ -69,6 +96,22 @@ impl MissionOrchestrator {
         if cidrs.is_empty() {
             return Err(OrchestratorError::Workflow("TARGET_LIST_NO_DECLARED_SCOPE"));
         }
+        if cidrs.iter().any(|cidr| !cidr.is_private_or_link_local()) {
+            return Err(OrchestratorError::Stage6(
+                aak_core::Stage6Error::LaunchGuardFailed,
+            ));
+        }
+        let local_identity = self.real_network.read_local_network_context()?;
+        let local_private = aak_ports::Ipv4Cidr::new(local_identity.active_ipv4, 32)
+            .is_some_and(|cidr| cidr.is_private_or_link_local());
+        let scope_guard = aak_core::ScopeGuard {
+            private_network: local_private,
+            authorized_org: true,
+            unambiguous_interface: local_identity.active_mac.iter().any(|byte| *byte != 0),
+            scope_current: self.header.scope_version == self.stage5.scope_version
+                && self.stage5.scope_version.0 > 0,
+        };
+        scope_guard.authorize().map_err(OrchestratorError::Stage6)?;
         let key_status = self.store.poll_key_a_status()?;
         if !key_status.integrity_verified {
             return Err(OrchestratorError::Port(PortError::KeyAAbsentOrInvalid));
@@ -86,7 +129,7 @@ impl MissionOrchestrator {
         }
         let mut host_identity: Option<aak_ports::LocalHostIdentity> = None;
         if self.target_slots.is_empty() {
-            let identity = self.real_network.read_local_network_context()?;
+            let identity = local_identity;
             host_identity = Some(identity);
             let Some(slot) = self.network_soa.push_asset(
                 self.config.asset_id,
@@ -148,6 +191,63 @@ impl MissionOrchestrator {
             max_output_bytes: 65_536,
         };
         let cancel = self.cancel.clone();
+        if !self.network_discovery_done {
+            let discovery_ops = [
+                aak_ports::NetDiscoveryOp::Net02NeighborCache,
+                aak_ports::NetDiscoveryOp::Net03SubnetSweep,
+                aak_ports::NetDiscoveryOp::Net04LocalNameResolution,
+                aak_ports::NetDiscoveryOp::Net05MulticastNameQuery,
+                aak_ports::NetDiscoveryOp::Net06GatewayObservation,
+                aak_ports::NetDiscoveryOp::Net07PassiveBroadcastListen,
+                aak_ports::NetDiscoveryOp::Net08ServiceEnrichment,
+            ];
+            let plan = DiscoveryPlan {
+                ops: &discovery_ops,
+                approved: self.network_plan_approved,
+            };
+            plan.validate().map_err(OrchestratorError::Stage6)?;
+            let mut discovery_targets = Vec::with_capacity(entries.len());
+            for entry in &entries {
+                if self.excluded_addresses.contains(&entry.ipv4) {
+                    continue;
+                }
+                let mut bytes = [0u8; 16];
+                bytes[..4].copy_from_slice(&entry.ipv4);
+                if let Some(mac) = entry.mac {
+                    bytes[4..10].copy_from_slice(&mac);
+                }
+                discovery_targets.push(NetworkTarget {
+                    asset_id: AssetId(bytes),
+                    ipv4: entry.ipv4,
+                    port: None,
+                    protocol: aak_ports::ServiceProtocol::Tcp,
+                    database_protocol: None,
+                    hostname: None,
+                });
+            }
+            for op in discovery_ops {
+                match op {
+                    aak_ports::NetDiscoveryOp::Net02NeighborCache
+                    | aak_ports::NetDiscoveryOp::Net06GatewayObservation => {
+                        let _output = self
+                            .real_network
+                            .execute_discovery_step(op, budget, &cancel)?;
+                    }
+                    _ => {
+                        let _output = self.real_network.execute_discovery_step_on(
+                            &scope,
+                            &discovery_targets,
+                            op,
+                            budget,
+                            &cancel,
+                        )?;
+                    }
+                }
+            }
+            self.network_discovery_done = true;
+            self.notices
+                .push("Découverte réseau réelle exécutée (NET02–NET08).".into());
+        }
         if r24_pending {
             let identity = match host_identity {
                 Some(identity) => identity,
@@ -171,6 +271,7 @@ impl MissionOrchestrator {
                 budget,
                 &cancel,
             )?;
+            self.record_network_finding(self.config.asset_id, control, &evidence.output);
             if !evidence.raw.is_empty() {
                 self.store.persist_network_evidence(
                     self.config.audit_id,
@@ -245,6 +346,7 @@ impl MissionOrchestrator {
                 if control.index() == 12 {
                     apply_r13_time_policy(&mut evidence, time_confidence);
                 }
+                self.record_network_finding(asset_id, control, &evidence.output);
                 if !evidence.raw.is_empty() {
                     self.store.persist_network_evidence(
                         self.config.audit_id,
@@ -415,6 +517,7 @@ impl MissionOrchestrator {
             budget,
             &cancel,
         )?;
+        self.record_network_finding(target.asset_id, control, &evidence.output);
         if !evidence.raw.is_empty() {
             self.store.persist_network_evidence(
                 self.config.audit_id,

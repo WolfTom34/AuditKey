@@ -228,6 +228,52 @@ export function remediationContent(ctx: ScreenContext): readonly Node[] {
       );
     }
   }
+  const manualActions = projection.actions.filter((action) => action.modeCode === 1);
+  if (manualActions.length > 0) {
+    items.push(
+      card(
+        "Actions manuelles (AM)",
+        table(
+          ["Action", "Constats", "Statut", "Recontrôle"],
+          manualActions.map((action) => {
+            const declared = action.manualDeclaredAtUtcS != null;
+            const verified = action.manualVerifiedAtUtcS != null;
+            return [
+              String(action.actionId),
+              action.findingRuleIds.join(", "),
+              action.status,
+              h(
+                "div",
+                { class: "row" },
+                !declared && action.statusCode === 3
+                  ? button(
+                      "Déclarer faite à la main",
+                      () =>
+                        void ctx.dispatch({
+                          type: "stage7DeclareManualAction",
+                          actionId: action.actionId
+                        }),
+                      { small: true, variant: "primary" }
+                    )
+                  : null,
+                declared && !verified
+                  ? button(
+                      "Recontrôler",
+                      () =>
+                        void ctx.dispatch({
+                          type: "stage7RecontrolManualAction",
+                          actionId: action.actionId
+                        }),
+                      { small: true }
+                    )
+                  : null
+              )
+            ];
+          })
+        )
+      )
+    );
+  }
   items.push(
     notice(
       "info",

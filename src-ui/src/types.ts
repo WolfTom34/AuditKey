@@ -122,6 +122,7 @@ export interface CoverageDto {
 export interface FindingDto {
   hostAssetId?: string | null;
   module?: number;
+  family?: "HOST" | "NETWORK";
   ruleId: number;
   controlCode: number;
   priorityCode: number;
@@ -146,6 +147,8 @@ export interface ActionDto {
   confirmed: boolean;
   createdAtUtcS: number;
   updatedAtUtcS: number;
+  manualDeclaredAtUtcS?: number | null;
+  manualVerifiedAtUtcS?: number | null;
 }
 
 export interface HostSessionViewDto {
@@ -174,6 +177,7 @@ export interface ParcDeviceViewDto {
   id: number;
   roomId: number;
   label: string;
+  deviceType?: string;
   assetId: string | null;
   ipv4: string | null;
   mac: string | null;
@@ -342,6 +346,7 @@ export interface UiProjectionDto {
   realEvidence: boolean;
   simulatedEvidence: boolean;
   networkPlanApproved: boolean;
+  safePaused: boolean;
   exportSecretAvailable: boolean;
   handoverPending: boolean;
   closureProfile?: "DEMO" | "COMPLETE";
@@ -461,7 +466,12 @@ export type UiEventDto =
   | { type: "stage4"; event: Stage4EventDto }
   | { type: "stage5D01"; risk: string }
   | { type: "stage5D02"; designation: string }
-  | { type: "stage5D03"; hasContradiction: boolean; includeByod: boolean }
+  | {
+      type: "stage5D03";
+      hasContradiction: boolean;
+      includeByod: boolean;
+      authorizedCidrs: string[];
+    }
   | { type: "stage5D04"; directorSecret: SecretHandleDto }
   | { type: "stage5D05"; confirmed: boolean }
   | { type: "stage5D06IssueAuditor" }
@@ -496,6 +506,7 @@ export type UiEventDto =
       type: "stage6AddDeclaredDevice";
       roomId: number;
       label: string;
+      deviceType?: string;
       ipv4?: string;
       mac?: string;
       serial?: string;
@@ -547,6 +558,10 @@ export type UiEventDto =
   | { type: "stage7AttestNoPolicyConflict"; sourceRef: string }
   | { type: "stage7ExecuteEc" }
   | { type: "stage7RollbackEc" }
+  | { type: "pauseSafe" }
+  | { type: "resumeSafe" }
+  | { type: "stage7DeclareManualAction"; actionId: number }
+  | { type: "stage7RecontrolManualAction"; actionId: number }
   | { type: "stage8PrepareReport" }
   | {
       type: "stage8RecordAction";

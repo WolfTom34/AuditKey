@@ -313,6 +313,8 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
 
     expect(document.querySelector("[data-screen='declaration']")).not.toBeNull();
     expect(document.body.textContent).toContain("D03 · Périmètre");
+    const ranges = document.querySelector("textarea") as HTMLTextAreaElement;
+    ranges.value = "192.168.1.0/24\n10.0.0.0/8";
     const confirm = [...document.querySelectorAll("button")].find(
       (button) => button.textContent === "Confirmer le périmètre"
     ) as HTMLButtonElement;
@@ -322,7 +324,8 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
     expect(dispatch).toHaveBeenCalledWith({
       type: "stage5D03",
       hasContradiction: false,
-      includeByod: false
+      includeByod: false,
+      authorizedCidrs: ["192.168.1.0/24", "10.0.0.0/8"]
     });
   });
 

@@ -243,3 +243,15 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 `scripts/check-all.sh` vert, `cargo clippy -D warnings`, `cargo test --workspace`,
 `npm --prefix src-ui run typecheck`, `npm --prefix src-ui test`, `cargo doc`, puis revue
 `Test` + `Review` sans `[BLOCKING]`/`[IMPORTANT]`.
+
+
+## Retour partenaire du 15 décembre 2026 — V25
+
+- **B-01** : parité `UiEventDto` TS/Rust (11 événements ajoutés, test de parité).
+- **B-02 / réseau privé** : plages CIDR privées ou lien local en D03, `ScopeGuard` appliqué en mode réel, `tcpdump` retiré de la liste blanche.
+- **B-07 / B-12** : `KEY_PASSPHRASE` dans `SECRET_UI` pour les missions production ; politique production 72 h / 12 mois résolue.
+- **C-10** : constats réseau G-01 (`Rxx`) persistés et intégrés au rapport ; découverte réelle NET02–NET08 appelée.
+- **E-12** : codes d'erreur stables + traduction FR/EN.
+- **UX** : type d'appareil (`UNKNOWN` = « Je ne sais pas »), comparaison déclaré/découvert, actions manuelles + recontrôle, pause sûre, S01–S07 dans la nouvelle UI, V25 par défaut avec repli `?ui=legacy`.
+- **Validation locale** : `check-all=OK` — 784 tests Rust, 205 tests UI, 9 tests helper, 158 capacités, 27 permissions.
+- **Non traité** : B-05, B-06, B-09, B-10, B-11, B-13 (définitions non fournies par le partenaire).

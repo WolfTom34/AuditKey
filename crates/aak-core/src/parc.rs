@@ -42,6 +42,94 @@ pub enum ParcDeviceState {
     Excluded = 5,
 }
 
+/// Declared type of a parc device.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ParcDeviceType {
+    /// Unknown / "Je ne sais pas" (never invented automatically).
+    #[default]
+    Unknown = 0,
+    /// Desktop workstation.
+    Workstation = 1,
+    /// Portable computer.
+    Laptop = 2,
+    /// Server.
+    Server = 3,
+    /// NAS / storage appliance.
+    Nas = 4,
+    /// Printer or multifunction device.
+    Printer = 5,
+    /// Network equipment (switch, router, access point, firewall).
+    NetworkEquipment = 6,
+    /// Mobile device.
+    Mobile = 7,
+    /// IoT / connected object.
+    Iot = 8,
+    /// Other declared type.
+    Other = 9,
+}
+
+impl ParcDeviceType {
+    /// Stable string code exposed to the UI and snapshots.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Unknown => "UNKNOWN",
+            Self::Workstation => "WORKSTATION",
+            Self::Laptop => "LAPTOP",
+            Self::Server => "SERVER",
+            Self::Nas => "NAS",
+            Self::Printer => "PRINTER",
+            Self::NetworkEquipment => "NETWORK_EQUIPMENT",
+            Self::Mobile => "MOBILE",
+            Self::Iot => "IOT",
+            Self::Other => "OTHER",
+        }
+    }
+
+    /// Parses a stable code; unknown values are refused.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "UNKNOWN" => Some(Self::Unknown),
+            "WORKSTATION" => Some(Self::Workstation),
+            "LAPTOP" => Some(Self::Laptop),
+            "SERVER" => Some(Self::Server),
+            "NAS" => Some(Self::Nas),
+            "PRINTER" => Some(Self::Printer),
+            "NETWORK_EQUIPMENT" => Some(Self::NetworkEquipment),
+            "MOBILE" => Some(Self::Mobile),
+            "IOT" => Some(Self::Iot),
+            "OTHER" => Some(Self::Other),
+            _ => None,
+        }
+    }
+
+    /// Numeric code persisted in snapshots.
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Parses a persisted numeric code.
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Unknown),
+            1 => Some(Self::Workstation),
+            2 => Some(Self::Laptop),
+            3 => Some(Self::Server),
+            4 => Some(Self::Nas),
+            5 => Some(Self::Printer),
+            6 => Some(Self::NetworkEquipment),
+            7 => Some(Self::Mobile),
+            8 => Some(Self::Iot),
+            9 => Some(Self::Other),
+            _ => None,
+        }
+    }
+}
+
 /// One observed network device, as supplied by the R19 layer.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ParcObservation {
@@ -94,6 +182,8 @@ pub struct ParcDevice {
     pub room_id: u16,
     /// Display label.
     pub label: String,
+    /// Declared device type (`UNKNOWN` means "Je ne sais pas").
+    pub device_type: ParcDeviceType,
     /// Host asset, when confirmed as an audited host.
     pub asset_id: Option<AssetId>,
     /// IPv4 address, when known.
@@ -312,12 +402,37 @@ impl Parc {
         mac: Option<[u8; 6]>,
         serial: Option<&str>,
     ) -> Result<u32, ParcError> {
+        self.add_declared_device_with_type(
+            room_id,
+            label,
+            ipv4,
+            mac,
+            serial,
+            ParcDeviceType::Unknown,
+        )
+    }
+
+    /// Adds a declared device with an explicit device type.
+    ///
+    /// # Errors
+    /// Returns [`ParcError::UnknownRoom`], [`ParcError::DeviceCapacity`], or
+    /// [`ParcError::InvalidDeviceLabel`].
+    pub fn add_declared_device_with_type(
+        &mut self,
+        room_id: u16,
+        label: &str,
+        ipv4: Option<[u8; 4]>,
+        mac: Option<[u8; 6]>,
+        serial: Option<&str>,
+        device_type: ParcDeviceType,
+    ) -> Result<u32, ParcError> {
         self.add_device(
             room_id,
             label,
             ipv4,
             mac,
             serial,
+            device_type,
             ParcSource::Declared,
             ParcDeviceState::Declared,
             None,
@@ -342,6 +457,7 @@ impl Parc {
             ipv4,
             mac,
             None,
+            ParcDeviceType::Unknown,
             ParcSource::Observed,
             ParcDeviceState::Observed,
             Some(observed_at_utc_s),
@@ -577,6 +693,7 @@ impl Parc {
         ipv4: Option<[u8; 4]>,
         mac: Option<[u8; 6]>,
         serial: Option<&str>,
+        device_type: ParcDeviceType,
         source: ParcSource,
         state: ParcDeviceState,
         observed_at_utc_s: Option<u64>,
@@ -598,6 +715,7 @@ impl Parc {
             id,
             room_id,
             label,
+            device_type,
             asset_id: None,
             ipv4,
             mac,

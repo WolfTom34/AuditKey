@@ -27,7 +27,7 @@ async function driveToReport(bridge: MockBridge): Promise<UiProjectionDto[]> {
   const director = await bridge.submitSecret("DIRECTOR_CODE", encode(DIRECTOR_CODE));
   await step({ type: "stage5D01", risk: "MODERE" });
   await step({ type: "stage5D02", designation: "OTHER" });
-  await step({ type: "stage5D03", hasContradiction: false, includeByod: false });
+  await step({ type: "stage5D03", hasContradiction: false, includeByod: false, authorizedCidrs: ["192.168.1.0/24"] });
   await step({ type: "stage5D04", directorSecret: director });
   await step({ type: "stage5D05", confirmed: true });
   await step({ type: "stage5D06IssueAuditor" });

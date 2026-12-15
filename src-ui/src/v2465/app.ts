@@ -31,6 +31,7 @@ import type {
 import { missionsContent } from "./screens/missions";
 import { shell, type JournalEntry, type ScreenGate, type ScreenId } from "./shell";
 import "./theme.css";
+import { formatError } from "../errors";
 import { screenActions } from "./app/actions";
 import { alfredText } from "./app/alfred";
 import { screenContent } from "./app/content";
@@ -195,7 +196,7 @@ export class V2465App {
       alfredLevel: this.alfredLevel,
       journal,
       actions: this.actions(),
-      hint: "V24.6.5 · 16 écrans et licence",
+      hint: "V25 · 16 écrans et licence",
       children: this.withError([...this.volumeRecoveryBanner(), ...this.content(view)]),
       onLanguageChange: (language) => {
         this.language = language;
@@ -397,12 +398,23 @@ export class V2465App {
   }
 
   private actions(): Node {
-    return screenActions({
+    const navigation = screenActions({
       screen: this.screen,
       projection: this.projection,
       missions: this.missions,
       onNavigate: (screen) => this.navigate(screen)
     });
+    if (!this.projection) return navigation;
+    const pause = button(
+      this.projection.safePaused ? "Reprendre la mission" : "Pause sûre",
+      () => {
+        void this.dispatch({
+          type: this.projection?.safePaused ? "resumeSafe" : "pauseSafe"
+        });
+      },
+      { variant: "ghost" }
+    );
+    return h("div", { class: "row" }, pause, navigation);
   }
 
   private async dispatch(event: UiEventDto): Promise<void> {
@@ -443,7 +455,7 @@ export class V2465App {
   }
 
   private fail(error: unknown): void {
-    this.error = String(error);
+    this.error = formatError(error);
     this.render();
   }
 }

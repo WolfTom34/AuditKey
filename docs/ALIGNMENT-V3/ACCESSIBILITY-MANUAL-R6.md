@@ -12,9 +12,10 @@ pilote. Un échec bloquant impose un No-Go R6 ou une réserve signée par le por
 
 ## 0. Interface à valider
 
-La cible R6 est la **nouvelle UI V24.6.5**, activée par `?ui=v2465` ou
-`localStorage["aak.ui"] = "v2465"`. Le cockpit historique reste le chemin par défaut et sert
-de repli ; il ne remplace pas la validation de la cible.
+La cible R6 est la **nouvelle UI V25 (ex-V24.6.5)**, désormais le chemin par défaut.
+`?ui=v2465` et `?ui=v25` restent acceptés ; `?ui=legacy` ou
+`localStorage["aak.ui"] = "legacy"` ramènent le cockpit historique, qui sert de repli et ne
+remplace pas la validation de la cible.
 
 La campagne couvre :
 

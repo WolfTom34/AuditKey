@@ -3,6 +3,7 @@
 import { button, card, chip, field, kv, notice, tiles } from "../components";
 import { h } from "../dom";
 import { LICENSE_LABELS, licenseTone } from "../license";
+import type { Section } from "../../types";
 import type { ScreenContext } from "./context";
 
 export function orderContent(ctx: ScreenContext): readonly HTMLElement[] {
@@ -223,10 +224,113 @@ export function companyContent(ctx: ScreenContext): readonly Node[] {
     )
   ];
   if (ctx.projection.phase === "PRESENTATION") {
+    const sections: ReadonlyArray<{ id: Section; title: string; detail: string }> = [
+      { id: "S01", title: "Accueil et découverte du cockpit", detail: "Présentation de l'espace de mission et de ses limites." },
+      { id: "S02", title: "Rôles", detail: "Dirigeant, auditeur, Alfred et produit : séparation des pouvoirs." },
+      { id: "S03", title: "Parcours en 9 étapes", detail: "Vue d'ensemble ; l'étape 9 est hors V1." },
+      { id: "S04", title: "Nature des informations collectées", detail: "Ce qui est lu, ce qui ne l'est jamais." },
+      { id: "S05", title: "Couverture et limites", detail: "Couverture explicite, réserves et refus." },
+      { id: "S06", title: "Mode d'accompagnement", detail: "Pas à pas, comprendre ou détails." },
+      { id: "S07", title: "Synthèse et passage aux déclarations", detail: "Le mode confirmé est requis pour continuer." }
+    ];
+    const current = ctx.projection.stage4Section;
+    const currentSection = sections.find((section) => section.id === current) ?? sections[0]!;
+    const confirmed = ctx.projection.stage4ConfirmedMode;
+    const modeSelect = h(
+      "select",
+      { class: "inp", attrs: { "aria-label": "Mode d'accompagnement" } },
+      [
+        ["PAS_A_PAS", "Pas à pas"],
+        ["COMPRENDRE", "Comprendre"],
+        ["DETAILS", "Détails"]
+      ].map(([value, label]) =>
+        h("option", { value, selected: confirmed === value }, label)
+      )
+    );
     items.push(
-      notice(
-        "info",
-        "La présentation guidée S01–S07 reste dans le cockpit classique ; elle n'est pas encore portée dans la nouvelle UI. Terminez-la, puis revenez ici pour D02–D07."
+      card(
+        "Présentation guidée S01–S07",
+        h(
+          "div",
+          { class: "stack" },
+          notice(
+            "info",
+            "Parcours pédagogique sans effet métier. Un brouillon de mode ne remplace jamais le mode confirmé."
+          ),
+          h(
+            "div",
+            { class: "row" },
+            sections.map((section) =>
+              button(
+                `${section.id} · ${section.title}`,
+                () =>
+                  void ctx.dispatch({
+                    type: "stage4",
+                    event: { type: "jumpToSection", section: section.id }
+                  }),
+                { small: true, variant: section.id === current ? "primary" : "ghost" }
+              )
+            )
+          ),
+          h(
+            "div",
+            { class: "row" },
+            chip(`Section ${current}`, "info"),
+            chip(
+              `Mode confirmé : ${confirmed === "NONE" ? "aucun" : confirmed}`,
+              confirmed === "NONE" ? "warn" : "ok"
+            )
+          ),
+          kv([
+            { term: "Section courante", value: `${currentSection.id} · ${currentSection.title}` },
+            { term: "Contenu", value: currentSection.detail }
+          ]),
+          field("Mode d'accompagnement", modeSelect),
+          h(
+            "div",
+            { class: "row" },
+            button("Lire en revue", () =>
+              void ctx.dispatch({
+                type: "stage4",
+                event: { type: "reviewFromSynthesis", section: current }
+              })
+            ),
+            button("Sélectionner le mode", () =>
+              void ctx.dispatch({
+                type: "stage4",
+                event: {
+                  type: "selectModeDraft",
+                  mode: modeSelect.value as "PAS_A_PAS" | "COMPRENDRE" | "DETAILS"
+                }
+              })
+            ),
+            button(
+              "Confirmer le mode",
+              () =>
+                void ctx.dispatch({
+                  type: "stage4",
+                  event: { type: "confirmMode" }
+                }),
+              { variant: "primary" }
+            )
+          ),
+          h(
+            "div",
+            { class: "row" },
+            button(
+              "Passer aux déclarations",
+              () =>
+                void ctx.dispatch({
+                  type: "stage4",
+                  event: { type: "requestStage5Handoff" }
+                }),
+              {
+                variant: "primary",
+                disabled: current !== "S07" || confirmed === "NONE"
+              }
+            )
+          )
+        )
       )
     );
   }

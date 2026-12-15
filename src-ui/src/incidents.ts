@@ -3,6 +3,7 @@ import { escapeHtml } from "./dom";
 import { t, translateDocument } from "./i18n";
 import type { UiProjectionDto } from "./types";
 import { DialogFocus } from "./dialog-focus";
+import { formatError } from "./errors";
 
 const INCIDENTS: Array<{ kind: string; label: string; hint: string }> = [
   { kind: "KEY_REMOVED", label: "KEY_REMOVED", hint: "Retrait de Clé A, arrêt sûr." },
@@ -57,7 +58,7 @@ export class IncidentConsole {
           this.onProjection(projection);
           this.hide();
         } catch (error) {
-          this.onError(String(error));
+          this.onError(formatError(error));
         }
       });
       this.grid.appendChild(button);

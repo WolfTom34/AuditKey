@@ -30,7 +30,7 @@ export interface CockpitBridge {
   dispatch(event: UiEventDto): Promise<UiProjectionDto>;
   submitSecret(purpose: string, bytes: Uint8Array): Promise<SecretHandleDto>;
   submitKeyPassphrase?(bytes: Uint8Array): Promise<SecretHandleDto>;
-  promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "BACKUP_PASSPHRASE" | "ORDER_PASSPHRASE" | "VOLUME_RECOVERY_CODE" | "VOLUME_NEW_PASSPHRASE" | "VOLUME_OLD_PASSPHRASE", title: string): Promise<SecretHandleDto | null>;
+  promptSecret?(purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "KEY_PASSPHRASE" | "BACKUP_PASSPHRASE" | "ORDER_PASSPHRASE" | "VOLUME_RECOVERY_CODE" | "VOLUME_NEW_PASSPHRASE" | "VOLUME_OLD_PASSPHRASE", title: string): Promise<SecretHandleDto | null>;
   readHandoverCode(): Promise<Uint8Array>;
   readVolumeRecoveryCode(): Promise<Uint8Array>;
   confirmVolumeRecoverySaved(): Promise<void>;

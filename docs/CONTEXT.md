@@ -694,3 +694,12 @@ de pièce ni de carte n'existe.
 - Une pièce supprimée avec des appareils est refusée ; les appareils doivent être déplacés
   ou exclus d'abord. Hypothèse retenue.
 - Un appareil exclu reste dans l'historique avec motif. Hypothèse retenue.
+
+## 10. Retour partenaire du 15 décembre 2026 — contexte de correction V25
+
+- La cible visible devient **V25** (ex-V24.6.5) et la nouvelle UI est le chemin par défaut ; le cockpit historique reste accessible par `?ui=legacy`.
+- D03 déclare les plages réseau privées/lien local (max 16, CIDR canoniques) ; aucune plage n'est dérivée de l'hôte.
+- Les événements UI sont alignés sur le pont Tauri ; les constats réseau sont évalués par G-01 et persistés ; la découverte réelle exécute NET02–NET08 (NET07 passif).
+- Une mission `PRODUCTION` exige la phrase de passe Clé A dans `SECRET_UI` ; la politique production résout 72 h et 12 mois conformément aux décisions existantes.
+- Le parc porte un type d'appareil explicite (`UNKNOWN` = « Je ne sais pas ») ; les actions manuelles ont un état déclaré non vérifié distinct d'un état vérifié après recontrôle indépendant.
+- Les erreurs backend sont exposées sous forme de codes stables traduits côté UI.

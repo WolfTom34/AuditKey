@@ -343,17 +343,48 @@ impl Stage5State {
     ///
     /// The list is bounded to 16 entries; an empty list is refused because a mission scope must
     /// name at least one authorized network. No CIDR is ever derived from the host address.
+    /// Every CIDR must lie inside RFC1918 or IPv4 link-local space.
     ///
     /// # Errors
-    /// Returns [`Stage5Error::ScopeCidrInvalid`] for an empty or oversized list.
+    /// Returns [`Stage5Error::ScopeCidrInvalid`] for an empty, oversized, or non-private list.
     pub fn set_authorized_cidrs(&mut self, cidrs: &[Ipv4Cidr]) -> Result<(), Stage5Error> {
-        if cidrs.is_empty() || cidrs.len() > 16 {
-            return Err(Stage5Error::ScopeCidrInvalid);
-        }
+        Self::validate_authorized_cidrs(cidrs)?;
         self.authorized_cidrs = [None; 16];
         for (slot, cidr) in self.authorized_cidrs.iter_mut().zip(cidrs) {
             *slot = Some(*cidr);
         }
+        Ok(())
+    }
+
+    fn validate_authorized_cidrs(cidrs: &[Ipv4Cidr]) -> Result<(), Stage5Error> {
+        if cidrs.is_empty()
+            || cidrs.len() > 16
+            || cidrs.iter().any(|cidr| !cidr.is_private_or_link_local())
+        {
+            return Err(Stage5Error::ScopeCidrInvalid);
+        }
+        Ok(())
+    }
+
+    /// Records `D03` with the declared private CIDR list atomically.
+    ///
+    /// The CIDR list is validated before D03 mutates any state, so a refused scope leaves the
+    /// previous declaration intact.
+    ///
+    /// # Errors
+    /// Returns [`Stage5Error::ScopeCidrInvalid`] for an invalid CIDR list or the standard D03
+    /// guards otherwise.
+    pub fn record_d03_scope_with_cidrs(
+        &mut self,
+        actor: AuthorityContext,
+        has_contradiction: bool,
+        include_byod: bool,
+        byod_policy_resolved: bool,
+        cidrs: &[Ipv4Cidr],
+    ) -> Result<(), Stage5Error> {
+        Self::validate_authorized_cidrs(cidrs)?;
+        self.record_d03_scope(actor, has_contradiction, include_byod, byod_policy_resolved)?;
+        self.set_authorized_cidrs(cidrs)?;
         Ok(())
     }
 

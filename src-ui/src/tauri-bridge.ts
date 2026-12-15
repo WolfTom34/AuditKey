@@ -85,6 +85,7 @@ export class TauriBridge implements CockpitBridge {
     purpose:
       | "DIRECTOR_CODE"
       | "AUDITOR_CODE"
+      | "KEY_PASSPHRASE"
       | "BACKUP_PASSPHRASE"
       | "ORDER_PASSPHRASE"
       | "VOLUME_RECOVERY_CODE"

@@ -53,13 +53,14 @@ impl MissionOrchestrator {
         ipv4: Option<&str>,
         mac: Option<&str>,
         serial: Option<&str>,
+        device_type: aak_core::ParcDeviceType,
     ) -> Result<UiProjection, OrchestratorError> {
         self.parc_editable()?;
         let ipv4 = parse_ipv4(ipv4)?;
         let mac = parse_mac(mac)?;
         let id = self
             .parc
-            .add_declared_device(room_id, label, ipv4, mac, serial)
+            .add_declared_device_with_type(room_id, label, ipv4, mac, serial, device_type)
             .map_err(|error| OrchestratorError::Workflow(error.code()))?;
         self.notices
             .push(format!("Appareil déclaré : {label} (#{id})."));

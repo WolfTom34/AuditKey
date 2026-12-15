@@ -110,11 +110,11 @@ describe("TauriBridge — command names and payloads", () => {
   it("forwards the typed event verbatim under dispatch_ui_event", async () => {
     invokeMock.mockResolvedValue(baseProjection());
 
-    await bridge.dispatch({ type: "stage5D03", hasContradiction: true, includeByod: false });
+    await bridge.dispatch({ type: "stage5D03", hasContradiction: true, includeByod: false, authorizedCidrs: ["192.168.1.0/24"] });
 
     expect(lastCall()).toEqual([
       "dispatch_ui_event",
-      { event: { type: "stage5D03", hasContradiction: true, includeByod: false } }
+      { event: { type: "stage5D03", hasContradiction: true, includeByod: false, authorizedCidrs: ["192.168.1.0/24"] } }
     ]);
   });
 

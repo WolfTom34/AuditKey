@@ -780,3 +780,23 @@ Chaque phase Rust (1 à 7) doit obligatoirement passer `rust-verify.sh` avant de
 
 ## Gate
 - `$AGENTS_SKILLS/rust-plan/scripts/check-plan-gate.sh` exige `Status: Validated` dans ce fichier `docs/PLAN.md` avant tout appel à `/r-impl`.
+
+## Retour partenaire du 15 décembre 2026 — décisions P0 et plan de correction
+
+Statut : **Validated (auto — décisions par défaut appliquées ; à confirmer par le porteur produit)**.
+
+Décisions enregistrées pour cette itération :
+
+- **B-01** : le DTO IPC `UiEventDto` couvre tous les événements `UiEventDto` TypeScript ; un test de parité TS/Rust bloque toute dérive.
+- **B-02 / réseau privé** : D03 porte une liste bornée (1..=16) de CIDR canoniques privés ou lien local (RFC1918 `10/8`, `172.16/12`, `192.168/16` et `169.254/16`). Un D03 invalide ne modifie aucun état. `run_network_real` applique `ScopeGuard` avec l'adresse locale qualifiée.
+- **B-07** : `KEY_PASSPHRASE` est ajouté à `SECRET_UI` (fenêtre isolée) et routé vers `submit_key_passphrase` ; la création/ouverture d'une mission `PRODUCTION` exige cette saisie. `TEST` reste sans phrase de passe.
+- **B-12** : la politique production résout `OPEN-72H` (259 200 s) et `OPEN-RETENTION-12M` (12 mois calendaires) ; les autres paramètres ouverts restent `PolicyUnresolved`.
+- **E-12** : le backend retourne des codes d'erreur stables sans `Debug` Rust ; l'UI les traduit en FR/EN avec un fallback générique.
+- **C-10** : les contrôles réseau `R01..R24` produisent des constats évalués par G-01 (`control_code` 201..=224), persistés dans le snapshot et fusionnés avec les constats hôtes.
+- **Découverte réelle** : `run_network_real` appelle NET02..NET08 (NET07 passif) une fois par mission ; `tcpdump` est retiré de la liste blanche puisqu'aucune sonde ne l'utilise.
+- **Parc** : `ParcDeviceType` est ajouté avec `UNKNOWN` = « Je ne sais pas » ; snapshot v13, migration par défaut `UNKNOWN`.
+- **Actions manuelles** : `ActionRecord` porte `manual_declared_at_utc_s` / `manual_verified_at_utc_s` ; états `MANUAL_DECLARED_UNVERIFIED` et `MANUAL_VERIFIED_DISTINCT` ; le recontrôle est indépendant et ne promeut jamais une simple déclaration.
+- **Pause sûre** : événement dédié, état persisté, blocage des opérations hors reprise, annulation du jeton d'exécution et bouton UI global (à implémenter dans P6).
+- **S01–S07** : portage dans la nouvelle UI avec les contenus approuvés existants, sans invention (à implémenter dans P6).
+- **V25 / défaut** : libellés visibles renommés V25 ; la nouvelle UI est le défaut, `?ui=legacy` et `localStorage["aak.ui"]="legacy"` ramènent le cockpit historique ; `?ui=v2465` reste un alias.
+- **B-05, B-06, B-09, B-10, B-11, B-13** : identifiants non définis dans le dépôt ; en attente du rapport du partenaire, aucune correction inventée.

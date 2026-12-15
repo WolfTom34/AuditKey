@@ -85,6 +85,12 @@ pub struct ActionRecord {
     pub created_at_utc_s: u64,
     /// Last update timestamp in UTC seconds.
     pub updated_at_utc_s: u64,
+    /// Manual action declared done by the auditor (`AM` only), UTC seconds.
+    #[serde(default)]
+    pub manual_declared_at_utc_s: Option<u64>,
+    /// Independent recontrol of a manual action, UTC seconds.
+    #[serde(default)]
+    pub manual_verified_at_utc_s: Option<u64>,
 }
 
 /// Action-plan validation failure.
@@ -194,7 +200,75 @@ impl ActionRecord {
             decision_history: Vec::new(),
             created_at_utc_s: now_utc_s,
             updated_at_utc_s: now_utc_s,
+            manual_declared_at_utc_s: None,
+            manual_verified_at_utc_s: None,
         })
+    }
+
+    /// Declares a manual (`AM`) action as performed by a human operator.
+    ///
+    /// The action must be approved and manual. The declaration never marks the action verified.
+    ///
+    /// # Errors
+    /// Returns [`ActionError::InvalidTransition`] when the action is not an approved `AM` action
+    /// or was already declared.
+    pub fn declare_manual_done(
+        &mut self,
+        actor_code: u8,
+        now_utc_s: u64,
+    ) -> Result<(), ActionError> {
+        if self.mode != ActionExecutionMode::Am
+            || self.status != ActionBusinessState::Approuvee
+            || self.manual_declared_at_utc_s.is_some()
+        {
+            return Err(ActionError::InvalidTransition);
+        }
+        self.status = ActionBusinessState::Reussie;
+        self.manual_declared_at_utc_s = Some(now_utc_s);
+        self.decided_by = Some(actor_code);
+        self.updated_at_utc_s = now_utc_s;
+        self.decision_history.push(ActionDecision {
+            actor: actor_code,
+            decision: 6,
+            justification_digest: [0; 32],
+            at_utc_s: now_utc_s,
+        });
+        Ok(())
+    }
+
+    /// Recontrols a declared manual action from independent evidence.
+    ///
+    /// `verified == true` keeps the manual action distinct as `MANUAL_VERIFIED_DISTINCT`; a
+    /// negative recontrol leaves it `MANUAL_DECLARED_UNVERIFIED`.
+    ///
+    /// # Errors
+    /// Returns [`ActionError::InvalidTransition`] when the action is not a declared `AM` action
+    /// or was already verified.
+    pub fn recontrol_manual(
+        &mut self,
+        actor_code: u8,
+        verified: bool,
+        now_utc_s: u64,
+    ) -> Result<(), ActionError> {
+        if self.mode != ActionExecutionMode::Am
+            || self.manual_declared_at_utc_s.is_none()
+            || self.manual_verified_at_utc_s.is_some()
+        {
+            return Err(ActionError::InvalidTransition);
+        }
+        if verified {
+            self.status = ActionBusinessState::Verifiee;
+            self.manual_verified_at_utc_s = Some(now_utc_s);
+        }
+        self.decided_by = Some(actor_code);
+        self.updated_at_utc_s = now_utc_s;
+        self.decision_history.push(ActionDecision {
+            actor: actor_code,
+            decision: if verified { 7 } else { 8 },
+            justification_digest: [0; 32],
+            at_utc_s: now_utc_s,
+        });
+        Ok(())
     }
 
     /// Confirms the action.
@@ -568,6 +642,28 @@ mod tests {
         director_risk
             .confirm(2, 1_700_000_002)
             .expect("director confirms");
+    }
+
+    #[test]
+    fn manual_action_requires_declaration_then_independent_recontrol() {
+        let mut action = action();
+        action
+            .confirm(1, 1_700_000_010)
+            .expect("manual action approved");
+        assert_eq!(
+            action.recontrol_manual(1, true, 1_700_000_011),
+            Err(ActionError::InvalidTransition)
+        );
+        action
+            .declare_manual_done(1, 1_700_000_012)
+            .expect("declared manually");
+        assert_eq!(action.status, ActionBusinessState::Reussie);
+        assert_eq!(action.manual_declared_at_utc_s, Some(1_700_000_012));
+        action
+            .recontrol_manual(1, true, 1_700_000_013)
+            .expect("recontrolled");
+        assert_eq!(action.status, ActionBusinessState::Verifiee);
+        assert_eq!(action.manual_verified_at_utc_s, Some(1_700_000_013));
     }
 
     #[test]

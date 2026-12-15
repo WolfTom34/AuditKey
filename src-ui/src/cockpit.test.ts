@@ -41,7 +41,8 @@ describe("cockpit bridge contract", () => {
     projection = await bridge.dispatch({
       type: "stage5D03",
       hasContradiction: false,
-      includeByod: false
+      includeByod: false,
+      authorizedCidrs: ["192.168.1.0/24"]
     });
     projection = await bridge.dispatch({ type: "stage5D04", directorSecret: director });
     projection = await bridge.dispatch({ type: "stage5D05", confirmed: true });

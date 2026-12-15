@@ -360,6 +360,65 @@ impl MissionOrchestrator {
             .push("Action différée avec justification.".into());
         Ok(self.projection())
     }
+    pub(super) fn declare_manual_action(
+        &mut self,
+        action_id: u32,
+    ) -> Result<UiProjection, OrchestratorError> {
+        let actor_code = self.actor_code()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.phase == MissionPhase::Report {
+            self.ensure_actions_mutable()?;
+        }
+        let now = self.now_utc()?;
+        let index = self.action_index(action_id)?;
+        self.actions[index]
+            .declare_manual_done(actor_code, now)
+            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        self.notices
+            .push("Action manuelle déclarée faite ; recontrôle indépendant requis.".into());
+        Ok(self.projection())
+    }
+
+    pub(super) fn recontrol_manual_action(
+        &mut self,
+        action_id: u32,
+    ) -> Result<UiProjection, OrchestratorError> {
+        let actor_code = self.actor_code()?;
+        if !matches!(self.phase, MissionPhase::Hosts | MissionPhase::Report) {
+            return Err(OrchestratorError::Workflow("STAGE7_NOT_CURRENT_PHASE"));
+        }
+        if self.phase == MissionPhase::Report {
+            self.ensure_actions_mutable()?;
+        }
+        let now = self.now_utc()?;
+        let index = self.action_index(action_id)?;
+        let action = &self.actions[index];
+        if action.mode != aak_core::ActionExecutionMode::Am
+            || action.manual_declared_at_utc_s.is_none()
+        {
+            return Err(OrchestratorError::Workflow("ACTION_INVALID_TRANSITION"));
+        }
+        let rules = action.finding_rule_ids.clone();
+        let findings = self.current_findings();
+        let verified = !rules.is_empty()
+            && rules.iter().all(|rule_id| {
+                findings.iter().any(|finding| {
+                    finding.rule_id == *rule_id && finding.covered && !finding.unfavorable
+                })
+            });
+        self.actions[index]
+            .recontrol_manual(actor_code, verified, now)
+            .map_err(|error| OrchestratorError::Workflow(error.code()))?;
+        self.notices.push(if verified {
+            "Recontrôle indépendant confirmé : action manuelle vérifiée distinctement.".into()
+        } else {
+            "Recontrôle non concluant : l'action manuelle reste déclarée non vérifiée.".into()
+        });
+        Ok(self.projection())
+    }
+
     pub(super) fn stage8_prepare(&mut self) -> Result<UiProjection, OrchestratorError> {
         let actor = self.auditor()?;
         if self.phase != MissionPhase::Report {

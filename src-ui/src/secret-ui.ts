@@ -2,6 +2,7 @@ import type { CockpitBridge } from "./bridge";
 import { t, translateDocument } from "./i18n";
 import type { SecretHandleDto } from "./types";
 import { DialogFocus } from "./dialog-focus";
+import { formatError } from "./errors";
 
 const encoder = new TextEncoder();
 
@@ -39,7 +40,7 @@ export class SecretUi {
   }
 
   async promptCode(
-    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE",
+    purpose: "DIRECTOR_CODE" | "AUDITOR_CODE" | "ORDER_PASSPHRASE" | "KEY_PASSPHRASE",
     title: string
   ): Promise<SecretHandleDto | null> {
     if (this.resolver) {
@@ -50,15 +51,18 @@ export class SecretUi {
     this.help.textContent =
       "Saisie isolée. La valeur n’est jamais conservée dans l’état applicatif, les logs ou Alfred.";
     const isOrderPassphrase = purpose === "ORDER_PASSPHRASE";
+    const isKeyPassphrase = purpose === "KEY_PASSPHRASE";
     this.body.innerHTML = `
       <div class="field">
-        <label for="secretInput">${isOrderPassphrase ? "Mot de passe" : "Code"}</label>
+        <label for="secretInput">${isOrderPassphrase || isKeyPassphrase ? "Mot de passe" : "Code"}</label>
         <input id="secretInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="64" aria-describedby="secretHelp" data-1p-ignore data-lpignore="true">
       </div>
       <div class="danger">${
-        isOrderPassphrase
-          ? "Le mot de passe n’est pas conservé après le déchiffrement."
-          : "Après 3 échecs consécutifs, le code est bloqué."
+        isKeyPassphrase
+          ? "La phrase de passe Clé A n’est pas conservée après l’ouverture du volume."
+          : isOrderPassphrase
+            ? "Le mot de passe n’est pas conservé après le déchiffrement."
+            : "Après 3 échecs consécutifs, le code est bloqué."
       }</div>
     `;
     this.submit.textContent = t("Valider");
@@ -83,10 +87,17 @@ export class SecretUi {
         }
         this.submit.disabled = true;
         try {
-          const handle = await this.bridge.submitSecret(purpose, encoded);
+          const handle =
+            purpose === "KEY_PASSPHRASE"
+              ? this.bridge.submitKeyPassphrase
+                ? await this.bridge.submitKeyPassphrase(encoded)
+                : (() => {
+                    throw new Error("Fenêtre sécurisée indisponible pour la phrase Clé A.");
+                  })()
+              : await this.bridge.submitSecret(purpose, encoded);
           this.close(handle);
         } catch (error) {
-          this.help.textContent = `Refus : ${String(error)}`;
+          this.help.textContent = `Refus : ${formatError(error)}`;
           this.submit.disabled = false;
         } finally {
           encoded.fill(0);
@@ -119,7 +130,7 @@ export class SecretUi {
       this.handoverTimer = window.setTimeout(() => this.close(null), 60_000);
       this.submit.focus();
     } catch (error) {
-      this.body.innerHTML = `<div class="danger">Lecture impossible : ${escapeHtml(String(error))}</div>`;
+      this.body.innerHTML = `<div class="danger">Lecture impossible : ${escapeHtml(formatError(error))}</div>`;
       this.submit.disabled = true;
     }
   }
@@ -164,7 +175,7 @@ export class SecretUi {
         countdown.textContent = t(`Fenêtre : ${remaining} s`);
       }, 1000);
     } catch (error) {
-      this.body.innerHTML = `<div class="danger">Secret indisponible : ${escapeHtml(String(error))}</div>`;
+      this.body.innerHTML = `<div class="danger">Secret indisponible : ${escapeHtml(formatError(error))}</div>`;
       this.submit.disabled = false;
       this.submit.onclick = () => this.close(null);
       this.submit.focus();

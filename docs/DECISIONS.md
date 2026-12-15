@@ -107,3 +107,9 @@ cette phase pour ne pas mélanger le refactor de crates avec la migration de sto
   seulement avec temps `LocalAnchored` ; self-signed/hostname mismatch/cipher faible
   incertain. Services TLS déclarés uniquement, handshake borné sans donnée applicative.
   macOS `openssl s_client`, Windows sonde native `SslStream`.
+
+## 9. Retour partenaire du 15 décembre 2026 — décisions V25 (P0)
+
+- Décisions par défaut appliquées : V25 visible, nouvelle UI par défaut avec repli `?ui=legacy` ; plages privées RFC1918 + lien local ; type d'appareil `UNKNOWN` = « Je ne sais pas » ; pause sûre mission ; S01–S07 dans la nouvelle UI avec contenus approuvés existants.
+- Décisions déjà tranchées appliquées : `OPEN-72H` = 72 h à partir de la première authentification D07 ; `OPEN-RETENTION-12M` = 12 mois calendaires ; le reste des paramètres `POLICY` non tranchés demeure `PolicyUnresolved`.
+- Les demandes B-05, B-06, B-09, B-10, B-11 et B-13 restent hors périmètre jusqu'à réception de leurs définitions par le partenaire.

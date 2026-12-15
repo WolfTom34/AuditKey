@@ -75,7 +75,8 @@ async function driveToClosure(): Promise<void> {
   await driveToDeclarations();
   await tapChoice("Enregistrer le risque perçu");
   await tapChoice("Enregistrer la désignation");
-  await tapChoice("Confirmer le périmètre");
+  setValue("scopeCidrs", "192.168.1.0/24");
+    await tapChoice("Confirmer le périmètre");
   await tapChoice("Saisir le code dirigeant");
   await submitSecretCode("Dir#2026");
   setChecked("infoConfirmed", true);
@@ -522,6 +523,7 @@ describe("CockpitApp — declarations order and secret isolation", () => {
     await driveToDeclarations();
     await tapChoice("Enregistrer le risque perçu");
     await tapChoice("Enregistrer la désignation");
+    setValue("scopeCidrs", "192.168.1.0/24");
     await tapChoice("Confirmer le périmètre");
 
     await tapChoice("Saisir le code dirigeant");
@@ -541,6 +543,7 @@ describe("CockpitApp — declarations order and secret isolation", () => {
     await driveToDeclarations();
     await tapChoice("Enregistrer le risque perçu");
     await tapChoice("Enregistrer la désignation");
+    setValue("scopeCidrs", "192.168.1.0/24");
     await tapChoice("Confirmer le périmètre");
     await tapChoice("Saisir le code dirigeant");
     await submitSecretCode("Dir#2026");
@@ -1104,6 +1107,7 @@ describe("CockpitApp — parc map", () => {
       type: "stage6AddDeclaredDevice",
       roomId: 1,
       label: "AP",
+      deviceType: "UNKNOWN",
       ipv4: undefined,
       mac: undefined,
       serial: undefined
@@ -1338,6 +1342,7 @@ describe("CockpitApp — report and closure", () => {
     await driveToDeclarations();
     await tapChoice("Enregistrer le risque perçu");
     await tapChoice("Enregistrer la désignation");
+    setValue("scopeCidrs", "192.168.1.0/24");
     await tapChoice("Confirmer le périmètre");
     await tapChoice("Saisir le code dirigeant");
     await submitSecretCode("Dir#2026");

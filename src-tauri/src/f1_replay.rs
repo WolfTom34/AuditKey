@@ -188,6 +188,7 @@ pub fn run_parcours_3_8(
     orchestrator.dispatch(UiEvent::Stage5D03 {
         has_contradiction: false,
         include_byod: false,
+        authorized_cidrs: vec![aak_ports::Ipv4Cidr::new([192, 168, 50, 0], 24).expect("cidr")],
     })?;
     let director =
         orchestrator.submit_secret_ui(SecretPurpose::DirectorCode, REPLAY_DIRECTOR_CODE)?;

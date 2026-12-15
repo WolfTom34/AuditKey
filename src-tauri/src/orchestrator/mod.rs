@@ -395,6 +395,8 @@ pub enum UiEvent {
         has_contradiction: bool,
         /// Whether BYOD devices are explicitly included.
         include_byod: bool,
+        /// Declared private/link-local IPv4 CIDRs.
+        authorized_cidrs: Vec<aak_ports::Ipv4Cidr>,
     },
     /// `D04` initial Director code creation from a staged secret.
     Stage5D04 {
@@ -516,6 +518,8 @@ pub enum UiEvent {
         mac: Option<String>,
         /// Serial number, when known.
         serial: Option<String>,
+        /// Device type code (`UNKNOWN` for "Je ne sais pas").
+        device_type: String,
     },
     /// Confirm a parc device.
     Stage6ConfirmParcDevice {
@@ -614,6 +618,20 @@ pub enum UiEvent {
     Stage7ExecuteEc,
     /// Roll back the last `EC` remediation.
     Stage7RollbackEc,
+    /// Enter safe pause: block mutations and cancel running operations.
+    PauseSafe,
+    /// Leave safe pause and reset the cancellation token.
+    ResumeSafe,
+    /// Declare an approved manual (`AM`) action as performed by a human operator.
+    Stage7DeclareManualAction {
+        /// Action identifier.
+        action_id: u32,
+    },
+    /// Recontrol a declared manual (`AM`) action from current independent evidence.
+    Stage7RecontrolManualAction {
+        /// Action identifier.
+        action_id: u32,
+    },
     /// Stage 8 prepare the report and check 70% coverage.
     Stage8PrepareReport,
     /// Record a proposed action bound to an existing finding.
@@ -787,6 +805,12 @@ pub struct MissionOrchestrator {
     network_done_masks: Vec<u32>,
     target_slots: Vec<u16>,
     excluded_addresses: Vec<[u8; 4]>,
+    /// Network findings derived from persisted `Rxx` evidence (`control_code` 201..=224).
+    network_findings: Vec<ReportFinding>,
+    /// Whether the real `NET02..NET08` discovery plan ran for this mission.
+    network_discovery_done: bool,
+    /// Whether the mission is in safe pause.
+    safe_paused: bool,
     ec_backend: Box<dyn RemediationPort + Send>,
     ec_qualification_digest: Option<[u8; 32]>,
     host_only_path: bool,
@@ -1170,6 +1194,29 @@ impl MissionOrchestrator {
         Ok(timestamp.utc_seconds)
     }
 
+    fn pause_safe(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.actor()?;
+        if !self.safe_paused {
+            self.safe_paused = true;
+            self.cancel.cancel();
+            self.notices.push(
+                "Pause sûre activée : nouvelles opérations bloquées, opérations en cours annulées."
+                    .into(),
+            );
+        }
+        Ok(self.projection())
+    }
+
+    fn resume_safe(&mut self) -> Result<UiProjection, OrchestratorError> {
+        self.actor()?;
+        if self.safe_paused {
+            self.safe_paused = false;
+            self.cancel.reset();
+            self.notices.push("Pause sûre levée.".into());
+        }
+        Ok(self.projection())
+    }
+
     fn policy_u64(&self, param: PolicyParamId) -> Result<u64, OrchestratorError> {
         self.time
             .evaluate_param(param)
@@ -1294,7 +1341,7 @@ impl MissionOrchestrator {
     }
 
     fn current_findings(&self) -> Vec<ReportFinding> {
-        let mut findings = Vec::with_capacity(self.records.len());
+        let mut findings = Vec::with_capacity(self.records.len() + self.network_findings.len());
         for record in &self.records {
             let output = BoundedCollectorOutput {
                 evidence_ref: record.evidence_ref,
@@ -1317,6 +1364,7 @@ impl MissionOrchestrator {
                 });
             }
         }
+        findings.extend(self.network_findings.iter().copied());
         findings
     }
 }

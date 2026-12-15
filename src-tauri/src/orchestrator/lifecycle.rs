@@ -206,6 +206,9 @@ impl MissionOrchestrator {
             network_done_masks: Vec::new(),
             target_slots: Vec::new(),
             excluded_addresses: Vec::new(),
+            network_findings: Vec::new(),
+            network_discovery_done: false,
+            safe_paused: false,
             ec_backend: remediation_backend,
             ec_qualification_digest,
             host_only_path: false,
@@ -749,6 +752,20 @@ impl MissionOrchestrator {
             network_done_masks: dto.network_done_masks,
             target_slots: Vec::new(),
             excluded_addresses: dto.excluded_addresses,
+            network_findings: dto
+                .network_findings
+                .into_iter()
+                .map(|finding| aak_core::ReportFinding {
+                    host_asset_id: Some(finding.asset_id),
+                    rule_id: finding.rule_id,
+                    control_code: finding.control_code,
+                    priority_code: finding.priority_code,
+                    covered: finding.covered,
+                    unfavorable: finding.unfavorable,
+                })
+                .collect(),
+            network_discovery_done: dto.network_discovery_done,
+            safe_paused: dto.safe_paused,
             ec_backend: remediation_backend,
             ec_qualification_digest,
             host_only_path: dto.host_only_path,
@@ -945,6 +962,20 @@ impl MissionOrchestrator {
             network_done_masks: self.network_done_masks.clone(),
             network_pass_index: self.network_pass_index,
             excluded_addresses: self.excluded_addresses.clone(),
+            network_findings: self
+                .network_findings
+                .iter()
+                .map(|finding| crate::snapshot::NetworkFindingDto {
+                    asset_id: finding.host_asset_id.unwrap_or([0; 16]),
+                    rule_id: finding.rule_id,
+                    control_code: finding.control_code,
+                    priority_code: finding.priority_code,
+                    covered: finding.covered,
+                    unfavorable: finding.unfavorable,
+                })
+                .collect(),
+            network_discovery_done: self.network_discovery_done,
+            safe_paused: self.safe_paused,
             host_only_path: self.host_only_path,
             ec_outcomes: self
                 .ec_outcomes

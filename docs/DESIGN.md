@@ -1827,3 +1827,13 @@ complexe et non déterministe à la sérialisation.
 - Migration snapshot v6 : R3-2.
 - Carte et glisser-déposer : R3-3.
 - Ne jamais confondre appareil confirmé et poste audité R2.
+
+## Extension V25 — retour partenaire du 15 décembre 2026
+
+- `Ipv4Cidr::parse` impose une notation canonique ; `Ipv4Cidr::is_private_or_link_local` vérifie la couverture complète de la plage (RFC1918 ou `169.254/16`). D03 valide la liste avant toute mutation.
+- `UiEventDto` doit rester en bijection avec les `type` de `UiEventDto` TypeScript ; un test de parité lit `src-ui/src/types.ts`.
+- `ReportFinding` encode les contrôles réseau avec `control_code = 201 + index` (`R01..R24`) ; `FindingDto.family` distingue `HOST` et `NETWORK`.
+- Snapshot v13 : `ParcDeviceDto.device_type` (défaut 0 = `UNKNOWN`), `network_findings` et `network_discovery_done` persistés avec valeurs par défaut compatibles v12.
+- `ActionRecord` ajoute `manual_declared_at_utc_s` et `manual_verified_at_utc_s` ; le recontrôle manuel vérifie les constats couverts et non défavorables avant `MANUAL_VERIFIED_DISTINCT`.
+- `KEY_PASSPHRASE` est un motif `SECRET_UI` dédié routé vers `submit_key_passphrase`, jamais vers `submit_secret_ui`.
+- `pause_safe`/`resume_safe` : état persisté `safe_paused`, jeton d'exécution annulé pendant la pause, toute autre mutation refusée avec `MISSION_SAFE_PAUSED`.

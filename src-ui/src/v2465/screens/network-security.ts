@@ -6,15 +6,18 @@ import type { ScreenContext } from "./context";
 
 export function securityContent(ctx: ScreenContext): readonly HTMLElement[] {
   const projection = ctx.projection;
+  const networkFindings = projection.findings.filter(
+    (finding) => finding.family === "NETWORK" || finding.controlCode >= 201
+  );
   const findings =
-    projection.findings.length > 0
+    networkFindings.length > 0
       ? table(
           ["Règle", "Module", "Contrôle", "Priorité", "Couvert", "Défavorable"],
-          projection.findings.map((finding) => [
+          networkFindings.map((finding) => [
             String(finding.ruleId),
-            finding.module !== undefined && finding.module !== null ? String(finding.module) : "—",
-            String(finding.controlCode),
-            String(finding.priorityCode),
+            "Réseau",
+            `R${String(finding.controlCode - 200).padStart(2, "0")}`,
+            finding.priorityCode > 0 ? `P${finding.priorityCode}` : "—",
             finding.covered ? "Oui" : "Non",
             finding.unfavorable ? "Oui" : "Non"
           ])

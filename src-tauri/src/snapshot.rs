@@ -8,10 +8,10 @@ use aak_collectors_real::{ControlRecord, VerifiedDeliverable};
 use aak_core::{
     AuditorDesignationKind, BackupBState, ExportState, GlobalHostCoverage, HandoverStatus,
     HostCoverageSoA, HostPostStatus, HostSessionRecord, HostSessionState, MissionHeaderHot,
-    NetworkAssetSoA, Parc, ParcDevice, ParcDeviceState, ParcSource, PerceivedRiskLevel,
-    ReportState, Room, SingleUseApproval, Stage4NavMode, Stage4Section, Stage4State, Stage5State,
-    Stage6ArtifactsState, Stage8Context, Stage8View, Step8State, MAX_INCLUDED_HOSTS,
-    MAX_NETWORK_ASSETS,
+    NetworkAssetSoA, Parc, ParcDevice, ParcDeviceState, ParcDeviceType, ParcSource,
+    PerceivedRiskLevel, ReportState, Room, SingleUseApproval, Stage4NavMode, Stage4Section,
+    Stage4State, Stage5State, Stage6ArtifactsState, Stage8Context, Stage8View, Step8State,
+    MAX_INCLUDED_HOSTS, MAX_NETWORK_ASSETS,
 };
 use aak_ports::{
     AccompanimentMode, ArtifactKind, ArtifactRef, AssetId, AuditId, CapabilitySupport,
@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use aak_core::{ExpectedOs, MissionPhase, ObservedPeer, TargetEntry, TargetList, TargetSource};
 
 /// Snapshot schema version.
-pub const SNAPSHOT_SCHEMA_VERSION: u16 = 12;
+pub const SNAPSHOT_SCHEMA_VERSION: u16 = 13;
 /// Oldest snapshot schema still accepted (the EC proposal is optional in v3).
 pub const SNAPSHOT_SCHEMA_MIN: u16 = 3;
 
@@ -1361,6 +1361,9 @@ pub struct ParcDeviceDto {
     pub room_id: u16,
     /// Display label.
     pub label: String,
+    /// Declared device type code (`0 = UNKNOWN`).
+    #[serde(default)]
+    pub device_type: u8,
     /// Host asset, when confirmed.
     pub asset_id: Option<[u8; 16]>,
     /// IPv4 address.
@@ -1413,6 +1416,7 @@ impl From<&Parc> for ParcDto {
                     id: device.id,
                     room_id: device.room_id,
                     label: device.label.clone(),
+                    device_type: device.device_type.as_u8(),
                     asset_id: device.asset_id.map(|asset| asset.0),
                     ipv4: device.ipv4,
                     mac: device.mac,
@@ -1466,10 +1470,13 @@ impl ParcDto {
                     5 => ParcDeviceState::Excluded,
                     other => return Err(format!("unknown parc state: {other}")),
                 };
+                let device_type = ParcDeviceType::from_u8(device.device_type)
+                    .ok_or_else(|| format!("unknown parc device type: {}", device.device_type))?;
                 Ok(ParcDevice {
                     id: device.id,
                     room_id: device.room_id,
                     label: device.label,
+                    device_type,
                     asset_id: device.asset_id.map(AssetId),
                     ipv4: device.ipv4,
                     mac: device.mac,
@@ -1708,6 +1715,24 @@ pub struct ExclusionReviewDto {
     pub review: u8,
 }
 
+/// One network finding persisted from `Rxx` evidence.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkFindingDto {
+    /// Network asset identifier.
+    pub asset_id: [u8; 16],
+    /// G-01 rule identifier.
+    pub rule_id: u16,
+    /// Encoded control code (`201..=224` for `R01..R24`).
+    pub control_code: u8,
+    /// Priority code.
+    pub priority_code: u8,
+    /// Covered.
+    pub covered: bool,
+    /// Unfavorable.
+    pub unfavorable: bool,
+}
+
 /// Complete mission snapshot DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1770,6 +1795,15 @@ pub struct SnapshotDto {
     /// Addresses explicitly excluded by the auditor.
     #[serde(default)]
     pub excluded_addresses: Vec<[u8; 4]>,
+    /// Network findings derived from persisted `Rxx` evidence.
+    #[serde(default)]
+    pub network_findings: Vec<NetworkFindingDto>,
+    /// Whether the real `NET02..NET08` discovery plan already ran.
+    #[serde(default)]
+    pub network_discovery_done: bool,
+    /// Whether the mission is in safe pause.
+    #[serde(default)]
+    pub safe_paused: bool,
     /// Whether the degraded host-only path was taken.
     #[serde(default)]
     pub host_only_path: bool,
@@ -2250,8 +2284,8 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_v12_is_the_current_schema() {
-        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 12);
+    fn snapshot_v13_is_the_current_schema() {
+        assert_eq!(SNAPSHOT_SCHEMA_VERSION, 13);
     }
 
     #[test]
