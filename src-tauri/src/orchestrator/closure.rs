@@ -88,7 +88,10 @@ impl MissionOrchestrator {
         );
         let backup_status = backup_override.unwrap_or(match view.backup_b_state {
             BackupBState::Verified => GateStatus::Passed,
-            BackupBState::Simulated => GateStatus::PassedWithReserve,
+            BackupBState::Simulated if self.config.environment == EnvironmentMode::Test => {
+                GateStatus::PassedWithReserve
+            }
+            BackupBState::Simulated => GateStatus::Failed,
             BackupBState::Failed | BackupBState::Unknown => GateStatus::Failed,
             _ => GateStatus::Deferred,
         });
@@ -308,6 +311,18 @@ impl MissionOrchestrator {
         &mut self,
         backup_passphrase: Option<aak_ports::SecretHandle>,
     ) -> Result<UiProjection, OrchestratorError> {
+        let had_passphrase = backup_passphrase.is_some();
+        let result = self.stage8_backup_and_close_inner(backup_passphrase);
+        if had_passphrase {
+            let _ = self.auth.slab.zeroize_slot(3);
+        }
+        result
+    }
+
+    fn stage8_backup_and_close_inner(
+        &mut self,
+        backup_passphrase: Option<aak_ports::SecretHandle>,
+    ) -> Result<UiProjection, OrchestratorError> {
         if self.phase != MissionPhase::Report {
             return Err(OrchestratorError::Workflow("STAGE8_NOT_CURRENT_PHASE"));
         }
@@ -315,6 +330,14 @@ impl MissionOrchestrator {
         let director = self.director_actor.ok_or(OrchestratorError::Unauthorized)?;
         self.stage8.ensure_ready()?;
         self.stage8.ensure_backup_b_ready()?;
+        if self.config.environment != EnvironmentMode::Test {
+            let current = self.stage8_view().backup_b_state;
+            if matches!(current, BackupBState::Simulated)
+                || (!self.config.backup_b_real_test && !matches!(current, BackupBState::Verified))
+            {
+                return Err(OrchestratorError::Workflow("BACKUP_B_SIMULATED_PRODUCTION"));
+            }
+        }
         if self.config.backup_b_real_test && backup_passphrase.is_none() {
             return Err(OrchestratorError::Workflow("BACKUP_B_PASSPHRASE_REQUIRED"));
         }
@@ -409,9 +432,13 @@ impl MissionOrchestrator {
                     }
                 }
             };
-            let state =
-                self.stage8
-                    .execute_backup_b(auditor, false, key_b_present, backup_outcome)?;
+            let state = self.stage8.execute_backup_b(
+                auditor,
+                false,
+                key_b_present,
+                backup_outcome,
+                self.config.environment,
+            )?;
             if state == BackupBState::Unknown {
                 // Persist the exact intent before returning: a crash must not lose the only
                 // information needed to reconcile the Clé B write.
@@ -427,7 +454,8 @@ impl MissionOrchestrator {
             if !matches!(self.config.environment, EnvironmentMode::Test) {
                 return Err(OrchestratorError::Workflow("BACKUP_B_SIMULATED_PRODUCTION"));
             }
-            self.stage8.close_step8_allow_simulated_backup(director)?;
+            self.stage8
+                .close_step8_allow_simulated_backup(director, self.config.environment)?;
         } else {
             self.stage8.close_step8(director)?;
         }

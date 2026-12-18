@@ -136,6 +136,7 @@ impl MissionOrchestrator {
                         "absent"
                     }
                 ),
+                format!("Build cible : {}.", self.config.target_build),
                 "Méthode : collecte locale en lecture seule, règles versionnées, rapport figé."
                     .to_owned(),
             ],

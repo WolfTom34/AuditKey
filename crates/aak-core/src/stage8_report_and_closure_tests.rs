@@ -90,7 +90,13 @@ fn backup(
     key_b_present: bool,
     outcome: BackupBOutcome,
 ) -> Result<BackupBState, Stage8Error> {
-    ctx.execute_backup_b(auditor(), includes_secret, key_b_present, outcome)
+    ctx.execute_backup_b(
+        auditor(),
+        includes_secret,
+        key_b_present,
+        outcome,
+        EnvironmentMode::Test,
+    )
 }
 
 fn close(ctx: &mut Stage8Context) -> Result<(), Stage8Error> {
@@ -416,7 +422,7 @@ fn stage8_simulated_backup_is_labeled_and_only_demo_closure_accepts_it() {
         )),
         "a simulated backup must never satisfy the verified closure gate"
     );
-    ctx.close_step8_allow_simulated_backup(director())
+    ctx.close_step8_allow_simulated_backup(director(), EnvironmentMode::Test)
         .expect("limited V1 demo closure with explicit reserve");
     assert_eq!(ctx.view().backup_b_state, BackupBState::Simulated);
     assert_eq!(ctx.view().step8_state, Step8State::Closed);
@@ -668,7 +674,8 @@ fn stage8_every_mutating_finalization_step_requires_its_authority() {
             director(),
             false,
             true,
-            BackupBOutcome::Verified(artifact(1))
+            BackupBOutcome::Verified(artifact(1)),
+            EnvironmentMode::Test
         ),
         Err(Stage8Error::UnauthorizedActor)
     );
@@ -882,4 +889,33 @@ fn stage8_each_report_eligibility_prerequisite_is_mandatory() {
             ))
         );
     }
+}
+
+#[test]
+fn production_refuses_simulated_backup_without_mutating_state() {
+    let mut ctx = validated_context();
+    let plan = [0x44; 32];
+    let expected = [0x55; 32];
+    confirm(&mut ctx, plan, expected);
+    publish(&mut ctx, plan, Some(expected), false).expect("published");
+    let before = ctx.view();
+    assert_eq!(
+        ctx.execute_backup_b(
+            auditor(),
+            false,
+            true,
+            BackupBOutcome::Simulated(artifact(8)),
+            EnvironmentMode::Production,
+        ),
+        Err(Stage8Error::InvalidWorkflowState(
+            "BACKUP_B_SIMULATED_PRODUCTION"
+        ))
+    );
+    assert_eq!(ctx.view().backup_b_state, before.backup_b_state);
+    assert_eq!(
+        ctx.close_step8_allow_simulated_backup(director(), EnvironmentMode::Production),
+        Err(Stage8Error::InvalidWorkflowState(
+            "BACKUP_B_SIMULATED_PRODUCTION"
+        ))
+    );
 }

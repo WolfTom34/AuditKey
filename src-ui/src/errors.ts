@@ -141,6 +141,58 @@ const MESSAGES: Record<string, LocalizedMessage> = {
     fr: "Le mode réseau simulé est refusé en production.",
     en: "Simulated network mode is refused in production."
   },
+  BACKUP_B_SIMULATED_PRODUCTION: {
+    fr: "Une mission de production refuse la sauvegarde simulée. Aucune clôture n'est possible sans sauvegarde réelle vérifiée.",
+    en: "A production mission refuses a simulated backup. Closure requires a verified real backup."
+  },
+  BACKUP_B_REAL_TEST_ONLY: {
+    fr: "La sauvegarde réelle de test n'est autorisée qu'en environnement TEST.",
+    en: "The real laboratory backup is allowed only in TEST."
+  },
+  TARGET_BUILD_REQUIRED: {
+    fr: "La version exacte du système cible est requise en production.",
+    en: "The exact target OS build is required in production."
+  },
+  R20_APPROVAL_PENDING: {
+    fr: "Un accord R20 est déjà en attente pour cette cible.",
+    en: "An R20 approval is already pending for this target."
+  },
+  R20_APPROVAL_UNKNOWN: {
+    fr: "Accord R20 inconnu. Demandez un nouvel accord explicite.",
+    en: "Unknown R20 approval. Request a new explicit approval."
+  },
+  R20_APPROVAL_CONSUMED: {
+    fr: "Cet accord R20 a déjà été consommé : un nouvel accord est obligatoire.",
+    en: "This R20 approval was already consumed: a new approval is required."
+  },
+  R20_APPROVAL_STALE: {
+    fr: "L'accord R20 est obsolète : le périmètre a changé. Demandez un nouvel accord.",
+    en: "The R20 approval is stale: the scope changed. Request a new approval."
+  },
+  R20_APPROVAL_ID_EXHAUSTED: {
+    fr: "Impossible de créer un nouvel accord R20.",
+    en: "Unable to create a new R20 approval."
+  },
+  TARGET_EXCLUDED: {
+    fr: "Cette cible est exclue du périmètre.",
+    en: "This target is excluded from the scope."
+  },
+  TARGET_NOT_DECLARED: {
+    fr: "Cette cible n'est pas déclarée dans la liste de cibles.",
+    en: "This target is not declared in the target list."
+  },
+  INVALID_TARGET_ADDRESS: {
+    fr: "Adresse IPv4 cible invalide.",
+    en: "Invalid target IPv4 address."
+  },
+  NETWORK_REAL_REQUIRED: {
+    fr: "Cette opération exige le mode réseau réel.",
+    en: "This operation requires real network mode."
+  },
+  MISSION_SAFE_PAUSED: {
+    fr: "La mission est en pause sûre. Reprenez-la avant toute autre action.",
+    en: "The mission is safely paused. Resume it before any other action."
+  },
   INTEGRITY_OR_STORAGE_FAILURE: {
     fr: "Le contrôle d'intégrité du stockage a échoué.",
     en: "Storage integrity check failed."

@@ -18,8 +18,8 @@
 
 use crate::stage7_hosts::HostCoverageSoA;
 use aak_ports::{
-    ArtifactRef, AuthorityContext, OriginTag, PendingUncertainty, ReconciliationReport,
-    UncertainOperationKind,
+    ArtifactRef, AuthorityContext, EnvironmentMode, OriginTag, PendingUncertainty,
+    ReconciliationReport, UncertainOperationKind,
 };
 
 /// Contractual maximum reveal duration for the ephemeral export secret (`60 s`).
@@ -1177,6 +1177,7 @@ impl Stage8Context {
         includes_export_secret: bool,
         client_key_b_present: bool,
         outcome: BackupBOutcome,
+        environment: EnvironmentMode,
     ) -> Result<BackupBState, Stage8Error> {
         self.check_ready()?;
         Self::require_auditor(actor)?;
@@ -1184,6 +1185,11 @@ impl Stage8Context {
             return Err(Stage8Error::ExportSecretForbiddenInBackupB);
         }
         self.ensure_backup_b_ready()?;
+        if matches!(outcome, BackupBOutcome::Simulated(_)) && environment != EnvironmentMode::Test {
+            return Err(Stage8Error::InvalidWorkflowState(
+                "BACKUP_B_SIMULATED_PRODUCTION",
+            ));
+        }
         if !client_key_b_present {
             self.backup_b_ref = None;
             self.backup_b_failure_reason = None;
@@ -1266,7 +1272,13 @@ impl Stage8Context {
     pub fn close_step8_allow_simulated_backup(
         &mut self,
         actor: AuthorityContext,
+        environment: EnvironmentMode,
     ) -> Result<(), Stage8Error> {
+        if environment != EnvironmentMode::Test {
+            return Err(Stage8Error::InvalidWorkflowState(
+                "BACKUP_B_SIMULATED_PRODUCTION",
+            ));
+        }
         self.close_step8_with_simulated(actor, true)
     }
 

@@ -150,6 +150,7 @@ export function screenActions(input: ScreenActionsInput): Node {
       button("Voir la remédiation", () => onNavigate("remediation"), {
         variant: "primary"
       }),
+      button("Voir la sécurité", () => onNavigate("securite")),
       back
     );
   }

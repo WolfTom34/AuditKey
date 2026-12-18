@@ -1715,6 +1715,22 @@ pub struct ExclusionReviewDto {
     pub review: u8,
 }
 
+/// One persisted single-use `R20` approval.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct R20ApprovalDto {
+    /// Unique approval identifier.
+    pub approval_id: u64,
+    /// Bound target IPv4.
+    pub target_ipv4: [u8; 4],
+    /// Scope version at approval time.
+    pub scope_version: u32,
+    /// Creation UTC seconds.
+    pub created_at_utc_s: u64,
+    /// Consumption UTC seconds, when used.
+    pub consumed_at_utc_s: Option<u64>,
+}
+
 /// One network finding persisted from `Rxx` evidence.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1804,6 +1820,12 @@ pub struct SnapshotDto {
     /// Whether the mission is in safe pause.
     #[serde(default)]
     pub safe_paused: bool,
+    /// Single-use `R20` approvals.
+    #[serde(default)]
+    pub r20_approvals: Vec<R20ApprovalDto>,
+    /// Monotone next `R20` approval identifier.
+    #[serde(default)]
+    pub next_r20_approval_id: u64,
     /// Whether the degraded host-only path was taken.
     #[serde(default)]
     pub host_only_path: bool,

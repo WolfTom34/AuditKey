@@ -32,6 +32,79 @@ export function securityContent(ctx: ScreenContext): readonly HTMLElement[] {
       spellcheck: "false"
     }
   });
+  const pendingApprovals = projection.r20Approvals.filter(
+    (approval) => approval.consumedAtUtcS == null
+  );
+  const consumedApprovals = projection.r20Approvals.filter(
+    (approval) => approval.consumedAtUtcS != null
+  );
+  const r20Card = card(
+    "R20 · sonde active séparée",
+    h(
+      "div",
+      { class: "stack" },
+      notice(
+        "warn",
+        "R20 est une sonde active distincte du plan de découverte. Elle exige une approbation explicite par adresse, à usage unique."
+      ),
+      projection.networkMode !== "REAL"
+        ? notice(
+            "info",
+            "R20 exige le mode réseau réel ; la sonde est désactivée en mode simulé."
+          )
+        : null,
+      field("Adresse cible", address),
+      h(
+        "div",
+        { class: "row" },
+        button(
+          "Demander l’accord R20",
+          () => {
+            if (address.value.trim()) {
+              void ctx.dispatch({
+                type: "stage6ApproveR20Probe",
+                address: address.value.trim()
+              });
+            } else {
+              ctx.setError("Adresse cible requise pour demander l’accord R20.");
+            }
+          },
+          {
+            variant: "primary",
+            disabled: projection.networkMode !== "REAL"
+          }
+        )
+      ),
+      pendingApprovals.length > 0
+        ? table(
+            ["Accord", "Cible", "État", "Action"],
+            pendingApprovals.map((approval) => [
+              `#${approval.approvalId}`,
+              approval.targetIpv4,
+              "En attente",
+              button(
+                "Sonder R20",
+                () =>
+                  void ctx.dispatch({
+                    type: "stage6ExecuteR20Probe",
+                    approvalId: approval.approvalId
+                  }),
+                {
+                  variant: "primary",
+                  disabled: projection.networkMode !== "REAL"
+                }
+              )
+            ])
+          )
+        : notice("info", "Aucun accord R20 en attente."),
+      consumedApprovals.length > 0
+        ? notice(
+            "info",
+            `Dernier accord R20 consommé : #${consumedApprovals[consumedApprovals.length - 1]?.approvalId ?? "—"}. Un nouvel accord est requis pour une nouvelle sonde.`
+          )
+        : null
+    )
+  );
   return [
     card(
       "Couverture",
@@ -51,34 +124,7 @@ export function securityContent(ctx: ScreenContext): readonly HTMLElement[] {
       ])
     ),
     card("Constats réseau", findings),
-    card(
-      "R20 · sonde active séparée",
-      h(
-        "div",
-        { class: "stack" },
-        notice(
-          "warn",
-          "R20 est une sonde active distincte du plan de découverte. Elle exige une approbation explicite par adresse."
-        ),
-        field("Adresse cible", address),
-        h(
-          "div",
-          { class: "row" },
-          button(
-            "Sonder R20",
-            () => {
-              if (address.value.trim()) {
-                void ctx.dispatch({
-                  type: "stage6ApproveR20Probe",
-                  address: address.value.trim()
-                });
-              }
-            },
-            { variant: "primary" }
-          )
-        )
-      )
-    ),
+    r20Card,
     projection.hostOnlyPath
       ? notice(
           "warn",

@@ -347,6 +347,13 @@ export interface UiProjectionDto {
   simulatedEvidence: boolean;
   networkPlanApproved: boolean;
   safePaused: boolean;
+  r20Approvals: Array<{
+    approvalId: number;
+    targetIpv4: string;
+    scopeVersion: number;
+    createdAtUtcS: number;
+    consumedAtUtcS?: number | null;
+  }>;
   exportSecretAvailable: boolean;
   handoverPending: boolean;
   closureProfile?: "DEMO" | "COMPLETE";
@@ -488,6 +495,7 @@ export type UiEventDto =
   | { type: "stage6ConfirmTargets"; addresses: string[] }
   | { type: "stage6RunNetwork" }
   | { type: "stage6ApproveR20Probe"; address: string }
+  | { type: "stage6ExecuteR20Probe"; approvalId: number }
   | { type: "stage6ExcludeTargets"; addresses: string[] }
   | { type: "stage6ResolveMacConflict"; address: string; adoptObserved: boolean }
   | { type: "stage6CloseNetworkPartial" }

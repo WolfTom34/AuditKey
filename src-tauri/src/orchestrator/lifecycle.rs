@@ -209,6 +209,8 @@ impl MissionOrchestrator {
             network_findings: Vec::new(),
             network_discovery_done: false,
             safe_paused: false,
+            r20_approvals: Vec::new(),
+            next_r20_approval_id: 1,
             ec_backend: remediation_backend,
             ec_qualification_digest,
             host_only_path: false,
@@ -766,6 +768,18 @@ impl MissionOrchestrator {
                 .collect(),
             network_discovery_done: dto.network_discovery_done,
             safe_paused: dto.safe_paused,
+            r20_approvals: dto
+                .r20_approvals
+                .into_iter()
+                .map(|approval| R20ApprovalRecord {
+                    approval_id: approval.approval_id,
+                    target_ipv4: approval.target_ipv4,
+                    scope_version: aak_ports::ScopeVersion(approval.scope_version),
+                    created_at_utc_s: approval.created_at_utc_s,
+                    consumed_at_utc_s: approval.consumed_at_utc_s,
+                })
+                .collect(),
+            next_r20_approval_id: dto.next_r20_approval_id.max(1),
             ec_backend: remediation_backend,
             ec_qualification_digest,
             host_only_path: dto.host_only_path,
@@ -976,6 +990,18 @@ impl MissionOrchestrator {
                 .collect(),
             network_discovery_done: self.network_discovery_done,
             safe_paused: self.safe_paused,
+            r20_approvals: self
+                .r20_approvals
+                .iter()
+                .map(|approval| crate::snapshot::R20ApprovalDto {
+                    approval_id: approval.approval_id,
+                    target_ipv4: approval.target_ipv4,
+                    scope_version: approval.scope_version.0,
+                    created_at_utc_s: approval.created_at_utc_s,
+                    consumed_at_utc_s: approval.consumed_at_utc_s,
+                })
+                .collect(),
+            next_r20_approval_id: self.next_r20_approval_id,
             host_only_path: self.host_only_path,
             ec_outcomes: self
                 .ec_outcomes

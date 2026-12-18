@@ -71,6 +71,21 @@ pub struct ParcDeviceView {
     pub exclusion_reason: Option<String>,
 }
 
+/// One `R20` approval exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct R20ApprovalView {
+    /// Unique approval identifier.
+    pub approval_id: u64,
+    /// Target IPv4 text.
+    pub target_ipv4: String,
+    /// Scope version.
+    pub scope_version: u32,
+    /// Creation UTC seconds.
+    pub created_at_utc_s: u64,
+    /// Consumption UTC seconds, if used.
+    pub consumed_at_utc_s: Option<u64>,
+}
+
 /// Parc projection.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct ParcView {
@@ -300,6 +315,8 @@ pub struct UiProjection {
     pub network_plan_approved: bool,
     /// Whether the mission is in safe pause.
     pub safe_paused: bool,
+    /// Single-use `R20` approvals.
+    pub r20_approvals: Vec<R20ApprovalView>,
     /// Whether an ephemeral export secret is available for one-shot `SECRET_UI` read.
     pub export_secret_available: bool,
     /// Whether the M01 update availability check was performed.
@@ -603,22 +620,14 @@ impl MissionOrchestrator {
             recovery_key_pending: self.recovery_key_handle.is_some(),
             network_pass_state: self.network_pass.label(),
             network_pass_index: self.network_pass_index,
-            network_pairs_done: u16::try_from(
-                self.network_done_masks
-                    .iter()
-                    .take(self.targets.len())
-                    .map(|mask| mask.count_ones())
-                    .sum::<u32>(),
-            )
-            .unwrap_or(u16::MAX),
-            network_pairs_total: u16::try_from(
-                self.targets
-                    .entries()
-                    .iter()
-                    .map(|entry| network_pairs(entry).len())
-                    .sum::<usize>(),
-            )
-            .unwrap_or(u16::MAX),
+            network_pairs_done: {
+                let (done, _) = self.network_progress();
+                u16::try_from(done).unwrap_or(u16::MAX)
+            },
+            network_pairs_total: {
+                let (_, total) = self.network_progress();
+                u16::try_from(total).unwrap_or(u16::MAX)
+            },
             target_list_digest: (!self.targets.is_empty()).then(|| self.targets.digest()),
             host_included: self.host_soa.included_count,
             report_sections: self.report_presentation(ReportAudience::Shareable).sections,
@@ -747,6 +756,17 @@ impl MissionOrchestrator {
                 .any(|record| matches!(record.origin, EvidenceOrigin::Simulated { .. })),
             network_plan_approved: self.network_plan_approved,
             safe_paused: self.safe_paused,
+            r20_approvals: self
+                .r20_approvals
+                .iter()
+                .map(|approval| R20ApprovalView {
+                    approval_id: approval.approval_id,
+                    target_ipv4: std::net::Ipv4Addr::from(approval.target_ipv4).to_string(),
+                    scope_version: approval.scope_version.0,
+                    created_at_utc_s: approval.created_at_utc_s,
+                    consumed_at_utc_s: approval.consumed_at_utc_s,
+                })
+                .collect(),
             export_secret_available: self.export_handle.is_some(),
             closure_profile: self.config.closure_profile,
             closure_gates: self

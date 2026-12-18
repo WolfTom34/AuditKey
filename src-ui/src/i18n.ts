@@ -916,6 +916,12 @@ export const messages: Record<string, string> = {
   "Mobile": "Mobile",
   "Objet connecté": "IoT device",
   "Comparaison déclaré / découvert": "Declared / discovered comparison",
+  "Demander l’accord R20": "Request R20 approval",
+  "R20 exige le mode réseau réel ; la sonde est désactivée en mode simulé.":
+    "R20 requires real network mode; the probe is disabled in simulated mode.",
+  "Aucun accord R20 en attente.": "No pending R20 approval.",
+  "Adresse cible requise pour demander l’accord R20.":
+    "Target address required to request R20 approval.",
   "Aucune observation R19 pour l'instant. Lancez la découverte puis synchronisez le parc.":
     "No R19 observation yet. Run discovery then synchronize the estate.",
   "Actions manuelles (AM)": "Manual actions (AM)",

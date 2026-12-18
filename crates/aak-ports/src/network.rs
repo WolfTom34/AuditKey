@@ -190,10 +190,14 @@ pub struct NetworkEvidence {
 /// matching the requested control. None of these probes poisons a responder or captures traffic.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct NetworkProbeApproval {
+    /// Unique single-use approval identifier.
+    pub approval_id: u64,
     /// Bound mission identifier.
     pub audit_id: AuditId,
     /// Scope version this approval applies to.
     pub scope_version: ScopeVersion,
+    /// Exact target IPv4 this approval is bound to.
+    pub target_ipv4: [u8; 4],
     /// Allows random-name LLMNR/mDNS queries (`R20`).
     pub allow_identity_probe: bool,
     /// Allows one bounded DNS test query (`R21`).

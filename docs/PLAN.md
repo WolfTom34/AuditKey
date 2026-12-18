@@ -800,3 +800,16 @@ Décisions enregistrées pour cette itération :
 - **S01–S07** : portage dans la nouvelle UI avec les contenus approuvés existants, sans invention (à implémenter dans P6).
 - **V25 / défaut** : libellés visibles renommés V25 ; la nouvelle UI est le défaut, `?ui=legacy` et `localStorage["aak.ui"]="legacy"` ramènent le cockpit historique ; `?ui=v2465` reste un alias.
 - **B-05, B-06, B-09, B-10, B-11, B-13** : identifiants non définis dans le dépôt ; en attente du rapport du partenaire, aucune correction inventée.
+
+
+## Retour partenaire du 18 décembre 2026 — B-05, B-06, B-09, B-10, B-11, B-13
+
+Statut : **Validated (auto — tests verts ; décisions déjà actées)**.
+
+- **B-05** : `finish_network_real` dérive l'origine (`REAL`/`SIMULATED`) du mode réseau et persiste les preuves R19 avec la même origine ; le bouton « Clôturer avec couverture partielle » n'est proposé qu'en mode réel.
+- **B-06** : `network_progress` exclut les cibles exclues du numérateur et du dénominateur, pour la projection comme pour le rapport réseau final.
+- **B-09** : en production, toute sauvegarde simulée est refusée avant écriture ; la phrase de passe est zéroïsée dans tous les chemins ; `Stage8Context` refuse `Simulated` hors TEST ; la gate `BackupVerified` passe à `Failed` en production.
+- **B-10** : les emplacements de cibles sont créés/résolus à la demande ; R20 est disponible en `Network`, `Hosts` et `Report`, y compris après un scan d'une cible terminé en un lot ; accès Sécurité depuis les postes.
+- **B-11** : `target_build` est obligatoire et non `TEST*` en production, propagé dans les descripteurs d'export (`os_build`) et les axes T1.1 ; le rapport affiche le build cible.
+- **B-13** : `R20ApprovalRecord` persistant (`approval_id`, cible, `scope_version`, dates), créé sans émission de paquet, consommé et persisté avant la sonde, lié à la cible/périmètre, rejeu refusé ; UI en deux boutons.
+- **Validation** : `check-all=OK` — 790 tests Rust, 205 tests UI, 9 helper, 158 capacités, 27 permissions.

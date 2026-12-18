@@ -359,7 +359,8 @@ impl MissionOrchestrator {
                     }
                 }
             }
-            UiEvent::Stage6ApproveR20Probe { address } => self.run_r20_probe(&address),
+            UiEvent::Stage6ApproveR20Probe { address } => self.approve_r20_probe(&address),
+            UiEvent::Stage6ExecuteR20Probe { approval_id } => self.execute_r20_probe(approval_id),
             UiEvent::Stage6ExcludeTargets { addresses } => self.exclude_targets(&addresses),
             UiEvent::Stage6ResolveMacConflict {
                 address,

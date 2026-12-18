@@ -101,6 +101,7 @@ const initial = (): UiProjectionDto => ({
   simulatedEvidence: false,
   networkPlanApproved: false,
   safePaused: false,
+  r20Approvals: [],
   exportSecretAvailable: false,
   handoverPending: false
 });
@@ -262,6 +263,34 @@ export class MockBridge implements CockpitBridge {
       case "stage6ApproveNetworkPlan":
         p.networkPlanApproved = true;
         p.notices = ["Plan réseau approuvé en mode TEST."];
+        break;
+      case "stage6ApproveR20Probe": {
+        if (
+          !p.r20Approvals.some(
+            (approval) =>
+              approval.consumedAtUtcS == null &&
+              approval.targetIpv4 === event.address
+          )
+        ) {
+          p.r20Approvals = [
+            ...p.r20Approvals,
+            {
+              approvalId: p.r20Approvals.length + 1,
+              targetIpv4: event.address,
+              scopeVersion: 1,
+              createdAtUtcS: 1_700_000_000,
+              consumedAtUtcS: null
+            }
+          ];
+        }
+        break;
+      }
+      case "stage6ExecuteR20Probe":
+        p.r20Approvals = p.r20Approvals.map((approval) =>
+          approval.approvalId === event.approvalId
+            ? { ...approval, consumedAtUtcS: 1_700_000_001 }
+            : approval
+        );
         break;
       case "stage6RunNetwork":
         p.networkAssets = 1;

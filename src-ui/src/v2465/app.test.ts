@@ -352,11 +352,12 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "stage6ApproveNetworkPlan" });
   });
 
-  it("affiche la carte puis la sécurité et sonde R20", async () => {
-    const projection = baseProjection({
+  it("affiche la carte puis la sécurité et sonde R20 en deux étapes", async () => {
+    let projection = baseProjection({
       phase: "NETWORK",
       stage5D03Done: true,
       networkPlanApproved: true,
+      networkMode: "REAL",
       networkPairsDone: 5,
       networkPairsTotal: 10,
       networkPassState: "COMPLETED",
@@ -378,7 +379,31 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
         ]
       }
     });
-    const dispatch = vi.fn(async (_event: UiEventDto) => projection);
+    const dispatch = vi.fn(async (event: UiEventDto) => {
+      if (event.type === "stage6ApproveR20Probe") {
+        projection = {
+          ...projection,
+          r20Approvals: [
+            {
+              approvalId: 1,
+              targetIpv4: event.address,
+              scopeVersion: 1,
+              createdAtUtcS: 1_700_000_000,
+              consumedAtUtcS: null
+            }
+          ]
+        };
+      } else if (event.type === "stage6ExecuteR20Probe") {
+        projection = {
+          ...projection,
+          r20Approvals: projection.r20Approvals.map((approval) => ({
+            ...approval,
+            consumedAtUtcS: 1_700_000_001
+          }))
+        };
+      }
+      return projection;
+    });
     const app = new V2465App(bridgeFor(projection, [], { dispatch }));
     await app.start();
 
@@ -400,16 +425,29 @@ describe("application V24.6.5 — vagues 1 à 3", () => {
       "input[aria-label='Adresse pour R20']"
     ) as HTMLInputElement;
     address.value = "192.168.1.10";
-    const probe = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Sonder R20"
+    const approve = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Demander l’accord R20"
     ) as HTMLButtonElement;
-    probe.click();
+    approve.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(dispatch).toHaveBeenCalledWith({
       type: "stage6ApproveR20Probe",
       address: "192.168.1.10"
     });
+
+    const execute = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Sonder R20"
+    ) as HTMLButtonElement;
+    expect(execute).toBeDefined();
+    execute.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stage6ExecuteR20Probe",
+      approvalId: 1
+    });
+    expect(document.body.textContent).toContain("Dernier accord R20 consommé");
   });
 
   it("affiche les postes et ouvre le bilan", async () => {

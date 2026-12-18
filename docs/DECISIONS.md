@@ -112,4 +112,4 @@ cette phase pour ne pas mélanger le refactor de crates avec la migration de sto
 
 - Décisions par défaut appliquées : V25 visible, nouvelle UI par défaut avec repli `?ui=legacy` ; plages privées RFC1918 + lien local ; type d'appareil `UNKNOWN` = « Je ne sais pas » ; pause sûre mission ; S01–S07 dans la nouvelle UI avec contenus approuvés existants.
 - Décisions déjà tranchées appliquées : `OPEN-72H` = 72 h à partir de la première authentification D07 ; `OPEN-RETENTION-12M` = 12 mois calendaires ; le reste des paramètres `POLICY` non tranchés demeure `PolicyUnresolved`.
-- Les demandes B-05, B-06, B-09, B-10, B-11 et B-13 restent hors périmètre jusqu'à réception de leurs définitions par le partenaire.
+- Les demandes B-05, B-06, B-09, B-10, B-11 et B-13 ont reçu leurs définitions le 18 décembre 2026 et sont traitées : origine réseau non codée en dur, progression hors cibles exclues, refus production de la sauvegarde simulée, R20 disponible avec accord persistant à usage unique, `target_build` exigé et exporté.

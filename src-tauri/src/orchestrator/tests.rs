@@ -5171,3 +5171,123 @@ fn safe_pause_blocks_mutations_until_resumed() {
         .dispatch(UiEvent::Stage6ApproveNetworkPlan)
         .is_ok());
 }
+
+#[test]
+fn network_progress_excludes_excluded_targets_from_done_and_total() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    let entry = |last: u8| aak_core::TargetEntry {
+        label: format!("PC-{last}"),
+        ipv4: [192, 168, 50, last],
+        mac: None,
+        ports: Vec::new(),
+        services: Vec::new(),
+        database_protocol: None,
+        expected_os: aak_core::ExpectedOs::Unknown,
+        source: aak_core::TargetSource::Declared,
+    };
+    orchestrator.targets =
+        TargetList::from_entries(vec![entry(10), entry(20)]).expect("target list");
+    let one_target = u16::try_from(network_pairs(&entry(10)).len()).expect("pairs");
+    orchestrator.network_done_masks = vec![0b111, 0b11111];
+    let projection = orchestrator.projection();
+    assert_eq!(projection.network_pairs_total, one_target * 2);
+    assert_eq!(projection.network_pairs_done, 8);
+
+    orchestrator.excluded_addresses = vec![[192, 168, 50, 20]];
+    let projection = orchestrator.projection();
+    assert_eq!(projection.network_pairs_total, one_target);
+    assert_eq!(projection.network_pairs_done, 3);
+}
+
+#[test]
+fn r20_approval_is_single_use_target_bound_and_available_after_scan() {
+    let mut cfg = config();
+    cfg.network_mode = NetworkMode::Real;
+    let mut orchestrator = MissionOrchestrator::new(cfg).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator.targets = TargetList::from_entries(vec![aak_core::TargetEntry {
+        label: "NAS".into(),
+        ipv4: [192, 168, 50, 30],
+        mac: Some([1, 2, 3, 4, 5, 6]),
+        ports: Vec::new(),
+        services: Vec::new(),
+        database_protocol: None,
+        expected_os: aak_core::ExpectedOs::Unknown,
+        source: aak_core::TargetSource::Declared,
+    }])
+    .expect("targets");
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("plan approved");
+
+    let pending = orchestrator
+        .approve_r20_probe("192.168.50.30")
+        .expect("approval");
+    assert_eq!(pending.r20_approvals.len(), 1);
+    assert_eq!(pending.r20_approvals[0].approval_id, 1);
+    assert!(pending.r20_approvals[0].consumed_at_utc_s.is_none());
+    assert_eq!(
+        pending.network_assets, 0,
+        "approval must not emit or allocate"
+    );
+    assert_eq!(
+        orchestrator
+            .approve_r20_probe("192.168.50.30")
+            .expect("idempotent pending approval")
+            .r20_approvals
+            .len(),
+        1
+    );
+
+    let (record, entry, _slot) = orchestrator
+        .consume_r20_approval(1)
+        .expect("consume approval");
+    assert_eq!(record.approval_id, 1);
+    assert_eq!(entry.ipv4, [192, 168, 50, 30]);
+    let consumed = orchestrator.projection();
+    assert!(consumed.r20_approvals[0].consumed_at_utc_s.is_some());
+    assert!(!orchestrator.target_slots.is_empty());
+    assert!(orchestrator.snapshot_dto().r20_approvals[0]
+        .consumed_at_utc_s
+        .is_some());
+    assert!(matches!(
+        orchestrator.consume_r20_approval(1),
+        Err(OrchestratorError::Workflow("R20_APPROVAL_CONSUMED"))
+    ));
+    assert!(matches!(
+        orchestrator.execute_r20_probe(99),
+        Err(OrchestratorError::Workflow("R20_APPROVAL_UNKNOWN"))
+    ));
+
+    orchestrator.phase = MissionPhase::Hosts;
+    let after_scan = orchestrator
+        .approve_r20_probe("192.168.50.30")
+        .expect("approval after scan");
+    assert_eq!(after_scan.r20_approvals.len(), 2);
+    assert_eq!(after_scan.r20_approvals[1].approval_id, 2);
+    orchestrator.stage5.scope_version =
+        aak_ports::ScopeVersion(orchestrator.stage5.scope_version.0.saturating_add(1));
+    assert!(matches!(
+        orchestrator.consume_r20_approval(2),
+        Err(OrchestratorError::Workflow("R20_APPROVAL_STALE"))
+    ));
+}
+
+#[test]
+fn simulated_network_partial_report_uses_simulated_origin() {
+    let mut orchestrator = MissionOrchestrator::new(config()).expect("orchestrator");
+    run_to_auditor_entry(&mut orchestrator);
+    orchestrator
+        .dispatch(UiEvent::Stage6ApproveNetworkPlan)
+        .expect("plan approved");
+    orchestrator
+        .dispatch(UiEvent::Stage6CloseNetworkPartial)
+        .expect("partial close");
+    let report_path = orchestrator
+        .config
+        .key_a_dir
+        .join(orchestrator.summary_name("network_report"));
+    let report = fs::read_to_string(report_path).expect("network report");
+    assert!(report.contains("\"origin\":\"SIMULATED\""), "{report}");
+    assert!(report.contains("\"total_pairs\":0"), "{report}");
+}

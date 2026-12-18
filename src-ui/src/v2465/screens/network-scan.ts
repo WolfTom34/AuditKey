@@ -114,7 +114,7 @@ export function scanContent(ctx: ScreenContext): readonly Node[] {
             () => void ctx.dispatch({ type: "stage6RunNetwork" }),
             { variant: "primary", disabled: !projection.networkPlanApproved }
           ),
-          projection.networkPairsDone > 0
+          projection.networkMode === "REAL" && projection.networkPairsDone > 0
             ? button("Clôturer avec couverture partielle", () =>
                 void ctx.dispatch({ type: "stage6CloseNetworkPartial" })
               )

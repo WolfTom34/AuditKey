@@ -797,8 +797,14 @@ $result | ConvertTo-Json -Compress
         Self::observed(1, DataQuality::Unknown, &[])
     }
 
-    fn approval_matches(scope: &NetworkScope, approval: &NetworkProbeApproval) -> bool {
-        approval.scope_version == scope.scope_version
+    fn approval_matches(
+        scope: &NetworkScope,
+        target: &NetworkTarget,
+        approval: &NetworkProbeApproval,
+    ) -> bool {
+        approval.approval_id != 0
+            && approval.scope_version == scope.scope_version
+            && approval.target_ipv4 == target.ipv4
     }
 
     /// Sends one bounded UDP query and returns the first response from `target`.
@@ -842,7 +848,7 @@ $result | ConvertTo-Json -Compress
         let Some(approval) = approval else {
             return Ok(Self::unavailable(19));
         };
-        if !approval.allow_identity_probe || !Self::approval_matches(scope, approval) {
+        if !approval.allow_identity_probe || !Self::approval_matches(scope, target, approval) {
             return Ok(Self::unavailable(19));
         }
         if cancel.is_cancelled() {
@@ -906,7 +912,7 @@ $result | ConvertTo-Json -Compress
         let Some(approval) = approval else {
             return Ok(Self::unavailable(19));
         };
-        if !approval.allow_resolver_probe || !Self::approval_matches(scope, approval) {
+        if !approval.allow_resolver_probe || !Self::approval_matches(scope, target, approval) {
             return Ok(Self::unavailable(19));
         }
         if target.protocol != ServiceProtocol::Udp || target.port != Some(53) {
@@ -950,7 +956,7 @@ $result | ConvertTo-Json -Compress
         let Some(approval) = approval else {
             return Ok(Self::unavailable(19));
         };
-        if !approval.allow_segmentation_probe || !Self::approval_matches(scope, approval) {
+        if !approval.allow_segmentation_probe || !Self::approval_matches(scope, target, approval) {
             return Ok(Self::unavailable(19));
         }
         if cancel.is_cancelled() {

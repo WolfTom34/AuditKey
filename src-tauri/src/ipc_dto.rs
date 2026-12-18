@@ -144,6 +144,17 @@ impl MissionConfigDto {
         if key_a_dir == key_b_dir {
             return Err("keyA and keyB directories must differ".to_owned());
         }
+        let environment = parse_environment(&self.environment)?;
+        let target_build = self
+            .target_build
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "TEST_UNSPECIFIED".to_owned());
+        if environment == EnvironmentMode::Production
+            && (target_build == "TEST_UNSPECIFIED" || target_build.starts_with("TEST"))
+        {
+            return Err("TARGET_BUILD_REQUIRED".to_owned());
+        }
         #[cfg(not(feature = "test-harness"))]
         {
             if self.environment != "PRODUCTION" {
@@ -167,11 +178,9 @@ impl MissionConfigDto {
             key_a_root: None,
             key_b_dir,
             envelope_id_expected: self.envelope_id,
-            environment: parse_environment(&self.environment)?,
+            environment,
             target_os: parse_target_os(&self.target_os)?,
-            target_build: self
-                .target_build
-                .unwrap_or_else(|| "TEST_UNSPECIFIED".to_owned()),
+            target_build,
             network_mode: parse_network_mode(&self.network_mode)?,
             collector_mode: parse_collector_mode(&self.collector_mode)?,
             free_bytes_available: self.free_bytes,
@@ -455,6 +464,11 @@ pub enum UiEventDto {
     Stage6ApproveR20Probe {
         /// Target IPv4 address.
         address: String,
+    },
+    /// Execute one single-use `R20` approval.
+    Stage6ExecuteR20Probe {
+        /// Approval identifier.
+        approval_id: u64,
     },
     /// Exclude assets from the operational perimeter.
     Stage6ExcludeTargets {
@@ -760,6 +774,9 @@ impl UiEventDto {
             Self::Stage6ConfirmTargets { addresses } => UiEvent::Stage6ConfirmTargets { addresses },
             Self::Stage6RunNetwork => UiEvent::Stage6RunNetwork,
             Self::Stage6ApproveR20Probe { address } => UiEvent::Stage6ApproveR20Probe { address },
+            Self::Stage6ExecuteR20Probe { approval_id } => {
+                UiEvent::Stage6ExecuteR20Probe { approval_id }
+            }
             Self::Stage6ExcludeTargets { addresses } => UiEvent::Stage6ExcludeTargets { addresses },
             Self::Stage6ResolveMacConflict {
                 address,
@@ -1444,6 +1461,22 @@ pub struct EcOutcomeViewDto {
     pub evidence_sha: String,
 }
 
+/// One `R20` approval exposed to the cockpit.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct R20ApprovalViewDto {
+    /// Unique approval identifier.
+    pub approval_id: u64,
+    /// Target IPv4 text.
+    pub target_ipv4: String,
+    /// Scope version.
+    pub scope_version: u32,
+    /// Creation UTC seconds.
+    pub created_at_utc_s: u64,
+    /// Consumption UTC seconds, if used.
+    pub consumed_at_utc_s: Option<u64>,
+}
+
 /// Secret-free UI projection DTO.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1609,6 +1642,8 @@ pub struct UiProjectionDto {
     pub network_plan_approved: bool,
     /// Whether the mission is in safe pause.
     pub safe_paused: bool,
+    /// Single-use `R20` approvals.
+    pub r20_approvals: Vec<R20ApprovalViewDto>,
     /// Export secret available.
     pub export_secret_available: bool,
     /// Auditor handover pending.
@@ -1782,6 +1817,17 @@ impl From<UiProjection> for UiProjectionDto {
             simulated_evidence: value.simulated_evidence,
             network_plan_approved: value.network_plan_approved,
             safe_paused: value.safe_paused,
+            r20_approvals: value
+                .r20_approvals
+                .into_iter()
+                .map(|approval| R20ApprovalViewDto {
+                    approval_id: approval.approval_id,
+                    target_ipv4: approval.target_ipv4,
+                    scope_version: approval.scope_version,
+                    created_at_utc_s: approval.created_at_utc_s,
+                    consumed_at_utc_s: approval.consumed_at_utc_s,
+                })
+                .collect(),
             export_secret_available: value.export_secret_available,
             handover_pending: value.handover_pending,
             closure_profile: format!("{:?}", value.closure_profile).to_uppercase(),
@@ -2633,6 +2679,7 @@ mod tests {
             handover_pending: false,
             network_plan_approved: false,
             safe_paused: false,
+            r20_approvals: Vec::new(),
             closure_profile: aak_core::ClosureProfile::Demo,
             closure_gates: Vec::new(),
             closure_reserves: Vec::new(),
@@ -2667,6 +2714,38 @@ mod tests {
         assert_eq!(
             closure_gate_label(ClosureGate::F1WindowsPassed),
             "F1_WINDOWS_PASSED"
+        );
+    }
+    #[test]
+    fn production_requires_exact_target_build() {
+        let base = serde_json::json!({
+            "auditId": "11".repeat(16),
+            "keyAId": "a1".repeat(16),
+            "assetId": "42".repeat(16),
+            "keyADir": std::env::temp_dir().join("aak-a").to_string_lossy(),
+            "keyBDir": std::env::temp_dir().join("aak-b").to_string_lossy(),
+            "envelopeId": "ENV-2026-001",
+            "environment": "PRODUCTION",
+            "targetOs": "MACOS",
+            "networkMode": "REAL",
+            "freeBytes": 1024,
+            "backupBRealTest": false
+        });
+        let missing: MissionConfigDto = serde_json::from_value(base.clone()).expect("config");
+        assert_eq!(missing.into_config().unwrap_err(), "TARGET_BUILD_REQUIRED");
+        let mut test_build = base.clone();
+        test_build["targetBuild"] = serde_json::json!("TEST_UNSPECIFIED");
+        let test_build: MissionConfigDto = serde_json::from_value(test_build).expect("config");
+        assert_eq!(
+            test_build.into_config().unwrap_err(),
+            "TARGET_BUILD_REQUIRED"
+        );
+        let mut exact = base;
+        exact["targetBuild"] = serde_json::json!("macOS 27.2.1 (26B131)");
+        let exact: MissionConfigDto = serde_json::from_value(exact).expect("config");
+        assert_eq!(
+            exact.into_config().expect("config").target_build,
+            "macOS 27.2.1 (26B131)"
         );
     }
 }

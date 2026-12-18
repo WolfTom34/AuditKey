@@ -428,6 +428,12 @@ impl MissionOrchestrator {
                 }
             }
         }
+        let shareable_descriptor: report_publication::ReportPackageDescriptor =
+            serde_json::from_slice(
+                &fs::read(dir.join(report_publication::REPORT_SHAREABLE_DESCRIPTOR_FILE))
+                    .map_err(|_| OrchestratorError::Port(PortError::IntegrityOrStorageFailure))?,
+            )
+            .map_err(|_| OrchestratorError::Workflow("EXPORT_DESCRIPTOR_INVALID"))?;
         Ok((
             ReaderAxes {
                 integrity: "VERIFIED",
@@ -437,7 +443,7 @@ impl MissionOrchestrator {
                 freshness: assessment.freshness,
                 disclosure: "ENCRYPTED_REPORT_PACKAGE",
                 recipient_binding: "UNBOUND".to_owned(),
-                os_build: "UNSPECIFIED".to_owned(),
+                os_build: shareable_descriptor.os_build.clone(),
                 encryption_profile: aak_export::report_pkg::REPORT_PACKAGE_SCRYPT_PROFILE
                     .to_owned(),
             },
@@ -967,6 +973,7 @@ impl MissionOrchestrator {
             plan.plan_digest,
             plan.preview_digest,
             now,
+            &self.config.target_build,
         )
         .map_err(|_| OrchestratorError::Workflow("EXPORT_PACKAGE_FAILED"))?;
         if let Err(error) = self.ensure_key_a_space(bundle.total_bytes().saturating_add(4_096)) {

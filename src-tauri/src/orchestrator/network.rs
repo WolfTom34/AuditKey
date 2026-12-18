@@ -61,6 +61,77 @@ impl MissionOrchestrator {
         }
     }
 
+    fn ensure_network_target_slots(
+        &mut self,
+        identity: aak_ports::LocalHostIdentity,
+    ) -> Result<(), OrchestratorError> {
+        let entries = self.targets.entries().to_vec();
+        if !self.target_slots.is_empty() {
+            if self.target_slots.len() != entries.len() {
+                return Err(OrchestratorError::Workflow("NETWORK_TARGET_SLOTS_STALE"));
+            }
+            return Ok(());
+        }
+        let host_existing = (0..usize::from(self.network_soa.count))
+            .any(|index| self.network_soa.asset_ids[index] == self.config.asset_id);
+        if !host_existing {
+            let Some(slot) = self.network_soa.push_asset(
+                self.config.asset_id,
+                identity.hostname_hash,
+                AssetLinkStatus::LinkedPhysical,
+            ) else {
+                return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
+            };
+            self.network_soa
+                .assign_nom_pc_v1(slot, "PC-01")
+                .map_err(OrchestratorError::Stage6)?;
+        }
+        for entry in &entries {
+            let mut bytes = [0u8; 16];
+            bytes[..4].copy_from_slice(&entry.ipv4);
+            if let Some(mac) = entry.mac {
+                bytes[4..10].copy_from_slice(&mac);
+            }
+            let asset = AssetId(bytes);
+            let existing = (0..usize::from(self.network_soa.count))
+                .find(|index| self.network_soa.asset_ids[*index] == asset);
+            let slot = if let Some(index) = existing {
+                u16::try_from(index)
+                    .map_err(|_| OrchestratorError::Workflow("NETWORK_TARGET_SLOT_INVALID"))?
+            } else {
+                self.network_soa
+                    .push_asset(asset, 0, AssetLinkStatus::ToIdentify)
+                    .ok_or(OrchestratorError::Workflow("NETWORK_CAPACITY"))?
+            };
+            self.target_slots.push(slot);
+        }
+        Ok(())
+    }
+
+    fn ensure_r20_phase(&self) -> Result<(), OrchestratorError> {
+        if matches!(
+            self.phase,
+            MissionPhase::Network | MissionPhase::Hosts | MissionPhase::Report
+        ) {
+            Ok(())
+        } else {
+            Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"))
+        }
+    }
+
+    fn r20_target_index(&self, octets: [u8; 4]) -> Result<usize, OrchestratorError> {
+        let index = self
+            .targets
+            .entries()
+            .iter()
+            .position(|entry| entry.ipv4 == octets)
+            .ok_or(OrchestratorError::Workflow("TARGET_NOT_DECLARED"))?;
+        if self.excluded_addresses.contains(&octets) {
+            return Err(OrchestratorError::Workflow("TARGET_EXCLUDED"));
+        }
+        Ok(index)
+    }
+
     fn ensure_network_plan_current(&self) -> Result<(), OrchestratorError> {
         if !self.network_plan_approved {
             return Err(OrchestratorError::Workflow("NETWORK_PLAN_NOT_APPROVED"));
@@ -129,32 +200,8 @@ impl MissionOrchestrator {
         }
         let mut host_identity: Option<aak_ports::LocalHostIdentity> = None;
         if self.target_slots.is_empty() {
-            let identity = local_identity;
-            host_identity = Some(identity);
-            let Some(slot) = self.network_soa.push_asset(
-                self.config.asset_id,
-                identity.hostname_hash,
-                AssetLinkStatus::LinkedPhysical,
-            ) else {
-                return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
-            };
-            self.network_soa
-                .assign_nom_pc_v1(slot, "PC-01")
-                .map_err(OrchestratorError::Stage6)?;
-            for entry in &entries {
-                let mut bytes = [0u8; 16];
-                bytes[..4].copy_from_slice(&entry.ipv4);
-                if let Some(mac) = entry.mac {
-                    bytes[4..10].copy_from_slice(&mac);
-                }
-                let Some(slot) =
-                    self.network_soa
-                        .push_asset(AssetId(bytes), 0, AssetLinkStatus::ToIdentify)
-                else {
-                    return Err(OrchestratorError::Workflow("NETWORK_CAPACITY"));
-                };
-                self.target_slots.push(slot);
-            }
+            host_identity = Some(local_identity);
+            self.ensure_network_target_slots(local_identity)?;
         }
 
         if self.network_pass != NetworkPassState::Running {
@@ -441,15 +488,13 @@ impl MissionOrchestrator {
         Ok(self.projection())
     }
 
-    /// Runs one separate `R20` identity probe after an explicit per-target approval.
-    pub(super) fn run_r20_probe(
+    /// Creates a single-use R20 probe approval without emitting any packet.
+    pub(super) fn approve_r20_probe(
         &mut self,
         address: &str,
     ) -> Result<UiProjection, OrchestratorError> {
         self.auditor()?;
-        if self.phase != MissionPhase::Network {
-            return Err(OrchestratorError::Workflow("STAGE6_NOT_CURRENT_PHASE"));
-        }
+        self.ensure_r20_phase()?;
         self.ensure_network_plan_current()?;
         if self.config.network_mode != NetworkMode::Real {
             return Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRED"));
@@ -458,25 +503,90 @@ impl MissionOrchestrator {
             .parse()
             .map_err(|_| OrchestratorError::Workflow("INVALID_TARGET_ADDRESS"))?;
         let octets = ipv4.octets();
-        let index = self
-            .targets
-            .entries()
-            .iter()
-            .position(|entry| entry.ipv4 == octets)
-            .ok_or(OrchestratorError::Workflow("TARGET_NOT_DECLARED"))?;
-        if self.excluded_addresses.contains(&octets) {
-            return Err(OrchestratorError::Workflow("TARGET_EXCLUDED"));
+        self.r20_target_index(octets)?;
+        if let Some(existing) = self.r20_approvals.iter().find(|approval| {
+            approval.consumed_at_utc_s.is_none()
+                && approval.target_ipv4 == octets
+                && approval.scope_version == self.stage5.scope_version
+        }) {
+            self.notices.push(format!(
+                "Accord R20 #{} déjà en attente pour {}.",
+                existing.approval_id, ipv4
+            ));
+            return Ok(self.projection());
         }
+        let now = self.now_utc()?;
+        let approval_id = self.next_r20_approval_id.max(1);
+        self.next_r20_approval_id = approval_id
+            .checked_add(1)
+            .ok_or(OrchestratorError::Workflow("R20_APPROVAL_ID_EXHAUSTED"))?;
+        self.r20_approvals.push(R20ApprovalRecord {
+            approval_id,
+            target_ipv4: octets,
+            scope_version: self.stage5.scope_version,
+            created_at_utc_s: now,
+            consumed_at_utc_s: None,
+        });
+        self.notices.push(format!(
+            "Accord R20 #{approval_id} créé pour {} : aucune sonde émise avant exécution.",
+            ipv4
+        ));
+        Ok(self.projection())
+    }
+
+    pub(super) fn consume_r20_approval(
+        &mut self,
+        approval_id: u64,
+    ) -> Result<(R20ApprovalRecord, aak_core::TargetEntry, u16), OrchestratorError> {
+        self.auditor()?;
+        self.ensure_r20_phase()?;
+        self.ensure_network_plan_current()?;
+        if self.config.network_mode != NetworkMode::Real {
+            return Err(OrchestratorError::Workflow("NETWORK_REAL_REQUIRED"));
+        }
+        let approval_index = self
+            .r20_approvals
+            .iter()
+            .position(|approval| approval.approval_id == approval_id)
+            .ok_or(OrchestratorError::Workflow("R20_APPROVAL_UNKNOWN"))?;
+        let record = self.r20_approvals[approval_index];
+        if record.consumed_at_utc_s.is_some() {
+            return Err(OrchestratorError::Workflow("R20_APPROVAL_CONSUMED"));
+        }
+        if record.scope_version != self.stage5.scope_version {
+            return Err(OrchestratorError::Workflow("R20_APPROVAL_STALE"));
+        }
+        let octets = record.target_ipv4;
+        let target_index = self.r20_target_index(octets)?;
         let entry = self
             .targets
             .entries()
-            .get(index)
+            .get(target_index)
             .ok_or(OrchestratorError::Workflow("TARGET_NOT_DECLARED"))?
             .clone();
+        let identity = self.real_network.read_local_network_context()?;
+        self.ensure_network_target_slots(identity)?;
         let slot = *self
             .target_slots
-            .get(index)
+            .get(target_index)
             .ok_or(OrchestratorError::Workflow("NETWORK_TARGET_SLOT_MISSING"))?;
+        let now = self.now_utc()?;
+        self.r20_approvals[approval_index].consumed_at_utc_s = Some(now);
+        if let Err(error) = self.persist_snapshot() {
+            self.r20_approvals[approval_index].consumed_at_utc_s = None;
+            return Err(error);
+        }
+        Ok((record, entry, slot))
+    }
+
+    /// Consumes one R20 approval before emitting its single target-bound probe.
+    pub(super) fn execute_r20_probe(
+        &mut self,
+        approval_id: u64,
+    ) -> Result<UiProjection, OrchestratorError> {
+        let (record, entry, slot) = self.consume_r20_approval(approval_id)?;
+        let octets = record.target_ipv4;
+        let ipv4 = std::net::Ipv4Addr::from(octets);
         let mut asset_bytes = [0u8; 16];
         asset_bytes[..4].copy_from_slice(&entry.ipv4);
         if let Some(mac) = entry.mac {
@@ -496,8 +606,10 @@ impl MissionOrchestrator {
             hostname: None,
         };
         let approval = NetworkProbeApproval {
+            approval_id,
             audit_id: self.config.audit_id,
             scope_version: self.stage5.scope_version,
+            target_ipv4: octets,
             allow_identity_probe: true,
             allow_resolver_probe: false,
             allow_segmentation_probe: false,
@@ -540,7 +652,7 @@ impl MissionOrchestrator {
             }
         }
         self.notices.push(format!(
-            "R20 exécuté pour {} : relecture bornée, aucune réponse ne vaut pas conformité.",
+            "Accord R20 #{approval_id} consommé pour {} : relecture bornée, aucune réponse ne vaut pas conformité.",
             ipv4
         ));
         Ok(self.projection())
@@ -573,18 +685,16 @@ impl MissionOrchestrator {
             .is_ok();
         self.stage6_artifacts.compute_coverage(profile_resolved)?;
         let entries = self.targets.len();
-        let done: u32 = self
-            .network_done_masks
-            .iter()
-            .take(entries)
-            .map(|mask| mask.count_ones())
-            .sum();
-        let total: u32 = self
-            .targets
-            .entries()
-            .iter()
-            .map(|entry| u32::try_from(network_pairs(entry).len()).unwrap_or(0))
-            .sum();
+        let (done, total) = self.network_progress();
+        let (origin_label, evidence_origin) = match self.config.network_mode {
+            NetworkMode::Real => ("REAL", EvidenceOrigin::Real),
+            NetworkMode::Simulated => (
+                "SIMULATED",
+                EvidenceOrigin::Simulated {
+                    hypothesis_id: aak_adapters_sim::HYP_LOT_B_SIM,
+                },
+            ),
+        };
         let rows = aak_core::classify_targets(
             &self.targets,
             &self.observed_peers,
@@ -617,7 +727,7 @@ impl MissionOrchestrator {
                 self.config.audit_id,
                 AssetId(bytes),
                 NetControlId::new(19).ok_or(OrchestratorError::Workflow("INVALID_NET_CONTROL"))?,
-                EvidenceOrigin::Real,
+                evidence_origin,
                 json.as_bytes(),
             )?;
         }
@@ -636,7 +746,7 @@ impl MissionOrchestrator {
         }
         let cache_partial = !self.targets.is_empty() && self.observed_peers.is_empty();
         let report = format!(
-            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"targets\":{},\"passes\":{},\"completed_pairs\":{},\"total_pairs\":{},\"partial\":{},\"reserve\":\"{}\",\"origin\":\"REAL\",\"informative\":[\"R18\",\"R19\"],\"r19\":{{\"confirmed\":{},\"conflict\":{},\"to_qualify\":{},\"observed_confirmed\":{},\"to_identify\":{},\"excluded\":{}}},\"r19_reserve\":\"{}\"}}\n",
+            "{{\"schema\":\"AAK-NETWORK-REPORT-V1\",\"assets\":{},\"targets\":{},\"passes\":{},\"completed_pairs\":{},\"total_pairs\":{},\"partial\":{},\"reserve\":\"{}\",\"origin\":\"{}\",\"informative\":[\"R18\",\"R19\"],\"r19\":{{\"confirmed\":{},\"conflict\":{},\"to_qualify\":{},\"observed_confirmed\":{},\"to_identify\":{},\"excluded\":{}}},\"r19_reserve\":\"{}\"}}\n",
             self.network_soa.count,
             entries,
             self.network_pass_index,
@@ -644,6 +754,7 @@ impl MissionOrchestrator {
             total,
             partial,
             if partial { "NETWORK_COVERAGE_PARTIAL" } else { "NONE" },
+            origin_label,
             counts[1],
             counts[2],
             counts[3],

@@ -206,6 +206,8 @@ pub struct ReportPackageDescriptor {
     pub audience: ReportAudience,
     /// Encryption profile.
     pub profile: String,
+    /// Exact target OS build supplied by the mission configuration.
+    pub os_build: String,
     /// Package file name.
     pub package_file: String,
     /// Exact package SHA-256.
@@ -254,6 +256,7 @@ impl ReportPackageDescriptor {
         preview_digest: [u8; 32],
         report_digest: [u8; 32],
         presentation_digest: [u8; 32],
+        os_build: &str,
     ) -> Self {
         let (profile, package_file) = match audience {
             ReportAudience::Internal => (
@@ -269,6 +272,7 @@ impl ReportPackageDescriptor {
             schema: REPORT_PACKAGE_DESCRIPTOR_SCHEMA.to_owned(),
             audience,
             profile: profile.to_owned(),
+            os_build: os_build.to_owned(),
             package_file: package_file.to_owned(),
             package_sha256: sha256_digest(package),
             package_size_bytes: u64::try_from(package.len()).unwrap_or(u64::MAX),
@@ -296,6 +300,7 @@ impl ReportPackageDescriptor {
         if self.schema != REPORT_PACKAGE_DESCRIPTOR_SCHEMA
             || self.audience != audience
             || self.profile != expected_profile
+            || self.os_build.trim().is_empty()
             || self.package_file != expected_file
             || self.redaction_policy_id != redaction_policy_id(audience)
         {
@@ -739,10 +744,12 @@ pub fn build_report_publication(
     plan_digest: [u8; 32],
     preview_digest: [u8; 32],
     observed_at_utc_s: u64,
+    os_build: &str,
 ) -> Result<ReportPublicationArtifacts, ReportPackageError> {
     if internal_metadata.redaction_policy_id != REDACTION_INTERNAL
         || shareable_metadata.redaction_policy_id != REDACTION_O7_MINIMAL
         || internal_metadata.report_digest != shareable_metadata.report_digest
+        || os_build.trim().is_empty()
     {
         return Err(ReportPackageError::InvalidManifest);
     }
@@ -786,6 +793,7 @@ pub fn build_report_publication(
         preview_digest,
         internal_metadata.report_digest,
         internal_metadata.presentation_digest,
+        os_build,
     );
     let shareable_descriptor = ReportPackageDescriptor::new(
         ReportAudience::Shareable,
@@ -794,6 +802,7 @@ pub fn build_report_publication(
         preview_digest,
         shareable_metadata.report_digest,
         shareable_metadata.presentation_digest,
+        os_build,
     );
     let internal_descriptor_json = serde_json::to_vec(&internal_descriptor)
         .map_err(|_| ReportPackageError::InvalidManifest)?;
@@ -1496,6 +1505,7 @@ mod tests {
             plan,
             preview,
             1_700_000_100,
+            "macOS 27.2.1 (26B131)",
         )
         .expect("publication")
     }
@@ -1654,5 +1664,15 @@ mod tests {
             ReportPublicationError::IndexMismatch
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn publication_descriptor_records_the_exact_target_os_build() {
+        let publication = build();
+        let descriptor: ReportPackageDescriptor =
+            serde_json::from_slice(&publication.shareable_descriptor).expect("descriptor");
+        assert_eq!(descriptor.os_build, "macOS 27.2.1 (26B131)");
+        let internal: ReportPackageDescriptor =
+            serde_json::from_slice(&publication.internal_descriptor).expect("internal descriptor");
+        assert_eq!(internal.os_build, "macOS 27.2.1 (26B131)");
     }
 }

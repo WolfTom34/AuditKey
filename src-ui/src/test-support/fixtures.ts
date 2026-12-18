@@ -122,6 +122,7 @@ export function baseProjection(overrides: Partial<UiProjectionDto> = {}): UiProj
     simulatedEvidence: false,
     networkPlanApproved: false,
     safePaused: false,
+    r20Approvals: [],
     exportSecretAvailable: false,
     handoverPending: false,
     ...overrides

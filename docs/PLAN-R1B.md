@@ -254,4 +254,8 @@ Sources: `DECISIONS-D20-D28.md`, `R1B-PLAN.md`, `R1B-CONFORMITY-MATRIX.md`,
 - **E-12** : codes d'erreur stables + traduction FR/EN.
 - **UX** : type d'appareil (`UNKNOWN` = « Je ne sais pas »), comparaison déclaré/découvert, actions manuelles + recontrôle, pause sûre, S01–S07 dans la nouvelle UI, V25 par défaut avec repli `?ui=legacy`.
 - **Validation locale** : `check-all=OK` — 784 tests Rust, 205 tests UI, 9 tests helper, 158 capacités, 27 permissions.
-- **Non traité** : B-05, B-06, B-09, B-10, B-11, B-13 (définitions non fournies par le partenaire).
+- **B-09** : refus précoce de la sauvegarde simulée en production avant toute écriture, zéroisation de la phrase de passe, garde `Stage8Context` et gate de clôture en production.
+- **B-05 / B-06** : origine réseau dérivée du mode réellement utilisé, preuves R19 et rapport cohérents ; progression réseau filtrée des cibles exclues (numérateur et dénominateur).
+- **B-10 / B-13** : R20 accessible avant et après le scan (slots de cibles créés à la demande), accord `R20ApprovalRecord` persistant à usage unique lié à la cible et au périmètre, consommé et persisté avant envoi, UI en deux boutons.
+- **B-11** : `target_build` obligatoire et exact en production (refus vide/`TEST_UNSPECIFIED`), propagé dans les descripteurs d'export et les axes T1.1 ; ligne « Build cible » dans le rapport.
+- **Validation** : `check-all=OK` — 790 Rust, 205 UI, 9 helper, 158 capacités, 27 permissions.

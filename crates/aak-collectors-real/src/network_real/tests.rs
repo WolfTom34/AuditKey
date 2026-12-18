@@ -113,8 +113,10 @@ fn active_identity_probes_require_a_matching_approval() {
         ));
     }
     let stale = aak_ports::NetworkProbeApproval {
+        approval_id: 1,
         audit_id: aak_ports::AuditId([0; 16]),
         scope_version: aak_ports::ScopeVersion(2),
+        target_ipv4: target.ipv4,
         allow_identity_probe: true,
         allow_resolver_probe: true,
         allow_segmentation_probe: true,

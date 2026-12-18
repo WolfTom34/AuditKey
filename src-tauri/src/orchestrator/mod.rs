@@ -63,6 +63,21 @@ pub use projection::{
     ParcDeviceView, ParcRoomView, ParcView, RescanView, UiProjection,
 };
 
+/// One single-use `R20` probe approval recorded before execution.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct R20ApprovalRecord {
+    /// Unique approval identifier.
+    pub approval_id: u64,
+    /// Exact target IPv4 bound to the approval.
+    pub target_ipv4: [u8; 4],
+    /// Scope version at approval time.
+    pub scope_version: aak_ports::ScopeVersion,
+    /// Creation timestamp in UTC seconds.
+    pub created_at_utc_s: u64,
+    /// Consumption timestamp; set and persisted before the probe is emitted.
+    pub consumed_at_utc_s: Option<u64>,
+}
+
 /// One completed `EC` outcome, kept for the report and the projection.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct EcOutcome {
@@ -479,6 +494,11 @@ pub enum UiEvent {
         /// Target IPv4 address.
         address: String,
     },
+    /// Execute one single-use `R20` approval.
+    Stage6ExecuteR20Probe {
+        /// Approval identifier returned by `Stage6ApproveR20Probe`.
+        approval_id: u64,
+    },
     /// Close the network phase with explicit partial coverage.
     Stage6CloseNetworkPartial,
     /// Continue in host-only mode when the network phase is blocked (policy-gated).
@@ -811,6 +831,10 @@ pub struct MissionOrchestrator {
     network_discovery_done: bool,
     /// Whether the mission is in safe pause.
     safe_paused: bool,
+    /// Persisted single-use `R20` approvals.
+    r20_approvals: Vec<R20ApprovalRecord>,
+    /// Next monotone `R20` approval identifier.
+    next_r20_approval_id: u64,
     ec_backend: Box<dyn RemediationPort + Send>,
     ec_qualification_digest: Option<[u8; 32]>,
     host_only_path: bool,
@@ -1338,6 +1362,21 @@ impl MissionOrchestrator {
         buffer.extend_from_slice(&self.config.audit_id.0);
         buffer.extend_from_slice(label.as_bytes());
         sha256_digest(&buffer)
+    }
+
+    fn network_progress(&self) -> (u32, u32) {
+        let mut done = 0_u32;
+        let mut total = 0_u32;
+        for (index, entry) in self.targets.entries().iter().enumerate() {
+            if self.excluded_addresses.contains(&entry.ipv4) {
+                continue;
+            }
+            total = total.saturating_add(u32::try_from(network_pairs(entry).len()).unwrap_or(0));
+            if let Some(mask) = self.network_done_masks.get(index) {
+                done = done.saturating_add(mask.count_ones());
+            }
+        }
+        (done, total)
     }
 
     fn current_findings(&self) -> Vec<ReportFinding> {

@@ -71,6 +71,7 @@ fn publication() -> aak_export::publication::ReportPublicationArtifacts {
         plan,
         preview,
         1_700_000_100,
+        "macOS 27.2.1 (26B131)",
     )
     .expect("publication")
 }
